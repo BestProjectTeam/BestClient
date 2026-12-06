@@ -19,6 +19,7 @@
 #include <engine/http.h>
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
+#include <engine/shared/protocol.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
@@ -275,6 +276,48 @@ void CBestClient::SaveUiThemeFileCallback(IConfigManager *, void *pUserData)
 	BestClientUiTheme::SaveFile(pThis->Storage());
 }
 
+void CBestClient::SaveChatMutePartsCallback(IConfigManager *pConfigManager, void *pUserData)
+{
+	const auto *pThis = static_cast<CBestClient *>(pUserData);
+	for(const std::string &Part : pThis->m_vChatMuteParts)
+	{
+		char aLine[sizeof("mute_part \"\"") + 2 * MAX_NAME_LENGTH] = "mute_part \"";
+		char *pEnd = aLine + str_length(aLine);
+		str_escape(&pEnd, Part.c_str(), aLine + sizeof(aLine) - 2);
+		str_append(aLine, "\"");
+		pConfigManager->WriteLine(aLine, ConfigDomain::BESTCLIENT);
+	}
+}
+
+bool CBestClient::IsChatMutedByNamePart(int ClientId, int Team) const
+{
+	if(m_vChatMuteParts.empty() || ClientId < 0 || ClientId >= MAX_CLIENTS || Team == TEAM_WHISPER_SEND)
+		return false;
+	const CGameClient *pGameClient = GameClient();
+	if(BcIsOwnTee(pGameClient, ClientId))
+		return false;
+
+	const char *pName = pGameClient->m_aClients[ClientId].m_aName;
+	return std::any_of(m_vChatMuteParts.begin(), m_vChatMuteParts.end(), [pName](const std::string &Part) {
+		return str_utf8_find_nocase(pName, Part.c_str()) != nullptr;
+	});
+}
+
+bool CBestClient::SetChatMutePart(const char *pPart, bool Muted)
+{
+	if(!str_utf8_check(pPart) || str_has_cc(pPart) || str_length(pPart) >= MAX_NAME_LENGTH || *str_utf8_skip_whitespaces(pPart) == '\0')
+		return false;
+
+	const auto It = std::find_if(m_vChatMuteParts.begin(), m_vChatMuteParts.end(), [pPart](const std::string &Part) {
+		return str_utf8_comp_nocase(Part.c_str(), pPart) == 0;
+	});
+	if(Muted && It == m_vChatMuteParts.end())
+		m_vChatMuteParts.emplace_back(pPart);
+	else if(!Muted && It != m_vChatMuteParts.end())
+		m_vChatMuteParts.erase(It);
+	return true;
+}
+
 void CBestClient::OnInit()
 {
 	m_MenuMediaBackground.Init(Graphics(), Storage());
@@ -286,7 +329,21 @@ void CBestClient::OnConsoleInit()
 {
 	IConfigManager *pConfigManager = Kernel()->RequestInterface<IConfigManager>();
 	if(pConfigManager)
+	{
 		pConfigManager->RegisterCallback(SaveUiThemeFileCallback, this, ConfigDomain::BESTCLIENT);
+		pConfigManager->RegisterCallback(SaveChatMutePartsCallback, this, ConfigDomain::BESTCLIENT);
+	}
+
+	Console()->Register("mute_part", "s[fragment]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
+		auto *pThis = static_cast<CBestClient *>(pUserData);
+		if(!pThis->SetChatMutePart(pResult->GetString(0), true))
+			pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "mute_part", "Enter a non-blank nickname fragment that fits in a player name.");
+	}, this, "Mute chat from players whose nickname contains this fragment, ignoring case");
+
+	Console()->Register("unmute_part", "s[fragment]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
+		auto *pThis = static_cast<CBestClient *>(pUserData);
+		pThis->SetChatMutePart(pResult->GetString(0), false);
+	}, this, "Remove a nickname fragment from chat mute");
 
 	Console()->Register("bc_saves", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
 		CBestClient *pThis = static_cast<CBestClient *>(pUserData);

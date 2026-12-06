@@ -14,6 +14,8 @@
 #include "menu_media_background.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 class IHttpRequest;
 class IConfigManager;
@@ -37,6 +39,7 @@ class CBestClient : public CComponent
 {
 	CMenuMediaBackground m_MenuMediaBackground;
 	CChangelog m_Changelog;
+	std::vector<std::string> m_vChatMuteParts;
 	bool m_GoresHeavyWeapon = false;
 
 	int m_aAutoTeamLockLastTeam[NUM_DUMMIES] = {TEAM_FLOCK, TEAM_FLOCK};
@@ -58,6 +61,7 @@ class CBestClient : public CComponent
 	void UpdateFindHours();
 	void ResetFindHours();
 	static void SaveUiThemeFileCallback(IConfigManager *pConfigManager, void *pUserData);
+	static void SaveChatMutePartsCallback(IConfigManager *pConfigManager, void *pUserData);
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
@@ -85,6 +89,8 @@ public:
 	void RenderSpecMovedNotify();
 
 	void OnClientNameChanged(int ClientId, const char *pNewName, const char *pNewClan);
+	bool IsChatMutedByNamePart(int ClientId, int Team) const;
+	bool SetChatMutePart(const char *pPart, bool Muted);
 
 	int HudFramesPerSecond(float FrameTimeAverage);
 

@@ -23,6 +23,20 @@
 
 static constexpr int SAVES_CHAT_LIST_LIMIT = 10;
 static const ColorRGBA SAVES_CHAT_COLOR(1.0f, 0.9f, 0.4f, 1.0f);
+static constexpr char s_aMutePartCommand[] = "!mute_part";
+static constexpr char s_aUnmutePartCommand[] = "!unmute_part";
+
+static const char *FindBuiltInBangCommand(const char *pPrefix)
+{
+	if(pPrefix[0] != '!' || pPrefix[1] == '\0')
+		return nullptr;
+	for(const char *pCommand : {"!saves", s_aMutePartCommand, s_aUnmutePartCommand})
+	{
+		if(str_startswith_nocase(pCommand, pPrefix))
+			return pCommand;
+	}
+	return nullptr;
+}
 
 static int WrongLayoutToLatinCodepoint(int Codepoint)
 {
@@ -419,18 +433,46 @@ void CChatQoL::ListSavesForCurrentMap(CChat &Chat)
 	ShowMapSavesList(Chat, vSaves, false, pMapName);
 }
 
+static const char *BangCommandArguments(const char *pInput, const char *pCommand)
+{
+	const char *pArgs = str_startswith_nocase(pInput, pCommand);
+	if(!pArgs)
+		return nullptr;
+	const char *pArgument = str_utf8_skip_whitespaces(pArgs);
+	return pArgument != pArgs || *pArgs == '\0' ? pArgument : nullptr;
+}
+
 bool CChatQoL::TryHandleBangCommand(CChat &Chat, const char *pText)
 {
 	if(!pText)
 		return false;
 
 	const char *pCommand = str_utf8_skip_whitespaces(pText);
-	if(str_comp_nocase_num(pCommand, "!saves", 6) != 0)
-		return false;
-	if(pCommand[6] != '\0' && !str_utf8_isspace(pCommand[6]))
+	const char *pMutePart = BangCommandArguments(pCommand, s_aMutePartCommand);
+	const char *pUnmutePart = BangCommandArguments(pCommand, s_aUnmutePartCommand);
+	if(pMutePart || pUnmutePart)
+	{
+		char aPart[MAX_CHAT_LENGTH];
+		str_copy(aPart, pMutePart ? pMutePart : pUnmutePart);
+		str_utf8_trim_right(aPart);
+		const int PartLength = str_length(aPart);
+		const char *pPart = aPart;
+		if(PartLength >= 2 && aPart[0] == '"' && aPart[PartLength - 1] == '"')
+		{
+			aPart[PartLength - 1] = '\0';
+			++pPart;
+		}
+		if(!Chat.BcGameClient()->m_BestClient.SetChatMutePart(pPart, pMutePart != nullptr))
+			Chat.AddLine(CChat::CLIENT_MSG, 0, Localize("Enter a non-blank nickname fragment that fits in a player name."));
+	}
+	else if(BangCommandArguments(pCommand, "!saves"))
+		ListSavesForCurrentMap(Chat);
+	else
 		return false;
 
-	ListSavesForCurrentMap(Chat);
+	if(Chat.m_PendingChatCounter > 0)
+		return true;
+
 	const int Length = str_length(pText);
 	CChat::CHistoryEntry *pEntry = Chat.m_History.Allocate(sizeof(CChat::CHistoryEntry) + Length);
 	pEntry->m_Team = 0;
@@ -440,20 +482,21 @@ bool CChatQoL::TryHandleBangCommand(CChat &Chat, const char *pText)
 
 bool CChatQoL::TryBangCommandAutocomplete(CChat &Chat)
 {
-	static const char s_aCommand[] = "!saves";
-
-	if(Chat.m_aCompletionBuffer[0] != '!' || !str_startswith_nocase(s_aCommand, Chat.m_aCompletionBuffer))
+	const char *pCommand = FindBuiltInBangCommand(Chat.m_aCompletionBuffer);
+	if(!pCommand || Chat.m_PlaceholderOffset != 0)
 		return false;
+	if(Chat.m_CompletionUsed)
+		return true;
 
 	char aBuf[MAX_CHAT_LENGTH];
-	str_truncate(aBuf, sizeof(aBuf), Chat.m_Input.GetString(), Chat.m_PlaceholderOffset);
-	str_append(aBuf, s_aCommand);
+	str_copy(aBuf, pCommand);
 	str_append(aBuf, " ");
-	str_append(aBuf, Chat.m_Input.GetString() + Chat.m_PlaceholderOffset + Chat.m_PlaceholderLength);
+	const char *pRest = Chat.m_Input.GetString() + Chat.m_PlaceholderLength;
+	str_append(aBuf, *pRest == ' ' ? pRest + 1 : pRest);
 
-	Chat.m_PlaceholderLength = str_length(s_aCommand) + 1;
+	Chat.m_PlaceholderLength = str_length(pCommand) + 1;
 	Chat.m_Input.Set(aBuf);
-	Chat.m_Input.SetCursorOffset(Chat.m_PlaceholderOffset + Chat.m_PlaceholderLength);
+	Chat.m_Input.SetCursorOffset(Chat.m_PlaceholderLength);
 	Chat.m_CompletionUsed = true;
 	return true;
 }
@@ -477,8 +520,8 @@ bool CChatQoL::TryRenderBangCommandHint(CGameClient *pGameClient, const char *pI
 		}
 	}
 
-	if(!pMatch && str_startswith_nocase("!saves", pInput))
-		pMatch = "!saves";
+	if(!pMatch)
+		pMatch = FindBuiltInBangCommand(pInput);
 
 	if(!pMatch)
 		return false;
