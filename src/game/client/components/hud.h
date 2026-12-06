@@ -87,7 +87,11 @@ class CHud : public CComponent
 	uint64_t m_CachedFreezeSkinRevision = 0;
 	CTeeRenderInfo m_CachedFreezeInfo;
 	int m_LastFps = -1;
-	float m_LastFpsWidth = -1.0f;
+	// bestclient
+	vec2 m_LastFpsPosition;
+	float m_LastFpsFontSize = -1.0f;
+	friend class CHudModules;
+	// bestclient
 	float m_PracticeLine1Width = -1.0f;
 	float m_PracticeLine2Width = -1.0f;
 	int m_LastMovementInfoTick = -1;

@@ -3067,6 +3067,8 @@ if(CLIENT)
     components/bestclient/keystrokes.h
     components/bestclient/hud_editor.cpp
     components/bestclient/hud_editor.h
+    components/bestclient/hud_modules.cpp # bestclient
+    components/bestclient/hud_modules.h # bestclient
     components/bestclient/music_player.cpp
     components/bestclient/music_player.h
     components/bestclient/music_player_lyrics.cpp

@@ -27,8 +27,6 @@ private:
 	{
 		HudLayout::EModule m_Module = HudLayout::MODULE_SCORE;
 		CUIRect m_Rect{};
-		int m_Corners = IGraphics::CORNER_ALL;
-		float m_Rounding = 6.0f;
 		bool m_UsesBottomAnchor = false;
 		bool m_Editable = false;
 		bool m_Enabled = true;
@@ -96,7 +94,7 @@ private:
 	void UpdateResetAnimation();
 	void RenderOverlay(vec2 MousePos);
 	void RenderModuleOutline(const SModuleVisual &Visual, bool Hovered, bool Selected) const;
-	void RenderResizeHandles(const SModuleVisual &Visual) const;
+	void RenderResizeHandles(const SModuleVisual &Visual, int HoveredCorner) const;
 	void RenderClosingPopupFrame() const;
 	void RenderModuleLabel(const SModuleVisual &Visual) const;
 	void OpenModuleSettings(const SModuleVisual &Visual);
