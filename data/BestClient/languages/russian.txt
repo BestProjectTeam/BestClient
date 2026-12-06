@@ -135,8 +135,52 @@ Display max FPS
 == Показывать максимальный FPS
 
 [BestClient]
-Bestclient discord rpc (restart requires)
-== Discord RPC бестклиента (нужен перезапуск)
+Discord RPC
+== Discord RPC
+
+[BestClient]
+Enable Discord RPC
+== Включить Discord RPC
+
+[BestClient]
+Show nickname and skin in Discord
+== Показывать ник и скин в Discord
+
+[BestClient]
+Show map and player count in Discord
+== Показывать карту и число игроков в Discord
+
+[BestClient]
+Discord logo mode
+== Режим логотипа Discord
+
+[BestClient]
+Discord logo style
+== Стиль логотипа Discord
+
+[BestClient]
+Modern
+== Современный
+
+[BestClient]
+Default
+== Стандарт
+
+[BestClient]
+Gold
+== Золото
+
+[BestClient]
+Pink
+== Розовый
+
+[BestClient]
+Blue
+== Синий
+
+[BestClient]
+Purple
+== Лиловый
 
 [BestClient]
 Bind/Emote wheel scale

@@ -135,8 +135,52 @@ Display max FPS
 == 显示最高 FPS
 
 [BestClient]
-Bestclient discord rpc (restart requires)
-== BestClient Discord RPC（需要重启）
+Discord RPC
+== Discord RPC
+
+[BestClient]
+Enable Discord RPC
+== 启用 Discord RPC
+
+[BestClient]
+Show nickname and skin in Discord
+== 在 Discord 中显示昵称和皮肤
+
+[BestClient]
+Show map and player count in Discord
+== 在 Discord 中显示地图和玩家人数
+
+[BestClient]
+Discord logo mode
+== Discord 徽标模式
+
+[BestClient]
+Discord logo style
+== Discord 徽标样式
+
+[BestClient]
+Modern
+== 现代
+
+[BestClient]
+Default
+== 默认
+
+[BestClient]
+Gold
+== 金色
+
+[BestClient]
+Pink
+== 粉色
+
+[BestClient]
+Blue
+== 蓝色
+
+[BestClient]
+Purple
+== 紫色
 
 [BestClient]
 Bind/Emote wheel scale

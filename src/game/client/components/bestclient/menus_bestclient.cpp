@@ -926,7 +926,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	const float RealHitboxColorHeight = g_Config.m_BcShowRealHitbox ? RealHitboxColorLineSize + RealHitboxColorLineSpacing : 0.0f;
 	const float VisualsQoLBlockHeight =
 		LineSize + MarginSmall +
-		11.0f * LineSize +
+		10.0f * LineSize +
 		RealHitboxColorHeight +
 		3.0f * LineSize;
 	CUIRect VisualsQoLBlock;
@@ -952,7 +952,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect TeeCoordsRow;
 		VisualsQoLBlock.HSplitTop(LineSize, &TeeCoordsRow, &VisualsQoLBlock);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &TeeCoordsRow, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowTeeCoords, BcLocalize("Show coordinates above tees"), &g_Config.m_BcShowTeeCoords, &TeeCoordsRow, LineSize);
 	}
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowRealHitbox, BcLocalize("Show real hitbox"), &g_Config.m_BcShowRealHitbox, &VisualsQoLBlock, LineSize);
@@ -967,7 +966,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect FriendMarkRow;
 		VisualsQoLBlock.HSplitTop(LineSize, &FriendMarkRow, &VisualsQoLBlock);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &FriendMarkRow, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcScoreboardFriendMark, BcLocalize("Show friend icon in scoreboard"), &g_Config.m_BcScoreboardFriendMark, &FriendMarkRow, LineSize);
 	}
 	{
@@ -980,14 +978,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect MaxFpsRow;
 		VisualsQoLBlock.HSplitTop(LineSize, &MaxFpsRow, &VisualsQoLBlock);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &MaxFpsRow, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDisplayMaxFps, BcLocalize("Display max FPS"), &g_Config.m_BcDisplayMaxFps, &MaxFpsRow, LineSize);
 	}
-	static int s_DiscordRpcApplied = -1;
-	if(s_DiscordRpcApplied < 0)
-		s_DiscordRpcApplied = g_Config.m_BcDiscordRPC;
-	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPC, BcLocalize("Bestclient discord rpc (restart requires)"), &g_Config.m_BcDiscordRPC, &VisualsQoLBlock, LineSize))
-		m_NeedRestartDiscord = g_Config.m_BcDiscordRPC != s_DiscordRpcApplied;
 	VisualsQoLBlock.HSplitTop(LineSize, &Button, &VisualsQoLBlock);
 	Ui()->DoScrollbarOption(&g_Config.m_BcWheelScale, &g_Config.m_BcWheelScale, &Button, BcLocalize("Bind/Emote wheel scale"), 50, 100, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_DELAYUPDATE, "%");
 	VisualsQoLBlock.HSplitTop(LineSize, &Button, &VisualsQoLBlock);
@@ -3401,7 +3393,6 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcInputDebounce, BcLocalize("Input Debounce"), &g_Config.m_BcInputDebounce, &Content, LineSize);
 
 	if(InputDebounceBlocked)
@@ -4231,7 +4222,6 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 
 	BrowserUtilsBlock.HSplitTop(MarginSmall, nullptr, &BrowserUtilsBlock);
 	BrowserUtilsBlock.HSplitTop(LineSize, &Content, &BrowserUtilsBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowFinishedMapOnLegit, BcLocalize("Show finished map on Legit Network"), &g_Config.m_BcShowFinishedMapOnLegit, &Content, LineSize);
 
 	BrowserUtilsBlock.HSplitTop(MarginSmall, nullptr, &BrowserUtilsBlock);
@@ -4376,6 +4366,68 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 
 			Ui()->ClipDisable();
 		}
+	}
+
+	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
+
+	const float DiscordLogoStyleHeight = g_Config.m_BcDiscordRPCModernLogo ? LineSize + MarginSmall : 0.0f;
+	const float DiscordExpandedHeight = BC_MODULE_REVEAL(g_Config.m_BcDiscordRPC != 0, 3.0f * LineSize + MarginSmall + DiscordLogoStyleHeight, Client()->RenderFrameTime());
+	CUIRect DiscordBlock;
+	Column.HSplitTop(2.0f * LineSize + MarginSmall + DiscordExpandedHeight, &DiscordBlock, &Column);
+	CUIRect DiscordBlockBg = DiscordBlock;
+	DiscordBlockBg.w += BlockPadding;
+	DiscordBlockBg.h += BlockPadding;
+	DiscordBlockBg.x -= BlockPadding * 0.5f;
+	DiscordBlockBg.y -= BlockPadding * 0.5f;
+	BestClientUiTheme::DrawUiBlock(&DiscordBlockBg, IGraphics::CORNER_ALL, 10.0f);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcDiscordRPC, &DiscordBlockBg);
+
+	DiscordBlock.HSplitTop(LineSize, &Label, &DiscordBlock);
+	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+	Ui()->DoLabel(&Label, BcLocalize("Discord RPC"), HeadlineFontSize, TEXTALIGN_ML);
+	DiscordBlock.HSplitTop(MarginSmall, nullptr, &DiscordBlock);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPC, BcLocalize("Enable Discord RPC"), &g_Config.m_BcDiscordRPC, &DiscordBlock, LineSize);
+	if(DiscordExpandedHeight > 0.5f)
+	{
+		Ui()->ClipEnable(&DiscordBlock);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPCShowNick, BcLocalize("Show nickname and skin in Discord"), &g_Config.m_BcDiscordRPCShowNick, &DiscordBlock, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPCShowMap, BcLocalize("Show map and player count in Discord"), &g_Config.m_BcDiscordRPCShowMap, &DiscordBlock, LineSize);
+
+		auto RenderLogoButtons = [&](CButtonContainer *pButtons, const char *const *ppNames, int NumButtons, int &Selected) {
+			DiscordBlock.HSplitTop(MarginSmall, nullptr, &DiscordBlock);
+			DiscordBlock.HSplitTop(LineSize, &Button, &DiscordBlock);
+			BestClientSettingsSearch::DrawItemHighlight(&Selected, &Button);
+			if(&Selected == &g_Config.m_BcDiscordRPCModernLogo && DiscordLogoStyleHeight == 0.0f)
+				BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcDiscordRPCLogoStyle, &Button);
+			Button.HMargin(2.0f, &Button);
+			const float Spacing = 2.0f;
+			const float ButtonWidth = (Button.w - Spacing * (NumButtons - 1)) / NumButtons;
+			for(int Index = 0; Index < NumButtons; ++Index)
+			{
+				const bool Last = Index == NumButtons - 1;
+				CUIRect Segment = Button;
+				if(!Last)
+				{
+					Button.VSplitLeft(ButtonWidth, &Segment, &Button);
+					Button.VSplitLeft(Spacing, nullptr, &Button);
+				}
+				const int Corners = Index == 0 ? IGraphics::CORNER_L : Last ? IGraphics::CORNER_R : IGraphics::CORNER_NONE;
+				if(DoButton_Menu(&pButtons[Index], ppNames[Index], Selected == Index, &Segment, BUTTONFLAG_LEFT, nullptr, Corners))
+					Selected = Index;
+			}
+		};
+
+		static CButtonContainer s_aLogoModeButtons[2];
+		const char *apLogoModes[] = {BcLocalize("Legacy"), BcLocalize("Modern")};
+		RenderLogoButtons(s_aLogoModeButtons, apLogoModes, std::size(apLogoModes), g_Config.m_BcDiscordRPCModernLogo);
+
+		if(DiscordLogoStyleHeight > 0.0f)
+		{
+			static CButtonContainer s_aLogoStyleButtons[5];
+			const char *apLogoStyles[] = {BcLocalize("Default"), BcLocalize("Gold"), BcLocalize("Pink"), BcLocalize("Blue"), BcLocalize("Purple")};
+			RenderLogoButtons(s_aLogoStyleButtons, apLogoStyles, std::size(apLogoStyles), g_Config.m_BcDiscordRPCLogoStyle);
+		}
+		Ui()->ClipDisable();
 	}
 
 	const bool VoiceExpanded = g_Config.m_BcVoiceChatEnable != 0;

@@ -12,9 +12,16 @@
 #include <engine/client.h>
 #include <engine/discord.h>
 #include <engine/http.h>
+#include <engine/shared/config.h>
 
 #if defined(CONF_DISCORD)
+#if defined(CONF_FAMILY_WINDOWS)
+#define IStorage BCDiscordIStorage
+#endif
 #include <discord_game_sdk.h>
+#if defined(CONF_FAMILY_WINDOWS)
+#undef IStorage
+#endif
 
 typedef enum EDiscordResult(DISCORD_API *FDiscordCreate)(DiscordVersion, struct DiscordCreateParams *, struct IDiscordCore **);
 
@@ -38,7 +45,17 @@ static FDiscordCreate GetDiscordCreate()
 
 class CDiscord : public IDiscord
 {
+	struct SActivityVisibility
+	{
+		bool m_ShowNick;
+		bool m_ShowMap;
+
+		bool operator==(const SActivityVisibility &Other) const = default;
+	};
+
 	DiscordActivity m_Activity;
+	SActivityVisibility m_ActivityVisibility{};
+	const char *m_pPublishedLogo = nullptr;
 	bool m_UpdateActivity = false;
 	int64_t m_LastActivityUpdate = 0;
 	bool m_ShowMap = true;
@@ -72,6 +89,7 @@ public:
 	{
 		m_pfnDiscordCreate = pfnDiscordCreate;
 		m_Enabled = false;
+		ClearGameInfo();
 		return InitDiscord();
 	}
 	bool InitDiscord()
@@ -125,7 +143,7 @@ public:
 		m_pActivityManager->register_command(m_pActivityManager, CONNECTLINK_DOUBLE_SLASH);
 		m_pActivityManager->register_steam(m_pActivityManager, 412220);
 
-		ClearGameInfo();
+		m_UpdateActivity = true;
 		dbg_msg("discord", "initialized custom RPC (app_id=1444576875774083133)");
 
 		return false;
@@ -144,12 +162,35 @@ public:
 
 		if(m_pCore && m_Enabled)
 		{
+			static constexpr const char *s_apModernLogos[] = {"modern", "modern_gold", "modern_pink", "modern_blue", "modern_purple"};
+			const char *pLogo = g_Config.m_BcDiscordRPCModernLogo ? s_apModernLogos[g_Config.m_BcDiscordRPCLogoStyle] : "bestclientlogo";
+			const SActivityVisibility Visibility{
+				g_Config.m_BcDiscordRPCShowNick != 0,
+				g_Config.m_BcDiscordRPCShowMap != 0,
+			};
+			if(m_pPublishedLogo != pLogo || (m_Activity.instance && m_ActivityVisibility != Visibility))
+				m_UpdateActivity = true;
+
 			if(m_UpdateActivity && time_get() > m_LastActivityUpdate + time_freq() * 5)
 			{
 				m_UpdateActivity = false;
 				m_LastActivityUpdate = time_get();
+				m_ActivityVisibility = Visibility;
+				m_pPublishedLogo = pLogo;
 
-				m_pActivityManager->update_activity(m_pActivityManager, &m_Activity, nullptr, nullptr);
+				DiscordActivity Activity = m_Activity;
+				str_copy(Activity.assets.large_image, pLogo);
+				if(!Visibility.m_ShowNick)
+				{
+					Activity.assets.small_text[0] = '\0';
+					Activity.assets.small_image[0] = '\0';
+				}
+				if(!Visibility.m_ShowMap)
+				{
+					Activity.state[0] = '\0';
+					Activity.party.size = {};
+				}
+				m_pActivityManager->update_activity(m_pActivityManager, &Activity, nullptr, nullptr);
 			}
 
 			m_pCore->run_callbacks(m_pCore);
@@ -160,7 +201,6 @@ public:
 	{
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "bestclientlogo");
 		str_copy(m_Activity.assets.large_text, "discord.gg/bestclient");
 		str_copy(m_Activity.details, "discord.gg/bestclient");
 		m_Activity.timestamps.start = 0;
@@ -173,7 +213,6 @@ public:
 	{
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "bestclientlogo");
 		str_copy(m_Activity.assets.large_text, "discord.gg/bestclient");
 		m_Activity.timestamps.start = time_timestamp();
 		m_Activity.instance = true;
@@ -191,14 +230,7 @@ public:
 		}
 
 		str_copy(m_Activity.details, "discord.gg/bestclient");
-		if(m_ShowMap)
-		{
-			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
-			if(pDisplayMap[0] != '\0')
-			{
-				str_copy(m_Activity.state, pDisplayMap);
-			}
-		}
+		UpdateMapName(ServerInfo, pMapName);
 		m_Activity.party.size.current_size = ServerInfo.m_NumClients;
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		m_Activity.party.privacy = Registered ? DiscordActivityPartyPrivacy_Public : DiscordActivityPartyPrivacy_Private;
@@ -227,14 +259,7 @@ public:
 			str_copy(m_Activity.assets.small_text, pPlayerName);
 		}
 
-		if(m_ShowMap)
-		{
-			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
-			if(pDisplayMap[0] != '\0')
-			{
-				str_copy(m_Activity.state, pDisplayMap);
-			}
-		}
+		UpdateMapName(ServerInfo, pMapName);
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		m_UpdateActivity = true;
 	}
@@ -249,6 +274,16 @@ public:
 
 		m_Activity.party.size.current_size = Count;
 		m_UpdateActivity = true;
+	}
+
+	void UpdateMapName(const CServerInfo &ServerInfo, const char *pMapName)
+	{
+		if(m_ShowMap)
+		{
+			const char *pDisplayMap = (pMapName && pMapName[0] != '\0') ? pMapName : ServerInfo.m_aMap;
+			if(pDisplayMap[0] != '\0')
+				str_copy(m_Activity.state, pDisplayMap);
+		}
 	}
 
 	void UpdateServerIp(const CServerInfo &ServerInfo)

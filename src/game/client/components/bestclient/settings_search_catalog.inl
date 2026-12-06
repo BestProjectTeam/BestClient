@@ -160,7 +160,6 @@
 	{"Show spectator nicknames", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowSpectatorNames, nullptr},
 	{"Show vote percentage", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowVotePercentage, nullptr},
 	{"Display max FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcDisplayMaxFps, nullptr},
-	{"Bestclient discord rpc (restart requires)", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcDiscordRPC, nullptr},
 	{"Bind/Emote wheel scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcWheelScale, nullptr},
 	{"Scoreboard scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcScoreboardScale, nullptr},
 	{"UI scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_UiScale, nullptr},
@@ -250,6 +249,12 @@
 	{"Notify about saves on map", SETTINGS_NAV_LEAF_BC_OTHERS, "Chat QoL", &g_Config.m_BcNotifySavesOnMap, nullptr},
 
 	{"Twitch Chat", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcTwitchChatNick, nullptr},
+
+	{"Enable Discord RPC", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPC, nullptr},
+	{"Show nickname and skin in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowNick, &g_Config.m_BcDiscordRPC},
+	{"Show map and player count in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowMap, &g_Config.m_BcDiscordRPC},
+	{"Discord logo mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCModernLogo, &g_Config.m_BcDiscordRPC},
+	{"Discord logo style", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCLogoStyle, &g_Config.m_BcDiscordRPC},
 
 	{"Browser Utils", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcAutoServerListRefresh, nullptr},
 	{"Short EGO/KoG server name", SETTINGS_NAV_LEAF_BC_OTHERS, "Browser Utils", &g_Config.m_BcUseShortKogServerName, nullptr},
