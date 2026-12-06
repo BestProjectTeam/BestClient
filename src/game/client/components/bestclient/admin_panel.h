@@ -148,6 +148,8 @@ private:
 	CButtonContainer m_ForceUnpauseButton;
 	CButtonContainer m_SpectateButton;
 	CButtonContainer m_UnspectateButton;
+	CButtonContainer m_CheckButton;
+	CButtonContainer m_UncheckButton;
 	CButtonContainer m_TeleportButton;
 	CButtonContainer m_TeleportToPlayerButton;
 

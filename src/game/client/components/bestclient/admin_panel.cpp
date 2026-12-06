@@ -90,6 +90,10 @@ const char *ActionLabel(CAdminPanel::EAction Action)
 
 const char *DirectActionLabel(const char *pCommand, CButtonContainer *pButton, CButtonContainer *pVoteMuteButton, CButtonContainer *pTeleportButton, CButtonContainer *pTeleportToPlayerButton, CButtonContainer *pSpectateButton, CButtonContainer *pUnspectateButton)
 {
+	if(str_comp(pCommand, "check") == 0)
+		return Localize("Check");
+	if(str_comp(pCommand, "uncheck") == 0)
+		return Localize("Uncheck");
 	if(str_comp(pCommand, "unmuteid") == 0)
 		return Localize("Unmute");
 	if(pButton == pVoteMuteButton)
@@ -504,6 +508,8 @@ void CAdminPanel::RenderPlayerActions(CUIRect View)
 		int m_FallbackAuth;
 	};
 	SDirectAction aDirectActions[] = {
+		{&m_CheckButton, "check", AUTH_FALLBACK_HELPER},
+		{&m_UncheckButton, "uncheck", AUTH_FALLBACK_HELPER},
 		{&m_UnmuteButton, "unmuteid", AUTH_FALLBACK_HELPER},
 		{&m_VoteMuteButton, "vote_muteid", AUTH_FALLBACK_HELPER},
 		{&m_VoteUnmuteButton, "vote_unmuteid", AUTH_FALLBACK_HELPER},
@@ -527,7 +533,8 @@ void CAdminPanel::RenderPlayerActions(CUIRect View)
 
 		auto RenderDirect = [&](const SDirectAction &Action, CUIRect ButtonRect) {
 			bool Enabled = HasPlayer(m_SelectedClientId);
-			if(Enabled)
+			const bool IsChatCommand = Action.m_pButton == &m_CheckButton || Action.m_pButton == &m_UncheckButton;
+			if(Enabled && !IsChatCommand)
 			{
 				if(Action.m_pButton == &m_TeleportToPlayerButton)
 					Enabled = HasCommand("move_raw", Action.m_FallbackAuth) || HasCommand("tele", Action.m_FallbackAuth);
@@ -542,7 +549,9 @@ void CAdminPanel::RenderPlayerActions(CUIRect View)
 			{
 				char aCmd[128] = "";
 				const int LocalId = GameClient()->m_Snap.m_LocalClientId;
-				if(Action.m_pButton == &m_VoteMuteButton)
+				if(IsChatCommand)
+					str_format(aCmd, sizeof(aCmd), "/%s %s", Action.m_pCommand, GameClient()->m_aClients[m_SelectedClientId].m_aName);
+				else if(Action.m_pButton == &m_VoteMuteButton)
 					str_format(aCmd, sizeof(aCmd), "vote_muteid %d 600 %s", m_SelectedClientId, Localize("Muted by admin panel"));
 				else if(Action.m_pButton == &m_TeleportButton && LocalId >= 0)
 					str_format(aCmd, sizeof(aCmd), "tele %d %d", m_SelectedClientId, LocalId);
@@ -568,7 +577,12 @@ void CAdminPanel::RenderPlayerActions(CUIRect View)
 				else if(Action.m_pButton != &m_TeleportButton)
 					str_format(aCmd, sizeof(aCmd), "%s %d", Action.m_pCommand, m_SelectedClientId);
 				if(aCmd[0] != '\0')
-					Client()->Rcon(aCmd);
+				{
+					if(IsChatCommand)
+						GameClient()->m_Chat.SendChat(0, aCmd);
+					else
+						Client()->Rcon(aCmd);
+				}
 			}
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		};
