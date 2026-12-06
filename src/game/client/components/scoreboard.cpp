@@ -868,6 +868,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			else
 			{
 				CTeeRenderInfo TeeInfo = ClientData.m_RenderInfo;
+				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), pInfo->m_ClientId) ? Client()->LocalTime() : -1.0f; // bestclient
+				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size *= TeeSizeMod;
 				vec2 OffsetToMid;
 				CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &TeeInfo, OffsetToMid);

@@ -81,6 +81,8 @@ public:
 		m_Size = 1.0f;
 		m_GotAirJump = true;
 		m_TeeRenderFlags = 0;
+		m_EnchantmentTime = -1.0f; // bestclient
+		m_EnchantmentPreview = false; // bestclient
 		m_FeetFlipped = false;
 
 		for(auto &Sixup : m_aSixup)
@@ -131,6 +133,8 @@ public:
 	float m_Size;
 	bool m_GotAirJump;
 	int m_TeeRenderFlags;
+	float m_EnchantmentTime; // bestclient
+	bool m_EnchantmentPreview; // bestclient
 	bool m_FeetFlipped;
 
 	bool Valid() const

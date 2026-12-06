@@ -1957,6 +1957,130 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	CUIRect RightColumn = RightView;
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
 
+	{
+		static int s_Profile = 0;
+		static float s_aRevealPhase[2] = {};
+		const bool EnchantmentEnabled = g_Config.m_BcEnchantment != 0;
+		static float s_GlobalRevealPhase = 0.0f;
+		const int Profile = s_Profile;
+		const bool Weapon = Profile == 1;
+		int &Enabled = Weapon ? g_Config.m_BcEnchantmentWeapon : g_Config.m_BcEnchantmentSkin;
+		const float ChoiceHeight = LineSize + 2.0f;
+		const float PickerHeight = 25.0f;
+		const float SettingsHeight = 2 * ChoiceHeight + 5 * LineSize + 4 * MarginSmall + PickerHeight;
+		const float VisibleHeight = BCUiAnimations::ModuleReveal(s_aRevealPhase[Profile], Enabled, SettingsHeight, Client()->RenderFrameTime());
+		const float ProfileHeight = MarginSmall + ChoiceHeight + LineSize + VisibleHeight;
+		const float VisibleProfileHeight = BCUiAnimations::ModuleReveal(s_GlobalRevealPhase, EnchantmentEnabled, ProfileHeight, Client()->RenderFrameTime());
+		const float Height = 2 * LineSize + MarginSmall + VisibleProfileHeight;
+		CUIRect Block;
+		RightColumn.HSplitTop(Height, &Block, &RightColumn);
+		RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
+		CUIRect Background;
+		Block.Margin(-BlockPadding * 0.5f, &Background);
+		BestClientUiTheme::DrawUiBlock(&Background, IGraphics::CORNER_ALL, 10.0f);
+		BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcEnchantment, &Background);
+		Block.HSplitTop(LineSize, &Label, &Block);
+		CUIRect Reset;
+		Label.VSplitRight(LineSize + 8.0f, &Label, &Reset);
+		Label.VSplitRight(2.0f, &Label, nullptr);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+		Ui()->DoLabel(&Label, BcLocalize("Enchantment"), HeadlineFontSize, TEXTALIGN_ML);
+
+		int &Players = Weapon ? g_Config.m_BcEnchantmentWeaponPlayers : g_Config.m_BcEnchantmentPlayers;
+		int &Pattern = Weapon ? g_Config.m_BcEnchantmentWeaponPattern : g_Config.m_BcEnchantmentPattern;
+		unsigned &Color = Weapon ? g_Config.m_BcEnchantmentWeaponColor : g_Config.m_BcEnchantmentColor;
+		int &Density = Weapon ? g_Config.m_BcEnchantmentWeaponDensity : g_Config.m_BcEnchantmentDensity;
+		int &Angle = Weapon ? g_Config.m_BcEnchantmentWeaponAngle : g_Config.m_BcEnchantmentAngle;
+		int &Size = Weapon ? g_Config.m_BcEnchantmentWeaponSize : g_Config.m_BcEnchantmentSize;
+		int &Speed = Weapon ? g_Config.m_BcEnchantmentWeaponSpeed : g_Config.m_BcEnchantmentSpeed;
+		int &Blur = Weapon ? g_Config.m_BcEnchantmentWeaponBlur : g_Config.m_BcEnchantmentBlur;
+		static CButtonContainer s_ResetAppearance;
+		const bool ResetClicked = Ui()->DoButton_FontIcon(&s_ResetAppearance, FontIcon::ARROW_ROTATE_LEFT, 0, &Reset, BUTTONFLAG_LEFT);
+		GameClient()->m_Tooltips.DoToolTip(&s_ResetAppearance, &Reset, BcLocalize("Reset to defaults"));
+
+		Block.HSplitTop(MarginSmall, nullptr, &Block);
+		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcEnchantment, BcLocalize("Enable enchantment"), &g_Config.m_BcEnchantment, &Block, LineSize))
+			Ui()->ClosePopupMenus();
+		if(VisibleProfileHeight > 0.5f)
+		{
+			Ui()->ClipEnable(&Block);
+			Block.h = ProfileHeight;
+			const auto DrawChoices = [&](CUIRect Row, CButtonContainer *pButtons, const char *const *ppNames, int Count, int &Selected) {
+				const float Spacing = 2.0f;
+				const float Width = (Row.w - (Count - 1) * Spacing) / Count;
+				for(int i = 0; i < Count; ++i)
+				{
+					CUIRect Choice = Row;
+					Choice.x += i * (Width + Spacing);
+					Choice.w = Width;
+					Choice.HMargin(1.0f, &Choice);
+					const int Corners = i == 0 ? IGraphics::CORNER_L : i == Count - 1 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE;
+					if(DoButton_Menu(&pButtons[i], ppNames[i], Selected == i, &Choice, BUTTONFLAG_LEFT, nullptr, Corners, 5.0f, 0.0f))
+						Selected = i;
+				}
+			};
+
+			static CButtonContainer s_aProfiles[2];
+			const char *apProfiles[] = {BcLocalize("Skins"), BcLocalize("Weapons")};
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			CUIRect ProfileRow;
+			Block.HSplitTop(ChoiceHeight, &ProfileRow, &Block);
+			DrawChoices(ProfileRow, s_aProfiles, apProfiles, std::size(apProfiles), s_Profile);
+			if(DoButton_CheckBoxAutoVMarginAndSet(&Enabled, Weapon ? BcLocalize("Enchant weapon") : BcLocalize("Enchant skin"), &Enabled, &Block, LineSize))
+				Ui()->ClosePopupMenus();
+
+			if(VisibleHeight > 0.5f)
+			{
+				Ui()->ClipEnable(&Block);
+				Block.h = SettingsHeight;
+				Block.HSplitTop(MarginSmall, nullptr, &Block);
+				const auto DrawChoiceRow = [&](CButtonContainer *pButtons, const char *const *ppNames, int Count, int &Selected) {
+					CUIRect Row;
+					Block.HSplitTop(ChoiceHeight, &Row, &Block);
+					DrawChoices(Row, pButtons, ppNames, Count, Selected);
+				};
+
+				static CButtonContainer s_aaTargets[2][3];
+				const char *apTargets[] = {Localize("Me", "Enchantment"), Localize("Others", "Enchantment"), Localize("All", "Enchantment")};
+				Block.HSplitTop(MarginSmall, nullptr, &Block);
+				DrawChoiceRow(s_aaTargets[Profile], apTargets, std::size(apTargets), Players);
+				static CButtonContainer s_aaPatterns[2][4];
+				const char *apPatterns[] = {BcLocalize("Classic"), BcLocalize("Stripes"), BcLocalize("Waves"), BcLocalize("Sparks")};
+				Block.HSplitTop(MarginSmall, nullptr, &Block);
+				DrawChoiceRow(s_aaPatterns[Profile], apPatterns, std::size(apPatterns), Pattern);
+
+				static CButtonContainer s_aGlintColor[2];
+				Block.HSplitTop(MarginSmall, nullptr, &Block);
+				DoLine_ColorPicker(&s_aGlintColor[Profile], 25.0f, 13.0f, 0.0f, &Block, BcLocalize("Glint color"), &Color, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::BcEnchantmentColor, true)), false, nullptr, true);
+				Block.HSplitTop(LineSize, &Button, &Block);
+				Ui()->DoScrollbarOption(&Density, &Density, &Button, BcLocalize("Pattern density"), 1, 4);
+				Block.HSplitTop(LineSize, &Button, &Block);
+				Ui()->DoScrollbarOption(&Angle, &Angle, &Button, BcLocalize("Pattern angle"), 0, 180, &CUi::ms_LinearScrollbarScale, 0, "°");
+				Block.HSplitTop(LineSize, &Button, &Block);
+				Ui()->DoScrollbarOption(&Size, &Size, &Button, BcLocalize("Pattern size"), 50, 180, &CUi::ms_LinearScrollbarScale, 0, "%");
+				Block.HSplitTop(LineSize, &Button, &Block);
+				Ui()->DoScrollbarOption(&Speed, &Speed, &Button, BcLocalize("Glint speed"), 0, 200, &CUi::ms_LinearScrollbarScale, 0, "%");
+				Block.HSplitTop(LineSize, &Button, &Block);
+				Ui()->DoScrollbarOption(&Blur, &Blur, &Button, BcLocalize("Glint blur"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+				Ui()->ClipDisable();
+			}
+			Ui()->ClipDisable();
+		}
+		if(ResetClicked)
+		{
+			Enabled = Weapon ? DefaultConfig::BcEnchantmentWeapon : DefaultConfig::BcEnchantmentSkin;
+			Players = DefaultConfig::BcEnchantmentPlayers;
+			Color = DefaultConfig::BcEnchantmentColor;
+			Pattern = DefaultConfig::BcEnchantmentPattern;
+			Density = DefaultConfig::BcEnchantmentDensity;
+			Angle = DefaultConfig::BcEnchantmentAngle;
+			Size = DefaultConfig::BcEnchantmentSize;
+			Speed = DefaultConfig::BcEnchantmentSpeed;
+			Blur = DefaultConfig::BcEnchantmentBlur;
+			Ui()->ClosePopupMenus();
+		}
+	}
+
 	const bool NewUiExpanded = g_Config.m_BcMenuUiStyle != 0;
 	const bool TabOptionExpanded = NewUiExpanded && g_Config.m_BcMenuUiNewTabOption != 0;
 	const float ColorPickerLineSize = 25.0f;

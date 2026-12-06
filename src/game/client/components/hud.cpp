@@ -20,6 +20,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/bestclient.h> // bestclient
 #include <game/client/components/bestclient/corner_indicator.h> // bestclient
 #include <game/client/components/bestclient/cursor_trail.h> // bestclient
 #include <game/client/components/bestclient/gradient.h> // bestclient
@@ -359,6 +360,8 @@ void CHud::RenderScoreHud(bool ForcePreview)
 						pName);
 
 					CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+					TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
+					TeeInfo.m_EnchantmentPreview = true; // bestclient
 					TeeInfo.m_Size = ScoreSingleBoxHeight;
 					const CAnimState *pIdleState = CAnimState::GetIdle();
 					vec2 OffsetToMid;
@@ -472,6 +475,8 @@ void CHud::RenderScoreHud(bool ForcePreview)
 					pName);
 
 				CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
+				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size = ScoreSingleBoxHeight;
 				const CAnimState *pIdleState = CAnimState::GetIdle();
 				vec2 OffsetToMid;

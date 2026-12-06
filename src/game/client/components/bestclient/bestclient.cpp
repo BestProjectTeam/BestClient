@@ -46,6 +46,200 @@
 
 static const int FROZEN_SKIN_MAX_DARKEN = 70;
 
+bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon)
+{
+	if(!g_Config.m_BcEnchantment || ClientId < 0 || !(Weapon ? g_Config.m_BcEnchantmentWeapon : g_Config.m_BcEnchantmentSkin))
+		return false;
+	const int Players = Weapon ? g_Config.m_BcEnchantmentWeaponPlayers : g_Config.m_BcEnchantmentPlayers;
+	const bool Local = ClientId == pGameClient->m_Snap.m_LocalClientId;
+	return Players == 2 || Local == (Players == 0);
+}
+
+void BestClientSetSkinPreview(CTeeRenderInfo &Info, float Time)
+{
+	Info.m_EnchantmentTime = g_Config.m_BcEnchantment && g_Config.m_BcEnchantmentSkin ? Time : -1.0f;
+	Info.m_EnchantmentPreview = true;
+}
+
+namespace
+{
+constexpr int GLINT_GRID = 20;
+
+float GlintTile(vec2 Pos)
+{
+	static constexpr char s_aaTile[][9] = {
+		"12000463",
+		"45000133",
+		"36400001",
+		"01472000",
+		"00143003",
+		"20001251",
+		"43000173",
+		"16200015",
+	};
+	const int X = static_cast<int>(std::floor(Pos.x));
+	const int Y = static_cast<int>(std::floor(Pos.y));
+	const auto Sample = [&](int Dx, int Dy) {
+		return (s_aaTile[(Y + Dy) & 7][(X + Dx) & 7] - '0') / 7.0f;
+	};
+	const float Fx = Pos.x - X, Fy = Pos.y - Y;
+	return mix(mix(Sample(0, 0), Sample(1, 0), Fx), mix(Sample(0, 1), Sample(1, 1), Fx), Fy);
+}
+
+float GlintCoverage(vec2 Pos, float Time, float Size, int Pattern)
+{
+	switch(Pattern)
+	{
+	case 0:
+	{
+		const float Base = GlintTile(vec2(Pos.x * 5.0f + Time, Pos.y * 8.0f - Time * 1.5f));
+		const float Flecks = GlintTile(vec2(-Pos.y * 9.0f + Time * 1.75f, Pos.x * 6.0f + Time * 0.75f));
+		const float Grain = Base * 0.75f + Flecks * 0.48f;
+		return std::clamp((Grain - 0.19f / Size) * 1.7f, 0.0f, 1.0f);
+	}
+	case 3:
+	{
+		Pos.x -= Time * 0.15f;
+		const float CellY = std::floor(Pos.y);
+		Pos.x += CellY * 0.381966f;
+		const float CellX = std::floor(Pos.x);
+		const float X = std::abs(Pos.x - CellX - 0.5f);
+		const float Y = std::abs(Pos.y - CellY - 0.5f);
+		const float Twinkle = 0.76f + 0.24f * std::cos(Time * 1.8f + CellX * 2.4f + CellY * 1.9f);
+		const float Radius = Size * Twinkle * 0.35f;
+		return Twinkle * std::max(0.0f, 1.0f - (std::max(X, Y) + 2.8f * std::min(X, Y)) / Radius);
+	}
+	default:
+	{
+		float Phase = Pos.y - Time * 0.22f;
+		if(Pattern == 2)
+			Phase += 0.19f * std::sin(Pos.x * pi * 2.0f + Time * 0.6f);
+		return std::max(0.0f, 1.0f - std::abs(Phase - std::round(Phase)) / (0.20f * Size));
+	}
+	}
+}
+
+struct SGlintPattern
+{
+	float m_aaCoverage[GLINT_GRID + 1][GLINT_GRID + 1];
+	float m_Time = -1.0f;
+	int m_Pattern = -1;
+	int m_Angle = -1;
+	int m_Size = -1;
+	int m_Density = -1;
+	int m_Blur = -1;
+
+	void Update(float Time, int Pattern, int Angle, int Size, int Density, int Blur)
+	{
+		if(m_Time == Time && m_Pattern == Pattern && m_Angle == Angle && m_Size == Size && m_Density == Density && m_Blur == Blur)
+			return;
+		m_Time = Time;
+		m_Pattern = Pattern;
+		m_Angle = Angle;
+		m_Size = Size;
+		m_Density = Density;
+		m_Blur = Blur;
+		const vec2 Along = direction(m_Angle * pi / 180.0f);
+		const vec2 Across(-Along.y, Along.x);
+		for(int Y = 0; Y <= GLINT_GRID; ++Y)
+		{
+			for(int X = 0; X <= GLINT_GRID; ++X)
+			{
+				const vec2 Offset = (vec2(X, Y) / (float)GLINT_GRID - vec2(0.5f, 0.5f)) * (float)m_Density;
+				m_aaCoverage[Y][X] = GlintCoverage(vec2(dot(Offset, Along), dot(Offset, Across)), Time, m_Size / 100.0f, m_Pattern);
+			}
+		}
+		if(Blur == 0)
+			return;
+
+		float aaHorizontal[GLINT_GRID + 1][GLINT_GRID + 1] = {};
+		for(int Y = 0; Y <= GLINT_GRID; ++Y)
+		{
+			for(int X = 0; X <= GLINT_GRID; ++X)
+			{
+				for(int Dx = -2; Dx <= 2; ++Dx)
+					aaHorizontal[Y][X] += m_aaCoverage[Y][std::clamp(X + Dx, 0, GLINT_GRID)] * (3 - std::abs(Dx));
+			}
+		}
+		const float Strength = Blur / 100.0f;
+		for(int Y = 0; Y <= GLINT_GRID; ++Y)
+		{
+			for(int X = 0; X <= GLINT_GRID; ++X)
+			{
+				float Sum = 0.0f;
+				for(int Dy = -2; Dy <= 2; ++Dy)
+					Sum += aaHorizontal[std::clamp(Y + Dy, 0, GLINT_GRID)][X] * (3 - std::abs(Dy));
+				m_aaCoverage[Y][X] = mix(m_aaCoverage[Y][X], Sum / 81.0f, Strength);
+			}
+		}
+	}
+};
+}
+
+void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Angle, float Time, float Alpha, int Flip, const CDataSprite *pSprite, bool Weapon, bool Preview)
+{
+	if(!Weapon && !g_Config.m_BcEnchantmentSkin)
+		return;
+	vec2 UvMin(0.0f, 0.0f), UvMax(1.0f, 1.0f);
+	if(pSprite)
+	{
+		const vec2 Grid(pSprite->m_pSet->m_Gridx, pSprite->m_pSet->m_Gridy);
+		constexpr float Inset = 0.5f / 32.0f;
+		UvMin = vec2(pSprite->m_X + Inset, pSprite->m_Y + Inset) / Grid;
+		UvMax = vec2(pSprite->m_X + pSprite->m_W - Inset, pSprite->m_Y + pSprite->m_H - Inset) / Grid;
+	}
+	if(Flip & IGraphics::SPRITE_FLAG_FLIP_X)
+		std::swap(UvMin.x, UvMax.x);
+	if(Flip & IGraphics::SPRITE_FLAG_FLIP_Y)
+		std::swap(UvMin.y, UvMax.y);
+
+	const ColorRGBA Tint = color_cast<ColorRGBA>(ColorHSLA(Weapon ? g_Config.m_BcEnchantmentWeaponColor : g_Config.m_BcEnchantmentColor, true)).WithMultipliedAlpha(Alpha);
+	if(Tint.a <= 0.0f)
+		return;
+	static SGlintPattern s_aPatterns[2];
+	SGlintPattern &Pattern = s_aPatterns[Weapon];
+	const int Speed = Weapon ? g_Config.m_BcEnchantmentWeaponSpeed : g_Config.m_BcEnchantmentSpeed;
+	const int Density = Weapon ? g_Config.m_BcEnchantmentWeaponDensity : g_Config.m_BcEnchantmentDensity;
+	Pattern.Update(Time * (Speed / 100.0f),
+		Weapon ? g_Config.m_BcEnchantmentWeaponPattern : g_Config.m_BcEnchantmentPattern,
+		Weapon ? g_Config.m_BcEnchantmentWeaponAngle : g_Config.m_BcEnchantmentAngle,
+		Weapon ? g_Config.m_BcEnchantmentWeaponSize : g_Config.m_BcEnchantmentSize,
+		Density, Weapon ? g_Config.m_BcEnchantmentWeaponBlur : g_Config.m_BcEnchantmentBlur);
+	const vec2 Axis = direction(Angle);
+	const int PreviewStride = Preview ? (Density <= 2 && Pattern.m_Pattern != 3 ? 4 : 2) : 1;
+	const int StrideX = std::max(PreviewStride, Size.x <= 32.0f && Density <= 2 ? 2 : 1);
+	const int StrideY = std::max(PreviewStride, Size.y <= 32.0f && Density <= 2 ? 2 : 1);
+	const vec2 Grid(GLINT_GRID / StrideX, GLINT_GRID / StrideY);
+	const vec2 StepX = Axis * (Size.x / Grid.x);
+	const vec2 StepY = vec2(-Axis.y, Axis.x) * (Size.y / Grid.y);
+	const vec2 Origin = Center - (StepX * Grid.x + StepY * Grid.y) * 0.5f;
+	const vec2 UvStep = (UvMax - UvMin) / Grid;
+
+	pGraphics->QuadsBegin();
+	for(int Y = 0; Y < GLINT_GRID; Y += StrideY)
+	{
+		const float Row = (float)(Y / StrideY);
+		const vec2 RowStart = Origin + StepY * Row;
+		for(int X = 0; X < GLINT_GRID; X += StrideX)
+		{
+			const float *pTop = &Pattern.m_aaCoverage[Y][X];
+			const float *pBottom = &Pattern.m_aaCoverage[Y + StrideY][X];
+			if(std::max({pTop[0], pTop[StrideX], pBottom[0], pBottom[StrideX]}) < 0.025f)
+				continue;
+			const float Column = (float)(X / StrideX);
+			const vec2 TopLeft = RowStart + StepX * Column;
+			const vec2 Uv = UvMin + UvStep * vec2(Column, Row);
+			pGraphics->QuadsSetSubsetFree(Uv.x, Uv.y, Uv.x + UvStep.x, Uv.y, Uv.x, Uv.y + UvStep.y, Uv.x + UvStep.x, Uv.y + UvStep.y);
+			pGraphics->SetColor4(Tint.WithMultipliedAlpha(pTop[0]), Tint.WithMultipliedAlpha(pTop[StrideX]), Tint.WithMultipliedAlpha(pBottom[StrideX]), Tint.WithMultipliedAlpha(pBottom[0]));
+			const IGraphics::CFreeformItem Cell(TopLeft, TopLeft + StepX, TopLeft + StepY, TopLeft + StepX + StepY);
+			pGraphics->QuadsDrawFreeform(&Cell, 1);
+		}
+	}
+	pGraphics->QuadsEnd();
+	pGraphics->QuadsSetRotation(Angle);
+	pGraphics->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+}
+
 #if defined(CONF_FAMILY_WINDOWS)
 extern "C" __declspec(dllimport) int __stdcall CloseHandle(void *Handle);
 #endif

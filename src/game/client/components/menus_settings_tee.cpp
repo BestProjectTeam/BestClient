@@ -12,6 +12,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/bestclient.h> // bestclient
 #include <game/client/components/console.h>
 #include <game/client/components/emoticon.h>
 #include <game/client/components/skins.h>
@@ -298,6 +299,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		const float InteractionDistance = 20.0f;
 		const vec2 TeeDirection = Distance < InteractionDistance ? normalize(vec2(DeltaPosition.x, std::max(DeltaPosition.y, 0.5f))) : normalize(DeltaPosition);
 		const int TeeEmote = *pEmote;
+		BestClientSetSkinPreview(OwnSkinInfo, Client()->LocalTime()); // bestclient
 		RenderTools()->RenderTee(CAnimState::GetIdle(), &OwnSkinInfo, TeeEmote, TeeDirection, TeeRenderPos);
 		static char s_InteractiveTeeButtonId;
 		if(Ui()->DoButtonLogic(&s_InteractiveTeeButtonId, 0, &TeePreview, BUTTONFLAG_LEFT))
@@ -509,6 +511,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			vec2 OffsetToMid;
 			CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Info, OffsetToMid);
 			const vec2 TeeRenderPos = vec2(Button.x + Button.w / 2.0f, Button.y + Button.h / 2 + OffsetToMid.y);
+			BestClientSetSkinPreview(Info, Client()->LocalTime()); // bestclient
 			RenderTools()->RenderTee(CAnimState::GetIdle(), &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos);
 		}
 

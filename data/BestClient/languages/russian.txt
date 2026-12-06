@@ -2329,3 +2329,71 @@ Couldn't parse releases
 [BestClient]
 GitHub rate limit reached
 == Лимит запросов GitHub
+
+[BestClient]
+Enchantment
+== Зачарование
+
+[BestClient]
+Enable enchantment
+== Включить зачарование
+
+[BestClient]
+Enchant skin
+== На скин
+
+[BestClient]
+Enchant weapon
+== На оружие
+
+[BestClient]
+Waves
+== Волны
+
+[BestClient]
+Glint color
+== Цвет перелива
+
+[BestClient]
+Pattern density
+== Плотность узора
+
+[BestClient]
+Pattern angle
+== Угол узора
+
+[BestClient]
+Pattern size
+== Размер элементов
+
+[BestClient]
+Glint speed
+== Скорость перелива
+
+[BestClient]
+Skins
+== Скины
+
+[BestClient]
+Weapons
+== Оружие
+
+[BestClient]
+Stripes
+== Полосы
+
+[BestClient]
+Glint blur
+== Размытие перелива
+
+[Enchantment]
+Me
+== Я
+
+[Enchantment]
+Others
+== Другие
+
+[Enchantment]
+All
+== Все

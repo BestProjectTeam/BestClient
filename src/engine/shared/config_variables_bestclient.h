@@ -154,6 +154,27 @@ MACRO_CONFIG_INT(BcFastActions, bc_fast_actions, 1, 0, 1, CFGFLAG_CLIENT | CFGFL
 MACRO_CONFIG_INT(BcSnapTap, bc_snap_tap, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Snap Tap for opposite left/right inputs")
 MACRO_CONFIG_INT(BcSnapTapDelay, bc_snap_tap_delay, 0, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Snap Tap direction switch delay in milliseconds (0 = off)")
 
+// Enchantment
+MACRO_CONFIG_INT(BcEnchantment, bc_enchantment, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable enchantment glint")
+MACRO_CONFIG_INT(BcEnchantmentSkin, bc_enchantment_skin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchant player skins")
+MACRO_CONFIG_INT(BcEnchantmentWeapon, bc_enchantment_weapon, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchant held weapons")
+MACRO_CONFIG_INT(BcEnchantmentPlayers, bc_enchantment_players, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchantment targets (0: self, 1: other players, 2: all players)")
+MACRO_CONFIG_COL(BcEnchantmentColor, bc_enchantment_color, 0xFFB8DBA5U, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Enchantment tint and opacity")
+MACRO_CONFIG_INT(BcEnchantmentPattern, bc_enchantment_pattern, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint pattern (0: classic, 1: stripes, 2: waves, 3: sparks)")
+MACRO_CONFIG_INT(BcEnchantmentDensity, bc_enchantment_density, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern repeats across a sprite")
+MACRO_CONFIG_INT(BcEnchantmentAngle, bc_enchantment_angle, 35, 0, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern angle in degrees")
+MACRO_CONFIG_INT(BcEnchantmentSize, bc_enchantment_size, 100, 50, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint stroke width or spark size in percent")
+MACRO_CONFIG_INT(BcEnchantmentSpeed, bc_enchantment_speed, 100, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint animation speed in percent")
+MACRO_CONFIG_INT(BcEnchantmentWeaponPlayers, bc_enchantment_weapon_players, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enchantment targets (0: self, 1: other players, 2: all players)")
+MACRO_CONFIG_COL(BcEnchantmentWeaponColor, bc_enchantment_weapon_color, 0xFFB8DBA5U, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Enchantment tint and opacity")
+MACRO_CONFIG_INT(BcEnchantmentWeaponPattern, bc_enchantment_weapon_pattern, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint pattern (0: classic, 1: stripes, 2: waves, 3: sparks)")
+MACRO_CONFIG_INT(BcEnchantmentWeaponDensity, bc_enchantment_weapon_density, 2, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern repeats across a sprite")
+MACRO_CONFIG_INT(BcEnchantmentWeaponAngle, bc_enchantment_weapon_angle, 35, 0, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pattern angle in degrees")
+MACRO_CONFIG_INT(BcEnchantmentWeaponSize, bc_enchantment_weapon_size, 100, 50, 180, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint stroke width or spark size in percent")
+MACRO_CONFIG_INT(BcEnchantmentWeaponSpeed, bc_enchantment_weapon_speed, 100, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glint animation speed in percent")
+MACRO_CONFIG_INT(BcEnchantmentBlur, bc_enchantment_blur, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Skin glint blur strength")
+MACRO_CONFIG_INT(BcEnchantmentWeaponBlur, bc_enchantment_weapon_blur, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Weapon glint blur strength")
+
 // Jelly tee
 MACRO_CONFIG_INT(BcJellyTee, bc_jelly_tee, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable jelly tee deformation")
 MACRO_CONFIG_INT(BcJellyTeeOthers, bc_jelly_tee_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply jelly tee deformation to other players")

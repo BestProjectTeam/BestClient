@@ -32,6 +32,12 @@ bool BestClientShouldMuteOthersAirJumpSound(bool MuteEnabled, bool IsOtherPlayer
 bool BestClientIsLocalHammerHitEvent(vec2 HitPos, bool LocalJustFired, vec2 LocalPos, float Radius = BESTCLIENT_LOCAL_HAMMER_HIT_RADIUS);
 
 class CGameClient;
+class IGraphics;
+struct CDataSprite;
+bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon = false);
+void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Angle, float Time, float Alpha, int Flip = 0, const CDataSprite *pSprite = nullptr, bool Weapon = false, bool Preview = false);
+void BestClientSetSkinPreview(CTeeRenderInfo &Info, float Time);
+
 void BestClientPlayAirJump(CGameClient *pGameClient, int ClientId, vec2 Pos, float Alpha, float Volume);
 void BestClientPlayHammerHit(CGameClient *pGameClient, vec2 Pos, float Alpha, float Volume, int ClientId);
 
