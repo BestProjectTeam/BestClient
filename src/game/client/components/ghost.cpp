@@ -317,7 +317,7 @@ void CGhost::OnRender()
 
 	int PlaybackTick = Client()->PredGameTick(g_Config.m_ClDummy) - m_StartRenderTick;
 
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 
 	// 200x200 box around the player
 	ScreenRect.Expand(100.0f);

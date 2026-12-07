@@ -237,7 +237,7 @@ void C3DParticles::OnRender()
 	const float Depth = std::clamp((float)g_Config.m_Bc3dParticlesDepth, 10.0f, 1000.0f);
 	const float BaseAlpha = std::clamp(g_Config.m_Bc3dParticlesAlpha / 100.0f, 0.0f, 1.0f);
 
-	const CScreenRect ScreenRect = Graphics()->GetScreen();
+	const CScreenRect ScreenRect = Graphics()->GetScreenBounds();
 	const float ScreenMinX = std::min(ScreenRect.m_TopLeft.x, ScreenRect.m_BottomRight.x);
 	const float ScreenMaxX = std::max(ScreenRect.m_TopLeft.x, ScreenRect.m_BottomRight.x);
 	const float ScreenMinY = std::min(ScreenRect.m_TopLeft.y, ScreenRect.m_BottomRight.y);

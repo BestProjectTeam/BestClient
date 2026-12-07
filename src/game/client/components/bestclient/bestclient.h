@@ -6,6 +6,7 @@
 #include <base/vmath.h>
 
 #include <engine/client/enums.h>
+#include <engine/graphics.h>
 
 #include <game/client/component.h>
 #include <game/teamscore.h>
@@ -63,6 +64,9 @@ class CBestClient : public CComponent
 	float m_HudMaxFpsWindow = 0.0f;
 	float m_HudMaxFpsShortest = 1.0f;
 	int m_HudMaxFps = 1;
+	int m_DynamicCameraClientId = -1;
+	float m_DynamicCameraAngle = 0.0f;
+	SScreenRotation m_DynamicCameraRotation;
 
 	void UpdateFindHours();
 	void ResetFindHours();
@@ -93,6 +97,10 @@ public:
 	void UpdateAutoTeamLock();
 	void UpdateSpecMovedNotify();
 	void RenderSpecMovedNotify();
+	void UpdateDynamicCamera();
+	void PrepareDynamicCamera(const CComponent *pComponent);
+	vec2 DynamicCameraCursorPosition(const CScreenRect &Screen, vec2 Target) const;
+	const SScreenRotation &DynamicCameraRotation() const { return m_DynamicCameraRotation; }
 
 	void OnClientNameChanged(int ClientId, const char *pNewName, const char *pNewClan);
 	bool IsChatMutedByNamePart(int ClientId, int Team) const;

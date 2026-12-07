@@ -196,6 +196,7 @@ public:
 		int m_Texture;
 		SPoint m_ScreenTL;
 		SPoint m_ScreenBR;
+		SScreenRotation m_ScreenRotation; // bestclient
 
 		// clip
 		bool m_ClipEnable;
@@ -939,7 +940,9 @@ public:
 	const TTwGraphicsGpuList &GetGpus() const override;
 
 	void MapScreen(const CScreenRect &ScreenRect) override;
+	void SetScreenRotation(const SScreenRotation &Rotation) override; // bestclient
 	CScreenRect GetScreen() const override;
+	CScreenRect GetScreenBounds() const override; // bestclient
 
 	void LinesBegin() override;
 	void LinesEnd() override;

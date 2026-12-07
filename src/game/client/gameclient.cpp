@@ -979,6 +979,8 @@ void CGameClient::OnRender()
 	if(ChatMouseUiActive)
 		Ui()->Update();
 	m_AspectRatio.BeginFrame();
+	m_BestClient.UpdateDynamicCamera();
+	const bool DynamicCameraActive = m_BestClient.DynamicCameraRotation().Active();
 	// bestclient
 
 	// render all systems
@@ -991,6 +993,8 @@ void CGameClient::OnRender()
 		{
 			const int64_t TimeStart = time_get_nanoseconds().count();
 			m_AspectRatio.PrepareComponent(pComponent);
+			if(DynamicCameraActive)
+				m_BestClient.PrepareDynamicCamera(pComponent);
 			pComponent->OnRender();
 			const int64_t TimeDelta = time_get_nanoseconds().count() - TimeStart;
 			bool MissingName = false;
@@ -1015,6 +1019,8 @@ void CGameClient::OnRender()
 		for(auto &pComponent : m_vpAll)
 		{
 			m_AspectRatio.PrepareComponent(pComponent);
+			if(DynamicCameraActive)
+				m_BestClient.PrepareDynamicCamera(pComponent);
 			pComponent->OnRender();
 		}
 	}

@@ -739,6 +739,7 @@ void CHud::RenderCursor()
 	}
 
 	// bestclient
+	TargetPos = GameClient()->m_BestClient.DynamicCameraCursorPosition(ScreenRect, TargetPos);
 	GameClient()->m_CursorTrail.Render(TargetPos, Scale, Alpha, CurWeapon, m_HudQuadContainerIndex, m_aCursorOffset);
 	// bestclient
 

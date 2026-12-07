@@ -178,6 +178,7 @@ void COptimizer::RenderFpsFogRect()
 	const vec2 BL{Center.x - m_HalfW, Center.y + m_HalfH};
 
 	Graphics()->TextureClear();
+	Graphics()->SetScreenRotation(GameClient()->m_BestClient.DynamicCameraRotation());
 	Graphics()->LinesBegin();
 	Graphics()->SetColor(1.0f, 0.65f, 0.05f, 0.8f);
 	const IGraphics::CLineItem aLines[] = {
@@ -188,5 +189,6 @@ void COptimizer::RenderFpsFogRect()
 	};
 	Graphics()->LinesDraw(aLines, std::size(aLines));
 	Graphics()->LinesEnd();
+	Graphics()->SetScreenRotation({});
 	Graphics()->MapScreen(PrevScreen);
 }

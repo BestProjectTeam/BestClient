@@ -1290,7 +1290,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	// bestclient
 
 	// Get screen edges to avoid rendering offscreen
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 
 	// Assume that the name plate fits into a 800x800 box placed directly above the tee
 	ScreenRect.m_TopLeft.x -= 400;

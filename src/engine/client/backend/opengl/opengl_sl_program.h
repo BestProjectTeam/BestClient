@@ -14,6 +14,7 @@
 #include <base/vmath.h>
 
 #include <engine/client/graphics_defines.h>
+#include <engine/graphics.h> // bestclient
 
 class CGLSL;
 
@@ -68,6 +69,7 @@ public:
 	int m_LastIsTextured;
 	vec2 m_LastScreenTL;
 	vec2 m_LastScreenBR;
+	SScreenRotation m_LastScreenRotation; // bestclient
 };
 
 class CGLSLTextProgram : public CGLSLTWProgram

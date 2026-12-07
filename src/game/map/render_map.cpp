@@ -450,10 +450,13 @@ void CRenderMap::RenderTileRectangle(int RectX, int RectY, int RectW, int RectH,
 		Graphics()->QuadsBegin();
 	Graphics()->SetColor(Color);
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
+	// bestclient
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 
 	// adjust the texture shift according to mipmap level
 	float TexSize = 1024.0f;
@@ -609,10 +612,13 @@ void CRenderMap::RenderTilemap(CTile *pTiles, int w, int h, float Scale, ColorRG
 
 	const bool ExtendTiles = (RenderFlags & TILERENDERFLAG_EXTEND) != 0;
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
+	// bestclient
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 	if(!ExtendTiles)
 	{
 		StartY = std::max(0, StartY);
@@ -749,6 +755,15 @@ void CRenderMap::RenderTilemap(CTile *pTiles, int w, int h, float Scale, ColorRG
 	Graphics()->MapScreen(ScreenRect);
 }
 
+// bestclient
+static bool ShouldRenderTileOverlay(const IGraphics &Graphics, const CScreenRect &ScreenRect, float Scale)
+{
+	const int TilesX = (int)(ScreenRect.m_BottomRight.x / Scale) - (int)(ScreenRect.m_TopLeft.x / Scale) + 2;
+	const int TilesY = (int)(ScreenRect.m_BottomRight.y / Scale) - (int)(ScreenRect.m_TopLeft.y / Scale) + 2;
+	return TilesX <= Graphics.ScreenWidth() / g_Config.m_GfxTextOverlay && TilesY <= Graphics.ScreenHeight() / g_Config.m_GfxTextOverlay;
+}
+// bestclient
+
 void CRenderMap::RenderTeleOverlay(CTeleTile *pTele, int w, int h, float Scale, int OverlayRenderFlag, float Alpha)
 {
 	if(!(OverlayRenderFlag & OVERLAYRENDERFLAG_TEXT))
@@ -756,12 +771,16 @@ void CRenderMap::RenderTeleOverlay(CTeleTile *pTele, int w, int h, float Scale, 
 
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
-	if(EndX - StartX > Graphics()->ScreenWidth() / g_Config.m_GfxTextOverlay || EndY - StartY > Graphics()->ScreenHeight() / g_Config.m_GfxTextOverlay)
-		return; // its useless to render text at this distance
+	// bestclient
+	if(!ShouldRenderTileOverlay(*Graphics(), ScreenRect, Scale))
+		return;
+
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 
 	StartY = std::max(0, StartY);
 	StartX = std::max(0, StartX);
@@ -799,12 +818,16 @@ void CRenderMap::RenderSpeedupOverlay(CSpeedupTile *pSpeedup, int w, int h, floa
 {
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
-	if(EndX - StartX > Graphics()->ScreenWidth() / g_Config.m_GfxTextOverlay || EndY - StartY > Graphics()->ScreenHeight() / g_Config.m_GfxTextOverlay)
-		return; // its useless to render text at this distance
+	// bestclient
+	if(!ShouldRenderTileOverlay(*Graphics(), ScreenRect, Scale))
+		return;
+
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 
 	StartY = std::max(0, StartY);
 	StartX = std::max(0, StartX);
@@ -880,12 +903,16 @@ void CRenderMap::RenderSwitchOverlay(CSwitchTile *pSwitch, int w, int h, float S
 
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
-	if(EndX - StartX > Graphics()->ScreenWidth() / g_Config.m_GfxTextOverlay || EndY - StartY > Graphics()->ScreenHeight() / g_Config.m_GfxTextOverlay)
-		return; // its useless to render text at this distance
+	// bestclient
+	if(!ShouldRenderTileOverlay(*Graphics(), ScreenRect, Scale))
+		return;
+
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 
 	StartY = std::max(0, StartY);
 	StartX = std::max(0, StartX);
@@ -929,12 +956,16 @@ void CRenderMap::RenderTuneOverlay(CTuneTile *pTune, int w, int h, float Scale, 
 
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
-	if(EndX - StartX > Graphics()->ScreenWidth() / g_Config.m_GfxTextOverlay || EndY - StartY > Graphics()->ScreenHeight() / g_Config.m_GfxTextOverlay)
-		return; // its useless to render text at this distance
+	// bestclient
+	if(!ShouldRenderTileOverlay(*Graphics(), ScreenRect, Scale))
+		return;
+
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 
 	StartY = std::max(0, StartY);
 	StartX = std::max(0, StartX);
@@ -985,10 +1016,13 @@ void CRenderMap::RenderTelemap(CTeleTile *pTele, int w, int h, float Scale, Colo
 
 	bool ExtendTiles = (RenderFlags & TILERENDERFLAG_EXTEND) != 0;
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
+	// bestclient
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 	if(!ExtendTiles)
 	{
 		StartY = std::max(0, StartY);
@@ -1099,10 +1133,13 @@ void CRenderMap::RenderSwitchmap(CSwitchTile *pSwitchTile, int w, int h, float S
 
 	bool ExtendTiles = (RenderFlags & TILERENDERFLAG_EXTEND) != 0;
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
+	// bestclient
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 	if(!ExtendTiles)
 	{
 		StartY = std::max(0, StartY);
@@ -1256,10 +1293,13 @@ void CRenderMap::RenderTunemap(CTuneTile *pTune, int w, int h, float Scale, Colo
 
 	bool ExtendTiles = (RenderFlags & TILERENDERFLAG_EXTEND) != 0;
 
-	int StartY = (int)(ScreenRect.m_TopLeft.y / Scale) - 1;
-	int StartX = (int)(ScreenRect.m_TopLeft.x / Scale) - 1;
-	int EndY = (int)(ScreenRect.m_BottomRight.y / Scale) + 1;
-	int EndX = (int)(ScreenRect.m_BottomRight.x / Scale) + 1;
+	// bestclient
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds();
+	int StartY = (int)(ScreenBounds.m_TopLeft.y / Scale) - 1;
+	int StartX = (int)(ScreenBounds.m_TopLeft.x / Scale) - 1;
+	int EndY = (int)(ScreenBounds.m_BottomRight.y / Scale) + 1;
+	int EndX = (int)(ScreenBounds.m_BottomRight.x / Scale) + 1;
+	// bestclient
 	if(!ExtendTiles)
 	{
 		StartY = std::max(0, StartY);

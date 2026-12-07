@@ -129,6 +129,24 @@ CGraphics_Threaded::CGraphics_Threaded()
 
 void CGraphics_Threaded::ClipEnable(int x, int y, int w, int h)
 {
+	// bestclient
+	const SScreenRotation &Rotation = m_State.m_ScreenRotation;
+	if(Rotation.Active() && w > 0 && h > 0 && ScreenWidth() > 0 && ScreenHeight() > 0)
+	{
+		const vec2 ScreenSize((float)ScreenWidth(), (float)ScreenHeight());
+		const vec2 HalfExtents = vec2((float)w, (float)h) / ScreenSize;
+		const vec2 Center = vec2(2.0f * x + w, 2.0f * y + h) / ScreenSize - vec2(1.0f, 1.0f);
+		const vec2 RotatedCenter = Rotation.Apply(Center);
+		const vec2 RotatedExtents = Rotation.BoundsHalfExtents(HalfExtents);
+		const vec2 TopLeft = (RotatedCenter - RotatedExtents + vec2(1.0f, 1.0f)) * ScreenSize * 0.5f;
+		const vec2 BottomRight = (RotatedCenter + RotatedExtents + vec2(1.0f, 1.0f)) * ScreenSize * 0.5f;
+		x = (int)std::clamp(std::floor(TopLeft.x), 0.0f, ScreenSize.x);
+		y = (int)std::clamp(std::floor(TopLeft.y), 0.0f, ScreenSize.y);
+		w = (int)std::clamp(std::ceil(BottomRight.x), 0.0f, ScreenSize.x) - x;
+		h = (int)std::clamp(std::ceil(BottomRight.y), 0.0f, ScreenSize.y) - y;
+	}
+	// bestclient
+
 	if(x < 0)
 		w += x;
 	if(y < 0)
@@ -207,10 +225,32 @@ void CGraphics_Threaded::MapScreen(const CScreenRect &ScreenRect)
 	m_State.m_ScreenBR = ScreenRect.m_BottomRight;
 }
 
+// bestclient
+void CGraphics_Threaded::SetScreenRotation(const SScreenRotation &Rotation)
+{
+	dbg_assert(m_Drawing == EDrawing::NONE, "called Graphics()->SetScreenRotation within begin");
+	m_State.m_ScreenRotation = Rotation;
+}
+// bestclient
+
 CScreenRect CGraphics_Threaded::GetScreen() const
 {
 	return CScreenRect(m_State.m_ScreenTL, m_State.m_ScreenBR);
 }
+
+// bestclient
+CScreenRect CGraphics_Threaded::GetScreenBounds() const
+{
+	const CScreenRect Screen = GetScreen();
+	const SScreenRotation &Rotation = m_State.m_ScreenRotation;
+	if(!Rotation.Active())
+		return Screen;
+
+	const vec2 Center = (Screen.m_TopLeft + Screen.m_BottomRight) * 0.5f;
+	const vec2 HalfExtents = Screen.Size() * 0.5f * Rotation.BoundsHalfExtents({1.0f, 1.0f});
+	return CScreenRect(Center - HalfExtents, Center + HalfExtents);
+}
+// bestclient
 
 void CGraphics_Threaded::LinesBegin()
 {

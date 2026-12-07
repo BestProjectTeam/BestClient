@@ -185,10 +185,8 @@ void CParticles::OnInit()
 	Graphics()->QuadContainerUpload(m_ExtraParticleQuadContainerIndex);
 }
 
-bool CParticles::ParticleIsVisibleOnScreen(const vec2 &CurPos, float CurSize) const
+bool CParticles::ParticleIsVisibleOnScreen(CScreenRect ScreenRect, const vec2 &CurPos, float CurSize) // bestclient
 {
-	CScreenRect ScreenRect = Graphics()->GetScreen();
-
 	// for simplicity assume the worst case rotation, that increases the bounding box around the particle by its diagonal
 	const float SqrtOf2 = std::sqrt(2);
 	CurSize = SqrtOf2 * CurSize;
@@ -218,6 +216,7 @@ void CParticles::RenderGroup(int Group)
 	}
 
 	// don't use the buffer methods here, else the old renderer gets many draw calls
+	const CScreenRect ScreenBounds = Graphics()->GetScreenBounds(); // bestclient
 	if(Graphics()->IsQuadContainerBufferingEnabled())
 	{
 		int i = m_aFirstPart[Group];
@@ -265,7 +264,7 @@ void CParticles::RenderGroup(int Group)
 			}
 
 			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
+			if(ParticleIsVisibleOnScreen(ScreenBounds, p, Size)) // bestclient
 			{
 				if((size_t)CurParticleRenderCount == GRAPHICS_MAX_PARTICLES_RENDER_COUNT || LastColor.r != m_aParticles[i].m_Color.r || LastColor.g != m_aParticles[i].m_Color.g || LastColor.b != m_aParticles[i].m_Color.b || LastColor.a != Alpha || LastQuadOffset != QuadOffset)
 				{
@@ -323,7 +322,7 @@ void CParticles::RenderGroup(int Group)
 			}
 
 			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
+			if(ParticleIsVisibleOnScreen(ScreenBounds, p, Size)) // bestclient
 			{
 				Graphics()->TextureSet(aParticles[m_aParticles[i].m_Spr - FirstParticleOffset]);
 				Graphics()->QuadsBegin();

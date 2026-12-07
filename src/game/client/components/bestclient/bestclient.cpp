@@ -38,6 +38,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <cmath>
 #if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID)
 #include <cerrno>
 #include <sys/wait.h>
@@ -601,8 +602,75 @@ void CBestClient::OnReset()
 	m_SpecMovedActiveTick = -1;
 	m_SpecMovedLastTick = -1;
 	m_SpecMovedNotifyTime = -999.0f;
+	m_DynamicCameraClientId = -1;
+	m_DynamicCameraAngle = 0.0f;
+	m_DynamicCameraRotation = {};
 	if(!m_SavesNotifySchedule)
 		m_SavesNotifyDeadline = 0;
+}
+
+void CBestClient::UpdateDynamicCamera()
+{
+	if(!g_Config.m_BcDynamicCamera && m_DynamicCameraClientId < 0)
+		return;
+
+	const auto &Snap = GameClient()->m_Snap;
+	const int Width = Graphics()->ScreenWidth();
+	const int Height = Graphics()->ScreenHeight();
+	if(!g_Config.m_BcDynamicCamera || Client()->State() != IClient::STATE_ONLINE || Snap.m_SpecInfo.m_Active || !GameClient()->m_Camera.ZoomAllowed() ||
+		!Snap.m_pLocalCharacter || Snap.m_LocalClientId < 0 || Width <= 0 || Height <= 0)
+	{
+		m_DynamicCameraClientId = -1;
+		m_DynamicCameraAngle = 0.0f;
+		m_DynamicCameraRotation = {};
+		return;
+	}
+	if(m_DynamicCameraClientId != Snap.m_LocalClientId)
+	{
+		m_DynamicCameraClientId = Snap.m_LocalClientId;
+		m_DynamicCameraAngle = 0.0f;
+	}
+
+	float VelocityX = Snap.m_pLocalCharacter->m_VelX / 256.0f;
+	if(GameClient()->Predict())
+		VelocityX = GameClient()->m_PredictedChar.m_Vel.x;
+	if(GameClient()->IsWorldPaused())
+		VelocityX = 0.0f;
+
+	const float MaxAngle = g_Config.m_BcDynamicCameraStrength * (pi / 180.0f);
+	const float TargetAngle = std::clamp(-VelocityX / 5.0f, -1.0f, 1.0f) * MaxAngle;
+	const float Rate = 2.0f + 2.0f * g_Config.m_BcDynamicCameraSpeed;
+	const float Blend = -std::expm1(-Rate * Client()->RenderFrameTime());
+	m_DynamicCameraAngle = mix(m_DynamicCameraAngle, TargetAngle, Blend);
+	m_DynamicCameraAngle = std::clamp(m_DynamicCameraAngle, -MaxAngle, MaxAngle);
+	if(std::abs(m_DynamicCameraAngle - TargetAngle) < 0.0001f)
+		m_DynamicCameraAngle = TargetAngle;
+	if(m_DynamicCameraAngle == 0.0f)
+	{
+		m_DynamicCameraRotation = {};
+		return;
+	}
+
+	const float Aspect = Width / (float)Height;
+	const float Cos = std::cos(m_DynamicCameraAngle);
+	const float Sin = std::sin(m_DynamicCameraAngle);
+	m_DynamicCameraRotation = {Cos, Sin / Aspect, Sin * Aspect};
+}
+
+void CBestClient::PrepareDynamicCamera(const CComponent *pComponent)
+{
+	if(pComponent == &GameClient()->m_Background)
+		Graphics()->SetScreenRotation(m_DynamicCameraRotation);
+	else if(pComponent == &GameClient()->m_MusicPlayer)
+		Graphics()->SetScreenRotation({});
+}
+
+vec2 CBestClient::DynamicCameraCursorPosition(const CScreenRect &Screen, vec2 Target) const
+{
+	if(!m_DynamicCameraRotation.Active())
+		return Target;
+	const vec2 Center = (Screen.m_TopLeft + Screen.m_BottomRight) * 0.5f;
+	return Center + m_DynamicCameraRotation.Apply((Target - Center) / Screen.Size()) * Screen.Size();
 }
 
 void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const char *pNewClan)

@@ -325,7 +325,7 @@ void CLightning::DrawBolts(const CPalette &Palette)
 			Flash = std::max(Flash, Intensity(m_aBolts[i]) * m_aBolts[i].m_Alpha);
 	if(Flash > 0.01f)
 	{
-		const CScreenRect Screen = Graphics()->GetScreen();
+		const CScreenRect Screen = Graphics()->GetScreenBounds();
 		const vec2 Center = (Screen.m_TopLeft + Screen.m_BottomRight) * 0.5f;
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();

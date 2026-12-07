@@ -155,8 +155,11 @@ void CMovingTiles::OnRender()
 			float Right = pGroup->m_ClipX + pGroup->m_ClipW - ScreenRect.m_TopLeft.x;
 			float Bottom = pGroup->m_ClipY + pGroup->m_ClipH - ScreenRect.m_TopLeft.y;
 
-			if(Right < 0.0f || Left > ScreenWidth || Bottom < 0.0f || Top > ScreenHeight)
+			// bestclient
+			const CScreenRect Visible = Graphics()->GetScreenBounds().Move(-ScreenRect.m_TopLeft);
+			if(Right < Visible.m_TopLeft.x || Left > Visible.m_BottomRight.x || Bottom < Visible.m_TopLeft.y || Top > Visible.m_BottomRight.y)
 				return false;
+			// bestclient
 
 			int ClipX = (int)std::round(Left * Graphics()->ScreenWidth() / ScreenWidth);
 			int ClipY = (int)std::round(Top * Graphics()->ScreenHeight() / ScreenHeight);

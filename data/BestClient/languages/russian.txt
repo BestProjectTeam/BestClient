@@ -1095,6 +1095,22 @@ Cinematic camera
 == Синематик камера
 
 [BestClient]
+Dynamic Camera
+== Динамическая камера
+
+[BestClient]
+Enable Dynamic Camera
+== Включить динамическую камеру
+
+[BestClient]
+Tilt strength
+== Сила наклона
+
+[BestClient]
+Tilt speed
+== Скорость наклона
+
+[BestClient]
 Strength
 == Сила
 

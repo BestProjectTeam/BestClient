@@ -500,7 +500,7 @@ void CItems::OnRender()
 	bool UsePredicted = GameClient()->Predict() && GameClient()->AntiPingGunfire();
 	auto &aSwitchers = GameClient()->Switchers();
 
-	CScreenRect ScreenRectLaser = Graphics()->GetScreen();
+	CScreenRect ScreenRectLaser = Graphics()->GetScreenBounds(); // bestclient
 	CScreenRect ScreenRectProjectile = ScreenRectLaser;
 	CScreenRect ScreenRectPickup = ScreenRectLaser;
 

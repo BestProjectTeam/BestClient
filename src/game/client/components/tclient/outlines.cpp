@@ -147,7 +147,7 @@ void COutlines::OnRender()
 
 	const float Scale = 32.0f;
 
-	CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect ScreenRect = Graphics()->GetScreenBounds(); // bestclient
 
 	// bestclient
 	if(GameClient()->OptimizerFpsFogEnabled())

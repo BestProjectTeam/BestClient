@@ -3288,6 +3288,17 @@ protected:
 			-((State.m_ScreenTL.x + State.m_ScreenBR.x) / (State.m_ScreenBR.x - State.m_ScreenTL.x)),
 			-((State.m_ScreenTL.y + State.m_ScreenBR.y) / (State.m_ScreenBR.y - State.m_ScreenTL.y)),
 		};
+		// bestclient
+		if(State.m_ScreenRotation.Active())
+		{
+			for(size_t Column : {0u, 2u, 6u})
+			{
+				const vec2 Transformed = State.m_ScreenRotation.Apply({Matrix[Column], Matrix[Column + 1]});
+				Matrix[Column] = Transformed.x;
+				Matrix[Column + 1] = Transformed.y;
+			}
+		}
+		// bestclient
 	}
 
 	[[nodiscard]] bool GetIsTextured(const CCommandBuffer::SState &State)

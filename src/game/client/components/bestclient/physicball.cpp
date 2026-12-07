@@ -186,7 +186,7 @@ void CPhysicBalls::RenderBalls()
 
 	const CSkin *pSkin = GameClient()->m_Skins.Find(g_Config.m_BcPhysicBallsSkin);
 
-	const CScreenRect ScreenRect = Graphics()->GetScreen();
+	const CScreenRect ScreenRect = Graphics()->GetScreenBounds();
 	const float ScreenX0 = std::min(ScreenRect.m_TopLeft.x, ScreenRect.m_BottomRight.x);
 	const float ScreenX1 = std::max(ScreenRect.m_TopLeft.x, ScreenRect.m_BottomRight.x);
 	const float ScreenY0 = std::min(ScreenRect.m_TopLeft.y, ScreenRect.m_BottomRight.y);

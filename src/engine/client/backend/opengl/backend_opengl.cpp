@@ -175,6 +175,31 @@ void CCommandProcessorFragment_OpenGL::SetState(const CCommandBuffer::SState &St
 	// screen mapping
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
+	// bestclient
+	const SScreenRotation &Rotation = State.m_ScreenRotation;
+	if(Rotation.Active())
+	{
+		const float aMatrix[16] = {
+			Rotation.m_Cos,
+			-Rotation.m_SinTimesAspect,
+			0.0f,
+			0.0f,
+			Rotation.m_SinOverAspect,
+			Rotation.m_Cos,
+			0.0f,
+			0.0f,
+			0.0f,
+			0.0f,
+			1.0f,
+			0.0f,
+			0.0f,
+			0.0f,
+			0.0f,
+			1.0f,
+		};
+		glMultMatrixf(aMatrix);
+	}
+	// bestclient
 	glOrtho(State.m_ScreenTL.x, State.m_ScreenBR.x, State.m_ScreenBR.y, State.m_ScreenTL.y, -10.0f, 10.f);
 #endif
 }
@@ -1298,10 +1323,11 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 		}
 	}
 
-	if(pProgram->m_LastScreenTL != State.m_ScreenTL || pProgram->m_LastScreenBR != State.m_ScreenBR)
+	if(pProgram->m_LastScreenTL != State.m_ScreenTL || pProgram->m_LastScreenBR != State.m_ScreenBR || pProgram->m_LastScreenRotation != State.m_ScreenRotation) // bestclient
 	{
 		pProgram->m_LastScreenTL = State.m_ScreenTL;
 		pProgram->m_LastScreenBR = State.m_ScreenBR;
+		pProgram->m_LastScreenRotation = State.m_ScreenRotation; // bestclient
 
 		// screen mapping
 		// orthographic projection matrix
@@ -1316,6 +1342,18 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 			0,
 			-((State.m_ScreenTL.y + State.m_ScreenBR.y) / (State.m_ScreenTL.y - State.m_ScreenBR.y)),
 		};
+
+		// bestclient
+		if(State.m_ScreenRotation.Active())
+		{
+			for(int Column : {0, 1, 3})
+			{
+				const vec2 Transformed = State.m_ScreenRotation.Apply({m[Column], -m[Column + 4]});
+				m[Column] = Transformed.x;
+				m[Column + 4] = -Transformed.y;
+			}
+		}
+		// bestclient
 
 		// transpose bcs of column-major order of opengl
 		glUniformMatrix4x2fv(pProgram->m_LocPos, 1, true, (float *)&m);

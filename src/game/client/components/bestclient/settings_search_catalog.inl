@@ -250,6 +250,9 @@
 
 	{"Automatic update", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoUpdate, nullptr},
 	{"Cinematic camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCamera, nullptr},
+	{"Enable Dynamic Camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCamera, nullptr},
+	{"Tilt strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraStrength, &g_Config.m_BcDynamicCamera},
+	{"Tilt speed", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraSpeed, &g_Config.m_BcDynamicCamera},
 	{"Extend zoom (0.5 steps)", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcExtendZoom, nullptr},
 	{"Better spectate", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcBetterSpectate, nullptr},
 	{"Notify when moved in spec", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecMovedNotify, nullptr},

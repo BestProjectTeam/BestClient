@@ -3897,6 +3897,34 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
+	const float DynamicCameraSettingsHeight = BC_MODULE_REVEAL(g_Config.m_BcDynamicCamera != 0, 2.0f * (MarginSmall + LineSize), Client()->RenderFrameTime());
+	CUIRect DynamicCameraBlock;
+	RightColumn.HSplitTop(2.0f * LineSize + MarginSmall + DynamicCameraSettingsHeight, &DynamicCameraBlock, &RightColumn);
+	CUIRect DynamicCameraBlockBg = DynamicCameraBlock;
+	DynamicCameraBlockBg.Margin(-BlockPadding * 0.5f, &DynamicCameraBlockBg);
+	BestClientUiTheme::DrawUiBlock(&DynamicCameraBlockBg, IGraphics::CORNER_ALL, 10.0f);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcDynamicCamera, &DynamicCameraBlockBg);
+
+	DynamicCameraBlock.HSplitTop(LineSize, &Label, &DynamicCameraBlock);
+	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+	Ui()->DoLabel(&Label, BcLocalize("Dynamic Camera"), HeadlineFontSize, TEXTALIGN_ML);
+	DynamicCameraBlock.HSplitTop(MarginSmall, nullptr, &DynamicCameraBlock);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDynamicCamera, BcLocalize("Enable Dynamic Camera"), &g_Config.m_BcDynamicCamera, &DynamicCameraBlock, LineSize);
+	if(DynamicCameraSettingsHeight > 0.5f)
+	{
+		Ui()->ClipEnable(&DynamicCameraBlock);
+		DynamicCameraBlock.HSplitTop(MarginSmall, nullptr, &DynamicCameraBlock);
+		DynamicCameraBlock.HSplitTop(LineSize, &Button, &DynamicCameraBlock);
+		BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcDynamicCameraStrength, &Button);
+		Ui()->DoScrollbarOption(&g_Config.m_BcDynamicCameraStrength, &g_Config.m_BcDynamicCameraStrength, &Button, BcLocalize("Tilt strength"), 1, 30, &CUi::ms_LinearScrollbarScale, 0, "°");
+		DynamicCameraBlock.HSplitTop(MarginSmall, nullptr, &DynamicCameraBlock);
+		DynamicCameraBlock.HSplitTop(LineSize, &Button, &DynamicCameraBlock);
+		BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcDynamicCameraSpeed, &Button);
+		Ui()->DoScrollbarOption(&g_Config.m_BcDynamicCameraSpeed, &g_Config.m_BcDynamicCameraSpeed, &Button, BcLocalize("Tilt speed"), 1, 10);
+		Ui()->ClipDisable();
+	}
+	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
+
 	const bool FastActionsExpanded = g_Config.m_BcFastActions != 0;
 	const float FastActionsHeaderHeight = LineSize + MarginSmall + LineSize;
 	const float FastActionsExpandedTargetHeight = MarginSmall + WheelPreviewHeight + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize * 0.8f + MarginSmall + LineSize;

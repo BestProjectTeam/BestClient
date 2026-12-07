@@ -7,6 +7,8 @@
 
 #include <game/client/component.h>
 
+class CScreenRect; // bestclient
+
 // particles
 struct CParticle
 {
@@ -121,6 +123,6 @@ private:
 	CRenderGroup<GROUP_EXTRA> m_RenderExtra;
 	CRenderGroup<GROUP_GENERAL> m_RenderGeneral;
 
-	bool ParticleIsVisibleOnScreen(const vec2 &CurPos, float CurSize) const;
+	static bool ParticleIsVisibleOnScreen(CScreenRect ScreenRect, const vec2 &CurPos, float CurSize); // bestclient
 };
 #endif
