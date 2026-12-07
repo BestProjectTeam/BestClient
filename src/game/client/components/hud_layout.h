@@ -38,6 +38,7 @@ enum EModule
 	MODULE_SWAP_TIMER,
 	MODULE_EDGE_INFO,
 	MODULE_PLAYER_STATE, // bestclient
+	MODULE_WATERMARK, // bestclient
 	MODULE_COUNT,
 };
 
@@ -69,6 +70,7 @@ enum EPositionMode
 {
 	POSITION_MODE_TOP_LEFT = 0,
 	POSITION_MODE_BOTTOM_RIGHT,
+	POSITION_MODE_WATERMARK_ANCHOR, // bestclient
 };
 
 bool IsEditorModule(EModule Module);

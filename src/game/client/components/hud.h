@@ -49,6 +49,8 @@ class CHud : public CComponent
 	float m_Width, m_Height;
 	// bestclient
 	float m_LastHudWidth = -1.0f;
+	CUIRect m_WatermarkRect{};
+	bool m_CountersRendered = false;
 	// bestclient
 
 	int m_HudQuadContainerIndex;

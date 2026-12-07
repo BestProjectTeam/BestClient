@@ -50,6 +50,13 @@ MACRO_CONFIG_INT(BcCustomAspectRatioNum, bc_custom_aspect_ratio_num, 0, 0, 10000
 MACRO_CONFIG_INT(BcCustomAspectRatioDen, bc_custom_aspect_ratio_den, 0, 0, 100000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom aspect ratio denominator (height), 0=unset")
 MACRO_CONFIG_INT(BcCustomAspectRatioCursorNative, bc_custom_aspect_ratio_cursor_native, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keep ingame cursor movement as if the aspect ratio was not stretched")
 
+// Watermark
+MACRO_CONFIG_INT(BcWatermark, bc_watermark, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowName, bc_watermark_show_name, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the player name in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowPing, bc_watermark_show_ping, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show ping in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowFps, bc_watermark_show_fps, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show FPS in the HUD watermark")
+MACRO_CONFIG_INT(BcWatermarkShowTime, bc_watermark_show_time, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show local time in the HUD watermark")
+
 // Visuals QoL
 MACRO_CONFIG_INT(BcShowTeeCoords, bc_show_tee_coords, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show each tee's X coordinate above it")
 MACRO_CONFIG_INT(BcShowRealHitbox, bc_show_real_hitbox, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a dot at the center of your real hitbox")

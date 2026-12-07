@@ -13,6 +13,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/hud_modules.h> // bestclient
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/gameworld.h>
@@ -461,7 +462,9 @@ void CInfoMessages::OnRender()
 		Showfps = 0;
 #endif
 	const float StartX = Width - 10.0f;
-	const float StartY = 30.0f + (Showfps ? 100.0f : 0.0f) + (g_Config.m_ClShowpred && Client()->State() != IClient::STATE_DEMOPLAYBACK ? 100.0f : 0.0f);
+	const float StartY = g_Config.m_BcWatermark ? // bestclient
+				     CHudModules::WatermarkKillfeedStartY(GameClient()->m_Hud, 30.0f, ROW_HEIGHT) :
+				     30.0f + (Showfps ? 100.0f : 0.0f) + (g_Config.m_ClShowpred && Client()->State() != IClient::STATE_DEMOPLAYBACK ? 100.0f : 0.0f); // bestclient
 
 	// bestclient
 	const int64_t Now = time_get();

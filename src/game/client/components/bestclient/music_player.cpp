@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
 #include "music_player.h"
 
+#include "hud_extras.h"
 #include "music_player_lyrics.h"
 #include "visualizer/analyzer.h"
 #include "visualizer/service.h"
@@ -2095,11 +2096,6 @@ namespace
 		if(g_Config.m_BcMusicPlayerColorMode == 0)
 			return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_BcMusicPlayerStaticColor));
 		return DefaultPreviewAccentForColorMode(g_Config.m_BcMusicPlayerColorMode);
-	}
-
-	static ColorRGBA MusicPlayerPanelColor()
-	{
-		return ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f);
 	}
 
 	static ColorRGBA DesaturateColor(const ColorRGBA &Color, float Amount)
@@ -4204,8 +4200,7 @@ void CMusicPlayer::RenderMusicPlayer(bool ForcePreview)
 						    m_pImpl->m_Palette;
 	const bool CoverColorMode = IsCoverVisualizerColorMode();
 	const bool StaticVisualizerColorMode = IsStaticVisualizerColorMode();
-	ColorRGBA PanelColor = MusicPlayerPanelColor();
-	PanelColor.a *= ModuleAlpha;
+	const ColorRGBA PanelColor = HudExtras::PANEL_COLOR.WithMultipliedAlpha(ModuleAlpha);
 	ColorRGBA GlowColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
 	const float OuterPad = 0.42f * Scale + HoverT * 0.48f * Scale;
 	const float LyricsTimerFooterH = (!ForcePreview && LyricsEnabled) ? m_pImpl->m_LyricsTimerHeightAnim : ((LyricsEnabled && g_Config.m_BcMusicPlayerShowCurrentTime != 0) ? LyricsBelowTimerBlockHeight(Scale, TextScale) : 0.0f);

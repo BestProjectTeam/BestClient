@@ -167,6 +167,13 @@
 	{"Shake", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningShake, &g_Config.m_BcFreezeLightning},
 	{"Color", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningColor, &g_Config.m_BcFreezeLightning},
 
+	{"Watermark", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermark, nullptr},
+	{"Enable watermark", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermark, nullptr},
+	{"Show nickname", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowName, &g_Config.m_BcWatermark},
+	{"Show ping", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowPing, &g_Config.m_BcWatermark},
+	{"Show FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowFps, &g_Config.m_BcWatermark},
+	{"Show local time", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowTime, &g_Config.m_BcWatermark},
+
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},
 	{"Show coordinates above tees", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowTeeCoords, nullptr},
 	{"Show real hitbox", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowRealHitbox, nullptr},

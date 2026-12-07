@@ -49,6 +49,7 @@ static const SModuleLayout gs_aModuleLayouts[MODULE_COUNT] = {
 	{250.0f, 258.0f, 100, 0, true, true, 0x66000000U, 100},
 	{200.0f, 168.0f, 100, 0, true, true, 0xE6000033U, 100},
 	{5.0f, 5.0f, 100, 0, true, false, 0x66000000U, 100}, // bestclient
+	{-1.0f, 0.0f, 100, 0, true, false, 0x66000000U, 100}, // bestclient
 };
 
 static const char *gs_apModuleIds[MODULE_COUNT] = {
@@ -77,6 +78,7 @@ static const char *gs_apModuleIds[MODULE_COUNT] = {
 	"swap_timer",
 	"edge_info",
 	"player_state", // bestclient
+	"watermark", // bestclient
 };
 
 static const char *gs_apModuleNames[MODULE_COUNT] = {
@@ -105,6 +107,7 @@ static const char *gs_apModuleNames[MODULE_COUNT] = {
 	"Swap timer",
 	"Edge Info",
 	"Player state", // bestclient
+	"Watermark", // bestclient
 };
 
 static SModuleLayout gs_aRuntimeModuleLayouts[MODULE_COUNT];
@@ -307,6 +310,8 @@ void ConHudLayoutSet(IConsole::IResult *pResult, void *pUserData)
 	SModuleLayout Layout = gs_aRuntimeModuleLayouts[Module];
 	Layout.m_X = pResult->GetFloat(1);
 	Layout.m_Y = pResult->GetFloat(2);
+	if(Module == MODULE_WATERMARK && Layout.m_X == -1.0f && Layout.m_Y == 4.0f) // bestclient
+		Layout.m_Y = gs_aModuleLayouts[MODULE_WATERMARK].m_Y; // bestclient
 	Layout.m_Scale = std::clamp(pResult->GetInteger(3), 25, 300);
 	Layout.m_Mode = pResult->GetInteger(4);
 	Layout.m_BackgroundEnabled = pResult->GetInteger(5) != 0;
@@ -480,6 +485,7 @@ bool IsEditorModule(EModule Module)
 	case MODULE_FPS:
 	case MODULE_PING:
 	case MODULE_PLAYER_STATE:
+	case MODULE_WATERMARK:
 	// bestclient
 	case MODULE_SPECTATOR_COUNT:
 	case MODULE_MOVEMENT_INFO:
@@ -587,6 +593,13 @@ void SetScale(EModule Module, int Scale)
 
 void SetEnabled(EModule Module, bool Enabled)
 {
+	// bestclient
+	if(Module == MODULE_WATERMARK)
+	{
+		g_Config.m_BcWatermark = Enabled;
+		return;
+	}
+	// bestclient
 	EnsureRuntimeLayouts();
 	gs_aRuntimeModuleLayouts[Module].m_Enabled = Enabled;
 }
@@ -599,6 +612,8 @@ void SetAlpha(EModule Module, int Alpha)
 
 bool IsEnabled(EModule Module)
 {
+	if(Module == MODULE_WATERMARK) // bestclient
+		return g_Config.m_BcWatermark != 0; // bestclient
 	EnsureRuntimeLayouts();
 	return gs_aRuntimeModuleLayouts[Module].m_Enabled;
 }
@@ -634,6 +649,8 @@ void ResetSettings(EModule Module)
 {
 	EnsureRuntimeLayouts();
 	gs_aRuntimeModuleLayouts[Module] = gs_aModuleLayouts[Module];
+	if(Module == MODULE_WATERMARK) // bestclient
+		SetEnabled(Module, gs_aModuleLayouts[Module].m_Enabled); // bestclient
 	if(Module == MODULE_CHAT)
 		g_Config.m_BcHudChatScale = gs_aRuntimeModuleLayouts[Module].m_Scale;
 }

@@ -304,6 +304,9 @@ CHudEditor::SModuleVisual CHudEditor::GetModuleVisual(HudLayout::EModule Module)
 	case HudLayout::MODULE_PING:
 		Visual.m_Rect = CHudModules::GetCounterHudEditorRect(GameClient()->m_Hud, Module == HudLayout::MODULE_FPS);
 		break;
+	case HudLayout::MODULE_WATERMARK:
+		Visual.m_Rect = CHudModules::GetWatermarkRect(GameClient()->m_Hud);
+		break;
 	case HudLayout::MODULE_CHAT:
 		Visual.m_Rect = GameClient()->m_Chat.GetHudRect(Width, Height, true);
 		Visual.m_UsesBottomAnchor = true;
@@ -388,12 +391,16 @@ void CHudEditor::CollectModuleVisuals(SModuleVisual *pOut, int &Count) const
 	AddModule(HudLayout::MODULE_DUMMY_ACTIONS);
 	AddModule(HudLayout::MODULE_MOVEMENT_INFO);
 	AddModule(HudLayout::MODULE_VOTES);
-	AddModule(HudLayout::MODULE_LOCAL_TIME);
+	if(!g_Config.m_BcWatermark || !g_Config.m_BcWatermarkShowTime)
+		AddModule(HudLayout::MODULE_LOCAL_TIME);
 	AddModule(HudLayout::MODULE_FROZEN_HUD);
 	AddModule(HudLayout::MODULE_NOTIFY_LAST);
 	AddModule(HudLayout::MODULE_MUSIC_PLAYER);
-	AddModule(HudLayout::MODULE_FPS);
-	AddModule(HudLayout::MODULE_PING);
+	AddModule(HudLayout::MODULE_WATERMARK);
+	if(!CHudModules::WatermarkReplacesCounter(true))
+		AddModule(HudLayout::MODULE_FPS);
+	if(!CHudModules::WatermarkReplacesCounter(false))
+		AddModule(HudLayout::MODULE_PING);
 	AddModule(HudLayout::MODULE_VOICE_TALKERS);
 	AddModule(HudLayout::MODULE_VOICE_STATUS);
 	AddModule(HudLayout::MODULE_EDGE_INFO);
@@ -500,6 +507,8 @@ void CHudEditor::ApplyDraggedPosition(HudLayout::EModule Module, const CUIRect &
 		const float BaseX = Rect.x - AnchorOffsetX;
 		HudLayout::SetPosition(Module, BaseX * CanvasScale, Rect.y);
 	}
+	else if(Module == HudLayout::MODULE_WATERMARK)
+		CHudModules::SetWatermarkPosition(Rect, HudWidth());
 	else
 		HudLayout::SetPosition(Module, Rect.x * CanvasScale, Rect.y);
 }
@@ -1015,8 +1024,12 @@ void CHudEditor::RenderOverlay(vec2 MousePos)
 	}
 
 	CHudModules::RenderPlayerStateHudPreview(GameClient()->m_Hud);
-	CHudModules::RenderCounterHudPreview(GameClient()->m_Hud, true);
-	CHudModules::RenderCounterHudPreview(GameClient()->m_Hud, false);
+	if(g_Config.m_BcWatermark)
+		CHudModules::RenderWatermark(GameClient()->m_Hud, true);
+	if(!CHudModules::WatermarkReplacesCounter(true))
+		CHudModules::RenderCounterHudPreview(GameClient()->m_Hud, true);
+	if(!CHudModules::WatermarkReplacesCounter(false))
+		CHudModules::RenderCounterHudPreview(GameClient()->m_Hud, false);
 
 	int HoveredCorner = RESIZE_CORNER_NONE;
 	const auto HoveredHandleModule = HitTestResizeHandle(MousePos, HoveredCorner);

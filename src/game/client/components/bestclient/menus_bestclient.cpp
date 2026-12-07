@@ -989,6 +989,31 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
+	const float WatermarkExpandedHeight = BC_MODULE_REVEAL(g_Config.m_BcWatermark != 0, MarginSmall + 4.0f * LineSize, Client()->RenderFrameTime());
+	CUIRect WatermarkBlock;
+	Column.HSplitTop(LineSize + MarginSmall + LineSize + WatermarkExpandedHeight, &WatermarkBlock, &Column);
+	CUIRect WatermarkBlockBg{WatermarkBlock.x - BlockPadding * 0.5f, WatermarkBlock.y - BlockPadding * 0.5f, WatermarkBlock.w + BlockPadding, WatermarkBlock.h + BlockPadding};
+	BestClientUiTheme::DrawUiBlock(&WatermarkBlockBg, IGraphics::CORNER_ALL, 10.0f);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcWatermark, &WatermarkBlockBg);
+
+	WatermarkBlock.HSplitTop(LineSize, &Label, &WatermarkBlock);
+	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+	Ui()->DoLabel(&Label, BcLocalize("Watermark"), HeadlineFontSize, TEXTALIGN_ML);
+	WatermarkBlock.HSplitTop(MarginSmall, nullptr, &WatermarkBlock);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermark, BcLocalize("Enable watermark"), &g_Config.m_BcWatermark, &WatermarkBlock, LineSize);
+	if(WatermarkExpandedHeight > 0.5f)
+	{
+		Ui()->ClipEnable(&WatermarkBlock);
+		WatermarkBlock.HSplitTop(MarginSmall, nullptr, &WatermarkBlock);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermarkShowName, BcLocalize("Show nickname"), &g_Config.m_BcWatermarkShowName, &WatermarkBlock, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermarkShowPing, BcLocalize("Show ping"), &g_Config.m_BcWatermarkShowPing, &WatermarkBlock, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermarkShowFps, BcLocalize("Show FPS"), &g_Config.m_BcWatermarkShowFps, &WatermarkBlock, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermarkShowTime, BcLocalize("Show local time"), &g_Config.m_BcWatermarkShowTime, &WatermarkBlock, LineSize);
+		Ui()->ClipDisable();
+	}
+
+	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
+
 	const bool JellyExpanded = g_Config.m_BcJellyTee != 0;
 	const float JellyHeaderHeight = LineSize + MarginSmall + LineSize;
 	const float JellyExpandedTargetHeight = MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize;

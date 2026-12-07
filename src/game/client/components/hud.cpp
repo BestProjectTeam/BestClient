@@ -1967,11 +1967,6 @@ void CHud::RenderSpectatorHud()
 void CHud::RenderLocalTime(bool ForcePreview)
 {
 	// bestclient
-	if(!HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
-		return;
-	if(!ForcePreview && !g_Config.m_ClShowLocalTimeAlways && !GameClient()->m_Scoreboard.IsActive())
-		return;
-
 	const CUIRect Rect = GetLocalTimeRect(ForcePreview);
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
@@ -1994,9 +1989,9 @@ void CHud::RenderLocalTime(bool ForcePreview)
 // bestclient
 CUIRect CHud::GetLocalTimeRect(bool ForcePreview) const
 {
-	if(!HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
+	if((g_Config.m_BcWatermark && g_Config.m_BcWatermarkShowTime) || !HudLayout::IsEnabled(HudLayout::MODULE_LOCAL_TIME))
 		return {0.0f, 0.0f, 0.0f, 0.0f};
-	if(!ForcePreview && !g_Config.m_ClShowLocalTimeAlways && !GameClient()->m_Scoreboard.IsActive())
+	if(!ForcePreview && !g_Config.m_BcWatermark && !g_Config.m_ClShowLocalTimeAlways && !GameClient()->m_Scoreboard.IsActive())
 		return {0.0f, 0.0f, 0.0f, 0.0f};
 
 	const auto Layout = HudLayout::Get(HudLayout::MODULE_LOCAL_TIME, m_Width, m_Height);
@@ -2338,6 +2333,8 @@ void CHud::OnNewSnapshot()
 
 void CHud::OnRender()
 {
+	m_WatermarkRect = {}; // bestclient
+	m_CountersRendered = false; // bestclient
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 

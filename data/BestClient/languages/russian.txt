@@ -91,6 +91,30 @@ Visuals QoL
 == Удобства визуала
 
 [BestClient]
+Watermark
+== Вотермарка
+
+[BestClient]
+Enable watermark
+== Включить вотермарку
+
+[BestClient]
+Show nickname
+== Показывать ник
+
+[BestClient]
+Show ping
+== Показывать пинг
+
+[BestClient]
+Show FPS
+== Показывать FPS
+
+[BestClient]
+Show local time
+== Показывать местное время
+
+[BestClient]
 Map preview in server list
 == Превью карты в списке серверов
 
