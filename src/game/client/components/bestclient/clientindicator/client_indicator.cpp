@@ -5,6 +5,7 @@
 #include "../version.h"
 #include "protocol.h"
 #include "version_label.h"
+#include "indicator_server_ca.h"
 
 #include <base/log.h>
 #include <base/math.h>
@@ -19,6 +20,7 @@
 #include <engine/shared/bestclient_indicator_protocol.h>
 #include <engine/shared/config.h>
 #include <engine/shared/jobs.h>
+#include <engine/shared/indicator_signature.h>
 #include <engine/shared/json.h>
 #include <engine/shared/network.h>
 
@@ -180,6 +182,12 @@ namespace
 			return "peer_version_state";
 		case BestClientIndicator::PACKET_PEER_EDITION_STATE:
 			return "peer_edition_state";
+		case BestClientIndicator::PACKET_SECURE_JOIN:
+			return "secure_join";
+		case BestClientIndicator::PACKET_SECURE_HEARTBEAT:
+			return "secure_heartbeat";
+		case BestClientIndicator::PACKET_SECURE_LEAVE:
+			return "secure_leave";
 		default:
 			return "unknown";
 		}
@@ -474,7 +482,9 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 	m_pBrowserTask = HttpGet(g_Config.m_BcClientIndicatorBrowserUrl);
 	m_pBrowserTask->Timeout(CTimeout{10000, 0, 500, 5});
 	m_pBrowserTask->IpResolve(IPRESOLVE::V4);
-	m_pBrowserTask->VerifyPeer(false);
+	m_pBrowserTask->VerifyPeer(true);
+	if(str_comp(g_Config.m_BcClientIndicatorBrowserUrl, NEW_BC_BROWSER_URL) == 0)
+		m_pBrowserTask->CaInfoBlob(INDICATOR_SERVER_CA, sizeof(INDICATOR_SERVER_CA) - 1);
 	m_pBrowserTask->FailOnErrorStatus(false);
 	m_pBrowserTask->LogProgress(HTTPLOG::FAILURE);
 	DebugLogF("starting browser request url=%s", g_Config.m_BcClientIndicatorBrowserUrl);
@@ -508,7 +518,9 @@ void CClientIndicator::RefreshToken(bool Force)
 	m_pTokenTask = HttpGet(g_Config.m_BcClientIndicatorTokenUrl);
 	m_pTokenTask->Timeout(CTimeout{10000, 0, 500, 5});
 	m_pTokenTask->IpResolve(IPRESOLVE::V4);
-	m_pTokenTask->VerifyPeer(false);
+	m_pTokenTask->VerifyPeer(true);
+	if(str_comp(g_Config.m_BcClientIndicatorTokenUrl, NEW_BC_TOKEN_URL) == 0)
+		m_pTokenTask->CaInfoBlob(INDICATOR_SERVER_CA, sizeof(INDICATOR_SERVER_CA) - 1);
 	m_pTokenTask->FailOnErrorStatus(false);
 	m_pTokenTask->LogProgress(HTTPLOG::FAILURE);
 	DebugLogF("starting token request url=%s", g_Config.m_BcClientIndicatorTokenUrl);
@@ -780,7 +792,8 @@ void CClientIndicator::SendPresencePacket(int ClientId, int PacketType)
 
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(256);
-	BestClientIndicator::WriteHeader(vPacket, (BestClientIndicator::EPacketType)PacketType);
+	const int SecurePacketType = PacketType + 13;
+	BestClientIndicator::WriteHeader(vPacket, (BestClientIndicator::EPacketType)SecurePacketType);
 	BestClientIndicator::WriteUuid(vPacket, m_ClientInstanceId);
 	const CUuid Nonce = RandomUuid();
 	BestClientIndicator::WriteUuid(vPacket, Nonce);
@@ -925,9 +938,18 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			continue;
 		}
 
+		const int PayloadSize = DataSize - BestClientIndicator::SERVER_SIGNATURE_SIZE;
+		if(PayloadSize <= 0 || !RustVerifyClientIndicatorSignature(
+				rust::Slice<const uint8_t>(pRawData, PayloadSize),
+				rust::Slice<const uint8_t>(pRawData + PayloadSize, BestClientIndicator::SERVER_SIGNATURE_SIZE)))
+		{
+			DebugLogF("discarded unauthenticated indicator response bytes=%d", DataSize);
+			continue;
+		}
+
 		ProcessedPackets++;
 		BestClientIndicator::CPeerState PeerState;
-		if(BestClientIndicator::ReadPeerStatePacket(pRawData, DataSize, PeerState))
+		if(BestClientIndicator::ReadPeerStatePacket(pRawData, PayloadSize, PeerState))
 		{
 			DebugLogF("received peer_state client_id=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
@@ -937,7 +959,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			continue;
 		}
 
-		if(BestClientIndicator::ReadPeerRemovePacket(pRawData, DataSize, PeerState))
+		if(BestClientIndicator::ReadPeerRemovePacket(pRawData, PayloadSize, PeerState))
 		{
 			DebugLogF("received peer_remove client_id=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
@@ -952,7 +974,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		}
 
 		BestClientIndicator::CPeerList PeerList;
-		if(BestClientIndicator::ReadPeerListPacket(pRawData, DataSize, PeerList) &&
+		if(BestClientIndicator::ReadPeerListPacket(pRawData, PayloadSize, PeerList) &&
 			PeerList.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
 			DebugLogF("received peer_list server=%s count=%llu", PeerList.m_ServerAddress.c_str(), (unsigned long long)PeerList.m_vClientIds.size());
@@ -970,7 +992,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			continue;
 		}
 
-		if(BestClientIndicator::ReadPeerDevStatePacket(pRawData, DataSize, PeerState))
+		if(BestClientIndicator::ReadPeerDevStatePacket(pRawData, PayloadSize, PeerState))
 		{
 			DebugLogF("received peer_dev_state client_id=%d developer=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_Developer ? 1 : 0, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
@@ -983,7 +1005,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			continue;
 		}
 
-		if(BestClientIndicator::ReadPeerDevListPacket(pRawData, DataSize, PeerList) &&
+		if(BestClientIndicator::ReadPeerDevListPacket(pRawData, PayloadSize, PeerList) &&
 			PeerList.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
 			DebugLogF("received peer_dev_list server=%s count=%llu", PeerList.m_ServerAddress.c_str(), (unsigned long long)PeerList.m_vClientIds.size());
@@ -997,7 +1019,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		}
 
 		BestClientIndicator::CPeerVersionState PeerVersionState;
-		if(BestClientIndicator::ReadPeerVersionStatePacket(pRawData, DataSize, PeerVersionState))
+		if(BestClientIndicator::ReadPeerVersionStatePacket(pRawData, PayloadSize, PeerVersionState))
 		{
 			DebugLogF("received peer_version_state client_id=%d version='%s' fake=%d player='%s' server=%s", PeerVersionState.m_ClientId, PeerVersionState.m_ClientVersion.c_str(), PeerVersionState.m_Fake ? 1 : 0, PeerVersionState.m_PlayerName.c_str(), PeerVersionState.m_ServerAddress.c_str());
 			if(IsValidPeerClientId(PeerVersionState.m_ClientId) && PeerVersionState.m_ServerAddress == m_PresenceCache.ServerAddress())
@@ -1011,7 +1033,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			continue;
 		}
 
-		if(BestClientIndicator::ReadPeerEditionStatePacket(pRawData, DataSize, PeerState))
+		if(BestClientIndicator::ReadPeerEditionStatePacket(pRawData, PayloadSize, PeerState))
 		{
 			DebugLogF("received peer_edition_state client_id=%d light=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_Light ? 1 : 0, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
@@ -1025,7 +1047,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		}
 
 		BestClientIndicator::CDevAuthResult DevAuthResult;
-		if(BestClientIndicator::ReadDevAuthResultPacket(pRawData, DataSize, DevAuthResult) &&
+		if(BestClientIndicator::ReadDevAuthResultPacket(pRawData, PayloadSize, DevAuthResult) &&
 			DevAuthResult.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
 			DebugLogF("received dev_auth_result client_id=%d success=%d server=%s", DevAuthResult.m_ClientId, DevAuthResult.m_Success ? 1 : 0, DevAuthResult.m_ServerAddress.c_str());

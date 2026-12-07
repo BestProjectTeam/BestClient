@@ -15,6 +15,7 @@ ddnet-base = { path = "../../base" }
 ddnet-engine = { path = ".." }
 
 cxx = { workspace = true }
+ring = "0.17.14"
 
 [dev-dependencies]
 ddnet-test = { path = "../../rust-bridge/test", features = ["link-test-libraries"] }

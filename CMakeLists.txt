@@ -1162,6 +1162,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   Cargo.toml
   build.rs
   config.rs
+  indicator_signature.rs
   lib.rs
   rust_version.rs
   # tidy-alphabetical-end
@@ -1171,6 +1172,8 @@ set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
   # tidy-alphabetical-start
   cpp/console.cpp
   cpp/console.h
+  engine/shared/indicator_signature.cpp
+  engine/shared/indicator_signature.h
   engine/shared/rust_version.cpp
   engine/shared/rust_version.h
   # tidy-alphabetical-end

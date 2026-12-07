@@ -1,0 +1,19 @@
+#[cxx::bridge]
+mod ffi {
+    extern "Rust" {
+        fn RustVerifyClientIndicatorSignature(message: &[u8], signature: &[u8]) -> bool;
+    }
+}
+
+const CLIENT_INDICATOR_PUBLIC_KEY: [u8; 32] = [
+    0x1f, 0x8c, 0xbf, 0x13, 0x45, 0x3e, 0x51, 0xd1, 0x7a, 0xc9, 0x9b, 0xd0, 0x43, 0xb4, 0x8d, 0x15,
+    0xaf, 0x94, 0xee, 0xf6, 0x8d, 0x20, 0xb1, 0xf6, 0xaf, 0x3d, 0xc7, 0x36, 0xad, 0x38, 0x7d, 0xa1,
+];
+
+#[allow(non_snake_case)]
+#[allow(missing_docs)]
+pub fn RustVerifyClientIndicatorSignature(message: &[u8], signature: &[u8]) -> bool {
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &CLIENT_INDICATOR_PUBLIC_KEY)
+        .verify(message, signature)
+        .is_ok()
+}

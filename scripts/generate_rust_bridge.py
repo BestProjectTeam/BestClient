@@ -33,6 +33,7 @@ def find_cxxbridge(version):
 
 
 FILES = {
+	"src/engine/shared/indicator_signature.rs": "src/rust-bridge/engine/shared/indicator_signature",
 	"src/engine/shared/rust_version.rs": "src/rust-bridge/engine/shared/rust_version",
 	"src/engine/console.rs": "src/rust-bridge/cpp/console",
 }

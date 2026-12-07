@@ -143,6 +143,11 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 	// bestclient
 	curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYPEER, m_VerifyPeer ? 1L : 0L);
 	curl_easy_setopt(pHandle, CURLOPT_SSL_VERIFYHOST, m_VerifyPeer ? 2L : 0L);
+	if(!m_CaInfoBlob.empty())
+	{
+		curl_blob CaInfoBlob{const_cast<char *>(m_CaInfoBlob.data()), m_CaInfoBlob.size(), CURL_BLOB_NOCOPY};
+		curl_easy_setopt(pHandle, CURLOPT_CAINFO_BLOB, &CaInfoBlob);
+	}
 	// bestclient
 	if(g_Config.m_Bindaddr[0] != '\0')
 	{

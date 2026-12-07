@@ -15,7 +15,9 @@
 extern crate ddnet_test;
 
 mod config;
+mod indicator_signature;
 mod rust_version;
 
 pub use config::*;
+pub use indicator_signature::*;
 pub use rust_version::*;

@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 
 typedef struct _json_value json_value;
 class IStorage;
@@ -66,6 +67,7 @@ public:
 	void FailOnErrorStatus(bool FailOnErrorStatus) { m_FailOnErrorStatus = FailOnErrorStatus; }
 	// bestclient
 	void VerifyPeer(bool VerifyPeer) { m_VerifyPeer = VerifyPeer; }
+	void CaInfoBlob(const char *pData, size_t DataSize) { m_CaInfoBlob.assign(pData, DataSize); }
 	void AllowHttp(bool AllowHttp) { m_AllowHttp = AllowHttp; }
 	// bestclient
 	// Download to memory only. Get the result via `Result*`.
@@ -158,6 +160,7 @@ protected:
 	bool m_FailOnErrorStatus = true;
 	// bestclient
 	bool m_VerifyPeer = true;
+	std::string m_CaInfoBlob;
 	bool m_AllowHttp = false;
 	// bestclient
 	bool m_ValidateBeforeOverwrite = false;
