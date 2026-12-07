@@ -17,6 +17,7 @@
 #include <engine/friends.h>
 #include <engine/graphics.h>
 #include <engine/http.h>
+#include <engine/shared/bestclient_client_marker.h>
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
 #include <engine/shared/protocol.h>
@@ -894,12 +895,38 @@ void BestClientRenderVotePercentages(CUi *pUi, ITextRender *pTextRender, const C
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
 }
 
+int CClientIndicator::PlayerIndicatorImage(int ClientId, bool *pIsBestClient) const
+{
+	const bool ValidClientId = ClientId >= 0 && ClientId < MAX_CLIENTS;
+	const bool IsBestClient = ValidClientId && IsPlayerBestClient(ClientId);
+	if(pIsBestClient)
+		*pIsBestClient = IsBestClient;
+	if(IsBestClient)
+	{
+		if(IsPlayerDeveloper(ClientId))
+			return IMAGE_BCDEVICON;
+		if(IsPlayerFakeVersion(ClientId))
+			return IMAGE_BCFAKEICON;
+		return IsPlayerLightEdition(ClientId) ? IMAGE_BCLIGHTICON : IMAGE_BCICON;
+	}
+	if(!g_Config.m_BcClientIndicatorDetectOtherClients || !ValidClientId)
+		return -1;
+
+	const auto &ClientData = GameClient()->m_aClients[ClientId];
+	return ClientData.m_Active && BestClientHasRushieMarker(ClientData.m_ColorBody, ClientData.m_ColorFeet) ? IMAGE_BCRUSHIEICON : -1;
+}
+
 void BestClientRenderIndicatorIcon(IGraphics *pGraphics, const CUIRect &Rect, bool Developer, bool Fake, bool Light, ColorRGBA Color)
 {
-	if(!pGraphics)
+	const int ImageId = Developer ? IMAGE_BCDEVICON : (Fake ? IMAGE_BCFAKEICON : (Light ? IMAGE_BCLIGHTICON : IMAGE_BCICON));
+	BestClientRenderIndicatorImage(pGraphics, Rect, ImageId, Color);
+}
+
+void BestClientRenderIndicatorImage(IGraphics *pGraphics, const CUIRect &Rect, int ImageId, ColorRGBA Color)
+{
+	if(!pGraphics || ImageId < 0 || ImageId >= NUM_IMAGES)
 		return;
 
-	const int ImageId = Developer ? IMAGE_BCDEVICON : (Fake ? IMAGE_BCFAKEICON : (Light ? IMAGE_BCLIGHTICON : IMAGE_BCICON));
 	pGraphics->TextureSet(g_pData->m_aImages[ImageId].m_Id);
 	pGraphics->QuadsBegin();
 	pGraphics->SetColor(Color);
@@ -908,6 +935,11 @@ void BestClientRenderIndicatorIcon(IGraphics *pGraphics, const CUIRect &Rect, bo
 	pGraphics->QuadsDrawTL(&Quad, 1);
 	pGraphics->QuadsEnd();
 	pGraphics->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+void BestClientRenderRushieIcon(IGraphics *pGraphics, const CUIRect &Rect)
+{
+	BestClientRenderIndicatorImage(pGraphics, Rect, IMAGE_BCRUSHIEICON);
 }
 
 bool CBestClient::ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen)

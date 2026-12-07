@@ -1479,6 +1479,10 @@ Client Indicator
 == 客户端标识
 
 [BestClient]
+Detect RushieClient
+== 识别 RushieClient
+
+[BestClient]
 Show indicator in name plates
 == 在名牌中显示标识
 

@@ -763,7 +763,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			ScorePosition.h = Row.h;
 
 			// bestclient
-			const bool ShowClientIndicator = g_Config.m_BcClientIndicatorInScoreboard && pInfo->m_ClientId >= 0 && GameClient()->m_ClientIndicator.IsPlayerBestClient(pInfo->m_ClientId);
+			const int ClientIndicatorImage = g_Config.m_BcClientIndicatorInScoreboard ? GameClient()->m_ClientIndicator.PlayerIndicatorImage(pInfo->m_ClientId) : -1;
+			const bool ShowClientIndicator = ClientIndicatorImage >= 0;
 			const bool TeamNumberVisible = NumPlayers > 8 && IsFirstDDTeamRow;
 			const bool ShiftIndicatorForTeamTime = ShowClientIndicator && UseTime && TeamNumberVisible;
 			const float IndicatorIconSize = FontSize * (0.8f + 0.3f * g_Config.m_BcClientIndicatorInSoreboardSize / 100.0f);
@@ -831,10 +832,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					Row.y + (Row.h - IndicatorIconSize) / 2.0f,
 					IndicatorIconSize,
 					IndicatorIconSize};
-				BestClientRenderIndicatorIcon(Graphics(), IconRect,
-					GameClient()->m_ClientIndicator.IsPlayerDeveloper(pInfo->m_ClientId),
-					GameClient()->m_ClientIndicator.IsPlayerFakeVersion(pInfo->m_ClientId),
-					GameClient()->m_ClientIndicator.IsPlayerLightEdition(pInfo->m_ClientId));
+				BestClientRenderIndicatorImage(Graphics(), IconRect, ClientIndicatorImage);
 			}
 			// bestclient
 

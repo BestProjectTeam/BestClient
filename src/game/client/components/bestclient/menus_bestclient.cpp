@@ -4670,7 +4670,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	const bool ShowScoreboardSettings = g_Config.m_BcClientIndicatorInScoreboard != 0;
 	const float NamePlateSettingsHeight = ShowNamePlateSettings ? 2.0f * LineSize : 0.0f;
 	const float ScoreboardSettingsHeight = ShowScoreboardSettings ? LineSize : 0.0f;
-	const float ClientIndicatorBlockHeight = LineSize + MarginSmall + 2.0f * LineSize + NamePlateSettingsHeight + ScoreboardSettingsHeight;
+	const float ClientIndicatorBlockHeight = LineSize + MarginSmall + 3.0f * LineSize + NamePlateSettingsHeight + ScoreboardSettingsHeight;
 
 	CUIRect ClientIndicatorBlock;
 	RightColumn.HSplitTop(ClientIndicatorBlockHeight, &ClientIndicatorBlock, &RightColumn);
@@ -4686,6 +4686,10 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	ClientIndicatorBlock.HSplitTop(LineSize, &Label, &ClientIndicatorBlock);
 	Ui()->DoLabel(&Label, BcLocalize("Client Indicator"), HeadlineFontSize, TEXTALIGN_ML);
 	ClientIndicatorBlock.HSplitTop(MarginSmall, nullptr, &ClientIndicatorBlock);
+
+	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
+	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcClientIndicatorDetectOtherClients, BcLocalize("Detect RushieClient"), &g_Config.m_BcClientIndicatorDetectOtherClients, &Content, LineSize);
 
 	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcClientIndicatorInNamePlate, BcLocalize("Show indicator in name plates"), &g_Config.m_BcClientIndicatorInNamePlate, &Content, LineSize);

@@ -140,6 +140,7 @@ public:
 	int m_NumBestClientDeveloperPlayers = 0;
 	bool m_HasBestClientDeveloperPlayers = false;
 	int m_NumBestClientLightPlayers = 0;
+	int m_NumRushiePlayers = 0; // bestclient
 	bool m_HasMapSha256 = false;
 	SHA256_DIGEST m_MapSha256{};
 	char m_aMapUrl[512]{};
@@ -318,6 +319,7 @@ public:
 		SORT_FAVORITES,
 		// bestclient
 		SORT_NUMBESTCLIENT,
+		SORT_NUMRUSHIE,
 		// bestclient
 	};
 

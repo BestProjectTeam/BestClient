@@ -58,10 +58,7 @@ public:
 	// bestclient
 	bool m_ShowBClientIndicator;
 	float m_FontSizeBClientIndicator;
-	bool m_IsUserBClientIndicator;
-	bool m_IsUserDeveloperIndicator;
-	bool m_IsUserFakeIndicator;
-	bool m_IsUserLightIndicator;
+	int m_ClientIndicatorImage;
 	bool m_ShowBClientVersion;
 	float m_FontSizeBClientVersion;
 	char m_aBClientVersion[32];
@@ -874,9 +871,9 @@ protected:
 		}
 		m_ShiftOnInvis = !g_Config.m_BcClientIndicatorInNamePlateDynamic;
 		m_Size = vec2(Data.m_FontSizeBClientIndicator + DEFAULT_PADDING, Data.m_FontSizeBClientIndicator + DEFAULT_PADDING);
-		m_Visible = Data.m_IsUserBClientIndicator;
-		const int ImageId = Data.m_IsUserDeveloperIndicator ? IMAGE_BCDEVICON : (Data.m_IsUserFakeIndicator ? IMAGE_BCFAKEICON : (Data.m_IsUserLightIndicator ? IMAGE_BCLIGHTICON : IMAGE_BCICON));
-		m_Texture = g_pData->m_aImages[ImageId].m_Id;
+		m_Visible = Data.m_ClientIndicatorImage >= 0;
+		if(m_Visible)
+			m_Texture = g_pData->m_aImages[Data.m_ClientIndicatorImage].m_Id;
 		m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, Data.m_Color.a);
 	}
 
@@ -1431,16 +1428,14 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	// bestclient
 	Data.m_ShowBClientIndicator = g_Config.m_BcClientIndicatorInNamePlate &&
 				      (!pPlayerInfo->m_Local || g_Config.m_BcClientIndicatorInNamePlateAboveSelf);
-	Data.m_IsUserBClientIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerBClient(pPlayerInfo->m_ClientId);
-	Data.m_IsUserDeveloperIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerDeveloper(pPlayerInfo->m_ClientId);
-	Data.m_IsUserFakeIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerFakeVersion(pPlayerInfo->m_ClientId);
-	Data.m_IsUserLightIndicator = Data.m_ShowBClientIndicator && GameClient()->m_ClientIndicator.IsPlayerLightEdition(pPlayerInfo->m_ClientId);
+	bool IsBestClient = false;
+	Data.m_ClientIndicatorImage = Data.m_ShowBClientIndicator ? GameClient()->m_ClientIndicator.PlayerIndicatorImage(pPlayerInfo->m_ClientId, &IsBestClient) : -1;
 	Data.m_ShowVoiceTalking = g_Config.m_BcVoiceChatNameplateIcon != 0 &&
 				  GameClient()->m_VoiceChat.IsClientTalking(pPlayerInfo->m_ClientId);
 	Data.m_ShowBClientVersion = false;
 	Data.m_FontSizeBClientVersion = 0.0f;
 	Data.m_aBClientVersion[0] = '\0';
-	if(g_Config.m_IndicatorVersion && Data.m_IsUserBClientIndicator)
+	if(g_Config.m_IndicatorVersion && IsBestClient)
 	{
 		Data.m_ShowBClientVersion = GameClient()->m_ClientIndicator.GetPlayerVersionLabel(pPlayerInfo->m_ClientId, Data.m_aBClientVersion, sizeof(Data.m_aBClientVersion));
 		Data.m_FontSizeBClientVersion = std::max(10.0f, Data.m_FontSize * 0.75f);
@@ -1589,15 +1584,12 @@ void CNamePlates::RenderNamePlatePreview(vec2 Position, int Dummy)
 	Data.m_ShowBClientIndicator = g_Config.m_BcClientIndicatorInNamePlate &&
 				      (Dummy != 0 || g_Config.m_BcClientIndicatorInNamePlateAboveSelf);
 	Data.m_FontSizeBClientIndicator = FontSizeBClientIndicator;
-	Data.m_IsUserBClientIndicator = Data.m_ShowBClientIndicator;
-	Data.m_IsUserDeveloperIndicator = false;
-	Data.m_IsUserFakeIndicator = false;
-	Data.m_IsUserLightIndicator = false;
+	Data.m_ClientIndicatorImage = Data.m_ShowBClientIndicator ? IMAGE_BCICON : -1;
 	Data.m_ShowVoiceTalking = g_Config.m_BcVoiceChatNameplateIcon != 0;
 	Data.m_ShowBClientVersion = false;
 	Data.m_FontSizeBClientVersion = std::max(10.0f, FontSize * 0.75f);
 	Data.m_aBClientVersion[0] = '\0';
-	if(g_Config.m_IndicatorVersion && Data.m_IsUserBClientIndicator)
+	if(g_Config.m_IndicatorVersion && Data.m_ShowBClientIndicator)
 	{
 		Data.m_ShowBClientVersion = true;
 		str_copy(Data.m_aBClientVersion, BESTCLIENT_VERSION, sizeof(Data.m_aBClientVersion));

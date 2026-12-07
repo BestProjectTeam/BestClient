@@ -405,6 +405,7 @@ private:
 	bool SortCompareNumFriends(int Index1, int Index2) const;
 	// bestclient
 	bool SortCompareNumBestClientPlayers(int Index1, int Index2) const;
+	bool SortCompareNumRushiePlayers(int Index1, int Index2) const;
 	// bestclient
 	bool SortCompareNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareFavoritesNumPlayersAndPing(int Index1, int Index2) const;

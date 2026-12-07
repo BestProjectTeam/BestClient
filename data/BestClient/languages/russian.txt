@@ -1523,6 +1523,10 @@ Client Indicator
 == Индикатор клиента
 
 [BestClient]
+Detect RushieClient
+== Определять RushieClient
+
+[BestClient]
 Show indicator in name plates
 == Показывать индикатор в неймплейтах
 

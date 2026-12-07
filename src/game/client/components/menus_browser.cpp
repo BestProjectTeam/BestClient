@@ -135,6 +135,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		COL_MAP,
 		// bestclient
 		COL_BESTCLIENT_DEV,
+		COL_RUSHIE,
 		COL_BESTCLIENT,
 		// bestclient
 		COL_FRIENDS,
@@ -168,6 +169,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	};
 
 	constexpr float ClickableIconSpace = 20.0f;
+	const bool ShowRushieColumn = g_Config.m_BcClientIndicatorDetectOtherClients != 0; // bestclient
 
 	static SColumn s_aCols[] = {
 		{-1, -1, "", -1, 2.0f, {0}},
@@ -179,6 +181,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		{COL_MAP, IServerBrowser::SORT_MAP, Localizable("Map"), 1, 120.0f + (Headers.w - 480) / 8, {0}},
 		// bestclient
 		{COL_BESTCLIENT_DEV, -1, "", 1, ClickableIconSpace, {0}},
+		{COL_RUSHIE, IServerBrowser::SORT_NUMRUSHIE, "", 1, ClickableIconSpace, {0}},
 		{COL_BESTCLIENT, IServerBrowser::SORT_NUMBESTCLIENT, "", 1, ClickableIconSpace, {0}},
 		// bestclient
 		{COL_FRIENDS, IServerBrowser::SORT_NUMFRIENDS, "", 1, ClickableIconSpace, {0}},
@@ -205,7 +208,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 
 	for(int i = NumCols - 1; i >= 0; i--)
 	{
-		if(s_aCols[i].m_Direction == 1)
+		if(s_aCols[i].m_Direction == 1 && (s_aCols[i].m_Id != COL_RUSHIE || ShowRushieColumn)) // bestclient
 		{
 			Headers.VSplitRight(s_aCols[i].m_Width, &Headers, &s_aCols[i].m_Rect);
 			Headers.VSplitRight(2.0f, &Headers, nullptr);
@@ -223,6 +226,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	// do headers
 	for(const auto &Col : s_aCols)
 	{
+		if(Col.m_Id == COL_RUSHIE && !ShowRushieColumn) // bestclient
+			continue; // bestclient
 		int Checked = g_Config.m_BrSort == Col.m_Sort;
 		if(PlayersOrPing && g_Config.m_BrSortOrder == 2 && (Col.m_Sort == IServerBrowser::SORT_NUMPLAYERS || Col.m_Sort == IServerBrowser::SORT_PING))
 			Checked = 2;
@@ -253,6 +258,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			const CUIRect Icon = CenterSquareIcon(Col.m_Rect, 2.0f);
 			BestClientRenderIndicatorIcon(Graphics(), Icon, false, false, false, ColorRGBA(1.0f, 1.0f, 1.0f, 0.9f));
 		}
+		else if(Col.m_Id == COL_RUSHIE)
+			BestClientRenderRushieIcon(Graphics(), CenterSquareIcon(Col.m_Rect, 2.0f));
 		// bestclient
 		else if(Col.m_Id == COL_FLAG_FAV)
 		{
@@ -422,6 +429,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		char aTemp[64];
 		for(const auto &Col : s_aCols)
 		{
+			if(Col.m_Id == COL_RUSHIE && !ShowRushieColumn) // bestclient
+				continue; // bestclient
 			CUIRect Button;
 			Button.x = Col.m_Rect.x;
 			Button.y = ListItem.m_Rect.y;
@@ -546,6 +555,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						TextRender()->TextColor(TextRender()->DefaultTextColor());
 					}
 				}
+			}
+			else if(Id == COL_RUSHIE)
+			{
+				if(pItem->m_NumRushiePlayers > 0)
+					BestClientRenderRushieIcon(Graphics(), CenterSquareIcon(Button, 2.0f));
 			}
 			else if(Id == COL_BESTCLIENT)
 			{

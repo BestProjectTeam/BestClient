@@ -1,5 +1,6 @@
 #include "serverinfo.h"
 
+#include "bestclient_client_marker.h" // bestclient
 #include "json.h"
 
 #include <base/mem.h>
@@ -302,6 +303,8 @@ CServerInfo2::operator CServerInfo() const
 		Result.m_vClients[i].m_CustomSkinColors = m_aClients[i].m_CustomSkinColors;
 		Result.m_vClients[i].m_CustomSkinColorBody = m_aClients[i].m_CustomSkinColorBody;
 		Result.m_vClients[i].m_CustomSkinColorFeet = m_aClients[i].m_CustomSkinColorFeet;
+		if(m_aClients[i].m_CustomSkinColors && BestClientHasRushieMarker(m_aClients[i].m_CustomSkinColorBody, m_aClients[i].m_CustomSkinColorFeet)) // bestclient
+			++Result.m_NumRushiePlayers; // bestclient
 		// 0.7 skin
 		for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
 		{

@@ -426,6 +426,17 @@ bool CServerBrowser::SortCompareNumBestClientPlayers(int Index1, int Index2) con
 }
 // bestclient
 
+// bestclient
+bool CServerBrowser::SortCompareNumRushiePlayers(int Index1, int Index2) const
+{
+	const CServerInfo &First = m_vpServerlist[Index1]->m_Info;
+	const CServerInfo &Second = m_vpServerlist[Index2]->m_Info;
+	if(First.m_NumRushiePlayers != Second.m_NumRushiePlayers)
+		return First.m_NumRushiePlayers > Second.m_NumRushiePlayers;
+	return First.m_NumFilteredPlayers > Second.m_NumFilteredPlayers;
+}
+// bestclient
+
 bool CServerBrowser::SortCompareNumPlayersAndPing(int Index1, int Index2) const
 {
 	CServerEntry *pIndex1 = m_vpServerlist[Index1];
@@ -697,6 +708,8 @@ void CServerBrowser::Sort()
 	// bestclient
 	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMBESTCLIENT)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumBestClientPlayers));
+	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMRUSHIE)
+		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumRushiePlayers));
 	// bestclient
 	else if(g_Config.m_BrSort == IServerBrowser::SORT_NUMPLAYERS)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareNumPlayers));
@@ -1308,6 +1321,9 @@ void CServerBrowser::CleanUp()
 
 void CServerBrowser::Update()
 {
+	if(g_Config.m_BrSort == IServerBrowser::SORT_NUMRUSHIE && !g_Config.m_BcClientIndicatorDetectOtherClients) // bestclient
+		g_Config.m_BrSort = IServerBrowser::SORT_NUMBESTCLIENT; // bestclient
+
 	int64_t Timeout = time_freq();
 	int64_t Now = time_get();
 

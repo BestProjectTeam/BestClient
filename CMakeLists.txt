@@ -1493,6 +1493,8 @@ set(EXPECTED_DATA
   BestClient/bc_fake_icon.png
   BestClient/bc_icon.png
   BestClient/bc_light_icon.png
+  BestClient/client_icons/license.txt # bestclient
+  BestClient/client_icons/rushie.png # bestclient
   BestClient/gui_logo.png
   BestClient/languages/russian.txt
   BestClient/languages/simplified_chinese.txt
@@ -2571,6 +2573,7 @@ set_src(ENGINE_SHARED GLOB_RECURSE src/engine/shared
   # tidy-alphabetical-start
   assertion_logger.cpp
   assertion_logger.h
+  bestclient_client_marker.h # bestclient
   bestclient_indicator_protocol.cpp
   bestclient_indicator_protocol.h
   compression.cpp

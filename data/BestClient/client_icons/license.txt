@@ -1,0 +1,6 @@
+This icon was copied from RushieClient. The PNG contents are unchanged.
+
+rushie.png (rclient_icon.png)
+Author: Voix
+License: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+Source: https://github.com/RushieClient/RushieClient-ddnet/blob/master/data/rclient/rclient_icon.png

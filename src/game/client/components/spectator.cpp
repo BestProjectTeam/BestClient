@@ -530,9 +530,8 @@ void CSpectator::OnRender()
 			TeeAlpha = 1.0f;
 		}
 		// bestclient
-		const bool ShowBestClientIndicator = g_Config.m_BcClientIndicatorInScoreboard &&
-						     pInfo->m_ClientId >= 0 &&
-						     GameClient()->m_ClientIndicator.IsPlayerBestClient(pInfo->m_ClientId);
+		const int ClientIndicatorImage = g_Config.m_BcClientIndicatorInScoreboard ? GameClient()->m_ClientIndicator.PlayerIndicatorImage(pInfo->m_ClientId) : -1;
+		const bool ShowBestClientIndicator = ClientIndicatorImage >= 0;
 		const float BestClientIconSize = FontSize * (0.8f + 0.3f * g_Config.m_BcClientIndicatorInSoreboardSize / 100.0f);
 		const float BestClientIconSpacing = 4.0f;
 		const float BestClientIconReserve = ShowBestClientIndicator ? BestClientIconSize + BestClientIconSpacing : 0.0f;
@@ -552,10 +551,7 @@ void CSpectator::OnRender()
 				Height / 2.0f + y + BoxMove + (LineHeight - BestClientIconSize) / 2.0f,
 				BestClientIconSize,
 				BestClientIconSize};
-			BestClientRenderIndicatorIcon(Graphics(), IconRect,
-				GameClient()->m_ClientIndicator.IsPlayerDeveloper(pInfo->m_ClientId),
-				GameClient()->m_ClientIndicator.IsPlayerFakeVersion(pInfo->m_ClientId),
-				GameClient()->m_ClientIndicator.IsPlayerLightEdition(pInfo->m_ClientId));
+			BestClientRenderIndicatorImage(Graphics(), IconRect, ClientIndicatorImage);
 		}
 		// bestclient
 

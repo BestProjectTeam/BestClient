@@ -118,6 +118,8 @@ float BestClientTeeRenderSize(const class CGameClient *pGameClient, int ClientId
 void BestClientRenderRealHitbox(class IGraphics *pGraphics, class CGameClient *pGameClient, int ClientId, vec2 Position);
 void BestClientRenderVotePercentages(class CUi *pUi, class ITextRender *pTextRender, const class CUIRect &Bars, int Yes, int No, int Total);
 void BestClientRenderIndicatorIcon(class IGraphics *pGraphics, const class CUIRect &Rect, bool Developer = false, bool Fake = false, bool Light = false, ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+void BestClientRenderIndicatorImage(class IGraphics *pGraphics, const class CUIRect &Rect, int ImageId, ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+void BestClientRenderRushieIcon(class IGraphics *pGraphics, const class CUIRect &Rect);
 
 constexpr const char *BESTCLIENT_BETTER_FONT_FACE = "ActayWide Bold";
 void BestClientApplyMenuFont(class ITextRender *pTextRender);
