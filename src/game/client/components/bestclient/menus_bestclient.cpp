@@ -4186,6 +4186,8 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		SetActive(false);
 		GameClient()->m_HudEditor.Activate();
 	}
+	EdgeInfoTitleLabel.VSplitRight(MarginSmall, &EdgeInfoTitleLabel, nullptr);
+	BcMenuBadges::DrawRClient(Graphics(), Ui(), TextRender(), &EdgeInfoTitleLabel, MarginSmall);
 	Ui()->DoLabel(&EdgeInfoTitleLabel, BcLocalize("Edge Info"), HeadlineFontSize, TEXTALIGN_ML);
 	EdgeInfoBlock.HSplitTop(MarginSmall, nullptr, &EdgeInfoBlock);
 
