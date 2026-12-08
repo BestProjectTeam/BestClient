@@ -20,6 +20,7 @@
 #include <engine/http.h>
 #include <engine/shared/config.h>
 #include <engine/shared/jobs.h>
+#include <engine/shared/json.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
 
@@ -67,6 +68,7 @@
 
 #if defined(CONF_FAMILY_WINDOWS) && __has_include(<winrt/Windows.Media.Control.h>)
 #define BC_MUSICPLAYER_HAS_WINRT 1
+#include <windows.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
@@ -82,6 +84,7 @@ namespace
 	static constexpr int MUSIC_ART_MAX_FRAMES = 60;
 	static constexpr int64_t MUSIC_ART_TEXTURE_UPLOAD_BUDGET_US = 1500;
 	static constexpr int MUSIC_ART_MAX_TEXTURE_UPLOADS_PER_FRAME = 1;
+	static constexpr int64_t MUSIC_ARTWORK_RETRY_DELAY_SECONDS = 5;
 	static constexpr int MUSIC_PLAYER_MAX_VISUALIZER_BARS = 12;
 	static constexpr int COVER_BAR_SEGMENTS = 10;
 	static constexpr size_t COVER_TINT_TARGET_SAMPLES = 4096u;
@@ -898,6 +901,11 @@ namespace
 		bool m_RequestNext = false;
 		bool m_HasSnapshot = false;
 		SNowPlayingSnapshot m_LatestSnapshot;
+		std::chrono::steady_clock::time_point m_SpotifyWindowCheckedAt;
+		std::chrono::steady_clock::time_point m_SpotifyWindowScannedAt;
+		HWND m_hSpotifyWindow = nullptr;
+		bool m_HasSpotifyWindow = false;
+		SNowPlayingSnapshot m_SpotifyWindowSnapshot;
 
 		static int64_t ToMilliseconds(winrt::Windows::Foundation::TimeSpan TimeSpan)
 		{
@@ -944,6 +952,112 @@ namespace
 			return Session ? winrt::to_string(Session.SourceAppUserModelId()) : std::string();
 		}
 
+		static std::string ProcessNameLower(DWORD ProcessId)
+		{
+			HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ProcessId);
+			if(hProcess == nullptr)
+				return {};
+
+			wchar_t aPath[1024];
+			DWORD PathSize = (DWORD)(sizeof(aPath) / sizeof(aPath[0]));
+			std::string Name;
+			if(QueryFullProcessImageNameW(hProcess, 0, aPath, &PathSize))
+			{
+				const wchar_t *pName = wcsrchr(aPath, L'\\');
+				Name = winrt::to_string(winrt::hstring(pName != nullptr ? pName + 1 : aPath));
+				for(char &Ch : Name)
+					Ch = (char)std::tolower((unsigned char)Ch);
+			}
+			CloseHandle(hProcess);
+			return Name;
+		}
+
+		static bool ReadSpotifyWindowTitle(HWND hWindow, SNowPlayingSnapshot &Out)
+		{
+			const int Length = GetWindowTextLengthW(hWindow);
+			if(Length <= 0)
+				return false;
+
+			std::wstring Text((size_t)Length + 1, L'\0');
+			const int Copied = GetWindowTextW(hWindow, Text.data(), (int)Text.size());
+			if(Copied <= 0)
+				return false;
+			Text.resize((size_t)Copied);
+
+			const std::string Title = winrt::to_string(winrt::hstring(Text));
+			const size_t Separator = Title.find(" - ");
+			if(Separator == std::string::npos)
+				return false;
+
+			const std::string Artist = TrimCopy(Title.substr(0, Separator));
+			std::string Track = TrimCopy(Title.substr(Separator + 3));
+			if(Track.empty())
+				return false;
+
+			Out = SNowPlayingSnapshot();
+			Out.m_ServiceId = "Spotify";
+			Out.m_Title = std::move(Track);
+			Out.m_Artist = Artist;
+			Out.m_PlaybackState = EMusicPlaybackState::PLAYING;
+			Out.m_Art.m_Key = Out.m_ServiceId + "|" + Out.m_Title + "|" + Out.m_Artist;
+			Out.m_Valid = true;
+			return true;
+		}
+
+		struct SSpotifyWindowSearch
+		{
+			HWND m_hWindow = nullptr;
+			size_t m_TitleLength = 0;
+		};
+
+		static BOOL CALLBACK FindSpotifyWindowCallback(HWND hWnd, LPARAM Param)
+		{
+			DWORD ProcessId = 0;
+			GetWindowThreadProcessId(hWnd, &ProcessId);
+			if(ProcessId == 0 || ProcessNameLower(ProcessId) != "spotify.exe")
+				return TRUE;
+
+			SNowPlayingSnapshot Snapshot;
+			if(!ReadSpotifyWindowTitle(hWnd, Snapshot))
+				return TRUE;
+
+			SSpotifyWindowSearch *pSearch = reinterpret_cast<SSpotifyWindowSearch *>(Param);
+			const size_t TitleLength = Snapshot.m_Artist.size() + Snapshot.m_Title.size();
+			if(pSearch->m_hWindow == nullptr || TitleLength > pSearch->m_TitleLength)
+			{
+				pSearch->m_hWindow = hWnd;
+				pSearch->m_TitleLength = TitleLength;
+			}
+			return TRUE;
+		}
+
+		static HWND FindSpotifyWindow()
+		{
+			SSpotifyWindowSearch Search;
+			EnumWindows(FindSpotifyWindowCallback, reinterpret_cast<LPARAM>(&Search));
+			return Search.m_hWindow;
+		}
+
+		bool PollSpotifyWindow(SNowPlayingSnapshot &Out)
+		{
+			const auto Now = std::chrono::steady_clock::now();
+			if(Now - m_SpotifyWindowCheckedAt >= std::chrono::milliseconds(125))
+			{
+				m_SpotifyWindowCheckedAt = Now;
+				if(m_hSpotifyWindow != nullptr && !IsWindow(m_hSpotifyWindow))
+					m_hSpotifyWindow = nullptr;
+				if(m_hSpotifyWindow == nullptr && Now - m_SpotifyWindowScannedAt >= std::chrono::seconds(1))
+				{
+					m_SpotifyWindowScannedAt = Now;
+					m_hSpotifyWindow = FindSpotifyWindow();
+				}
+				m_HasSpotifyWindow = m_hSpotifyWindow != nullptr && ReadSpotifyWindowTitle(m_hSpotifyWindow, m_SpotifyWindowSnapshot);
+			}
+
+			Out = m_SpotifyWindowSnapshot;
+			return m_HasSpotifyWindow;
+		}
+
 		static WmControl::GlobalSystemMediaTransportControlsSessionManager RequestManager()
 		{
 			try
@@ -987,10 +1101,6 @@ namespace
 				auto Controls = PlaybackInfo.Controls();
 				Out.m_PlaybackState = TranslatePlaybackState(PlaybackInfo.PlaybackStatus());
 
-				auto Timeline = Session.GetTimelineProperties();
-				Out.m_PositionMs = ToMilliseconds(Timeline.Position());
-				Out.m_DurationMs = std::max<int64_t>(0, ToMilliseconds(Timeline.EndTime()) - ToMilliseconds(Timeline.StartTime()));
-
 				Out.m_CanPrev = Controls.IsPreviousEnabled();
 				Out.m_CanNext = Controls.IsNextEnabled();
 				Out.m_CanPlayPause = Controls.IsPauseEnabled() || Controls.IsPlayEnabled() || Controls.IsPlayPauseToggleEnabled();
@@ -998,6 +1108,16 @@ namespace
 			catch(...)
 			{
 				return false;
+			}
+
+			try
+			{
+				auto Timeline = Session.GetTimelineProperties();
+				Out.m_PositionMs = ToMilliseconds(Timeline.Position());
+				Out.m_DurationMs = std::max<int64_t>(0, ToMilliseconds(Timeline.EndTime()) - ToMilliseconds(Timeline.StartTime()));
+			}
+			catch(...)
+			{
 			}
 
 			try
@@ -1136,10 +1256,27 @@ namespace
 				return false;
 			}
 
+			SNowPlayingSnapshot SpotifyWindowSnapshot;
+			const bool HasSpotifyWindow = PollSpotifyWindow(SpotifyWindowSnapshot);
+
 			if(BestScore < 0)
 			{
+				if(HasSpotifyWindow)
+				{
+					Out = std::move(SpotifyWindowSnapshot);
+					CurrentSessionId = Out.m_ServiceId;
+					return true;
+				}
+
 				CurrentSessionId.clear();
 				return false;
+			}
+
+			if(HasSpotifyWindow &&
+				BestClientVisualizer::PlayerSourcePriority(SpotifyWindowSnapshot.m_ServiceId) >
+					BestClientVisualizer::PlayerSourcePriority(Out.m_ServiceId))
+			{
+				Out = std::move(SpotifyWindowSnapshot);
 			}
 
 			CurrentSessionId = Out.m_ServiceId;
@@ -3002,7 +3139,14 @@ public:
 	int64_t m_LastRawSnapshotPositionMs = -1;
 	EMusicPlaybackState m_PlaybackAnchorState = EMusicPlaybackState::STOPPED;
 	std::string m_LastArtKey;
+	std::string m_LastArtUrl;
 	std::string m_LoadedArtTrackKey;
+	std::string m_ArtworkLookupKey;
+	std::string m_ArtworkRetryKey;
+	int64_t m_ArtworkRetryTick = 0;
+	std::string m_ArtworkUrlKey;
+	std::string m_ArtworkUrl;
+	std::shared_ptr<IHttpRequest> m_pArtworkLookupRequest;
 	std::shared_ptr<IHttpRequest> m_pArtRequest;
 	std::shared_ptr<CMusicPlayerArtDecodeJob> m_pArtDecodeJob;
 	std::optional<SMediaDecodedFrames> m_OptArtDecodedFrames;
@@ -3283,9 +3427,20 @@ public:
 			m_pArtDecodeJob->Abort();
 			m_pArtDecodeJob = nullptr;
 		}
+		if(m_pArtworkLookupRequest)
+		{
+			m_pArtworkLookupRequest->Abort();
+			m_pArtworkLookupRequest.reset();
+		}
+		m_ArtworkLookupKey.clear();
+		m_ArtworkRetryKey.clear();
+		m_ArtworkRetryTick = 0;
+		m_ArtworkUrlKey.clear();
+		m_ArtworkUrl.clear();
 		m_OptArtDecodedFrames.reset();
 		m_ArtUploadIndex = 0;
 		m_LastArtKey.clear();
+		m_LastArtUrl.clear();
 		m_LoadedArtTrackKey.clear();
 		MediaDecoder::UnloadFrames(pGraphics, m_vArtFrames);
 		m_ArtAnimated = false;
@@ -3467,6 +3622,89 @@ public:
 		return false;
 	}
 
+	void ProcessArtworkLookup()
+	{
+		if(!m_pArtworkLookupRequest || !m_pArtworkLookupRequest->Done())
+			return;
+
+		std::shared_ptr<IHttpRequest> pRequest = std::move(m_pArtworkLookupRequest);
+		const std::string LookupKey = m_ArtworkLookupKey;
+		m_ArtworkLookupKey.clear();
+
+		if(pRequest->State() != EHttpState::DONE)
+		{
+			m_ArtworkRetryKey = LookupKey;
+			m_ArtworkRetryTick = time_get() + time_freq() * MUSIC_ARTWORK_RETRY_DELAY_SECONDS;
+			return;
+		}
+
+		m_ArtworkRetryKey.clear();
+		m_ArtworkRetryTick = 0;
+
+		std::string Url;
+		if(pRequest->StatusCode() >= 200 && pRequest->StatusCode() < 300)
+		{
+			json_value *pRoot = pRequest->ResultJson();
+			if(pRoot != nullptr)
+			{
+				const json_value *pResults = json_object_get(pRoot, "results");
+				const json_value *pFirst = json_array_get(pResults, 0);
+				const json_value *pArtwork = json_object_get(pFirst, "artworkUrl100");
+				if(pArtwork->type == json_string)
+					Url = json_string_get(pArtwork);
+				json_value_free(pRoot);
+			}
+		}
+
+		const size_t SizeMark = Url.find("100x100bb");
+		if(SizeMark != std::string::npos)
+			Url.replace(SizeMark, 9, "600x600bb");
+
+		if(!LookupKey.empty())
+		{
+			m_ArtworkUrlKey = LookupKey;
+			m_ArtworkUrl = std::move(Url);
+		}
+	}
+
+	void RequestArtworkLookup(CMusicPlayer *pOwner)
+	{
+		if(m_pArtworkLookupRequest)
+		{
+			if(m_ArtworkLookupKey == m_Snapshot.m_Art.m_Key)
+				return;
+			m_pArtworkLookupRequest->Abort();
+			m_pArtworkLookupRequest.reset();
+			m_ArtworkLookupKey.clear();
+		}
+
+		if(!m_Snapshot.m_Valid ||
+			m_Snapshot.m_Art.m_Type != SMusicArt::EType::NONE ||
+			m_Snapshot.m_Art.m_Key.empty() ||
+			m_Snapshot.m_Title.empty() ||
+			m_Snapshot.m_Artist.empty() ||
+			m_ArtworkUrlKey == m_Snapshot.m_Art.m_Key)
+			return;
+
+		if(m_ArtworkRetryKey == m_Snapshot.m_Art.m_Key && time_get() < m_ArtworkRetryTick)
+			return;
+
+		char aEscapedTitle[512];
+		char aEscapedArtist[512];
+		EscapeUrl(aEscapedTitle, m_Snapshot.m_Title.c_str());
+		EscapeUrl(aEscapedArtist, m_Snapshot.m_Artist.c_str());
+
+		char aUrl[2048];
+		str_format(aUrl, sizeof(aUrl), "https://itunes.apple.com/search?term=%s+%s&entity=song&limit=1", aEscapedArtist, aEscapedTitle);
+
+		m_pArtworkLookupRequest = HttpGet(aUrl);
+		m_pArtworkLookupRequest->Timeout(CTimeout{3000, 6000, 500, 2});
+		m_pArtworkLookupRequest->LogProgress(HTTPLOG::FAILURE);
+		m_pArtworkLookupRequest->FailOnErrorStatus(false);
+		m_ArtworkLookupKey = m_Snapshot.m_Art.m_Key;
+		pOwner->Http()->Run(m_pArtworkLookupRequest);
+	}
+
 	void ClearLoadedArtwork(CMusicPlayer *pOwner)
 	{
 		if(m_pArtRequest)
@@ -3495,7 +3733,14 @@ public:
 
 	void BeginArtLoad(CMusicPlayer *pOwner)
 	{
-		if(m_Snapshot.m_Art.m_Key == m_LastArtKey)
+		if(m_Snapshot.m_Art.m_Type == SMusicArt::EType::NONE &&
+			m_Snapshot.m_Art.m_Key == m_ArtworkUrlKey && !m_ArtworkUrl.empty())
+		{
+			m_Snapshot.m_Art.m_Type = SMusicArt::EType::URL;
+			m_Snapshot.m_Art.m_Url = m_ArtworkUrl;
+		}
+
+		if(m_Snapshot.m_Art.m_Key == m_LastArtKey && m_Snapshot.m_Art.m_Url == m_LastArtUrl)
 			return;
 
 		if(!ArtIsLoadable(m_Snapshot.m_Art))
@@ -3504,11 +3749,13 @@ public:
 				return;
 			ClearLoadedArtwork(pOwner);
 			m_LastArtKey = m_Snapshot.m_Art.m_Key;
+			m_LastArtUrl.clear();
 			return;
 		}
 
 		ClearLoadedArtwork(pOwner);
 		m_LastArtKey = m_Snapshot.m_Art.m_Key;
+		m_LastArtUrl = m_Snapshot.m_Art.m_Url;
 
 		if(m_Snapshot.m_Art.m_Type == SMusicArt::EType::BYTES)
 		{
@@ -4094,6 +4341,8 @@ void CMusicPlayer::OnUpdate()
 		}
 	}
 
+	m_pImpl->ProcessArtworkLookup();
+	m_pImpl->RequestArtworkLookup(this);
 	m_pImpl->UpdateArtwork(this);
 	const bool LyricsAllowed = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	if(LyricsAllowed && g_Config.m_BcMusicPlayerShowLyrics != 0 && m_pImpl->m_Snapshot.m_Valid)
@@ -4293,7 +4542,7 @@ void CMusicPlayer::RenderMusicPlayer(bool ForcePreview)
 	const bool PlayerHovered = ForcePreview ||
 				   (IsPointInsideRect(View, MousePos, 1.5f * Scale) || IsPointInsideRect(UiViewRect, UiMousePos, 1.5f * Scale * UiFontScale));
 	const std::string TrackTitle = MusicPlayerPrimaryText(Snapshot);
-	const bool ShowGameTimer = !LyricsEnabled && GameTimer.m_Valid && (CompactMiniLayout || !PlayerHovered);
+	const bool ShowGameTimer = !LyricsEnabled && Snapshot.m_Title.empty() && GameTimer.m_Valid && (CompactMiniLayout || !PlayerHovered);
 	const bool ShowLyricsLine = LyricsEnabled && (!m_pImpl->m_Lyrics.HasSyncedLines() || ExpandT < 0.25f);
 	const std::string Title = ShowGameTimer ? GameTimer.m_Text : TrackTitle;
 	const std::string Artist = Snapshot.m_Artist.empty() ? Localize("Unknown artist") : Snapshot.m_Artist;
