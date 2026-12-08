@@ -41,9 +41,20 @@ jobs:
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
           test "$executable" = BestClient
           test -x "$app/$executable"
-          lipo -verify_arch arm64 "$app/$executable"
+          xcrun lipo "$app/$executable" -verify_arch arm64
           xcrun vtool -show-build "$app/$executable" | tee ios-build-info.txt
-          grep -E 'platform[[:space:]]+IOS[[:space:]]*$' ios-build-info.txt
+          grep -Ei '^[[:space:]]*platform[[:space:]]+(ios|2)[[:space:]]* ios-build-info.txt
+          zip -qry artifacts/BestClient.ipa Payload
+          unzip -tq artifacts/BestClient.ipa
+          shasum -a 256 artifacts/BestClient.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BestClient-iOS-test
+          path: artifacts/BestClient.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+ ios-build-info.txt
           zip -qry artifacts/BestClient.ipa Payload
           unzip -tq artifacts/BestClient.ipa
           shasum -a 256 artifacts/BestClient.ipa
