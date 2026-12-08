@@ -2459,6 +2459,10 @@ Remembers where you were aiming when you pressed hook or fire, even if you move 
 == Запоминает, куда ты целился в момент нажатия хука или выстрела. Если сразу после этого двинешь мышь, направление уже не изменится.
 
 [BestClient]
+Adjusts movement prediction based on your ping to reduce jerky movement when your connection is unstable.
+== Подстраивает предсказание движения под твой пинг, чтобы при скачках задержки было меньше рывков.
+
+[BestClient]
 Keeps short movement, jump, or hook presses from being missed, even if you release the key right away.
 == Не пропускает короткие нажатия движения, прыжка или хука, даже если ты сразу отпустил кнопку.
 
