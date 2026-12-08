@@ -3318,18 +3318,27 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	GameplayScrollParams.m_ScrollUnit = 60.0f;
 	GameplayScrollParams.m_ScrollbarMargin = 5.0f;
 	s_GameplayScrollRegion.Begin(&MainView, &GameplayScrollParams);
-	const auto DoGameplayInfoIcon = [&](CUIRect &Row, const void *pId, const char *pText) {
-		CUIRect Icon;
-		Row.VSplitRight(LineSize + 8.0f, &Row, &Icon);
-		Row.VSplitRight(MarginSmall, &Row, nullptr);
-		const bool Hovered = Ui()->MouseHovered(&Icon) && !Ui()->IsPopupOpen();
-		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		RenderFontIcon(Icon, FontIcon::INFO, 16.0f, TEXTALIGN_MC);
-		if(Hovered && !Ui()->ActiveItem() && !Ui()->MouseButton(0) && !Ui()->MouseButton(1) && !Ui()->MouseButton(2))
+	const auto DoGameplayNameTooltip = [&](CUIRect Name, const void *pId, const char *pName, float NameFontSize, const char *pTip) {
+		if(!Ui()->MouseHovered(&Name) || Ui()->IsPopupOpen() || Ui()->ActiveItem() || Ui()->MouseButton(0) || Ui()->MouseButton(1) || Ui()->MouseButton(2))
+			return;
+
+		Name.w = std::min(Name.w, TextRender()->TextWidth(NameFontSize, pName));
+		if(Ui()->MouseHovered(&Name))
 		{
 			Ui()->SetHotItem(pId);
-			GameClient()->m_Tooltips.DoToolTip(pId, &Icon, pText, 360.0f);
+			GameClient()->m_Tooltips.DoToolTip(pId, &Name, pTip, 360.0f);
 		}
+	};
+	const auto DoGameplayHeader = [&](const CUIRect &Row, const void *pId, const char *pName, const char *pTip) {
+		Ui()->DoLabel(&Row, pName, HeadlineFontSize, TEXTALIGN_ML);
+		DoGameplayNameTooltip(Row, pId, pName, HeadlineFontSize, pTip);
+	};
+	const auto DoGameplayTooltipCheckbox = [&](CUIRect Row, int &Value, const char *pName, const char *pTip) {
+		CUIRect Name;
+		Row.VSplitLeft(Row.h + 5.0f, nullptr, &Name);
+		const float NameFontSize = (Row.h - 4.0f) * CUi::ms_FontmodHeight;
+		DoButton_CheckBoxAutoVMarginAndSet(&Value, pName, &Value, &Row, LineSize);
+		DoGameplayNameTooltip(Name, &Value, pName, NameFontSize, pTip);
 	};
 	MainView.VSplitRight(5.0f, &MainView, nullptr);
 	MainView.VSplitLeft(5.0f, nullptr, &MainView);
@@ -3369,8 +3378,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	InputsBlock.HSplitTop(LineSize, &Label, &InputsBlock);
 	static char s_InputsTooltip;
-	DoGameplayInfoIcon(Label, &s_InputsTooltip, BcLocalize("Changes how the client predicts your movement so controls feel more responsive and there is no visual delay."));
-	Ui()->DoLabel(&Label, BcLocalize("Inputs"), HeadlineFontSize, TEXTALIGN_ML);
+	DoGameplayHeader(Label, &s_InputsTooltip, BcLocalize("Inputs"), BcLocalize("Changes how the client predicts your movement so controls feel more responsive and there is no visual delay."));
 	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 
 	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
@@ -3542,9 +3550,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
-	static char s_SubTickAimingTooltip;
-	DoGameplayInfoIcon(Content, &s_SubTickAimingTooltip, BcLocalize("Remembers where you were aiming when you pressed hook or fire, even if you move the mouse right afterward."));
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClSubTickAiming, BcLocalize("Sub-Tick aiming"), &g_Config.m_ClSubTickAiming, &Content, LineSize);
+	DoGameplayTooltipCheckbox(Content, g_Config.m_ClSubTickAiming, BcLocalize("Sub-Tick aiming"), BcLocalize("Remembers where you were aiming when you pressed hook or fire, even if you move the mouse right afterward."));
 
 	if(!g_Config.m_ClSubTickAiming)
 	{
@@ -3559,9 +3565,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
-	static char s_InputDebounceTooltip;
-	DoGameplayInfoIcon(Content, &s_InputDebounceTooltip, BcLocalize("Keeps short movement, jump, or hook presses from being missed, even if you release the key right away."));
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcInputDebounce, BcLocalize("Input Debounce"), &g_Config.m_BcInputDebounce, &Content, LineSize);
+	DoGameplayTooltipCheckbox(Content, g_Config.m_BcInputDebounce, BcLocalize("Input Debounce"), BcLocalize("Keeps short movement, jump, or hook presses from being missed, even if you release the key right away."));
 
 	if(InputDebounceBlocked)
 	{
@@ -3595,8 +3599,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	SnapTapBlock.HSplitTop(LineSize, &Label, &SnapTapBlock);
 	static char s_SnapTapTooltip;
-	DoGameplayInfoIcon(Label, &s_SnapTapTooltip, BcLocalize("Change direction without releasing the first key. Hold left, then press right to start moving right."));
-	Ui()->DoLabel(&Label, BcLocalize("Snap Tap"), HeadlineFontSize, TEXTALIGN_ML);
+	DoGameplayHeader(Label, &s_SnapTapTooltip, BcLocalize("Snap Tap"), BcLocalize("Change direction without releasing the first key. Hold left, then press right to start moving right."));
 	SnapTapBlock.HSplitTop(MarginSmall, nullptr, &SnapTapBlock);
 
 	SnapTapBlock.HSplitTop(LineSize, &Content, &SnapTapBlock);
@@ -3682,8 +3685,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	CUIRect GoresModeView = GoresModeBlock;
 	GoresModeView.HSplitTop(LineSize, &Label, &GoresModeView);
 	static char s_GoresModeTooltip;
-	DoGameplayInfoIcon(Label, &s_GoresModeTooltip, BcLocalize("The fire button cycles weapons. If the hammer is selected, the client switches to the pistol."));
-	Ui()->DoLabel(&Label, BcLocalize("Gores mode"), HeadlineFontSize, TEXTALIGN_ML);
+	DoGameplayHeader(Label, &s_GoresModeTooltip, BcLocalize("Gores mode"), BcLocalize("The fire button cycles weapons. If the hammer is selected, the client switches to the pistol."));
 	GoresModeView.HSplitTop(MarginSmall, nullptr, &GoresModeView);
 
 	GoresModeView.HSplitTop(LineSize, &Content, &GoresModeView);
