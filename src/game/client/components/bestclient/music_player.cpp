@@ -3631,7 +3631,8 @@ public:
 		const std::string LookupKey = m_ArtworkLookupKey;
 		m_ArtworkLookupKey.clear();
 
-		if(pRequest->State() != EHttpState::DONE)
+		const int StatusCode = pRequest->State() == EHttpState::DONE ? pRequest->StatusCode() : 0;
+		if(StatusCode < 200 || StatusCode >= 300)
 		{
 			m_ArtworkRetryKey = LookupKey;
 			m_ArtworkRetryTick = time_get() + time_freq() * MUSIC_ARTWORK_RETRY_DELAY_SECONDS;
@@ -3642,18 +3643,15 @@ public:
 		m_ArtworkRetryTick = 0;
 
 		std::string Url;
-		if(pRequest->StatusCode() >= 200 && pRequest->StatusCode() < 300)
+		json_value *pRoot = pRequest->ResultJson();
+		if(pRoot != nullptr)
 		{
-			json_value *pRoot = pRequest->ResultJson();
-			if(pRoot != nullptr)
-			{
-				const json_value *pResults = json_object_get(pRoot, "results");
-				const json_value *pFirst = json_array_get(pResults, 0);
-				const json_value *pArtwork = json_object_get(pFirst, "artworkUrl100");
-				if(pArtwork->type == json_string)
-					Url = json_string_get(pArtwork);
-				json_value_free(pRoot);
-			}
+			const json_value *pResults = json_object_get(pRoot, "results");
+			const json_value *pFirst = json_array_get(pResults, 0);
+			const json_value *pArtwork = json_object_get(pFirst, "artworkUrl100");
+			if(pArtwork->type == json_string)
+				Url = json_string_get(pArtwork);
+			json_value_free(pRoot);
 		}
 
 		const size_t SizeMark = Url.find("100x100bb");
