@@ -257,6 +257,7 @@ void CMenus::RenderGame(CUIRect MainView)
 				const char *pFastPracticeLabel = UseCompactLabel ? "fp" : (GameClient()->m_FastPractice.Enabled() ? Localize("Stop practice") : Localize("Fast practice"));
 				if(DoButton_Menu(&s_FastPracticeButton, pFastPracticeLabel, GameClient()->m_FastPractice.Enabled() ? 1 : 0, &Button))
 					Console()->ExecuteLine("fast_practice_toggle", IConsole::CLIENT_ID_UNSPECIFIED);
+				GameClient()->m_Tooltips.DoToolTip(&s_FastPracticeButton, &Button, BcLocalize("Practice part of the map as a ghost. The ghost's movements do not move your character on the server."), 300.0f);
 			}
 		}
 		// bestclient

@@ -2441,3 +2441,27 @@ Others
 [Enchantment]
 All
 == Все
+
+[BestClient]
+Changes how the client predicts your movement so controls feel more responsive and there is no visual delay.
+== Меняет то, как клиент предсказывает твоё движение, чтобы управление ощущалось отзывчивее и не было визуальной задержки
+
+[BestClient]
+Change direction without releasing the first key. Hold left, then press right to start moving right.
+== Позволяет сменить направление, не отпуская первую кнопку. Держишь влево, нажимаешь вправо и начинаешь двигаться вправо.
+
+[BestClient]
+The fire button cycles weapons. If the hammer is selected, the client switches to the pistol.
+== Кнопка выстрела переключает оружие. Если выбран молоток, клиент сам переключается на пистолет.
+
+[BestClient]
+Remembers where you were aiming when you pressed hook or fire, even if you move the mouse right afterward.
+== Запоминает, куда ты целился в момент нажатия хука или выстрела. Если сразу после этого двинешь мышь, направление уже не изменится.
+
+[BestClient]
+Keeps short movement, jump, or hook presses from being missed, even if you release the key right away.
+== Не пропускает короткие нажатия движения, прыжка или хука, даже если ты сразу отпустил кнопку.
+
+[BestClient]
+Practice part of the map as a ghost. The ghost's movements do not move your character on the server.
+== Даёт потренировать участок карты призраком. Движения призрака не меняют положение твоего персонажа на сервере.
