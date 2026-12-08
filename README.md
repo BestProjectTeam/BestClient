@@ -1,61 +1,23 @@
 <div align="center">
   <img src="https://badges4noxy.vercel.app/badges/bestclient/bc_logo.webp" alt="BestClient" width="640" />
+
   <p>Custom DDNet client fork focused on comfort, customization, native tooling, and competitive quality-of-life features.</p>
 
   <p>
-    <a href="https://bestclient.fun"><img src="https://badges4noxy.vercel.app/badges/bestclient/website.svg" alt="Website"/></a>
-    <a href="https://t.me/bestddnet"><img src="https://badges4noxy.vercel.app/badges/bestclient/telegram.svg" alt="Telegram"/></a>
-    <a href="https://discord.gg/bestclient"><img src="https://badges4noxy.vercel.app/badges/bestclient/discord.svg" alt="Discord"/></a>
+    <a href="https://github.com/BestProjectTeam/BestClient/releases/latest"><img src="https://img.shields.io/badge/Download-latest_release-238636?style=for-the-badge" alt="Download the latest release" /></a>
   </p>
+
+  <p>
+    <a href="https://bestclient.fun"><img src="https://badges4noxy.vercel.app/badges/bestclient/website.svg" alt="Website" /></a>
+    <a href="https://discord.gg/bestclient"><img src="https://badges4noxy.vercel.app/badges/bestclient/discord.svg" alt="Discord" /></a>
+    <a href="https://t.me/bestddnet"><img src="https://badges4noxy.vercel.app/badges/bestclient/telegram.svg" alt="Telegram" /></a>
+  </p>
+
+  <img src="docs/screenshots/mainmenu.jpg" alt="BestClient main menu in version 2.0" width="100%" />
+  <p><sub>Main menu screenshot from BestClient 2.0.</sub></p>
 </div>
 
-## About
-
-BestClient is a customized DDNet client built around native BestClient systems instead of a thin reskin.
-The project adds its own rendering stack, input tools, social systems, editors, and UI modules while staying compatible with DDNet servers.
-
-The client currently ships with more than **300** `bc_*` config variables, five BestClient settings tabs, integrated voice chat, a live HUD editor, clans, collaborative multimapping, Fast Practice, and native mini-games opened from the Info tab.
-
-## Links
-
-- Website: [bestclient.fun](https://bestclient.fun)
-- Telegram: [t.me/bestddnet](https://t.me/bestddnet)
-- Discord: [discord.gg/bestclient](https://discord.gg/bestclient)
-
-## Screenshots (taken in version 2.0)
-
-### Main menu
-
-<p align="center">
-  <img src="docs/screenshots/mainmenu.jpg" width="70%" alt="Main menu" />
-</p>
-
-### BestClient settings tabs
-
-#### Visuals
-
-<p align="center">
-  <img src="docs/screenshots/visuals_1.jpg" width="32%" alt="Visuals 1" />
-  <img src="docs/screenshots/visuals_2.jpg" width="32%" alt="Visuals 2" />
-  <img src="docs/screenshots/visuals_3.jpg" width="32%" alt="Visuals 3" />
-</p>
-
-#### Gameplay · Others
-
-<p align="center">
-  <img src="docs/screenshots/gameplay.jpg" width="32%" alt="Gameplay" />
-  <img src="docs/screenshots/others_1.jpg" width="32%" alt="Others 1" />
-  <img src="docs/screenshots/others_2.jpg" width="32%" alt="Others 2" />
-</p>
-
-#### Games · Info
-
-<p align="center">
-  <img src="docs/screenshots/fun.jpg" width="49%" alt="Fun" />
-  <img src="docs/screenshots/info.jpg" width="49%" alt="Info" />
-</p>
-
-## Highlight features
+## Highlights
 
 <table>
 <tr>
@@ -100,7 +62,52 @@ The client currently ships with more than **300** `bc_*` config variables, five 
 </tr>
 </table>
 
-## Feature overview
+## Downloads
+
+Get the package for your platform from the [latest GitHub release](https://github.com/BestProjectTeam/BestClient/releases/latest).
+
+| Platform | Package |
+| --- | --- |
+| Windows | `BestClient-windows.zip` |
+| Linux | `BestClient-linux.tar.xz` |
+| macOS | `BestClient-macos.dmg` |
+
+## More about BestClient
+
+BestClient builds on [DDNet](https://github.com/ddnet/ddnet) and works with DDNet servers. Alongside the highlights above, it offers its own rendering, input, and interface tools, plus over **300** `bc_*` settings.
+
+<details>
+<summary>Settings screenshots</summary>
+
+Screenshots from BestClient 2.0.
+
+#### Visuals
+
+<p align="center">
+  <img src="docs/screenshots/visuals_1.jpg" width="32%" alt="Visuals 1" />
+  <img src="docs/screenshots/visuals_2.jpg" width="32%" alt="Visuals 2" />
+  <img src="docs/screenshots/visuals_3.jpg" width="32%" alt="Visuals 3" />
+</p>
+
+#### Gameplay · Others
+
+<p align="center">
+  <img src="docs/screenshots/gameplay.jpg" width="32%" alt="Gameplay" />
+  <img src="docs/screenshots/others_1.jpg" width="32%" alt="Others 1" />
+  <img src="docs/screenshots/others_2.jpg" width="32%" alt="Others 2" />
+</p>
+
+#### Games · Info
+
+<p align="center">
+  <img src="docs/screenshots/fun.jpg" width="49%" alt="Fun" />
+  <img src="docs/screenshots/info.jpg" width="49%" alt="Info" />
+</p>
+
+</details>
+
+<details>
+<summary>Full feature overview</summary>
 
 ### Visuals
 
@@ -164,7 +171,12 @@ The mini-games are opened with the **Games** button in the **Info** tab.
 - Pong
 - Brick Breaker
 
-## Build
+</details>
+
+## Build from source
+
+<details>
+<summary>Build and test commands</summary>
 
 Initialize submodules first:
 
@@ -198,6 +210,8 @@ Headless test build:
 cmake -S . -B headless -G Ninja -DHEADLESS_CLIENT=ON -DCMAKE_BUILD_TYPE=Debug -DDOWNLOAD_GTEST=ON -DDEV=ON
 cmake --build headless --target run_tests
 ```
+
+</details>
 
 ## Full `bc_*` config list
 
