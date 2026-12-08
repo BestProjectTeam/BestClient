@@ -91,14 +91,10 @@ void CCloudInput::ApplyOffset(const CGameClient &GameClient, int ClientId, int &
 	if(Offset <= 0.0f)
 		return;
 
-	const float TotalSmoothTick = (Tick - 1) + Intra + Offset;
-	Tick = (int)TotalSmoothTick + 1;
-	Intra = TotalSmoothTick - (int)TotalSmoothTick;
-	if(Intra < 0.0f && Tick > 0)
-	{
-		Tick -= 1;
-		Intra += 1.0f;
-	}
+	const float ShiftedIntra = Intra + Offset;
+	const int WholeTicks = (int)std::floor(ShiftedIntra);
+	Tick += WholeTicks;
+	Intra = ShiftedIntra - WholeTicks;
 }
 
 bool CCloudInput::TryGetPredPos(const CGameClient &GameClient, int ClientId, int Tick, float Intra, vec2 &OutPos) const
