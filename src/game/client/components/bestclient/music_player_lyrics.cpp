@@ -113,6 +113,8 @@ int CMusicPlayerLyrics::ResolveDisplayLineIndex() const
 	if(LineIndex < 0 && !m_vLines.empty())
 	{
 		const int64_t CountdownRemainingMs = m_vLines.front().m_StartMs - PositionMs;
+		if(CountdownRemainingMs > 3000)
+			return FALLBACK_TITLE;
 		if(CountdownRemainingMs > 2000)
 			return -3;
 		if(CountdownRemainingMs > 1000)
