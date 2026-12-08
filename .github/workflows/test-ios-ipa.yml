@@ -1,0 +1,56 @@
+name: Test iOS IPA
+
+on:
+  push:
+    branches: [test/ios-ipa]
+    paths:
+      - '.github/workflows/test-ios-ipa.yml'
+      - 'CMakeLists.txt'
+      - 'scripts/ios/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build iPhone and iPad test IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      CARGO_HTTP_MULTIPLEXING: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Prepare Xcode and Rust
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          rustup target add aarch64-apple-ios
+      - name: Build arm64 device app
+        run: bash scripts/ios/cmake_ios.sh device BestClient fun.bestclient.ios Release build-ios-device
+      - name: Package and verify IPA
+        shell: bash
+        run: |
+          mkdir -p Payload artifacts
+          ditto build-ios-device/Release-iphoneos/BestClient.app Payload/BestClient.app
+          app=Payload/BestClient.app
+          plist="$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = fun.bestclient.ios
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+          test "$executable" = BestClient
+          test -x "$app/$executable"
+          lipo -verify_arch arm64 "$app/$executable"
+          xcrun vtool -show-build "$app/$executable" | tee ios-build-info.txt
+          grep -E 'platform[[:space:]]+IOS[[:space:]]*$' ios-build-info.txt
+          zip -qry artifacts/BestClient.ipa Payload
+          unzip -tq artifacts/BestClient.ipa
+          shasum -a 256 artifacts/BestClient.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BestClient-iOS-test
+          path: artifacts/BestClient.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
