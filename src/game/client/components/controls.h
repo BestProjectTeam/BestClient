@@ -59,6 +59,7 @@ public:
 	void ClampMousePos();
 	void ResetInput(int Dummy);
 	bool CheckNewInput();
+	CNetObj_PlayerInput FastInputSnapshot(int Dummy) const; // bestclient
 
 	// bestclient
 	void InputDebounce(int Dummy, int Input);

@@ -65,8 +65,11 @@
 #include "components/bestclient/cursor_trail.h" // bestclient
 #include "components/bestclient/gif_bubbles.h" // bestclient
 #include "components/bestclient/hud_editor.h" // bestclient
+#include "components/bestclient/meow_input.h" // bestclient
+#include "components/bestclient/next_input.h" // bestclient
 #include "components/bestclient/physicball.h" // bestclient
 #include "components/bestclient/show_points.h" // bestclient
+#include "components/bestclient/snow_input.h" // bestclient
 #include "components/bestclient/spec_pause_radio.h" // bestclient
 #include "components/bestclient/twitch_chat.h" // bestclient
 #include "components/bestclient/ui_animations.h" // bestclient
@@ -253,6 +256,9 @@ public:
 	CFastActions m_FastActions; // bestclient
 	CSnapTap m_SnapTap; // bestclient
 	CCloudInput m_CloudInput; // bestclient
+	BcInputs::CMeowInput m_MeowInput; // bestclient
+	BcInputs::CNextInput m_NextInput;
+	BcInputs::CSnowInput m_SnowInput; // bestclient
 	CFastPractice m_FastPractice; // bestclient
 	CDemoTeeEditor m_DemoTeeEditor; // bestclient
 	CBcAutoMargin m_BcAutoMargin; // bestclient
@@ -861,6 +867,14 @@ public:
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 	bool IsCloudInputMode() const; // bestclient
 	bool IsFastInputLocalClient(int ClientId) const; // bestclient
+	bool IsMeowClientInputMode() const; // bestclient
+	const CNetObj_PlayerInput &FastInput(int Dummy) const;
+	int MeowClientSelfTicks(bool SnowHookLogic) const;
+	int MeowClientOthersTicks(bool SnowHookLogic) const;
+	vec2 GetMeowClientFastPos(int ClientId);
+	vec2 GetMeowClientSmoothPos(int ClientId);
+	vec2 GetMeowClientFreezePos(int ClientId);
+	void ApplySnowRenderOffset(bool Local, bool HookLogic, bool HookLinked, int &Tick, float &Intra) const; // bestclient
 
 	int m_aNextChangeInfo[NUM_DUMMIES];
 

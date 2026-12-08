@@ -3357,8 +3357,10 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	const int InputsMode = g_Config.m_BcInputs;
 	const bool InputsEnabled = InputsMode != BC_INPUTS_OFF;
 	const bool InputsBestMode = InputsMode == BC_INPUTS_BEST;
-	const float InputsModeFieldsHeight = (InputsBestMode ? 6.0f : 2.0f) * (MarginSmall + LineSize);
-	const float InputsExpandedTargetHeight = (MarginSmall + LineSize) + InputsModeFieldsHeight;
+	const bool InputsSnowMode = InputsMode == BC_INPUTS_SNOW;
+	const bool SnowHookAmountEnabled = InputsSnowMode && g_Config.m_BcSnowInputHookAmountEnabled;
+	const int InputsModeRows = InputsBestMode ? 6 : 2 + InputsSnowMode + SnowHookAmountEnabled;
+	const float InputsExpandedTargetHeight = (2 + InputsModeRows) * (MarginSmall + LineSize);
 	const float InputsExpandedHeight = BC_MODULE_REVEAL(InputsEnabled, InputsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float InputsHeaderHeight = LineSize + MarginSmall + LineSize;
 	const bool InputDebounceBlocked = GameClient()->m_Controls.IsInputDebounceBlocked();
@@ -3393,6 +3395,10 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	if(InputsExpandedHeight > 0.5f)
 	{
+		const int aModes[] = {BC_INPUTS_MEOW, BC_INPUTS_SNOW, BC_INPUTS_NEXT};
+		int *const apAmounts[] = {&g_Config.m_BcMeowInputAmount, &g_Config.m_BcSnowInputAmount, &g_Config.m_BcNextInputAmount};
+		int *const apOthers[] = {&g_Config.m_BcMeowInputOthers, &g_Config.m_BcSnowInputOthers, &g_Config.m_BcNextInputOthers};
+
 		CUIRect Visible = InputsBlock;
 		Visible.h = InputsExpandedHeight;
 		Ui()->ClipEnable(&Visible);
@@ -3437,6 +3443,56 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 				g_Config.m_BcInputs = BC_INPUTS_F;
 			if(DoButton_Menu(&s_InputsCloud, BcLocalize("Cloud"), InputsMode == BC_INPUTS_CLOUD, &CloudButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
 				g_Config.m_BcInputs = BC_INPUTS_CLOUD;
+		}
+
+		InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+		InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
+		{
+			static CButtonContainer s_aModeButtons[3];
+			const char *apLabels[] = {BcLocalize("Meow"), BcLocalize("Snow"), BcLocalize("Next")};
+			CUIRect ButtonsRect = Button;
+			const float Spacing = 2.0f;
+			const float Width = (ButtonsRect.w - 2.0f * Spacing) / 3.0f;
+			for(int i = 0; i < 3; i++)
+			{
+				CUIRect ModeButton;
+				ButtonsRect.VSplitLeft(Width, &ModeButton, &ButtonsRect);
+				if(i < 2)
+					ButtonsRect.VSplitLeft(Spacing, nullptr, &ButtonsRect);
+				ModeButton.HMargin(2.0f, &ModeButton);
+				const int Corners = i == 0 ? IGraphics::CORNER_L : i == 2 ? IGraphics::CORNER_R :
+											    IGraphics::CORNER_NONE;
+				if(InputsMode != aModes[i])
+				{
+					BestClientSettingsSearch::DrawItemHighlight(apAmounts[i], &ModeButton);
+					BestClientSettingsSearch::DrawItemHighlight(apOthers[i], &ModeButton);
+					if(aModes[i] == BC_INPUTS_SNOW)
+					{
+						BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmountEnabled, &ModeButton);
+						BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmount, &ModeButton);
+					}
+				}
+				if(DoButton_Menu(&s_aModeButtons[i], apLabels[i], InputsMode == aModes[i], &ModeButton, BUTTONFLAG_LEFT, nullptr, Corners))
+				{
+					g_Config.m_BcInputs = aModes[i];
+					if(InputsMode == aModes[i])
+						continue;
+					if(aModes[i] == BC_INPUTS_SNOW && g_Config.m_BcSnowInputAmount == 0)
+						g_Config.m_BcSnowInputAmount = std::clamp(g_Config.m_TcFastInputAmount * 5, 0, 500);
+					if(aModes[i] == BC_INPUTS_NEXT && g_Config.m_BcNextInputAmount == 0)
+					{
+						int Amount = 0;
+						switch(InputsMode)
+						{
+						case BC_INPUTS_FAST: Amount = g_Config.m_TcFastInputAmount * 5; break;
+						case BC_INPUTS_MEOW: Amount = round_to_int(g_Config.m_BcMeowInputAmount / 10000.0f); break;
+						case BC_INPUTS_SNOW: Amount = g_Config.m_BcSnowInputAmount; break;
+						case BC_INPUTS_SAIKO: Amount = g_Config.m_BcSaikoInputAmount; break;
+						}
+						g_Config.m_BcNextInputAmount = std::clamp(Amount, 0, 500);
+					}
+				}
+			}
 		}
 
 		if(InputsMode == BC_INPUTS_FAST)
@@ -3543,6 +3599,40 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCloudInputOthers, BcLocalize("Cloud input others"), &g_Config.m_BcCloudInputOthers, &Content, LineSize);
+		}
+		else if(InputsMode >= BC_INPUTS_MEOW && InputsMode <= BC_INPUTS_NEXT)
+		{
+			const int ModeIndex = InputsMode - BC_INPUTS_MEOW;
+			const bool MeowMode = InputsMode == BC_INPUTS_MEOW;
+			int *pAmount = apAmounts[ModeIndex];
+			int *pOthers = apOthers[ModeIndex];
+
+			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
+			BestClientSettingsSearch::DrawItemHighlight(pAmount, &Button);
+			DoTickAmountSlider(pAmount, &Button, BcLocalize("Prediction offset"), 0, MeowMode ? 5000000 : 500, MeowMode ? 1000000 : 100);
+
+			if(InputsSnowMode)
+			{
+				InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+				InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
+				if(!SnowHookAmountEnabled)
+					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmount, &Content);
+				DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSnowInputHookAmountEnabled, BcLocalize("Separate hook amount"), &g_Config.m_BcSnowInputHookAmountEnabled, &Content, LineSize);
+				if(!SnowHookAmountEnabled && g_Config.m_BcSnowInputHookAmountEnabled)
+					g_Config.m_BcSnowInputHookAmount = std::clamp((g_Config.m_BcSnowInputAmount + 2) / 5, 1, 100);
+				if(SnowHookAmountEnabled)
+				{
+					InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+					InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
+					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmount, &Button);
+					DoSliderWithScaledValue(&g_Config.m_BcSnowInputHookAmount, &g_Config.m_BcSnowInputHookAmount, &Button, BcLocalize("Hook amount"), 1, 100, 1, &CUi::ms_LinearScrollbarScale, 0, "ms");
+				}
+			}
+
+			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
+			DoButton_CheckBoxAutoVMarginAndSet(pOthers, BcLocalize("Apply to other tees"), pOthers, &Content, LineSize);
 		}
 
 		Ui()->ClipDisable();

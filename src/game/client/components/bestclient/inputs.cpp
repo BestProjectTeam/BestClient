@@ -2,10 +2,16 @@
 #include "inputs.h"
 
 #include <base/math.h>
+#include <base/time.h>
+
 #include <engine/shared/config.h>
+
+#include <game/client/gameclient.h>
+#include <game/client/prediction/entities/character.h>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace
 {
@@ -94,6 +100,32 @@ void BcInputs::ApplyOffset(float OffsetTicks, int &Tick, float &Intra)
 	Intra = CombinedIntra - CarryOverTicks;
 }
 
+bool BcInputs::HasInputChange(const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Current)
+{
+	return Previous.m_Direction != Current.m_Direction ||
+	       Previous.m_Hook != Current.m_Hook ||
+	       Previous.m_Fire != Current.m_Fire ||
+	       Previous.m_Jump != Current.m_Jump ||
+	       Previous.m_NextWeapon != Current.m_NextWeapon ||
+	       Previous.m_PrevWeapon != Current.m_PrevWeapon ||
+	       Previous.m_WantedWeapon != Current.m_WantedWeapon;
+}
+
+bool BcInputs::TryGetPredPos(const CGameClient &GameClient, int ClientId, int Tick, float Intra, int MaxTick, vec2 &OutPos)
+{
+	if(Tick <= 0 || Tick > MaxTick)
+		return false;
+
+	const auto &Data = GameClient.m_aClients[ClientId];
+	const int PrevIndex = (Tick - 1) % std::size(Data.m_aPredTick);
+	const int Index = Tick % std::size(Data.m_aPredTick);
+	if(Data.m_aPredTick[PrevIndex] != Tick - 1 || Data.m_aPredTick[Index] != Tick)
+		return false;
+
+	OutPos = mix(Data.m_aPredPos[PrevIndex], Data.m_aPredPos[Index], Intra);
+	return true;
+}
+
 float BcInputs::BestInterpolationAmount(float Fraction, float DeltaLength, bool Enable)
 {
 	if(!Enable)
@@ -161,4 +193,158 @@ bool BcInputs::AnyOthers()
 bool BcInputs::ImmediateOthers()
 {
 	return BestOthers() || SaikoOthers() || DeltaOthers();
+}
+
+void CGameClient::ApplySnowRenderOffset(bool Local, bool HookLogic, bool HookLinked, int &Tick, float &Intra) const
+{
+	if(HookLogic && (Local || HookLinked || m_SnowInput.Others()))
+		m_SnowInput.ApplyHookOffset(Tick, Intra);
+	else if(Local)
+		BcInputs::ApplyOffset(m_SnowInput.Amount(), Tick, Intra);
+	else if(m_SnowInput.Others())
+		Tick += m_SnowInput.PredictionTickOffset();
+}
+
+vec2 CGameClient::GetMeowClientFastPos(int ClientId)
+{
+	if(m_MeowInput.IsActive())
+		return GetMeowClientSmoothPos(ClientId);
+
+	const int BaseTick = Client()->PredGameTick(g_Config.m_ClDummy);
+	int Tick = BaseTick;
+	float Intra = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+	vec2 Pos = mix(m_aClients[ClientId].m_PrevPredicted.m_Pos, m_aClients[ClientId].m_Predicted.m_Pos, Intra);
+	const bool Local = IsFastInputLocalClient(ClientId);
+	if(m_NextInput.IsActive())
+	{
+		const int ExtraTicks = Local ? m_NextInput.SelfTickOffset() : m_NextInput.OthersTickOffset();
+		if(Local || ExtraTicks > 0)
+		{
+			BcInputs::ApplyOffset(m_NextInput.Amount(), Tick, Intra);
+			BcInputs::TryGetPredPos(*this, ClientId, Tick, Intra, BaseTick + ExtraTicks, Pos);
+		}
+	}
+	else
+	{
+		const bool HookLogic = m_SnowInput.RenderHookLogic();
+		const bool HookLinked = !Local && HookLogic && m_SnowInput.IsHookLinkedClient(*this, ClientId);
+		if(Local || HookLinked || m_SnowInput.Others())
+		{
+			ApplySnowRenderOffset(Local, HookLogic, HookLinked, Tick, Intra);
+			BcInputs::TryGetPredPos(*this, ClientId, Tick, Intra, BaseTick + MeowClientSelfTicks(HookLogic), Pos);
+		}
+	}
+	return Pos;
+}
+
+vec2 CGameClient::GetMeowClientSmoothPos(int ClientId)
+{
+	const bool Local = IsFastInputLocalClient(ClientId);
+	const bool NextMode = m_NextInput.IsActive();
+	if(!Local && m_NextInput.Others())
+		return GetMeowClientFastPos(ClientId);
+
+	const bool HookLogic = m_SnowInput.RenderHookLogic();
+	const bool HookLinked = !Local && HookLogic && m_SnowInput.IsHookLinkedClient(*this, ClientId);
+	const int BaseTick = Client()->PredGameTick(g_Config.m_ClDummy);
+	const int ExtraTicks = !Local && NextMode ? 0 : MeowClientSelfTicks(HookLogic);
+	const int MaxTick = BaseTick + ExtraTicks;
+
+	int Tick = BaseTick;
+	float Intra = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+	const auto &Data = m_aClients[ClientId];
+	vec2 Pos = mix(Data.m_PrevPredicted.m_Pos, Data.m_Predicted.m_Pos, Intra);
+	const bool MeowMode = m_MeowInput.IsActive();
+	if(MeowMode)
+	{
+		m_MeowInput.ApplyOffset(*this, ClientId, Tick, Intra);
+		m_MeowInput.TryGetPredPos(*this, ClientId, Tick, Intra, Pos);
+	}
+
+	const int64_t Now = time_get();
+	for(int Axis = 0; Axis < 2; ++Axis)
+	{
+		const int64_t Length = std::clamp(Data.m_aSmoothLen[Axis], (int64_t)1, time_freq());
+		const int64_t TimePassed = Now - Data.m_aSmoothStart[Axis];
+		if(!in_range(TimePassed, (int64_t)0, Length - 1))
+			continue;
+
+		const float MixAmount = 1.0f - std::pow(1.0f - TimePassed / (float)Length, 1.2f);
+		Client()->GetSmoothTick(&Tick, &Intra, MixAmount);
+
+		vec2 SmoothPos;
+		if(MeowMode)
+		{
+			m_MeowInput.ApplyOffset(*this, ClientId, Tick, Intra);
+			if(m_MeowInput.TryGetPredPos(*this, ClientId, Tick, Intra, SmoothPos))
+				Pos[Axis] = SmoothPos[Axis];
+		}
+		else
+		{
+			if(!NextMode)
+				ApplySnowRenderOffset(Local, HookLogic, HookLinked, Tick, Intra);
+			if(BcInputs::TryGetPredPos(*this, ClientId, Tick, Intra, MaxTick, SmoothPos))
+				Pos[Axis] = SmoothPos[Axis];
+		}
+	}
+	return Pos;
+}
+
+vec2 CGameClient::GetMeowClientFreezePos(int ClientId)
+{
+	const bool Local = IsFastInputLocalClient(ClientId);
+	if(!Local && m_NextInput.Others())
+		return GetMeowClientFastPos(ClientId);
+
+	const CCharacter *pChar = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
+	const CCharacter *pExtraChar = m_ExtraPredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
+	float MixAmount = 1.0f;
+	if(g_Config.m_TcRemoveAnti && pChar && pExtraChar && pChar->m_FreezeTime > 0)
+	{
+		const int AdjustTicks = std::clamp(pChar->m_FreezeAccumulation - std::max(pExtraChar->m_AliveAccumulation, 0), 0, pChar->m_FreezeTime);
+		if(AdjustTicks > 0)
+			MixAmount = 1.0f - AdjustTicks / (float)g_Config.m_TcUnfreezeLagDelayTicks;
+	}
+
+	const auto &Data = m_aClients[ClientId];
+	const float PredIntra = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+	const int PredTick = Client()->PredGameTick(g_Config.m_ClDummy);
+	vec2 Pos = mix(Data.m_PrevPredicted.m_Pos, Data.m_Predicted.m_Pos, PredIntra);
+
+	int Tick;
+	float Intra;
+	Client()->GetSmoothFreezeTick(&Tick, &Intra, MixAmount);
+	m_SmoothTick = Tick;
+	m_SmoothIntraTick = Intra;
+	if(m_NextInput.IsActive())
+	{
+		if(Local)
+			BcInputs::ApplyOffset(m_NextInput.Amount(), Tick, Intra);
+		BcInputs::TryGetPredPos(*this, ClientId, Tick, Intra, PredTick + (Local ? m_NextInput.SelfTickOffset() : 0), Pos);
+		return Pos;
+	}
+
+	if(m_SnowInput.IsActive())
+	{
+		const bool HookLogic = m_SnowInput.RenderHookLogic();
+		const bool HookLinked = !Local && HookLogic && m_SnowInput.IsHookLinkedClient(*this, ClientId);
+		ApplySnowRenderOffset(Local, HookLogic, HookLinked, Tick, Intra);
+		BcInputs::TryGetPredPos(*this, ClientId, Tick, Intra, PredTick + MeowClientSelfTicks(HookLogic), Pos);
+		return Pos;
+	}
+
+	m_MeowInput.ApplyOffset(*this, ClientId, Tick, Intra);
+	vec2 FreezePos;
+	if(!m_MeowInput.TryGetPredPos(*this, ClientId, Tick, Intra, FreezePos))
+		return Pos;
+
+	const int64_t Now = time_get();
+	for(int Axis = 0; Axis < 2; ++Axis)
+	{
+		const int64_t Length = std::clamp(Data.m_aSmoothLen[Axis], (int64_t)1, time_freq());
+		const int64_t TimePassed = Now - Data.m_aSmoothStart[Axis];
+		if(in_range(TimePassed, (int64_t)0, Length - 1))
+			Pos[Axis] = FreezePos[Axis];
+	}
+	return Pos;
 }

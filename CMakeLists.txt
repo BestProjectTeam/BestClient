@@ -3088,6 +3088,12 @@ if(CLIENT)
     components/bestclient/snap_tap.h
     components/bestclient/inputs.cpp # bestclient
     components/bestclient/inputs.h
+    components/bestclient/meow_input.cpp # bestclient
+    components/bestclient/meow_input.h
+    components/bestclient/next_input.cpp
+    components/bestclient/next_input.h
+    components/bestclient/snow_input.cpp
+    components/bestclient/snow_input.h # bestclient
     components/bestclient/cloud_input.cpp
     components/bestclient/cloud_input.h
     components/bestclient/automargin.cpp

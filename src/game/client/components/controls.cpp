@@ -397,6 +397,7 @@ int CControls::SnapInput(int *pData)
 
 		m_FastInputHookAction = false;
 		m_FastInputFireAction = false;
+		GameClient()->m_SnowInput.ResetActions(); // bestclient
 
 		if(g_Config.m_TcScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
 		{

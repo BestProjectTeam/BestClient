@@ -1277,3 +1277,54 @@ float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool
 		Height += ItemSpacing * 4.0f;
 	return Height;
 }
+
+CNetObj_PlayerInput CControls::FastInputSnapshot(int Dummy) const
+{
+	CNetObj_PlayerInput Input = m_aInputData[Dummy];
+	if(Dummy == g_Config.m_ClDummy)
+	{
+		const bool LeftPressed = m_aInputDirectionLeft[Dummy] != 0;
+		const bool RightPressed = m_aInputDirectionRight[Dummy] != 0;
+		Input.m_Direction = GameClient()->m_SnapTap.ResolveMovementDirection(Dummy, LeftPressed, RightPressed, false);
+		ApplyInputDebounce(Dummy, Input);
+	}
+	return Input;
+}
+
+bool CGameClient::IsMeowClientInputMode() const
+{
+	return m_MeowInput.IsActive() || m_SnowInput.IsActive() || m_NextInput.IsActive();
+}
+
+const CNetObj_PlayerInput &CGameClient::FastInput(int Dummy) const
+{
+	if(m_MeowInput.IsActive())
+		return m_MeowInput.Input(Dummy);
+	if(m_SnowInput.IsActive())
+		return m_SnowInput.Input(Dummy);
+	if(m_NextInput.IsActive())
+		return m_NextInput.Input(Dummy);
+	return m_Controls.m_aFastInput[Dummy];
+}
+
+int CGameClient::MeowClientSelfTicks(bool SnowHookLogic) const
+{
+	if(m_MeowInput.IsActive())
+		return m_MeowInput.SelfTickOffset();
+	if(m_SnowInput.IsActive())
+		return SnowHookLogic ? m_SnowInput.HookTickOffset() : m_SnowInput.PredictionTickOffset();
+	if(m_NextInput.IsActive())
+		return m_NextInput.SelfTickOffset();
+	return 0;
+}
+
+int CGameClient::MeowClientOthersTicks(bool SnowHookLogic) const
+{
+	if(m_MeowInput.IsActive())
+		return m_MeowInput.OthersTickOffset();
+	if(m_SnowInput.Others())
+		return SnowHookLogic ? m_SnowInput.HookTickOffset() : m_SnowInput.PredictionTickOffset();
+	if(m_NextInput.IsActive())
+		return m_NextInput.OthersTickOffset();
+	return 0;
+}

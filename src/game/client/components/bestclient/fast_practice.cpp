@@ -1468,6 +1468,27 @@ bool CFastPractice::GetFastInputRenderCharacter(int ClientId, CNetObj_Character 
 	return true;
 }
 
+bool CFastPractice::GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const
+{
+	if(!IsPracticeParticipant(ClientId) || GameClient()->m_Snap.m_SpecInfo.m_Active || !m_aFastRenderValid[ClientId])
+		return false;
+
+	const CGameClient &Game = *GameClient();
+	int Tick = Client()->PredGameTick(g_Config.m_ClDummy);
+	float Intra = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+	const int MaxTick = Tick + Game.MeowClientSelfTicks(m_SnowHookLogic);
+	if(Game.m_MeowInput.IsActive())
+		BcInputs::ApplyOffset(Game.m_MeowInput.Amount(), Tick, Intra);
+	else if(Game.m_NextInput.IsActive())
+		BcInputs::ApplyOffset(Game.m_NextInput.Amount(), Tick, Intra);
+	else if(Game.m_SnowInput.IsActive())
+		Game.ApplySnowRenderOffset(true, m_SnowHookLogic, false, Tick, Intra);
+	else
+		return false;
+
+	return BcInputs::TryGetPredPos(Game, ClientId, Tick, Intra, MaxTick, Pos);
+}
+
 bool CFastPractice::IsDeathTile(const CCharacter *pChar) const
 {
 	if(!pChar || !Collision())
@@ -1563,9 +1584,23 @@ void CFastPractice::TickPracticeWorld()
 	const bool CloudInputMode = GameClient()->IsCloudInputMode();
 	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
 				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
+	const bool MeowClientInputMode = GameClient()->IsMeowClientInputMode();
+	m_SnowHookLogic = false;
+	if(!Spectating && GameClient()->m_SnowInput.IsActive())
+	{
+		const auto HasHookInteraction = [](const CCharacter *pChar) {
+			return pChar && ((pChar->Core()->m_HookState != HOOK_IDLE && pChar->Core()->m_HookState != HOOK_RETRACTED) ||
+						pChar->Core()->HookedPlayer() >= 0);
+		};
+		m_SnowHookLogic = HasHookInteraction(pLocalChar) || HasHookInteraction(pDummyChar) ||
+				  HasHookInteraction(m_PracticePrevWorld.GetCharacterById(LocalClientId)) ||
+				  HasHookInteraction(m_PracticePrevWorld.GetCharacterById(DummyClientId));
+	}
 	const float FastInputOffsetTicks = (CloudInputMode || Spectating) ? 0.0f : BcInputs::EffectiveOffsetTicks();
-	const int FastInputTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.SelfTickOffset() : BcInputs::PredictionTicks(FastInputOffsetTicks));
-	const int FastInputOthersTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.OthersTickOffset() : (BcInputs::AnyOthers() ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0));
+	const int FastInputTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.SelfTickOffset() : MeowClientInputMode ? GameClient()->MeowClientSelfTicks(m_SnowHookLogic) :
+																	  BcInputs::PredictionTicks(FastInputOffsetTicks));
+	const int FastInputOthersTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.OthersTickOffset() : MeowClientInputMode ? GameClient()->MeowClientOthersTicks(m_SnowHookLogic) :
+																		  (BcInputs::AnyOthers() ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0));
 	const int FinalTickRegular = Client()->PredGameTick(g_Config.m_ClDummy);
 	const int FinalTickSelf = FinalTickRegular + FastInputTicks;
 	const int FinalTickOthers = FinalTickRegular + FastInputOthersTicks;
@@ -1645,6 +1680,7 @@ void CFastPractice::TickPracticeWorld()
 		CNetObj_PlayerInput LiveDummyInput{};
 		CNetObj_PlayerInput LocalNeutralizedInput{};
 		CNetObj_PlayerInput DummyNeutralizedInput{};
+		CNetObj_PlayerInput DummyFastInput{};
 
 		if(Spectating)
 		{
@@ -1670,7 +1706,11 @@ void CFastPractice::TickPracticeWorld()
 			}
 
 			if(FastInputTicks > 0 && Tick > FinalTickRegular)
-				pInputData = CloudInputMode ? &GameClient()->m_CloudInput.Input(LocalTee) : &GameClient()->m_Controls.m_aFastInput[LocalTee];
+			{
+				pInputData = CloudInputMode ? &GameClient()->m_CloudInput.Input(LocalTee) : &GameClient()->FastInput(LocalTee);
+				if(MeowClientInputMode && !GameClient()->m_NextInput.IsActive() && GameClient()->GetDummyFastInput(DummyFastInput, pDummyInputData, pDummyChar, LocalTee, LocalTee ^ 1))
+					pDummyInputData = &DummyFastInput;
+			}
 		}
 		const bool SuppressTransitionTick = Tick == BaseGameTick + 1 && (m_SuppressFireOnNextPredictTick || GameClient()->m_IsDummySwapping);
 		const bool SuppressCooldownTick = m_InputSuppressTicks > 0;

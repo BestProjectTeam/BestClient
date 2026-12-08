@@ -64,6 +64,7 @@ public:
 	const CGameWorld &PracticePrevWorld() const { return m_PracticePrevWorld; }
 
 	bool GetFastInputRenderCharacter(int ClientId, CNetObj_Character &Prev, CNetObj_Character &Cur) const;
+	bool GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const;
 
 	void OnReset() override;
 	void OnMapLoad() override;
@@ -173,6 +174,7 @@ private:
 	CNetObj_Character m_aFastRenderPrev[MAX_CLIENTS]{};
 	CNetObj_Character m_aFastRenderCur[MAX_CLIENTS]{};
 	std::array<bool, MAX_CLIENTS> m_aFastRenderValid{};
+	bool m_SnowHookLogic = false;
 	std::array<int, MAX_CLIENTS> m_aLastEventTick{};
 	std::array<CCharacterCore, MAX_CLIENTS> m_aPublishedPredicted{};
 	std::array<CCharacterCore, MAX_CLIENTS> m_aPublishedPrevPredicted{};

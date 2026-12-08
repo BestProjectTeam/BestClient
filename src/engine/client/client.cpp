@@ -3086,7 +3086,10 @@ void CClient::Update()
 					(g_Config.m_BcInputs == BC_INPUTS_SAIKO && g_Config.m_BcSaikoInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_DELTA && g_Config.m_BcDeltaInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_F && g_Config.m_BcFInputAmount > 0) ||
-					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0);
+					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0) || // bestclient
+					(g_Config.m_BcInputs == BC_INPUTS_MEOW && g_Config.m_BcMeowInputAmount > 0) ||
+					(g_Config.m_BcInputs == BC_INPUTS_SNOW && g_Config.m_BcSnowInputAmount > 0) ||
+					(g_Config.m_BcInputs == BC_INPUTS_NEXT && g_Config.m_BcNextInputAmount > 0); // bestclient
 				if(HasFastInput && GameClient()->CheckNewInput())
 				{
 					Repredict = true;
