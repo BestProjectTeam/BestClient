@@ -84,6 +84,7 @@ namespace
 	static constexpr int MUSIC_ART_MAX_FRAMES = 60;
 	static constexpr int64_t MUSIC_ART_TEXTURE_UPLOAD_BUDGET_US = 1500;
 	static constexpr int MUSIC_ART_MAX_TEXTURE_UPLOADS_PER_FRAME = 1;
+	static constexpr int64_t MUSIC_ARTWORK_RETRY_DELAY_SECONDS = 5;
 	static constexpr int MUSIC_PLAYER_MAX_VISUALIZER_BARS = 12;
 	static constexpr int COVER_BAR_SEGMENTS = 10;
 	static constexpr size_t COVER_TINT_TARGET_SAMPLES = 4096u;
@@ -3141,6 +3142,8 @@ public:
 	std::string m_LastArtUrl;
 	std::string m_LoadedArtTrackKey;
 	std::string m_ArtworkLookupKey;
+	std::string m_ArtworkRetryKey;
+	int64_t m_ArtworkRetryTick = 0;
 	std::string m_ArtworkUrlKey;
 	std::string m_ArtworkUrl;
 	std::shared_ptr<IHttpRequest> m_pArtworkLookupRequest;
@@ -3430,6 +3433,8 @@ public:
 			m_pArtworkLookupRequest.reset();
 		}
 		m_ArtworkLookupKey.clear();
+		m_ArtworkRetryKey.clear();
+		m_ArtworkRetryTick = 0;
 		m_ArtworkUrlKey.clear();
 		m_ArtworkUrl.clear();
 		m_OptArtDecodedFrames.reset();
@@ -3619,10 +3624,22 @@ public:
 
 	void ProcessArtworkLookup()
 	{
-		if(!m_pArtworkLookupRequest || m_pArtworkLookupRequest->State() != EHttpState::DONE)
+		if(!m_pArtworkLookupRequest || !m_pArtworkLookupRequest->Done())
 			return;
 
 		std::shared_ptr<IHttpRequest> pRequest = std::move(m_pArtworkLookupRequest);
+		const std::string LookupKey = m_ArtworkLookupKey;
+		m_ArtworkLookupKey.clear();
+
+		if(pRequest->State() != EHttpState::DONE)
+		{
+			m_ArtworkRetryKey = LookupKey;
+			m_ArtworkRetryTick = time_get() + time_freq() * MUSIC_ARTWORK_RETRY_DELAY_SECONDS;
+			return;
+		}
+
+		m_ArtworkRetryKey.clear();
+		m_ArtworkRetryTick = 0;
 
 		std::string Url;
 		if(pRequest->StatusCode() >= 200 && pRequest->StatusCode() < 300)
@@ -3643,12 +3660,11 @@ public:
 		if(SizeMark != std::string::npos)
 			Url.replace(SizeMark, 9, "600x600bb");
 
-		if(!Url.empty() && !m_ArtworkLookupKey.empty())
+		if(!LookupKey.empty())
 		{
-			m_ArtworkUrlKey = m_ArtworkLookupKey;
+			m_ArtworkUrlKey = LookupKey;
 			m_ArtworkUrl = std::move(Url);
 		}
-		m_ArtworkLookupKey.clear();
 	}
 
 	void RequestArtworkLookup(CMusicPlayer *pOwner)
@@ -3668,6 +3684,9 @@ public:
 			m_Snapshot.m_Title.empty() ||
 			m_Snapshot.m_Artist.empty() ||
 			m_ArtworkUrlKey == m_Snapshot.m_Art.m_Key)
+			return;
+
+		if(m_ArtworkRetryKey == m_Snapshot.m_Art.m_Key && time_get() < m_ArtworkRetryTick)
 			return;
 
 		char aEscapedTitle[512];
