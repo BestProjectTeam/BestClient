@@ -17,6 +17,7 @@
 #include <engine/friends.h>
 #include <engine/graphics.h>
 #include <engine/http.h>
+#include <engine/input.h>
 #include <engine/shared/bestclient_client_marker.h>
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
@@ -37,6 +38,8 @@
 #include <game/client/render.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
+
+#include <SDL.h>
 
 #include <algorithm>
 #include <cmath>
@@ -552,6 +555,50 @@ void CBestClient::OnMapLoad()
 	CChatQoL::ClearSavesChatOnMapChange(GameClient());
 	m_SavesNotifySchedule = true;
 	m_SavesNotifyDeadline = 0;
+}
+
+void CBestClient::UpdateAbsoluteMenuCursor(bool MenuActive)
+{
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
+	const bool UseSystemCursor = g_Config.m_BcAbsoluteCursor && MenuActive && !g_Config.m_ClEditor;
+	if(!UseSystemCursor)
+	{
+		if(m_AbsoluteMenuCursor)
+		{
+			m_AbsoluteMenuCursor = false;
+			if(m_PreviousMenuCursorVisibility >= 0)
+				SDL_ShowCursor(m_PreviousMenuCursorVisibility);
+			if(!g_Config.m_ClEditor && !GameClient()->m_GameConsole.IsActive())
+				Input()->MouseModeRelative();
+		}
+		return;
+	}
+
+	const SDL_Window *pKeyboardWindow = SDL_GetKeyboardFocus();
+	if(!pKeyboardWindow)
+		return;
+
+	if(!m_AbsoluteMenuCursor)
+	{
+		m_PreviousMenuCursorVisibility = SDL_ShowCursor(SDL_QUERY);
+		Input()->MouseModeAbsolute();
+		SDL_SetCursor(SDL_GetDefaultCursor());
+		m_AbsoluteMenuCursor = true;
+	}
+	else if(SDL_GetRelativeMouseMode() == SDL_TRUE)
+		Input()->MouseModeAbsolute();
+
+	if(SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE)
+		SDL_ShowCursor(SDL_ENABLE);
+
+	if(Ui()->Enabled() && SDL_GetMouseFocus() == pKeyboardWindow && !Ui()->CheckMouseLock())
+	{
+		const vec2 Delta = Input()->NativeMousePos() - Ui()->UpdatedMousePos();
+		Ui()->OnCursorMove(Delta.x, Delta.y);
+	}
+#else
+	(void)MenuActive;
+#endif
 }
 
 void CBestClient::OnUpdate()

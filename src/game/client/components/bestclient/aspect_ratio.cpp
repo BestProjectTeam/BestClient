@@ -312,7 +312,7 @@ void CAspectRatio::RenderConfirmOverlay(bool MenuActive)
 		Ui()->MapScreen();
 	}
 
-	if(MenuActive || ShowOverlay)
+	if((MenuActive || ShowOverlay) && !GameClient()->m_BestClient.AbsoluteMenuCursorActive())
 	{
 		vec2 CursorPos = Ui()->MousePos();
 		if(ShowOverlay && !MenuActive)

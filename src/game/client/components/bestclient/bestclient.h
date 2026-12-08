@@ -48,6 +48,10 @@ class CBestClient : public CComponent
 	CChangelog m_Changelog;
 	std::vector<std::string> m_vChatMuteParts;
 	bool m_GoresHeavyWeapon = false;
+	bool m_AbsoluteMenuCursor = false;
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
+	int m_PreviousMenuCursorVisibility = 0;
+#endif
 
 	int m_aAutoTeamLockLastTeam[NUM_DUMMIES] = {TEAM_FLOCK, TEAM_FLOCK};
 	int64_t m_aAutoTeamLockDeadlineTick[NUM_DUMMIES] = {};
@@ -90,6 +94,9 @@ public:
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);
 
 	void EnsureAudioDefaultPack();
+
+	void UpdateAbsoluteMenuCursor(bool MenuActive);
+	bool AbsoluteMenuCursorActive() const { return m_AbsoluteMenuCursor; }
 
 	void UpdateGoresMode();
 	void OnGoresFireInput(int Pressed);

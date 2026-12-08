@@ -2541,6 +2541,7 @@ void CMenus::SetActive(bool Active)
 	m_MenuActive = Active;
 	if(!m_MenuActive)
 	{
+		GameClient()->m_BestClient.UpdateAbsoluteMenuCursor(false); // bestclient
 		if(m_NeedSendinfo)
 		{
 			GameClient()->SendInfo(false);
@@ -2659,6 +2660,10 @@ void CMenus::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		SetActive(true);
+
+	// bestclient
+	GameClient()->m_BestClient.UpdateAbsoluteMenuCursor(IsActive());
+	// bestclient
 
 	if(Client()->State() == IClient::STATE_ONLINE && GameClient()->m_ServerMode == CGameClient::SERVERMODE_PUREMOD)
 	{

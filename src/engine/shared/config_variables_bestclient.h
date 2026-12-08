@@ -83,6 +83,9 @@ MACRO_CONFIG_INT(BcDiscordRPCLogoStyle, bc_discord_rpc_logo_style, 0, 0, 4, CFGF
 MACRO_CONFIG_STR(BcPhysicBallsSkin, bc_physic_balls_skin, 24, "volleyball", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Base skin for physic balls")
 MACRO_CONFIG_INT(BcPhysicBallsSpawnCount, bc_physic_balls_spawn_count, 1, 1, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many physic balls to spawn per action")
 
+// Menu cursor
+MACRO_CONFIG_INT(BcAbsoluteCursor, absolute_cursor, 0, 0, 1, CFGFLAG_CLIENT, "Use the system cursor in menus")
+
 // Cursor trail
 MACRO_CONFIG_INT(BcCursorTrail, bc_cursor_trail, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable cursor trail")
 MACRO_CONFIG_INT(BcCursorTrailMode, bc_cursor_trail_mode, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cursor trail mode (0=cursor, 1=custom)")
