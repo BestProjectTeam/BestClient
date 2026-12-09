@@ -2912,6 +2912,8 @@ if(CLIENT)
     components/background.h
     components/bestclient/bestclient.cpp
     components/bestclient/bestclient.h
+    components/bestclient/shared_gunpacks.cpp
+    components/bestclient/shared_gunpacks.h
     components/bestclient/config_presets.cpp
     components/bestclient/config_presets.h
     components/bestclient/profile_assets.cpp

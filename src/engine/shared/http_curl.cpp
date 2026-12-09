@@ -111,8 +111,10 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 #pragma GCC diagnostic pop
 #endif
 #endif
+	curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, m_FollowRedirects ? 1L : 0L);
+	if(m_DirectConnection)
+		curl_easy_setopt(pHandle, CURLOPT_NOPROXY, "*");
 	// bestclient
-	curl_easy_setopt(pHandle, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(pHandle, CURLOPT_MAXREDIRS, 4L);
 	if(m_FailOnErrorStatus)
 	{

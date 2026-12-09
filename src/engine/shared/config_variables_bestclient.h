@@ -58,6 +58,8 @@ MACRO_CONFIG_INT(BcWatermarkShowFps, bc_watermark_show_fps, 1, 0, 1, CFGFLAG_CLI
 MACRO_CONFIG_INT(BcWatermarkShowTime, bc_watermark_show_time, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show local time in the HUD watermark")
 
 // Visuals QoL
+MACRO_CONFIG_INT(BcSharedGunpacks, bc_shared_gunpacks, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Share your game skin and show other players' shared weapons")
+MACRO_CONFIG_STR(BcSharedGunpacksUrl, bc_shared_gunpacks_url, 181, "https://shared.bestclient.fun", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Shared Gunpacks service origin (HTTPS, or literal loopback HTTP for testing)")
 MACRO_CONFIG_INT(BcShowTeeCoords, bc_show_tee_coords, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show each tee's X coordinate above it")
 MACRO_CONFIG_INT(BcShowRealHitbox, bc_show_real_hitbox, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a dot at the center of your real hitbox")
 MACRO_CONFIG_COL(BcShowRealHitboxColor, bc_show_real_hitbox_color, 0xFFFFFFFFU, CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_COLALPHA, "Color of the real hitbox center dot")

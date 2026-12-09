@@ -601,8 +601,29 @@ void CBestClient::UpdateAbsoluteMenuCursor(bool MenuActive)
 #endif
 }
 
+void CBestClient::OnGunpackLoaded(const char *pPath, const CImageInfo *pStock)
+{
+	m_SharedGunpacks.OnAssetLoaded(*GameClient(), pPath, pStock);
+}
+
+IGraphics::CTextureHandle CBestClient::HeldWeaponTexture(int ClientId, int Weapon, bool Ghost)
+{
+	return m_SharedGunpacks.WeaponTexture(*GameClient(), ClientId, Weapon, Ghost);
+}
+
+void CBestClient::OnNewSnapshot()
+{
+	m_SharedGunpacks.OnNewSnapshot(*GameClient());
+}
+
+void CBestClient::OnStateChange(int NewState, int OldState)
+{
+	m_SharedGunpacks.OnStateChange(*GameClient(), NewState);
+}
+
 void CBestClient::OnUpdate()
 {
+	m_SharedGunpacks.OnUpdate(*GameClient());
 	UpdateFindHours();
 	m_Changelog.Update();
 
@@ -631,6 +652,7 @@ void CBestClient::OnUpdate()
 
 void CBestClient::OnShutdown()
 {
+	m_SharedGunpacks.OnShutdown(*GameClient());
 	m_Changelog.Shutdown();
 	ResetFindHours();
 	m_MenuMediaBackground.Shutdown();

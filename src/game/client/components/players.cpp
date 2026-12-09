@@ -928,7 +928,7 @@ void CPlayers::RenderPlayer(
 
 			// normal weapons
 			int CurrentWeapon = std::clamp(Player.m_Weapon, 0, NUM_WEAPONS - 1);
-			Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon]);
+			Graphics()->TextureSet(g_Config.m_BcSharedGunpacks ? GameClient()->m_BestClient.HeldWeaponTexture(ClientId, CurrentWeapon, RenderGhost) : GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon]); // bestclient
 			int QuadOffset = CurrentWeapon * 2 + (Direction.x < 0.0f ? 1 : 0);
 
 			float Recoil = 0.0f;

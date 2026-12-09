@@ -174,6 +174,7 @@
 	{"Show FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowFps, &g_Config.m_BcWatermark},
 	{"Show local time", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowTime, &g_Config.m_BcWatermark},
 
+	{"Shared Gunpacks", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSharedGunpacks, nullptr},
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},
 	{"Show coordinates above tees", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowTeeCoords, nullptr},
 	{"Show real hitbox", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowRealHitbox, nullptr},

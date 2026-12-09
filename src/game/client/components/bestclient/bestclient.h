@@ -13,6 +13,7 @@
 
 #include "changelog.h"
 #include "menu_media_background.h"
+#include "shared_gunpacks.h"
 
 #include <memory>
 #include <string>
@@ -46,6 +47,7 @@ class CBestClient : public CComponent
 {
 	CMenuMediaBackground m_MenuMediaBackground;
 	CChangelog m_Changelog;
+	CSharedGunpacks m_SharedGunpacks;
 	std::vector<std::string> m_vChatMuteParts;
 	bool m_GoresHeavyWeapon = false;
 	bool m_AbsoluteMenuCursor = false;
@@ -85,11 +87,15 @@ public:
 	void OnReset() override;
 	void OnMapLoad() override;
 	void OnUpdate() override;
+	void OnNewSnapshot() override;
+	void OnStateChange(int NewState, int OldState) override;
 	void OnConsoleInit() override;
 
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }
 	CChangelog &Changelog() { return m_Changelog; }
+	void OnGunpackLoaded(const char *pPath, const CImageInfo *pStock);
+	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
 
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);
 

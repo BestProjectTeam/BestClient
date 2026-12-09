@@ -115,6 +115,14 @@ Show local time
 == Показывать местное время
 
 [BestClient]
+Shared Gunpacks
+== Общие ганпаки
+
+[BestClient]
+Shows other players' shared weapons. Sends your nickname, game server address and selected gunpack to the sharing service.
+== Показывает оружие из ганпаков других игроков. Отправляет твой ник, адрес игрового сервера и выбранный ганпак в сервис обмена.
+
+[BestClient]
 Map preview in server list
 == Превью карты в списке серверов
 

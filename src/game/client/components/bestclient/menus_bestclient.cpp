@@ -980,7 +980,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 13.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 14.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -996,6 +996,20 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Ui()->DoLabel(&Label, BcLocalize("Visuals QoL"), HeadlineFontSize, TEXTALIGN_ML);
 	VisualsQoLBlock.HSplitTop(MarginSmall, nullptr, &VisualsQoLBlock);
 
+	{
+		CUIRect Row, Name;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		Row.VSplitLeft(Row.h + 5.0f, nullptr, &Name);
+		const char *pName = BcLocalize("Shared Gunpacks");
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSharedGunpacks, pName, &g_Config.m_BcSharedGunpacks, &Row, LineSize);
+		Name.w = std::min(Name.w, TextRender()->TextWidth((LineSize - 4.0f) * CUi::ms_FontmodHeight, pName));
+		if(Ui()->MouseHovered(&Name))
+		{
+			Ui()->SetHotItem(&g_Config.m_BcSharedGunpacks);
+			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows other players' shared weapons. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
+		}
+	}
 	{
 		CUIRect MapPreviewRow;
 		VisualsQoLBlock.HSplitTop(LineSize, &MapPreviewRow, &VisualsQoLBlock);
