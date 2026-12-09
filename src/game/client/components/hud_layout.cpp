@@ -49,7 +49,7 @@ static const SModuleLayout gs_aModuleLayouts[MODULE_COUNT] = {
 	{250.0f, 258.0f, 100, 0, true, true, 0x66000000U, 100},
 	{200.0f, 168.0f, 100, 0, true, true, 0xE6000033U, 100},
 	{5.0f, 5.0f, 100, 0, true, false, 0x66000000U, 100}, // bestclient
-	{-1.0f, 0.0f, 100, 0, true, false, 0x66000000U, 100}, // bestclient
+	{-1.0f, 0.0f, 100, 0, false, false, 0x66000000U, 100}, // bestclient
 };
 
 static const char *gs_apModuleIds[MODULE_COUNT] = {
