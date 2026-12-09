@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 #include <vector>
 
 // bestclient
@@ -874,6 +875,64 @@ void CMenus::RenderSettingsBestClient(CUIRect MainView)
 	Ui()->ClipDisable();
 }
 
+namespace
+{
+	struct SQolSettingsPopup
+	{
+		using FRender = void (*)(CMenus *pMenus, CUIRect View);
+
+		SPopupMenuId m_Id;
+		CButtonContainer m_Gear;
+		CMenus *m_pMenus = nullptr;
+		CUi *m_pUi = nullptr;
+		FRender m_pfnRender = nullptr;
+		vec2 m_Anchor;
+		bool m_AnchorVisible = false;
+
+		static CUi::EPopupMenuFunctionResult Render(void *pContext, CUIRect View, bool Active)
+		{
+			auto *pPopup = static_cast<SQolSettingsPopup *>(pContext);
+			if(!std::exchange(pPopup->m_AnchorVisible, false) || (Active && pPopup->m_pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE)))
+				return CUi::POPUP_CLOSE_CURRENT_AND_DESCENDANTS;
+
+			pPopup->m_pfnRender(pPopup->m_pMenus, View);
+			return CUi::POPUP_KEEP_OPEN;
+		}
+
+		void DoGear(CMenus *pMenus, CUi *pUi, CUIRect &Row, bool Enabled, const void *pSettingId, float ControlHeight, FRender pfnRender)
+		{
+			if(!Enabled)
+				return;
+
+			CUIRect Gear;
+			Row.VSplitRight(Row.h + 8.0f, &Row, &Gear);
+			Row.VSplitRight(5.0f, &Row, nullptr);
+			const bool Open = pUi->IsPopupOpen(&m_Id);
+			if(pUi->DoButton_FontIcon(&m_Gear, FontIcon::GEAR, Open, &Gear, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)) && !Open)
+			{
+				constexpr float PopupMargin = 5.0f;
+				const float PopupHeight = 2.0f * PopupMargin + ControlHeight;
+				const CUIRect *pScreen = pUi->Screen();
+				const float PopupWidth = std::min({320.0f, Gear.x + Gear.w - Row.x, pScreen->w - 2.0f * PopupMargin});
+				const float PopupX = std::clamp(Gear.x + Gear.w - PopupWidth, PopupMargin, std::max(PopupMargin, pScreen->w - PopupWidth - PopupMargin));
+				const float PopupBelow = Gear.y + Gear.h + 2.0f;
+				const float PopupY = PopupBelow + PopupHeight <= pScreen->h - PopupMargin ? PopupBelow : std::max(PopupMargin, Gear.y - PopupHeight - 2.0f);
+				m_Anchor = Gear.TopLeft();
+				m_AnchorVisible = true;
+				m_pMenus = pMenus;
+				m_pUi = pUi;
+				m_pfnRender = pfnRender;
+				pUi->DoPopupMenu(&m_Id, PopupX, PopupY, PopupWidth, PopupHeight, this, Render);
+			}
+			else if(Open && distance(m_Anchor, Gear.TopLeft()) < 0.5f && (!pUi->IsClipped() || pUi->ClipArea()->Inside(Gear.Center())))
+			{
+				m_AnchorVisible = true;
+			}
+			BestClientSettingsSearch::DrawItemHighlight(pSettingId, &Gear);
+		}
+	};
+}
+
 void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 {
 	const float LineSize = 20.0f;
@@ -921,14 +980,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float RealHitboxColorLineSize = 25.0f;
-	const float RealHitboxColorLineSpacing = 5.0f;
-	const float RealHitboxColorHeight = g_Config.m_BcShowRealHitbox ? RealHitboxColorLineSize + RealHitboxColorLineSpacing : 0.0f;
-	const float VisualsQoLBlockHeight =
-		LineSize + MarginSmall +
-		10.0f * LineSize +
-		RealHitboxColorHeight +
-		3.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 13.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -954,11 +1006,16 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		VisualsQoLBlock.HSplitTop(LineSize, &TeeCoordsRow, &VisualsQoLBlock);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowTeeCoords, BcLocalize("Show coordinates above tees"), &g_Config.m_BcShowTeeCoords, &TeeCoordsRow, LineSize);
 	}
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowRealHitbox, BcLocalize("Show real hitbox"), &g_Config.m_BcShowRealHitbox, &VisualsQoLBlock, LineSize);
-	if(g_Config.m_BcShowRealHitbox)
 	{
-		static CButtonContainer s_RealHitboxDotColorButton;
-		DoLine_ColorPicker(&s_RealHitboxDotColorButton, RealHitboxColorLineSize, 13.0f, RealHitboxColorLineSpacing, &VisualsQoLBlock, BcLocalize("Real hitbox dot color"), &g_Config.m_BcShowRealHitboxColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::BcShowRealHitboxColor, true)), false, nullptr, true);
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		const char *pLabel = BcLocalize("Show real hitbox");
+		static SQolSettingsPopup s_RealHitboxPopup;
+		s_RealHitboxPopup.DoGear(this, Ui(), Row, g_Config.m_BcShowRealHitbox, &g_Config.m_BcShowRealHitboxColor, 25.0f, [](CMenus *pMenus, CUIRect View) {
+			static CButtonContainer s_RealHitboxDotColorButton;
+			pMenus->DoLine_ColorPicker(&s_RealHitboxDotColorButton, View.h, 13.0f, 0.0f, &View, BcLocalize("Real hitbox dot color"), &g_Config.m_BcShowRealHitboxColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::BcShowRealHitboxColor, true)), false, nullptr, true);
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowRealHitbox, pLabel, &g_Config.m_BcShowRealHitbox, &Row, LineSize);
 	}
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowhudDummyCoordIndicator, BcLocalize("Show player below indicator"), &g_Config.m_BcShowhudDummyCoordIndicator, &VisualsQoLBlock, LineSize);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowCorrectCheckpoint, BcLocalize("Show current checkpoint in hud"), &g_Config.m_BcShowCorrectCheckpoint, &VisualsQoLBlock, LineSize);
@@ -3923,20 +3980,12 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	CUIRect RightColumn = RightView;
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
 
-	const float CinematicStrengthHeight = g_Config.m_BcCinematicCamera ? LineSize : 0.0f;
-	const float BetterSpectateDelayHeight = g_Config.m_BcBetterSpectate ? LineSize : 0.0f;
-	const float SpecMovedNotifyTextHeight = g_Config.m_BcSpecMovedNotify ? LineSize : 0.0f;
-	const float AutoLockDelayHeight = g_Config.m_BcAutoTeamLock ? LineSize : 0.0f;
 #if defined(CONF_AUTOUPDATE)
 	const float AutoUpdateHeight = LineSize;
 #else
 	const float AutoUpdateHeight = 0.0f;
 #endif
-	const float GameplayQoLBlockHeight =
-		LineSize + MarginSmall +
-		7.0f * LineSize +
-		AutoUpdateHeight +
-		CinematicStrengthHeight + BetterSpectateDelayHeight + SpecMovedNotifyTextHeight + AutoLockDelayHeight;
+	const float GameplayQoLBlockHeight = LineSize + MarginSmall + 7.0f * LineSize + AutoUpdateHeight;
 	CUIRect GameplayQoLBlock;
 	RightColumn.HSplitTop(GameplayQoLBlockHeight, &GameplayQoLBlock, &RightColumn);
 
@@ -3955,46 +4004,58 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 #if defined(CONF_AUTOUPDATE)
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoUpdate, BcLocalize("Automatic update"), &g_Config.m_BcAutoUpdate, &GameplayQoLBlock, LineSize);
 #endif
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCinematicCamera, BcLocalize("Cinematic camera"), &g_Config.m_BcCinematicCamera, &GameplayQoLBlock, LineSize);
-	if(g_Config.m_BcCinematicCamera)
 	{
-		GameplayQoLBlock.HSplitTop(LineSize, &Button, &GameplayQoLBlock);
-		Ui()->DoScrollbarOption(&g_Config.m_BcCinematicCameraStrength, &g_Config.m_BcCinematicCameraStrength, &Button, BcLocalize("Strength"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		CUIRect Row;
+		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
+		const char *pLabel = BcLocalize("Cinematic camera");
+		static SQolSettingsPopup s_CinematicCameraPopup;
+		s_CinematicCameraPopup.DoGear(this, Ui(), Row, g_Config.m_BcCinematicCamera, &g_Config.m_BcCinematicCameraStrength, LineSize, [](CMenus *pMenus, CUIRect View) {
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcCinematicCameraStrength, &g_Config.m_BcCinematicCameraStrength, &View, BcLocalize("Strength"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCinematicCamera, pLabel, &g_Config.m_BcCinematicCamera, &Row, LineSize);
 	}
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcExtendZoom, BcLocalize("Extend zoom (0.5 steps)"), &g_Config.m_BcExtendZoom, &GameplayQoLBlock, LineSize);
 	{
 		CUIRect BetterSpectateRow;
 		GameplayQoLBlock.HSplitTop(LineSize, &BetterSpectateRow, &GameplayQoLBlock);
 		BcMenuBadges::DrawEClient(Graphics(), Ui(), TextRender(), &BetterSpectateRow, MarginSmall);
-		if(DoButton_CheckBox(&g_Config.m_BcBetterSpectate, BcLocalize("Better spectate"), g_Config.m_BcBetterSpectate, &BetterSpectateRow))
+		const char *pLabel = BcLocalize("Better spectate");
+		static SQolSettingsPopup s_BetterSpectatePopup;
+		s_BetterSpectatePopup.DoGear(this, Ui(), BetterSpectateRow, g_Config.m_BcBetterSpectate, &g_Config.m_BcSpecPauseShowDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcSpecPauseShowDelay, &g_Config.m_BcSpecPauseShowDelay, &View, BcLocalize("Show delay"), 0, 1000, &CUi::ms_LinearScrollbarScale, 0, "ms");
+		});
+		if(DoButton_CheckBox(&g_Config.m_BcBetterSpectate, pLabel, g_Config.m_BcBetterSpectate, &BetterSpectateRow))
 		{
 			g_Config.m_BcBetterSpectate ^= 1;
 			GameClient()->m_SpecPauseRadio.SyncSpectateBinds(g_Config.m_BcBetterSpectate != 0);
 		}
 		Ui()->DoToolTip(&g_Config.m_BcBetterSpectate, &BetterSpectateRow, BcLocalize("Replace your say /pause bind (default: Q) with +specpause (pause/spec radio)"));
 	}
-	if(g_Config.m_BcBetterSpectate)
 	{
-		GameplayQoLBlock.HSplitTop(LineSize, &Button, &GameplayQoLBlock);
-		Ui()->DoScrollbarOption(&g_Config.m_BcSpecPauseShowDelay, &g_Config.m_BcSpecPauseShowDelay, &Button, BcLocalize("Show delay"), 0, 1000, &CUi::ms_LinearScrollbarScale, 0, "ms");
+		CUIRect Row;
+		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
+		const char *pLabel = BcLocalize("Notify when moved in spec");
+		static SQolSettingsPopup s_SpecMovedNotifyPopup;
+		s_SpecMovedNotifyPopup.DoGear(this, Ui(), Row, g_Config.m_BcSpecMovedNotify, &g_Config.m_BcSpecMovedNotifyText, LineSize, [](CMenus *pMenus, CUIRect View) {
+			static CLineInput s_SpecMovedNotifyTextInput;
+			s_SpecMovedNotifyTextInput.SetBuffer(g_Config.m_BcSpecMovedNotifyText, sizeof(g_Config.m_BcSpecMovedNotifyText));
+			s_SpecMovedNotifyTextInput.SetEmptyText("you moved in game");
+			CUIRect TextLabel, TextField;
+			View.VSplitMid(&TextLabel, &TextField, std::min(10.0f, View.w * 0.05f));
+			pMenus->Ui()->DoLabel(&TextLabel, BcLocalize("Notification text"), 14.0f, TEXTALIGN_ML);
+			pMenus->Ui()->DoEditBox(&s_SpecMovedNotifyTextInput, &TextField, 14.0f);
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSpecMovedNotify, pLabel, &g_Config.m_BcSpecMovedNotify, &Row, LineSize);
 	}
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSpecMovedNotify, BcLocalize("Notify when moved in spec"), &g_Config.m_BcSpecMovedNotify, &GameplayQoLBlock, LineSize);
-	if(g_Config.m_BcSpecMovedNotify)
 	{
-		static CLineInput s_SpecMovedNotifyTextInput;
-		s_SpecMovedNotifyTextInput.SetBuffer(g_Config.m_BcSpecMovedNotifyText, sizeof(g_Config.m_BcSpecMovedNotifyText));
-		s_SpecMovedNotifyTextInput.SetEmptyText("you moved in game");
-		GameplayQoLBlock.HSplitTop(LineSize, &Button, &GameplayQoLBlock);
-		CUIRect TextLabel, TextField;
-		Button.VSplitMid(&TextLabel, &TextField, std::min(10.0f, Button.w * 0.05f));
-		Ui()->DoLabel(&TextLabel, BcLocalize("Notification text"), 14.0f, TEXTALIGN_ML);
-		Ui()->DoEditBox(&s_SpecMovedNotifyTextInput, &TextField, 14.0f);
-	}
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoTeamLock, BcLocalize("Lock team automatically after joining"), &g_Config.m_BcAutoTeamLock, &GameplayQoLBlock, LineSize);
-	if(g_Config.m_BcAutoTeamLock)
-	{
-		GameplayQoLBlock.HSplitTop(LineSize, &Button, &GameplayQoLBlock);
-		Ui()->DoScrollbarOption(&g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLockDelay, &Button, BcLocalize("Auto lock delay"), 0, 30, &CUi::ms_LinearScrollbarScale, 0, "s");
+		CUIRect Row;
+		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
+		const char *pLabel = BcLocalize("Lock team automatically after joining");
+		static SQolSettingsPopup s_AutoTeamLockPopup;
+		s_AutoTeamLockPopup.DoGear(this, Ui(), Row, g_Config.m_BcAutoTeamLock, &g_Config.m_BcAutoTeamLockDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLockDelay, &View, BcLocalize("Auto lock delay"), 0, 30, &CUi::ms_LinearScrollbarScale, 0, "s");
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoTeamLock, pLabel, &g_Config.m_BcAutoTeamLock, &Row, LineSize);
 	}
 	{
 		CUIRect ConfirmQuitRow;

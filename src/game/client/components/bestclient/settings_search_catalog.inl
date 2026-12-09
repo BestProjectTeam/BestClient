@@ -261,13 +261,17 @@
 
 	{"Automatic update", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoUpdate, nullptr},
 	{"Cinematic camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCamera, nullptr},
+	{"Strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCameraStrength, &g_Config.m_BcCinematicCamera},
 	{"Enable Dynamic Camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCamera, nullptr},
 	{"Tilt strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraStrength, &g_Config.m_BcDynamicCamera},
 	{"Tilt speed", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraSpeed, &g_Config.m_BcDynamicCamera},
 	{"Extend zoom (0.5 steps)", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcExtendZoom, nullptr},
 	{"Better spectate", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcBetterSpectate, nullptr},
+	{"Show delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecPauseShowDelay, &g_Config.m_BcBetterSpectate},
 	{"Notify when moved in spec", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecMovedNotify, nullptr},
+	{"Notification text", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecMovedNotifyText, &g_Config.m_BcSpecMovedNotify},
 	{"Lock team automatically after joining", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLock, nullptr},
+	{"Auto lock delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLock},
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
 	{"Moving/ego tiles prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_TcEgoTilesAntiLag, nullptr},
 
