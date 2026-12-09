@@ -681,6 +681,7 @@ void CHud::RenderCursor()
 	// bestclient
 
 	int CurWeapon = 0;
+	int SpectatedCursorId = SPEC_FREEVIEW; // bestclient
 	vec2 TargetPos;
 	float Alpha = 1.0f;
 
@@ -725,6 +726,7 @@ void CHud::RenderCursor()
 		});
 
 		CurWeapon = std::max(0, GameClient()->m_CursorInfo.Weapon() % NUM_WEAPONS);
+		SpectatedCursorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId; // bestclient
 		TargetPos = ScreenPos / ClampFactor + Center;
 		if(ClampFactor != 1.0f)
 			Alpha /= 2.0f;
@@ -732,11 +734,12 @@ void CHud::RenderCursor()
 
 	// bestclient
 	TargetPos = GameClient()->m_BestClient.DynamicCameraCursorPosition(ScreenRect, TargetPos);
-	GameClient()->m_CursorTrail.Render(TargetPos, Scale, Alpha, CurWeapon, m_HudQuadContainerIndex, m_aCursorOffset);
+	const auto CursorTexture = SpectatedCursorId == SPEC_FREEVIEW ? GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon] : GameClient()->m_BestClient.SpectatedCursorTexture(SpectatedCursorId, CurWeapon);
+	GameClient()->m_CursorTrail.Render(TargetPos, Scale, Alpha, CursorTexture, m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon]);
 	// bestclient
 
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
+	Graphics()->TextureSet(CursorTexture); // bestclient
 	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], TargetPos.x, TargetPos.y, Scale, Scale);
 
 	// bestclient

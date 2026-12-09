@@ -15,6 +15,12 @@ class CSharedGunpacks
 	std::unique_ptr<CImpl> m_pImpl;
 
 public:
+	struct SHookTextures
+	{
+		IGraphics::CTextureHandle m_Head;
+		IGraphics::CTextureHandle m_Chain;
+	};
+
 	CSharedGunpacks();
 	~CSharedGunpacks();
 
@@ -23,7 +29,11 @@ public:
 	void OnNewSnapshot(CGameClient &Game);
 	void OnStateChange(CGameClient &Game, int NewState);
 	void OnShutdown(CGameClient &Game);
+	bool CanCopy(const CGameClient &Game, int ClientId) const;
+	void Copy(CGameClient &Game, int ClientId);
 	IGraphics::CTextureHandle WeaponTexture(const CGameClient &Game, int ClientId, int Weapon, bool Ghost);
+	SHookTextures HookTextures(const CGameClient &Game, int ClientId);
+	IGraphics::CTextureHandle SpectatedCursorTexture(const CGameClient &Game, int ClientId, int Weapon);
 };
 
 #endif

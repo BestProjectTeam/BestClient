@@ -471,8 +471,9 @@ void CScoreboard::RenderSpectators(CUIRect Spectators)
 				// bestclient
 				m_ScoreboardPopupContext.m_VoiceVolumePreview = -1;
 				m_ScoreboardPopupContext.m_VoiceVolumeDirty = false;
+				m_ScoreboardPopupContext.m_ShowCopyGunpack = GameClient()->m_BestClient.CanCopyGunpack(pInfo->m_ClientId);
 				Ui()->DoPopupMenu(&m_ScoreboardPopupContext, Ui()->MouseX(), Ui()->MouseY(), POPUP_WIDTH,
-					BestClientScoreboardPlayerPopupHeight(GameClient(), m_ScoreboardPopupContext.m_IsLocal, true, m_ScoreboardPopupContext.m_ClientId), &m_ScoreboardPopupContext, CScoreboardPopupContext::Render);
+					BestClientScoreboardPlayerPopupHeight(GameClient(), m_ScoreboardPopupContext.m_IsLocal, true, m_ScoreboardPopupContext.m_ClientId, m_ScoreboardPopupContext.m_ShowCopyGunpack), &m_ScoreboardPopupContext, CScoreboardPopupContext::Render);
 				// bestclient
 			}
 
@@ -766,8 +767,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					// bestclient
 					m_ScoreboardPopupContext.m_VoiceVolumePreview = -1;
 					m_ScoreboardPopupContext.m_VoiceVolumeDirty = false;
+					m_ScoreboardPopupContext.m_ShowCopyGunpack = GameClient()->m_BestClient.CanCopyGunpack(pInfo->m_ClientId);
 					Ui()->DoPopupMenu(&m_ScoreboardPopupContext, Ui()->MouseX(), Ui()->MouseY(), POPUP_WIDTH,
-						BestClientScoreboardPlayerPopupHeight(GameClient(), m_ScoreboardPopupContext.m_IsLocal, false, m_ScoreboardPopupContext.m_ClientId), &m_ScoreboardPopupContext, CScoreboardPopupContext::Render);
+						BestClientScoreboardPlayerPopupHeight(GameClient(), m_ScoreboardPopupContext.m_IsLocal, false, m_ScoreboardPopupContext.m_ClientId, m_ScoreboardPopupContext.m_ShowCopyGunpack), &m_ScoreboardPopupContext, CScoreboardPopupContext::Render);
 					// bestclient
 				}
 
@@ -1490,6 +1492,10 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 
 	if(!Client.m_Active)
 		return CUi::POPUP_CLOSE_CURRENT;
+	// bestclient
+	if(pPopupContext->m_ShowCopyGunpack && !pScoreboard->GameClient()->m_BestClient.CanCopyGunpack(pPopupContext->m_ClientId))
+		return CUi::POPUP_CLOSE_CURRENT;
+	// bestclient
 
 	constexpr float Margin = 5.0f;
 	constexpr float ItemSpacing = 2.0f;
@@ -1663,6 +1669,10 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 	AddTextButton(&pPopupContext->m_CopySkinButton, Localize("Copy Skin"), [&]() {
 		pScoreboard->GameClient()->m_BestClient.CopyPlayerSkin(pPopupContext->m_ClientId);
 	});
+	if(pPopupContext->m_ShowCopyGunpack)
+		AddTextButton(&pPopupContext->m_CopyGunpackButton, Localize("Copy Gunpack", "BestClient"), [&]() {
+			pScoreboard->GameClient()->m_BestClient.CopyGunpack(pPopupContext->m_ClientId);
+		});
 	AddTextButton(&pPopupContext->m_VoteKickButton, Localize("Vote Kick"), [&]() {
 		pScoreboard->GameClient()->m_Voting.CallvoteKick(pPopupContext->m_ClientId, "");
 	});

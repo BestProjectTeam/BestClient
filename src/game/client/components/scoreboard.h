@@ -61,6 +61,10 @@ class CScoreboard : public CComponent
 		CButtonContainer m_ProfileButton;
 		CButtonContainer m_WhisperButton;
 		CButtonContainer m_CopySkinButton;
+		// bestclient
+		CButtonContainer m_CopyGunpackButton;
+		bool m_ShowCopyGunpack = false;
+		// bestclient
 		CButtonContainer m_VoteKickButton;
 		CButtonContainer m_FindHoursButton;
 		CButtonContainer m_ClipNameButton;

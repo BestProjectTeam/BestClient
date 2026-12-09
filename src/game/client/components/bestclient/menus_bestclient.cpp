@@ -1007,7 +1007,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		if(Ui()->MouseHovered(&Name))
 		{
 			Ui()->SetHotItem(&g_Config.m_BcSharedGunpacks);
-			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows other players' shared weapons. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
+			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows weapons and hooks from other players' gunpacks, plus their aim cursors when spectating. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
 		}
 	}
 	{

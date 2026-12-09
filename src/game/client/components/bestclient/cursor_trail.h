@@ -37,7 +37,7 @@ public:
 	void OnReset() override;
 
 	void Reload();
-	void Render(vec2 TrailTargetPos, float Scale, float Alpha, int CurWeapon, int HudQuadContainerIndex, const int *pCursorOffsets);
+	void Render(vec2 TrailTargetPos, float Scale, float Alpha, IGraphics::CTextureHandle CursorTexture, int HudQuadContainerIndex, int CursorOffset);
 };
 
 #endif

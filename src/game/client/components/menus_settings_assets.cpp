@@ -947,6 +947,14 @@ static void ClearAssetList(std::vector<TName> &vList, IGraphics *pGraphics)
 	vList.clear();
 }
 
+// bestclient
+void CMenus::RefreshGameAssets()
+{
+	ClearAssetList(m_vGameList, Graphics());
+	gs_aInitCustomList[ASSETS_TAB_GAME] = true;
+}
+// bestclient
+
 void CMenus::ClearCustomItems(int CurTab)
 {
 	if(CurTab == ASSETS_TAB_ENTITIES)

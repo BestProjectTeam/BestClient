@@ -611,6 +611,16 @@ IGraphics::CTextureHandle CBestClient::HeldWeaponTexture(int ClientId, int Weapo
 	return m_SharedGunpacks.WeaponTexture(*GameClient(), ClientId, Weapon, Ghost);
 }
 
+CSharedGunpacks::SHookTextures CBestClient::HookTextures(int ClientId)
+{
+	return m_SharedGunpacks.HookTextures(*GameClient(), ClientId);
+}
+
+IGraphics::CTextureHandle CBestClient::SpectatedCursorTexture(int ClientId, int Weapon)
+{
+	return m_SharedGunpacks.SpectatedCursorTexture(*GameClient(), ClientId, Weapon);
+}
+
 void CBestClient::OnNewSnapshot()
 {
 	m_SharedGunpacks.OnNewSnapshot(*GameClient());
@@ -1253,7 +1263,17 @@ void CBestClient::CopyPlayerSkin(int ClientId)
 	GameClient()->Echo(aBuf);
 }
 
-float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool IsLocal, bool IsSpectatorRow, int ClientId)
+bool CBestClient::CanCopyGunpack(int ClientId) const
+{
+	return m_SharedGunpacks.CanCopy(*GameClient(), ClientId);
+}
+
+void CBestClient::CopyGunpack(int ClientId)
+{
+	m_SharedGunpacks.Copy(*GameClient(), ClientId);
+}
+
+float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool IsLocal, bool IsSpectatorRow, int ClientId, bool ShowCopyGunpack)
 {
 	constexpr float OuterPopupPadding = 2.0f * (1.0f + 4.0f);
 	constexpr float InnerMargin = 10.0f;
@@ -1285,6 +1305,8 @@ float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool
 	}
 
 	int ButtonRows = 7;
+	if(ShowCopyGunpack)
+		ButtonRows++;
 	if(!IsSpectatorRow)
 		ButtonRows++;
 	if(!IsLocal && g_Config.m_BcVoiceChatEnable)

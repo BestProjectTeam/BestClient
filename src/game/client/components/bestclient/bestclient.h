@@ -96,6 +96,8 @@ public:
 	CChangelog &Changelog() { return m_Changelog; }
 	void OnGunpackLoaded(const char *pPath, const CImageInfo *pStock);
 	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
+	CSharedGunpacks::SHookTextures HookTextures(int ClientId);
+	IGraphics::CTextureHandle SpectatedCursorTexture(int ClientId, int Weapon);
 
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);
 
@@ -122,10 +124,12 @@ public:
 	int HudFramesPerSecond(float FrameTimeAverage);
 
 	void CopyPlayerSkin(int ClientId);
+	bool CanCopyGunpack(int ClientId) const;
+	void CopyGunpack(int ClientId);
 	void FetchFindHours(const char *pName);
 };
 
-float BestClientScoreboardPlayerPopupHeight(const class CGameClient *pGameClient, bool IsLocal, bool IsSpectatorRow, int ClientId);
+float BestClientScoreboardPlayerPopupHeight(const class CGameClient *pGameClient, bool IsLocal, bool IsSpectatorRow, int ClientId, bool ShowCopyGunpack);
 
 float BestClientTeeRenderSize(const class CGameClient *pGameClient, int ClientId);
 void BestClientRenderRealHitbox(class IGraphics *pGraphics, class CGameClient *pGameClient, int ClientId, vec2 Position);

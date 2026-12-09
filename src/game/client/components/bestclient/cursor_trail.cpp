@@ -39,7 +39,7 @@ void CCursorTrail::Reload()
 		m_Texture = Graphics()->LoadTexture(m_aPath, IStorage::TYPE_ALL);
 }
 
-void CCursorTrail::Render(vec2 TrailTargetPos, float Scale, float Alpha, int CurWeapon, int HudQuadContainerIndex, const int *pCursorOffsets)
+void CCursorTrail::Render(vec2 TrailTargetPos, float Scale, float Alpha, IGraphics::CTextureHandle CursorTexture, int HudQuadContainerIndex, int CursorOffset)
 {
 	vec2 PlayerPos{};
 	bool HasPlayerPos = false;
@@ -140,8 +140,8 @@ void CCursorTrail::Render(vec2 TrailTargetPos, float Scale, float Alpha, int Cur
 			if(g_Config.m_BcCursorTrailMode == 0)
 			{
 				Graphics()->SetColor(1.0f, 1.0f, 1.0f, TrailAlpha);
-				Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
-				Graphics()->RenderQuadContainerAsSprite(HudQuadContainerIndex, pCursorOffsets[CurWeapon], Position.x, Position.y, TrailSize, TrailSize);
+				Graphics()->TextureSet(CursorTexture);
+				Graphics()->RenderQuadContainerAsSprite(HudQuadContainerIndex, CursorOffset, Position.x, Position.y, TrailSize, TrailSize);
 			}
 			else
 			{

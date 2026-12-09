@@ -7,6 +7,7 @@
 #include <base/secure.h>
 #include <base/str.h>
 #include <base/time.h>
+#include <base/windows.h>
 
 #include <engine/client.h>
 #include <engine/engine.h>
@@ -23,14 +24,22 @@
 #include <generated/protocol.h>
 
 #include <game/client/gameclient.h>
+#include <game/localization.h>
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#if defined(CONF_FAMILY_WINDOWS)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -46,7 +55,26 @@ namespace
 	constexpr int64_t SCAN_INTERVAL = time_freq() / 10;
 	constexpr int64_t TEXTURE_UPLOAD_INTERVAL = time_freq() / 60;
 
-	using CWeaponTextures = std::array<IGraphics::CTextureHandle, NUM_WEAPONS>;
+	constexpr int HOOK_HEAD_TEXTURE = NUM_WEAPONS;
+	constexpr int HOOK_CHAIN_TEXTURE = NUM_WEAPONS + 1;
+	constexpr int FIRST_CURSOR_TEXTURE = NUM_WEAPONS + 2;
+	constexpr int NUM_PACK_TEXTURES = FIRST_CURSOR_TEXTURE + NUM_WEAPONS;
+
+	using CPackTextures = std::array<IGraphics::CTextureHandle, NUM_PACK_TEXTURES>;
+
+	const CDataSprite &PackSprite(int Index)
+	{
+		if(Index < NUM_WEAPONS)
+			return *g_pData->m_Weapons.m_aId[Index].m_pSpriteBody;
+		if(Index >= FIRST_CURSOR_TEXTURE)
+			return *g_pData->m_Weapons.m_aId[Index - FIRST_CURSOR_TEXTURE].m_pSpriteCursor;
+		return g_pData->m_aSprites[Index == HOOK_HEAD_TEXTURE ? SPRITE_HOOK_HEAD : SPRITE_HOOK_CHAIN];
+	}
+
+	IGraphics::CTextureHandle TextureOr(IGraphics::CTextureHandle Texture, IGraphics::CTextureHandle Fallback)
+	{
+		return Texture.IsValid() && !Texture.IsNullTexture() ? Texture : Fallback;
+	}
 
 	bool IsLocal(const CGameClient &Game, int ClientId)
 	{
@@ -137,7 +165,7 @@ namespace
 		return (uint32_t(pData[0]) << 24) | (uint32_t(pData[1]) << 16) | (uint32_t(pData[2]) << 8) | pData[3];
 	}
 
-	bool DecodeAtlas(const uint8_t *pData, size_t Size, CImageInfo &Image)
+	bool DecodeAtlas(const uint8_t *pData, size_t Size, CImageInfo &Image, std::vector<uint8_t> *pFilteredPng = nullptr)
 	{
 		constexpr uint8_t aSignature[] = {137, 80, 78, 71, 13, 10, 26, 10};
 		if(Size < 45 || Size > MAX_PNG_SIZE || std::memcmp(pData, aSignature, sizeof(aSignature)) != 0 ||
@@ -181,7 +209,11 @@ namespace
 
 		CByteBufferReader Reader(vFiltered.data(), vFiltered.size());
 		int PngliteIncompatible = 0;
-		return CImageLoader::LoadPng(Reader, "shared gunpack", Image, PngliteIncompatible);
+		if(!CImageLoader::LoadPng(Reader, "shared gunpack", Image, PngliteIncompatible))
+			return false;
+		if(pFilteredPng)
+			*pFilteredPng = std::move(vFiltered);
+		return true;
 	}
 
 	std::vector<uint8_t> ReadPngBytes(IOHANDLE File)
@@ -227,6 +259,120 @@ namespace
 		std::vector<uint8_t> m_vPng;
 	};
 
+	class CSaveGunpackJob : public IJob
+	{
+		IStorage *m_pStorage;
+		std::shared_ptr<IHttpRequest> m_pDownload;
+
+		bool HasSameContents(const char *pPath, const uint8_t *pData, size_t Size) const
+		{
+			IOHANDLE File = m_pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL);
+			if(!File)
+				return false;
+			bool Matches = io_length(File) == static_cast<int64_t>(Size);
+			for(size_t Offset = 0; Matches && Offset < Size;)
+			{
+				uint8_t aBuffer[4096];
+				const size_t ChunkSize = std::min(sizeof(aBuffer), Size - Offset);
+				Matches = io_read(File, aBuffer, ChunkSize) == ChunkSize && std::memcmp(aBuffer, pData + Offset, ChunkSize) == 0;
+				Offset += ChunkSize;
+			}
+			io_close(File);
+			return Matches;
+		}
+
+		std::string Save(const uint8_t *pData, size_t Size) const
+		{
+			if(Size > MAX_PNG_SIZE || !m_pStorage->CreateFolder("assets", IStorage::TYPE_SAVE) || !m_pStorage->CreateFolder("assets/game", IStorage::TYPE_SAVE))
+				return {};
+			char aHash[SHA256_MAXSTRSIZE];
+			sha256_str(sha256(pData, Size), aHash, sizeof(aHash));
+			const std::string Base = std::string("shared-") + std::string(aHash, 32);
+			std::string SavedName;
+			std::string Temp;
+			char aTemp[IO_MAX_PATH_LENGTH];
+			for(int Attempt = 0; Attempt < 8; ++Attempt)
+			{
+				const std::string Name = Attempt == 0 ? Base : Base + '-' + std::to_string(Attempt);
+				const std::string Stem = "assets/game/" + Name;
+				const std::string Path = Stem + ".png";
+				if(m_pStorage->FolderExists(Stem.c_str(), IStorage::TYPE_ALL))
+					continue;
+				if(m_pStorage->FileExists(Path.c_str(), IStorage::TYPE_ALL))
+				{
+					if(HasSameContents(Path.c_str(), pData, Size))
+					{
+						SavedName = Name;
+						break;
+					}
+					continue;
+				}
+				if(Temp.empty())
+				{
+					std::string Candidate = "assets/game/.shared-" + NewSession() + ".tmp";
+					m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, Candidate.c_str(), aTemp, sizeof(aTemp));
+#if defined(CONF_FAMILY_WINDOWS)
+					IOHANDLE File = _wfopen(windows_utf8_to_wide(aTemp).c_str(), L"wbx");
+#else
+					IOHANDLE File = std::fopen(aTemp, "wbx");
+#endif
+					if(!File)
+						break;
+					Temp = std::move(Candidate);
+					const bool Complete = io_write(File, pData, Size) == Size && io_sync(File) == 0;
+					if(io_close(File) != 0 || !Complete)
+						break;
+				}
+				char aPath[IO_MAX_PATH_LENGTH];
+				m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, Path.c_str(), aPath, sizeof(aPath));
+#if defined(CONF_FAMILY_WINDOWS)
+				const bool Published = MoveFileW(windows_utf8_to_wide(aTemp).c_str(), windows_utf8_to_wide(aPath).c_str()) != 0;
+				if(Published)
+					Temp.clear();
+#else
+				const bool Published = link(aTemp, aPath) == 0;
+#endif
+				if(Published || HasSameContents(Path.c_str(), pData, Size))
+				{
+					SavedName = Name;
+					break;
+				}
+				if(!m_pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE) && !m_pStorage->FolderExists(Path.c_str(), IStorage::TYPE_SAVE))
+					break;
+			}
+			if(!Temp.empty())
+				m_pStorage->RemoveFile(Temp.c_str(), IStorage::TYPE_SAVE);
+			return SavedName;
+		}
+
+		void Run() override
+		{
+			unsigned char *pData;
+			size_t Size;
+			m_pDownload->Result(&pData, &Size);
+			CImageInfo Image;
+			std::vector<uint8_t> vPng;
+			if(!DecodeAtlas(pData, Size, Image, &vPng))
+				return;
+			m_pDownload.reset();
+			if(Image.m_Format == CImageInfo::FORMAT_RGBA)
+				m_Name = Save(vPng.data(), vPng.size());
+			else
+			{
+				ConvertToRgba(Image);
+				CByteBufferWriter Writer;
+				if(CImageLoader::SavePng(Writer, Image))
+					m_Name = Save(Writer.Data(), Writer.Size());
+			}
+		}
+
+	public:
+		CSaveGunpackJob(IStorage *pStorage, std::shared_ptr<IHttpRequest> pDownload) :
+			m_pStorage(pStorage), m_pDownload(std::move(pDownload)) {}
+
+		std::string m_Name;
+	};
+
 	class CPrepareAtlasJob : public IJob
 	{
 		std::shared_ptr<IHttpRequest> m_pRequest;
@@ -259,12 +405,12 @@ namespace
 			if(!m_Success)
 				return;
 			ConvertToRgba(Atlas);
-			for(int Weapon = 0; Weapon < NUM_WEAPONS; ++Weapon)
+			for(int Index = 0; Index < NUM_PACK_TEXTURES; ++Index)
 			{
-				const auto &Sprite = *g_pData->m_Weapons.m_aId[Weapon].m_pSpriteBody;
+				const auto &Sprite = PackSprite(Index);
 				const size_t GridX = Atlas.m_Width / Sprite.m_pSet->m_Gridx;
 				const size_t GridY = Atlas.m_Height / Sprite.m_pSet->m_Gridy;
-				CImageInfo &Image = m_aImages[Weapon];
+				CImageInfo &Image = m_aImages[Index];
 				Image.m_Format = CImageInfo::FORMAT_RGBA;
 				Image.m_Width = GridX * Sprite.m_W;
 				Image.m_Height = GridY * Sprite.m_H;
@@ -293,11 +439,11 @@ namespace
 		explicit CPrepareAtlasJob(IStorage *pStockStorage) :
 			m_pStockStorage(pStockStorage) {}
 
-		std::array<CImageInfo, NUM_WEAPONS> m_aImages;
+		std::array<CImageInfo, NUM_PACK_TEXTURES> m_aImages;
 		bool m_Success = false;
 	};
 
-	size_t TextureCharge(const std::array<CImageInfo, NUM_WEAPONS> &aImages)
+	size_t TextureCharge(const std::array<CImageInfo, NUM_PACK_TEXTURES> &aImages)
 	{
 		const auto Round = [](size_t Value) {
 			size_t Result = 1;
@@ -330,6 +476,16 @@ namespace
 	int Status(const IHttpRequest &Request)
 	{
 		return Request.State() == EHttpState::DONE ? Request.StatusCode() : 0;
+	}
+
+	std::shared_ptr<IHttpRequest> DownloadPack(CGameClient &Game, const std::string &Endpoint, const std::string &Hash)
+	{
+		SHA256_DIGEST Digest;
+		if(sha256_from_str(&Digest, Hash.c_str()) != 0)
+			return nullptr;
+		auto pRequest = HttpGet((Endpoint + "/v1/packs/" + Hash).c_str());
+		pRequest->ExpectSha256(Digest);
+		return RunRequest(Game, Endpoint, std::move(pRequest), MAX_PNG_SIZE);
 	}
 
 	bool IsShallowJson(const unsigned char *pData, size_t Size)
@@ -376,7 +532,7 @@ public:
 
 	struct SCachedPack
 	{
-		CWeaponTextures m_aTextures;
+		CPackTextures m_aTextures;
 		size_t m_Bytes;
 		int64_t m_LastUsed;
 	};
@@ -384,7 +540,7 @@ public:
 	std::array<SPeer, MAX_CLIENTS> m_aPeers;
 	std::map<std::string, SCachedPack> m_Cache;
 	std::map<std::string, int64_t> m_Retry;
-	CWeaponTextures m_aStockTextures;
+	CPackTextures m_aStockTextures;
 	bool m_StockReady = false;
 	bool m_UsesStockLocally = false;
 	int64_t m_NextStockRetry = 0;
@@ -419,12 +575,38 @@ public:
 	std::shared_ptr<CPrepareAtlasJob> m_pPrepare;
 	std::string m_TransferHash;
 	SCachedPack m_StagedPack = {};
-	int m_StagedWeapon = 0;
+	int m_StagedTexture = 0;
 	int64_t m_NextTextureUpload = 0;
 	std::vector<IGraphics::CTextureHandle> m_vRetired;
 	int64_t m_NextTextureRelease = 0;
 
-	void RetireTextures(CWeaponTextures &aTextures)
+	bool CanDrawSharedPack(const CGameClient &Game, int ClientId) const
+	{
+		return !m_Session.empty() && Game.Client()->State() == IClient::STATE_ONLINE &&
+		       ClientId >= 0 && ClientId < MAX_CLIENTS && !IsLocal(Game, ClientId);
+	}
+
+	const CPackTextures *FindDrawnPack(int ClientId)
+	{
+		auto &Peer = m_aPeers[ClientId];
+		const int64_t Now = time_get();
+		Peer.m_LastDraw = Now;
+		if(Now >= m_Expires || Peer.m_Hash.empty())
+			return nullptr;
+		const auto Cached = m_Cache.find(Peer.m_Hash);
+		if(Cached == m_Cache.end())
+			return nullptr;
+		Cached->second.m_LastUsed = Now;
+		return &Cached->second.m_aTextures;
+	}
+
+	IGraphics::CTextureHandle DrawnTexture(const CPackTextures *pPack, int Index, IGraphics::CTextureHandle Local) const
+	{
+		const auto Stock = m_StockReady ? TextureOr(m_aStockTextures[Index], Local) : Local;
+		return pPack ? TextureOr((*pPack)[Index], Stock) : Stock;
+	}
+
+	void RetireTextures(CPackTextures &aTextures)
 	{
 		for(const auto Texture : aTextures)
 			if(Texture.IsValid() && !Texture.IsNullTexture())
@@ -492,7 +674,7 @@ public:
 		m_NextStockRetry = 0;
 		RetireTextures(m_StagedPack.m_aTextures);
 		m_StagedPack = {};
-		m_StagedWeapon = 0;
+		m_StagedTexture = 0;
 		m_NextTextureUpload = 0;
 		for(auto &Entry : m_Cache)
 			RetireTextures(Entry.second.m_aTextures);
@@ -719,7 +901,7 @@ public:
 			if(Now < m_NextTextureUpload || !m_vRetired.empty())
 				return;
 			auto &aImages = m_pPrepare->m_aImages;
-			if(m_StagedWeapon == 0)
+			if(m_StagedTexture == 0)
 			{
 				m_StagedPack.m_Bytes = TextureCharge(aImages);
 				if(!IsStock && !MakeSpace(m_StagedPack.m_Bytes, Now))
@@ -731,12 +913,12 @@ public:
 				if(!m_vRetired.empty())
 					return;
 			}
-			CImageInfo &Image = aImages[m_StagedWeapon];
+			CImageInfo &Image = aImages[m_StagedTexture];
 			if(Image.m_pData)
-				m_StagedPack.m_aTextures[m_StagedWeapon] = Graphics.LoadTextureRawMove(Image, 0, g_pData->m_Weapons.m_aId[m_StagedWeapon].m_pSpriteBody->m_pName);
-			++m_StagedWeapon;
+				m_StagedPack.m_aTextures[m_StagedTexture] = Graphics.LoadTextureRawMove(Image, 0, PackSprite(m_StagedTexture).m_pName);
+			++m_StagedTexture;
 			m_NextTextureUpload = Now + TEXTURE_UPLOAD_INTERVAL;
-			if(m_StagedWeapon < NUM_WEAPONS)
+			if(m_StagedTexture < NUM_PACK_TEXTURES)
 				return;
 
 			if(IsStock)
@@ -754,7 +936,7 @@ public:
 		}
 		m_pPrepare.reset();
 		m_StagedPack = {};
-		m_StagedWeapon = 0;
+		m_StagedTexture = 0;
 	}
 
 	void UpdateRemote(CGameClient &Game, int64_t Now)
@@ -798,13 +980,10 @@ public:
 					continue;
 				m_Retry.erase(Retry);
 			}
-			SHA256_DIGEST Digest;
-			if(sha256_from_str(&Digest, Peer.m_Hash.c_str()) != 0)
+			m_pDownload = DownloadPack(Game, m_Endpoint, Peer.m_Hash);
+			if(!m_pDownload)
 				continue;
 			m_TransferHash = Peer.m_Hash;
-			auto pRequest = HttpGet((m_Endpoint + "/v1/packs/" + m_TransferHash).c_str());
-			pRequest->ExpectSha256(Digest);
-			m_pDownload = RunRequest(Game, m_Endpoint, std::move(pRequest), MAX_PNG_SIZE);
 			break;
 		}
 	}
@@ -825,6 +1004,42 @@ public:
 				m_pDownload.reset();
 			if(m_pPrepare && m_pPrepare->Done())
 				m_pPrepare.reset();
+		}
+	}
+
+	std::shared_ptr<IHttpRequest> m_pCopyDownload;
+	std::shared_ptr<CSaveGunpackJob> m_pCopySave;
+	std::string m_CopyPreviousAsset;
+
+	void UpdateCopy(CGameClient &Game)
+	{
+		if(m_pCopyDownload && m_pCopyDownload->Done())
+		{
+			if(Status(*m_pCopyDownload) == 200)
+			{
+				m_pCopySave = std::make_shared<CSaveGunpackJob>(Game.Storage(), m_pCopyDownload);
+				Game.Engine()->AddJob(m_pCopySave);
+			}
+			else
+				Game.Echo(Localize("Could not copy gunpack", "BestClient"));
+			m_pCopyDownload.reset();
+		}
+		if(m_pCopySave && m_pCopySave->State() == IJob::STATE_DONE)
+		{
+			if(m_pCopySave->m_Name.empty())
+				Game.Echo(Localize("Could not copy gunpack", "BestClient"));
+			else
+			{
+				const bool Apply = m_CopyPreviousAsset == g_Config.m_ClAssetGame;
+				if(Apply && m_pCopySave->m_Name != g_Config.m_ClAssetGame)
+				{
+					str_copy(g_Config.m_ClAssetGame, m_pCopySave->m_Name.c_str());
+					Game.LoadGameSkin(g_Config.m_ClAssetGame);
+				}
+				Game.m_Menus.RefreshGameAssets();
+				Game.Echo(Apply ? BcLocalize("Gunpack copied and applied") : BcLocalize("Gunpack copied to Assets"));
+			}
+			m_pCopySave.reset();
 		}
 	}
 };
@@ -859,6 +1074,7 @@ void CSharedGunpacks::OnUpdate(CGameClient &Game)
 {
 	auto &Impl = *m_pImpl;
 	Impl.ReapInactive();
+	Impl.UpdateCopy(Game);
 	if(!Impl.m_vRetired.empty())
 		Impl.ReleaseTextures(*Game.Graphics(), time_get());
 	if(!g_Config.m_BcSharedGunpacks || Game.Client()->State() != IClient::STATE_ONLINE)
@@ -913,32 +1129,57 @@ void CSharedGunpacks::OnStateChange(CGameClient &Game, int NewState)
 
 void CSharedGunpacks::OnShutdown(CGameClient &Game)
 {
+	if(m_pImpl->m_pCopyDownload)
+		m_pImpl->m_pCopyDownload->Abort();
 	m_pImpl->EndScope(Game, false);
 	m_pImpl->ReapInactive();
 	m_pImpl->ReleaseTextures(*Game.Graphics(), time_get(), true);
 }
 
+bool CSharedGunpacks::CanCopy(const CGameClient &Game, int ClientId) const
+{
+	const auto &Impl = *m_pImpl;
+	return g_Config.m_BcSharedGunpacks && Game.Client()->State() == IClient::STATE_ONLINE &&
+	       Impl.m_ConfigEndpoint == g_Config.m_BcSharedGunpacksUrl && time_get() < Impl.m_Expires &&
+	       ClientId >= 0 && ClientId < MAX_CLIENTS && !IsLocal(Game, ClientId) && Game.m_Snap.m_apPlayerInfos[ClientId] &&
+	       !Impl.m_aPeers[ClientId].m_Hash.empty() && Impl.m_aPeers[ClientId].m_Name == Game.m_aClients[ClientId].m_aName;
+}
+
+void CSharedGunpacks::Copy(CGameClient &Game, int ClientId)
+{
+	if(!CanCopy(Game, ClientId))
+		return;
+	auto &Impl = *m_pImpl;
+	if(Impl.m_pCopyDownload || Impl.m_pCopySave)
+		return;
+	Impl.m_CopyPreviousAsset = g_Config.m_ClAssetGame;
+	Impl.m_pCopyDownload = DownloadPack(Game, Impl.m_Endpoint, Impl.m_aPeers[ClientId].m_Hash);
+}
+
 IGraphics::CTextureHandle CSharedGunpacks::WeaponTexture(const CGameClient &Game, int ClientId, int Weapon, bool Ghost)
 {
 	auto &Impl = *m_pImpl;
-	if(Impl.m_Session.empty() || Game.Client()->State() != IClient::STATE_ONLINE || Ghost || ClientId < 0 || ClientId >= MAX_CLIENTS || IsLocal(Game, ClientId))
-		return Game.m_GameSkin.m_aSpriteWeapons[Weapon];
+	const auto Local = Game.m_GameSkin.m_aSpriteWeapons[Weapon];
+	if(Ghost || !Impl.CanDrawSharedPack(Game, ClientId))
+		return Local;
+	return Impl.DrawnTexture(Impl.FindDrawnPack(ClientId), Weapon, Local);
+}
 
-	const auto DedicatedStock = Impl.m_aStockTextures[Weapon];
-	const auto Stock = Impl.m_StockReady && DedicatedStock.IsValid() && !DedicatedStock.IsNullTexture() ? DedicatedStock : Game.m_GameSkin.m_aSpriteWeapons[Weapon];
-	auto &Peer = Impl.m_aPeers[ClientId];
-	const int64_t Now = time_get();
-	Peer.m_LastDraw = Now;
-	if(Now < Impl.m_Expires && !Peer.m_Hash.empty())
-	{
-		const auto Cached = Impl.m_Cache.find(Peer.m_Hash);
-		if(Cached != Impl.m_Cache.end())
-		{
-			Cached->second.m_LastUsed = Now;
-			const auto Texture = Cached->second.m_aTextures[Weapon];
-			if(Texture.IsValid() && !Texture.IsNullTexture())
-				return Texture;
-		}
-	}
-	return Stock;
+CSharedGunpacks::SHookTextures CSharedGunpacks::HookTextures(const CGameClient &Game, int ClientId)
+{
+	auto &Impl = *m_pImpl;
+	const SHookTextures Local = {Game.m_GameSkin.m_SpriteHookHead, Game.m_GameSkin.m_SpriteHookChain};
+	if(!g_Config.m_BcSharedGunpacks || !Impl.CanDrawSharedPack(Game, ClientId))
+		return Local;
+	const auto *pPack = Impl.FindDrawnPack(ClientId);
+	return {Impl.DrawnTexture(pPack, HOOK_HEAD_TEXTURE, Local.m_Head), Impl.DrawnTexture(pPack, HOOK_CHAIN_TEXTURE, Local.m_Chain)};
+}
+
+IGraphics::CTextureHandle CSharedGunpacks::SpectatedCursorTexture(const CGameClient &Game, int ClientId, int Weapon)
+{
+	auto &Impl = *m_pImpl;
+	const auto Local = Game.m_GameSkin.m_aSpriteWeaponCursors[Weapon];
+	if(!g_Config.m_BcSharedGunpacks || !Impl.CanDrawSharedPack(Game, ClientId))
+		return Local;
+	return Impl.DrawnTexture(Impl.FindDrawnPack(ClientId), FIRST_CURSOR_TEXTURE + Weapon, Local);
 }

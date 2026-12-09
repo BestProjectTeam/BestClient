@@ -1154,6 +1154,7 @@ private:
 	// bestclient
 public:
 	void CloseBestClientFun();
+	void RefreshGameAssets(); // bestclient
 	void SetBestClientSettingsTab(int Tab);
 	int GetBestClientSettingsTab() const;
 	void SetTClientSettingsTab(int Tab);

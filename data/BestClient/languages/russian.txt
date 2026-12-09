@@ -119,8 +119,24 @@ Shared Gunpacks
 == Общие ганпаки
 
 [BestClient]
-Shows other players' shared weapons. Sends your nickname, game server address and selected gunpack to the sharing service.
-== Показывает оружие из ганпаков других игроков. Отправляет твой ник, адрес игрового сервера и выбранный ганпак в сервис обмена.
+Copy Gunpack
+== Скопировать ганпак
+
+[BestClient]
+Gunpack copied and applied
+== Ганпак скопирован и применён
+
+[BestClient]
+Gunpack copied to Assets
+== Ганпак скопирован в ассеты
+
+[BestClient]
+Could not copy gunpack
+== Не удалось скопировать ганпак
+
+[BestClient]
+Shows weapons and hooks from other players' gunpacks, plus their aim cursors when spectating. Sends your nickname, game server address and selected gunpack to the sharing service.
+== Показывает оружие и хуки из ганпаков других игроков, а при наблюдении ещё и их прицелы. Отправляет твой ник, адрес игрового сервера и выбранный ганпак в сервис обмена.
 
 [BestClient]
 Map preview in server list
