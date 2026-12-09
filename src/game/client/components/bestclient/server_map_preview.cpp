@@ -277,29 +277,30 @@ struct SMapDatabase
 
 CServerMapPreview::CServerMapPreview() = default;
 
-CServerMapPreview::~CServerMapPreview()
-{
-	if(m_pMapInfoRequest)
-		m_pMapInfoRequest->Abort();
-	if(GameClient() != nullptr)
-	{
-		if(m_pSlot)
-			m_pSlot->m_Images.Unload();
-		if(m_pCache)
-		{
-			for(auto &pSlot : m_pCache->m_vpSlots)
-				pSlot->m_Images.Unload();
-		}
-	}
-	m_pSlot.reset();
-	m_pCache.reset();
-}
+CServerMapPreview::~CServerMapPreview() = default;
 
 void CServerMapPreview::OnInterfacesInit(CGameClient *pClient)
 {
 	CComponentInterfaces::OnInterfacesInit(pClient);
 	m_pMapDatabase = std::make_unique<SMapDatabase>();
 	m_pCache = std::make_unique<SPreviewCache>();
+}
+
+void CServerMapPreview::Shutdown()
+{
+	AbortDownload();
+	if(m_pMapInfoRequest)
+	{
+		m_pMapInfoRequest->Abort();
+		m_pMapInfoRequest.reset();
+	}
+	UnloadMap();
+	if(m_pCache)
+	{
+		for(auto &pSlot : m_pCache->m_vpSlots)
+			pSlot->m_Images.Unload();
+		m_pCache.reset();
+	}
 }
 
 void CServerMapPreview::Open()

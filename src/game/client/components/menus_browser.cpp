@@ -425,6 +425,12 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 
 		const float FontSize = 12.0f;
+		// bestclient
+		const auto DoTruncatedCellTooltip = [&](const CUIRect &Rect, int LabelId, const char *pText) {
+			if(Ui()->MouseHovered(&Rect) && pUiElement->Rect(LabelId)->m_Cursor.m_Truncated)
+				Ui()->DoToolTip({&vServerbrowserElementIds[i], Rect, pText, -1.0f, FontSize, true});
+		};
+		// bestclient
 		char aTemp[64];
 		for(const auto &Col : s_aCols)
 		{
@@ -480,7 +486,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_MaxWidth = Button.w;
 				Props.m_StopAtEnd = true;
 				Props.m_EnableWidthCheck = false;
-				Props.m_pTooltipId = &vServerbrowserElementIds[i];
 				bool Printed = false;
 				if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_SERVERNAME))
 					Printed = PrintHighlighted(pDisplayServerName, [&](const char *pFilteredStr, const int FilterLen) {
@@ -492,6 +497,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					});
 				if(!Printed)
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_NAME_1), &Button, pDisplayServerName, FontSize, TEXTALIGN_ML, Props);
+				DoTruncatedCellTooltip(Button, Printed ? UI_ELEM_NAME_3 : UI_ELEM_NAME_1, pItem->m_aName);
 				// bestclient
 			}
 			else if(Id == COL_GAMETYPE)
@@ -500,12 +506,14 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_MaxWidth = Button.w;
 				Props.m_StopAtEnd = true;
 				Props.m_EnableWidthCheck = false;
-				Props.m_pTooltipId = &vServerbrowserElementIds[i];
 				if(g_Config.m_UiColorizeGametype)
 				{
 					TextRender()->TextColor(pItem->m_GametypeColor);
 				}
 				Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_GAMETYPE), &Button, pItem->m_aGameType, FontSize, TEXTALIGN_ML, Props);
+				// bestclient
+				DoTruncatedCellTooltip(Button, UI_ELEM_GAMETYPE, pItem->m_aGameType);
+				// bestclient
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 			else if(Id == COL_MAP)
@@ -527,7 +535,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_MaxWidth = Button.w;
 				Props.m_StopAtEnd = true;
 				Props.m_EnableWidthCheck = false;
-				Props.m_pTooltipId = &vServerbrowserElementIds[i];
 				bool Printed = false;
 				if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_MAPNAME))
 					Printed = PrintHighlighted(pItem->m_aMap, [&](const char *pFilteredStr, const int FilterLen) {
@@ -539,6 +546,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					});
 				if(!Printed)
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_1), &Button, pItem->m_aMap, FontSize, TEXTALIGN_ML, Props);
+				// bestclient
+				DoTruncatedCellTooltip(Button, Printed ? UI_ELEM_MAP_3 : UI_ELEM_MAP_1, pItem->m_aMap);
+				// bestclient
 			}
 			// bestclient
 			else if(Id == COL_BESTCLIENT_DEV)

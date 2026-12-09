@@ -29,6 +29,7 @@ public:
 	~CServerMapPreview() override;
 
 	void OnInterfacesInit(CGameClient *pClient) override;
+	void Shutdown();
 	void Clear();
 	void Tick();
 	float RowHeight() const;
