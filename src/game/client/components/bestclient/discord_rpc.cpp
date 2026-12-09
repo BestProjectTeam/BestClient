@@ -14,6 +14,9 @@
 #include <engine/http.h>
 #include <engine/shared/config.h>
 
+#include <memory>
+#include <string>
+
 #if defined(CONF_DISCORD)
 #if defined(CONF_FAMILY_WINDOWS)
 #define IStorage BCDiscordIStorage
@@ -67,6 +70,65 @@ class CDiscord : public IDiscord
 	FDiscordCreate m_pfnDiscordCreate = nullptr;
 	bool m_Enabled = false;
 
+	static constexpr char SKIN_URL_FALLBACK[] = "https://best-client-api.vercel.app/api/assemble-foot/default.png";
+
+	std::string m_SkinImageUrl;
+	std::string m_SkinImageCheckUrl;
+	bool m_SkinImageChecked = false;
+	bool m_SkinImageValid = false;
+	std::shared_ptr<IHttpRequest> m_pSkinImageCheckRequest;
+
+	void StartSkinImageCheck()
+	{
+		IHttp *pHttp = Kernel()->RequestInterface<IHttp>();
+		if(!pHttp)
+			return;
+
+		m_SkinImageCheckUrl = m_SkinImageUrl;
+		m_pSkinImageCheckRequest = HttpHead(m_SkinImageCheckUrl.c_str());
+		m_pSkinImageCheckRequest->Timeout(CTimeout{1500, 3000, 500, 2});
+		m_pSkinImageCheckRequest->LogProgress(HTTPLOG::NONE);
+		m_pSkinImageCheckRequest->FailOnErrorStatus(false);
+		pHttp->Run(m_pSkinImageCheckRequest);
+	}
+
+	void ProcessSkinImageCheck()
+	{
+		if(!m_pSkinImageCheckRequest || !m_pSkinImageCheckRequest->Done())
+			return;
+
+		std::shared_ptr<IHttpRequest> pRequest = std::move(m_pSkinImageCheckRequest);
+		const bool IsCurrent = m_SkinImageCheckUrl == m_SkinImageUrl;
+		m_SkinImageCheckUrl.clear();
+		if(!IsCurrent)
+			return;
+
+		m_SkinImageChecked = true;
+		m_SkinImageValid = pRequest->State() == EHttpState::DONE &&
+				   pRequest->StatusCode() >= 200 && pRequest->StatusCode() < 300;
+		str_copy(m_Activity.assets.small_image, m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
+		m_UpdateActivity = true;
+	}
+
+	void SetSkinImageUrl(const char *pUrl)
+	{
+		if(m_SkinImageUrl != pUrl)
+		{
+			if(m_pSkinImageCheckRequest)
+			{
+				m_pSkinImageCheckRequest->Abort();
+				m_pSkinImageCheckRequest.reset();
+			}
+			m_SkinImageUrl = pUrl;
+			m_SkinImageCheckUrl.clear();
+			m_SkinImageChecked = false;
+			m_SkinImageValid = false;
+			StartSkinImageCheck();
+		}
+
+		str_copy(m_Activity.assets.small_image, m_SkinImageChecked && m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
+	}
+
 	void SetSkinImage(const char *pSkinName)
 	{
 		if(!pSkinName || pSkinName[0] == '\0')
@@ -75,13 +137,15 @@ class CDiscord : public IDiscord
 		constexpr char SKIN_URL_PREFIX[] = "https://best-client-api.vercel.app/api/assemble-foot/";
 		constexpr char SKIN_URL_SUFFIX[] = ".png";
 		const int MaxEscapedSkinNameLength = (int)sizeof(m_Activity.assets.small_image) -
-			(int)sizeof(SKIN_URL_PREFIX) - (int)sizeof(SKIN_URL_SUFFIX) + 1;
+						     (int)sizeof(SKIN_URL_PREFIX) - (int)sizeof(SKIN_URL_SUFFIX) + 1;
 		char aEscapedSkinName[128];
 		EscapeUrl(aEscapedSkinName, sizeof(aEscapedSkinName), pSkinName);
 		if(aEscapedSkinName[0] == '\0' || str_length(aEscapedSkinName) > MaxEscapedSkinNameLength)
 			str_copy(aEscapedSkinName, "default");
 
-		str_format(m_Activity.assets.small_image, sizeof(m_Activity.assets.small_image), "%s%s%s", SKIN_URL_PREFIX, aEscapedSkinName, SKIN_URL_SUFFIX);
+		char aUrl[sizeof(m_Activity.assets.small_image)];
+		str_format(aUrl, sizeof(aUrl), "%s%s%s", SKIN_URL_PREFIX, aEscapedSkinName, SKIN_URL_SUFFIX);
+		SetSkinImageUrl(aUrl);
 	}
 
 public:
@@ -151,6 +215,8 @@ public:
 
 	void Update(bool Enabled) override
 	{
+		ProcessSkinImageCheck();
+
 		bool NeedsUpdate = m_Enabled != Enabled;
 		m_Enabled = Enabled;
 
@@ -171,7 +237,8 @@ public:
 			if(m_pPublishedLogo != pLogo || (m_Activity.instance && m_ActivityVisibility != Visibility))
 				m_UpdateActivity = true;
 
-			if(m_UpdateActivity && time_get() > m_LastActivityUpdate + time_freq() * 5)
+			const bool SkinImagePending = m_pSkinImageCheckRequest && m_SkinImageCheckUrl == m_SkinImageUrl;
+			if(m_UpdateActivity && !SkinImagePending && time_get() > m_LastActivityUpdate + time_freq() * 5)
 			{
 				m_UpdateActivity = false;
 				m_LastActivityUpdate = time_get();
@@ -199,6 +266,16 @@ public:
 
 	void ClearGameInfo() override
 	{
+		if(m_pSkinImageCheckRequest)
+		{
+			m_pSkinImageCheckRequest->Abort();
+			m_pSkinImageCheckRequest.reset();
+		}
+		m_SkinImageUrl.clear();
+		m_SkinImageCheckUrl.clear();
+		m_SkinImageChecked = false;
+		m_SkinImageValid = false;
+
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
 		str_copy(m_Activity.assets.large_text, "discord.gg/bestclient");
