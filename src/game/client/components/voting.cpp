@@ -236,6 +236,10 @@ void CVoting::ClearOptions()
 
 void CVoting::OnReset()
 {
+	// bestclient
+	if(GameClient())
+		m_VoteMapPreview.Reset(Graphics());
+	// bestclient
 	m_Opentime = m_Closetime = 0;
 	m_aDescription[0] = '\0';
 	m_aReason[0] = '\0';
@@ -243,6 +247,29 @@ void CVoting::OnReset()
 	m_Voted = 0;
 	m_ReceivingOptions = false;
 }
+
+// bestclient
+void CVoting::OnShutdown()
+{
+	m_VoteMapPreview.Reset(Graphics());
+}
+
+void CVoting::OnUpdate()
+{
+	if(IsVoting() && SecondsLeft() < 0)
+		m_VoteMapPreview.Cancel(Graphics());
+	else if(!g_Config.m_BcServerMapPreview)
+		m_VoteMapPreview.Suspend(Graphics());
+}
+
+void CVoting::RenderBackground(const CUIRect &Rect, int Corners, float Rounding, float ModuleAlpha, bool Preview)
+{
+	if(!Preview && g_Config.m_BcServerMapPreview && Client()->State() == IClient::STATE_ONLINE &&
+		m_VoteMapPreview.Render(GameClient(), m_aDescription, m_aReason, Rect, Corners, Rounding, 0.8f * ModuleAlpha))
+		return;
+	Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * ModuleAlpha), Corners, Rounding);
+}
+// bestclient
 
 void CVoting::OnConsoleInit()
 {
@@ -367,7 +394,7 @@ void CVoting::Render(bool ForcePreview)
 	const float Scale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_VOTES);
 	const int Corners = HudLayout::BackgroundCorners(IGraphics::CORNER_ALL, View.x, View.y, View.w, View.h, HudWidth, HudHeight);
-	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * ModuleAlpha), Corners, 3.0f * Scale);
+	RenderBackground(View, Corners, 3.0f * Scale, ModuleAlpha, ForcePreview);
 	View.Margin(3.0f * Scale, &View);
 
 	SLabelProperties Props;

@@ -781,7 +781,7 @@ void CTClient::RenderMiniVoteHud(bool Preview)
 	const float Scale = View.h / 35.0f;
 	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_VOTES);
 	const int Corners = HudLayout::BackgroundCorners(IGraphics::CORNER_ALL, View.x, View.y, View.w, View.h, HudWidth, HudHeight);
-	View.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * ModuleAlpha), Corners, 3.0f * Scale);
+	GameClient()->m_Voting.RenderBackground(View, Corners, 3.0f * Scale, ModuleAlpha, Preview); // bestclient
 	View.Margin(3.0f * Scale, &View);
 
 	SLabelProperties Props;

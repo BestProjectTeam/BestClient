@@ -2958,6 +2958,8 @@ if(CLIENT)
     components/bestclient/menu_media_background.h
     components/bestclient/server_map_preview.cpp
     components/bestclient/server_map_preview.h
+    components/bestclient/vote_map_preview.cpp
+    components/bestclient/vote_map_preview.h
     components/bestclient/menus_assets_editor.cpp
     components/bestclient/menus_bestclient.cpp
     components/bestclient/menus_games.cpp
