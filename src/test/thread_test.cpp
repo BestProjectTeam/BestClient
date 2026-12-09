@@ -97,6 +97,18 @@ TEST(Thread, Lock)
 	thread_wait(pThread);
 }
 
+static void RequestPreciseWakeupsThread(void *pUser)
+{
+	(void)pUser;
+	thread_request_precise_wakeups();
+}
+
+TEST(Thread, RequestPreciseWakeups)
+{
+	void *pThread = thread_init(RequestPreciseWakeupsThread, nullptr, "wakeups");
+	thread_wait(pThread);
+}
+
 #include <engine/external/readerwriterqueue/ReaderWriterQueue.h>
 #include <memory>
 #include <thread>
@@ -211,4 +223,3 @@ TEST(Thread, SeqlockVisualizerConcurrentReadWrite)
 	Writer.join();
 	EXPECT_GT(SuccessfulReads, 0);
 }
-

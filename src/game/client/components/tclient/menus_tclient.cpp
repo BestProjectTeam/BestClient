@@ -1590,8 +1590,8 @@ void CMenus::RenderSettingsTClientWarList(CUIRect MainView)
 			{
 				EntryRect.VSplitRight(20.0f, &EntryRect, &ToolTip);
 				RenderFontIcon(ToolTip, FontIcon::COMMENT, 18.0f, TEXTALIGN_MC);
-				GameClient()->m_Tooltips.DoToolTip(&s_vItemIds[i], &ToolTip, pEntry->m_aReason);
-				GameClient()->m_Tooltips.SetFadeTime(&s_vItemIds[i], 0.0f);
+				Ui()->DoToolTip(&s_vItemIds[i], &ToolTip, pEntry->m_aReason);
+				Ui()->SetTooltipFadeTime(&s_vItemIds[i], 0.0f);
 			}
 
 			EntryRect.HMargin(MarginExtraSmall, &EntryRect);

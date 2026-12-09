@@ -55,8 +55,8 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 		Title.VSplitRight(6.0f, &Title, nullptr);
 		BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &Title, 4.0f, &AuthorBadge);
 		Ui()->DoButtonLogic(pAuthor, 0, &AuthorBadge, BUTTONFLAG_NONE);
-		GameClient()->m_Tooltips.DoToolTip(pAuthor, &AuthorBadge, "recidivismnational");
-		GameClient()->m_Tooltips.SetFadeTime(pAuthor, 0.0f);
+		Ui()->DoToolTip(pAuthor, &AuthorBadge, "recidivismnational");
+		Ui()->SetTooltipFadeTime(pAuthor, 0.0f);
 		Ui()->DoLabel(&Title, pText, HeadlineFontSize, TEXTALIGN_ML);
 	};
 
@@ -142,7 +142,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcHookTentacleSuckers = DefaultConfig::BcHookTentacleSuckers;
 			g_Config.m_BcHookTentacleSlime = DefaultConfig::BcHookTentacleSlime;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_Reset, &ResetButton, BcLocalize("Reset to defaults"));
+		Ui()->DoToolTip(&s_Reset, &ResetButton, BcLocalize("Reset to defaults"));
 		static CButtonContainer s_HooksAuthor;
 		DrawFxTitle(Title, BcLocalize("Custom hooks"), &s_HooksAuthor);
 
@@ -269,7 +269,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcGatheredEnergyBurst = DefaultConfig::BcGatheredEnergyBurst;
 			g_Config.m_BcGatheredEnergyAmount = DefaultConfig::BcGatheredEnergyAmount;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_EffectsReset, &EffectsResetButton, BcLocalize("Reset to defaults"));
+		Ui()->DoToolTip(&s_EffectsReset, &EffectsResetButton, BcLocalize("Reset to defaults"));
 		static CButtonContainer s_EffectsAuthor;
 		DrawFxTitle(EffectsTitle, BcLocalize("Hook effects"), &s_EffectsAuthor);
 		RowCheck(EffectsBlock, &g_Config.m_BcAirJump, BcLocalize("Air jump ring"));
@@ -338,7 +338,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 				g_Config.m_BcWeatherDustSize = DefaultConfig::BcWeatherDustSize;
 				g_Config.m_BcWeatherDustSpeed = DefaultConfig::BcWeatherDustSpeed;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_WeatherReset, &WeatherResetButton, BcLocalize("Reset to defaults"));
+			Ui()->DoToolTip(&s_WeatherReset, &WeatherResetButton, BcLocalize("Reset to defaults"));
 			static CButtonContainer s_WeatherAuthor;
 			DrawFxTitle(WeatherTitle, BcLocalize("Weather"), &s_WeatherAuthor);
 			WeatherBlock.HSplitTop(MarginSmall, nullptr, &WeatherBlock);
@@ -438,7 +438,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcFreezePullColor = DefaultConfig::BcFreezePullColor;
 			g_Config.m_BcFreezePullHookColor = DefaultConfig::BcFreezePullHookColor;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_PullReset, &PullResetButton, BcLocalize("Reset to defaults"));
+		Ui()->DoToolTip(&s_PullReset, &PullResetButton, BcLocalize("Reset to defaults"));
 		static CButtonContainer s_PullAuthor;
 		DrawFxTitle(PullTitle, BcLocalize("Freeze lifesteal"), &s_PullAuthor);
 		PullBlock.HSplitTop(MarginSmall, nullptr, &PullBlock);
@@ -495,7 +495,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcFreezeLightningShake = DefaultConfig::BcFreezeLightningShake;
 			g_Config.m_BcFreezeLightningColor = DefaultConfig::BcFreezeLightningColor;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_BoltReset, &BoltResetButton, BcLocalize("Reset to defaults"));
+		Ui()->DoToolTip(&s_BoltReset, &BoltResetButton, BcLocalize("Reset to defaults"));
 		static CButtonContainer s_LightningAuthor;
 		DrawFxTitle(BoltTitle, BcLocalize("Freeze lightning"), &s_LightningAuthor);
 		BoltBlock.HSplitTop(MarginSmall, nullptr, &BoltBlock);

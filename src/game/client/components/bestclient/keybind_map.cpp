@@ -462,9 +462,9 @@ void RenderBestClientKeybindMap(CGameClient *pClient, CUi *pUi, CUIRect View, CK
 		str_copy(aCurrentCommand, Ui.m_Command.GetString(), sizeof(aCurrentCommand));
 	if(pUi->DoButton_FontIcon(&Ui.m_SaveButton, FontIcon::FLOPPY_DISK, 0, &SaveButton, BUTTONFLAG_LEFT) && CanEditBind && CommitSelectedBind(Binds, Ui, EKeybindMapCommit::APPLY, Ui.m_Command.GetString()))
 		str_copy(aCurrentCommand, Ui.m_Command.GetString(), sizeof(aCurrentCommand));
-	pClient->m_Tooltips.DoToolTip(&Ui.m_ResetButton, &ResetButton, Localize("Reset"));
-	pClient->m_Tooltips.DoToolTip(&Ui.m_DeleteButton, &DeleteButton, Localize("Delete"));
-	pClient->m_Tooltips.DoToolTip(&Ui.m_SaveButton, &SaveButton, Localize("Save"));
+	pClient->Ui()->DoToolTip(&Ui.m_ResetButton, &ResetButton, Localize("Reset"));
+	pClient->Ui()->DoToolTip(&Ui.m_DeleteButton, &DeleteButton, Localize("Delete"));
+	pClient->Ui()->DoToolTip(&Ui.m_SaveButton, &SaveButton, Localize("Save"));
 
 	const bool CommandActive = Ui.m_Command.IsActive() || CompletionHeld;
 
@@ -578,8 +578,8 @@ void RenderBestClientKeybindMap(CGameClient *pClient, CUi *pUi, CUIRect View, CK
 		const void *pTipId = &Ui.m_aKeyButtons[HoverKey];
 		if(pUi->HotItem() == pTipId)
 		{
-			pClient->m_Tooltips.DoToolTip(pTipId, &HoverRect, s_aHoverTip, 260.0f);
-			pClient->m_Tooltips.SetFadeTime(pTipId, 0.0f);
+			pClient->Ui()->DoToolTip(pTipId, &HoverRect, s_aHoverTip, 260.0f);
+			pClient->Ui()->SetTooltipFadeTime(pTipId, 0.0f);
 		}
 	}
 	else

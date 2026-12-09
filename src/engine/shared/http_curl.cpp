@@ -197,7 +197,7 @@ size_t CHttpRequestCurl::OnHeader(char *pHeader, size_t HeaderSize)
 	// `pHeader` is NOT null-terminated.
 	// `pHeader` has a trailing newline.
 
-	if(HeaderSize <= 1)
+	if(HeaderSize <= 1 || (HeaderSize == 2 && pHeader[0] == '\r' && pHeader[1] == '\n'))
 	{
 		m_ResponseHeadersEnded = true;
 		return HeaderSize;
@@ -447,14 +447,15 @@ void CHttpCurl::RunLoop()
 		{
 			if(pMsg->msg == CURLMSG_DONE)
 			{
-				auto RequestIt = m_RunningRequests.find(pMsg->easy_handle);
+				CURL *pEasyHandle = pMsg->easy_handle;
+				auto RequestIt = m_RunningRequests.find(pEasyHandle);
 				dbg_assert(RequestIt != m_RunningRequests.end(), "Running handle not added to map");
 				auto pRequest = std::move(RequestIt->second);
 				m_RunningRequests.erase(RequestIt);
 
-				pRequest->OnCompletionInternal(pMsg->easy_handle, pMsg->data.result);
-				curl_multi_remove_handle(m_pMultiH, pMsg->easy_handle);
-				curl_easy_cleanup(pMsg->easy_handle);
+				pRequest->OnCompletionInternal(pEasyHandle, pMsg->data.result);
+				curl_multi_remove_handle(m_pMultiH, pEasyHandle);
+				curl_easy_cleanup(pEasyHandle);
 			}
 		}
 
@@ -495,7 +496,7 @@ void CHttpCurl::RunLoop()
 			{
 				curl_easy_cleanup(pEH);
 				str_copy(pRequest->m_aErr, "Failed to initialize request");
-				pRequest->OnCompletionInternal(nullptr, CURLE_ABORTED_BY_CALLBACK);
+				pRequest->OnCompletionInternal(nullptr, CURLE_FAILED_INIT);
 				NewRequests.pop_front();
 				continue;
 			}

@@ -21,6 +21,7 @@ enum class EBindOptionGroup
 	VOTING,
 	CHAT,
 	DUMMY,
+	PRACTICE,
 	MISCELLANEOUS,
 	BEST_CLIENT, // bestclient
 	BEST_CLIENT_PRACTICE, // bestclient

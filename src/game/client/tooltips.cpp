@@ -2,10 +2,16 @@
 
 #include <base/time.h>
 
+#include <engine/textrender.h>
+
 #include <game/client/ui.h>
 
-CTooltips::CTooltips()
+#include <algorithm>
+
+void CTooltips::Init(CUi *pUi, ITextRender *pTextRender)
 {
+	m_pUi = pUi;
+	m_pTextRender = pTextRender;
 	CTooltips::OnReset();
 }
 
@@ -45,34 +51,28 @@ void CTooltips::SetTextColor(const void *pId, ColorRGBA TextColor)
 	const auto It = m_Tooltips.find(Id);
 	if(It != m_Tooltips.end())
 	{
-		It->second.m_CustomTextColor = true;
 		It->second.m_TextColor = TextColor;
 	}
 }
 // bestclient
 
-void CTooltips::DoToolTip(const void *pId, const CUIRect *pNearRect, const char *pText, float WidthHint)
+void CTooltips::DoToolTip(const CTooltip &Tooltip)
 {
-	uintptr_t Id = reinterpret_cast<uintptr_t>(pId);
-	const auto &[Entry, WasInserted] = m_Tooltips.emplace(Id, CTooltip{
-									  pId,
-									  *pNearRect,
-									  pText,
-									  WidthHint,
-									  false});
-	CTooltip &Tooltip = Entry->second;
-
+	uintptr_t Id = reinterpret_cast<uintptr_t>(Tooltip.m_pId);
+	const auto &[Entry, WasInserted] = m_Tooltips.emplace(Id, Tooltip);
+	CTooltip &StoredTooltip = Entry->second;
 	if(!WasInserted)
 	{
-		Tooltip.m_Rect = *pNearRect; // update in case of window resize
-		Tooltip.m_pText = pText; // update in case of language change
+		// update in case of window resize, language change or changed settings
+		StoredTooltip.m_Rect = Tooltip.m_Rect;
+		StoredTooltip.m_pText = Tooltip.m_pText;
 	}
 
-	Tooltip.m_OnScreen = true;
+	StoredTooltip.m_OnScreen = true;
 
-	if(Ui()->HotItem() == Tooltip.m_pId)
+	if(Ui()->HotItem() == StoredTooltip.m_pId)
 	{
-		SetActiveTooltip(Tooltip);
+		SetActiveTooltip(StoredTooltip);
 	}
 }
 
@@ -99,9 +99,7 @@ void CTooltips::OnRender()
 		m_PreviousTooltip.emplace(Tooltip);
 
 		// Delay tooltip until 1 second passed. Start fade-in in the last 0.25 seconds.
-		float SecondsBeforeFadeIn = 0.75f;
-
-		SecondsBeforeFadeIn = Tooltip.m_FadeTime;
+		const float SecondsBeforeFadeIn = Tooltip.m_FadeTime; // TClient
 
 		const float SecondsSinceActivation = (time_get() - m_HoverTime) / (float)time_freq();
 		if(SecondsSinceActivation < SecondsBeforeFadeIn)
@@ -109,21 +107,48 @@ void CTooltips::OnRender()
 		constexpr float SecondsFadeIn = 0.25f;
 		const float AlphaFactor = SecondsSinceActivation < SecondsBeforeFadeIn + SecondsFadeIn ? (SecondsSinceActivation - SecondsBeforeFadeIn) / SecondsFadeIn : 1.0f;
 
-		constexpr float FontSize = 14.0f;
 		constexpr float Margin = 5.0f;
 		constexpr float Padding = 5.0f;
 
-		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(FontSize, Tooltip.m_pText, -1, Tooltip.m_WidthHint);
+		const CUIRect *pScreen = Ui()->Screen();
+		// The x-bearing might not be applied without a width, causing 1 px offset
+		const float LineWidth = Tooltip.m_Truncated && Tooltip.m_WidthHint <= 0.0f ? pScreen->w - 4 * Margin : Tooltip.m_WidthHint;
+
+		const STextBoundingBox BoundingBox = TextRender()->TextBoundingBox(Tooltip.m_FontSize, Tooltip.m_pText, -1, LineWidth);
 		CUIRect Rect;
 		Rect.w = BoundingBox.m_W + 2 * Padding;
 		Rect.h = BoundingBox.m_H + 2 * Padding;
 
-		const CUIRect *pScreen = Ui()->Screen();
 		Rect.w = std::min(Rect.w, pScreen->w - 2 * Margin);
 		Rect.h = std::min(Rect.h, pScreen->h - 2 * Margin);
 
+		// On top of the current Rect
+		if(Tooltip.m_Truncated && Tooltip.m_Rect.x + Rect.w < pScreen->w && Tooltip.m_Rect.y + Rect.h < pScreen->h)
+		{
+			Rect.x = Tooltip.m_Rect.x;
+			Rect.y = Tooltip.m_Rect.y;
+
+			// try to overlay perfectly
+			Rect.y += (Tooltip.m_Rect.h - Rect.h) / 2.0f;
+			Rect.x -= Margin;
+		}
+		else if(Tooltip.m_Truncated)
+		{
+			// the tooltip wants to go offscreen, move it to the left until it matches
+			float OffscreenRight = std::max(Tooltip.m_Rect.x + Rect.w - pScreen->w, 0.0f);
+			float OffscreenBottom = std::max(Tooltip.m_Rect.y + Rect.h - pScreen->h, 0.0f);
+
+			Rect.x = Tooltip.m_Rect.x;
+			Rect.y = Tooltip.m_Rect.y;
+
+			Rect.y += (Tooltip.m_Rect.h - Rect.h) / 2.0f;
+			Rect.x -= Margin;
+
+			Rect.x = std::max(0.0f, Rect.x - OffscreenRight);
+			Rect.y = std::max(0.0f, Rect.y - OffscreenBottom);
+		}
 		// Try the top side.
-		if(Tooltip.m_Rect.y - Rect.h - Margin > pScreen->y)
+		else if(Tooltip.m_Rect.y - Rect.h - Margin > pScreen->y)
 		{
 			Rect.x = std::clamp(Ui()->MouseX() - Rect.w / 2.0f, Margin, pScreen->w - Rect.w - Margin);
 			Rect.y = Tooltip.m_Rect.y - Rect.h - Margin;
@@ -152,8 +177,8 @@ void CTooltips::OnRender()
 
 		CTextCursor Cursor;
 		Cursor.SetPosition(Rect.TopLeft());
-		Cursor.m_FontSize = FontSize;
-		Cursor.m_LineWidth = Tooltip.m_WidthHint;
+		Cursor.m_FontSize = Tooltip.m_FontSize;
+		Cursor.m_LineWidth = LineWidth;
 
 		STextContainerIndex TextContainerIndex;
 		const unsigned OldRenderFlags = TextRender()->GetRenderFlags();
@@ -164,7 +189,7 @@ void CTooltips::OnRender()
 		if(TextContainerIndex.Valid())
 		{
 			// bestclient
-			ColorRGBA TextColor = Tooltip.m_CustomTextColor ? Tooltip.m_TextColor : TextRender()->DefaultTextColor();
+			ColorRGBA TextColor = Tooltip.m_TextColor.value_or(TextRender()->DefaultTextColor());
 			// bestclient
 			TextColor.a *= AlphaFactor;
 			ColorRGBA OutlineColor = TextRender()->DefaultTextOutlineColor();

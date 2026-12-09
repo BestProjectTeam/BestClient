@@ -882,9 +882,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	const float MarginBetweenViews = 30.0f;
 	const float BlockPadding = MarginBetweenViews * 0.6666f;
 	const auto DoHighFpsIntakeTooltip = [&](const void *pId, const CUIRect &Row) {
-		GameClient()->m_Tooltips.DoToolTip(pId, &Row, BcLocalize("high fps intake"));
-		GameClient()->m_Tooltips.SetFadeTime(pId, 0.0f);
-		GameClient()->m_Tooltips.SetTextColor(pId, ColorRGBA(1.0f, 0.55f, 0.16f, 1.0f));
+		Ui()->DoToolTip(pId, &Row, BcLocalize("high fps intake"));
+		Ui()->SetTooltipFadeTime(pId, 0.0f);
+		Ui()->SetTooltipTextColor(pId, ColorRGBA(1.0f, 0.55f, 0.16f, 1.0f));
 	};
 
 	{
@@ -898,8 +898,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			SetActive(false);
 			GameClient()->m_HudEditor.Activate();
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_HudEditorButton, &HudButtonRow, CanOpen ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
-		GameClient()->m_Tooltips.SetFadeTime(&s_HudEditorButton, 0.0f);
+		Ui()->DoToolTip(&s_HudEditorButton, &HudButtonRow, CanOpen ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
+		Ui()->SetTooltipFadeTime(&s_HudEditorButton, 0.0f);
 	}
 
 	static CScrollRegion s_VisualsScrollRegion;
@@ -1038,7 +1038,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &JellyTitleLabel, &JellyResetButton);
 	static CButtonContainer s_JellyTeeResetButton;
 	const bool JellyTeeResetClicked = Ui()->DoButton_FontIcon(&s_JellyTeeResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &JellyResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_JellyTeeResetButton, &JellyResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_JellyTeeResetButton, &JellyResetButton, BcLocalize("Reset to defaults"));
 	if(JellyTeeResetClicked)
 	{
 		g_Config.m_BcJellyTeeOthers = DefaultConfig::BcJellyTeeOthers;
@@ -1108,7 +1108,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &CornerIndicatorTitleLabel, &CornerIndicatorResetButton);
 	static CButtonContainer s_CornerIndicatorResetButton;
 	const bool CornerIndicatorResetClicked = Ui()->DoButton_FontIcon(&s_CornerIndicatorResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &CornerIndicatorResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_CornerIndicatorResetButton, &CornerIndicatorResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_CornerIndicatorResetButton, &CornerIndicatorResetButton, BcLocalize("Reset to defaults"));
 	if(CornerIndicatorResetClicked)
 	{
 		g_Config.m_BcCornerIndicatorOnlyInTeam = DefaultConfig::BcCornerIndicatorOnlyInTeam;
@@ -1132,8 +1132,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	CornerIndicatorTitleLabel.VSplitRight(6.0f, &CornerIndicatorTitleLabel, nullptr);
 	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &CornerIndicatorTitleLabel, 4.0f, &CornerIndicatorAuthorBadge);
 	Ui()->DoButtonLogic(&s_CornerIndicatorAuthorBadge, 0, &CornerIndicatorAuthorBadge, BUTTONFLAG_NONE);
-	GameClient()->m_Tooltips.DoToolTip(&s_CornerIndicatorAuthorBadge, &CornerIndicatorAuthorBadge, "blanc");
-	GameClient()->m_Tooltips.SetFadeTime(&s_CornerIndicatorAuthorBadge, 0.0f);
+	Ui()->DoToolTip(&s_CornerIndicatorAuthorBadge, &CornerIndicatorAuthorBadge, "blanc");
+	Ui()->SetTooltipFadeTime(&s_CornerIndicatorAuthorBadge, 0.0f);
 	Ui()->DoLabel(&CornerIndicatorTitleLabel, BcLocalize("Corner indicator"), HeadlineFontSize, TEXTALIGN_ML);
 	CornerIndicatorView.HSplitTop(MarginSmall, nullptr, &CornerIndicatorView);
 
@@ -1248,7 +1248,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &ChatBubblesTitleLabel, &ChatBubblesResetButton);
 	static CButtonContainer s_ChatBubblesResetButton;
 	const bool ChatBubblesResetClicked = Ui()->DoButton_FontIcon(&s_ChatBubblesResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &ChatBubblesResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_ChatBubblesResetButton, &ChatBubblesResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_ChatBubblesResetButton, &ChatBubblesResetButton, BcLocalize("Reset to defaults"));
 	if(ChatBubblesResetClicked)
 	{
 		g_Config.m_BcChatBubblesSelf = DefaultConfig::BcChatBubblesSelf;
@@ -1364,7 +1364,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &GradientTitleLabel, &GradientResetButton);
 	static CButtonContainer s_GradientResetButton;
 	const bool GradientResetClicked = Ui()->DoButton_FontIcon(&s_GradientResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &GradientResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_GradientResetButton, &GradientResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_GradientResetButton, &GradientResetButton, BcLocalize("Reset to defaults"));
 	if(GradientResetClicked)
 	{
 		g_Config.m_BcNameplateGradient = DefaultConfig::BcNameplateGradient;
@@ -1496,7 +1496,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &FlyingNamePlatesTitleLabel, &FlyingNamePlatesResetButton);
 	static CButtonContainer s_FlyingNamePlatesResetButton;
 	const bool FlyingNamePlatesResetClicked = Ui()->DoButton_FontIcon(&s_FlyingNamePlatesResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &FlyingNamePlatesResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_FlyingNamePlatesResetButton, &FlyingNamePlatesResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_FlyingNamePlatesResetButton, &FlyingNamePlatesResetButton, BcLocalize("Reset to defaults"));
 	if(FlyingNamePlatesResetClicked)
 	{
 		g_Config.m_BcFlyingNamePlatesHideLine = DefaultConfig::BcFlyingNamePlatesHideLine;
@@ -1581,7 +1581,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_Bc3dParticlesColor = DefaultConfig::Bc3dParticlesColor;
 		g_Config.m_Bc3dParticlesGlow = DefaultConfig::Bc3dParticlesGlow;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_3DParticlesResetButton, &Particles3DResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_3DParticlesResetButton, &Particles3DResetButton, BcLocalize("Reset to defaults"));
 	Ui()->DoLabel(&Particles3DTitleLabel, BcLocalize("3D Particles"), HeadlineFontSize, TEXTALIGN_ML);
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
@@ -1792,7 +1792,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Button, &MainView);
 	Ui()->DoScrollbarOption(&g_Config.m_BcGameMediaBackgroundOffset, &g_Config.m_BcGameMediaBackgroundOffset, &Button, BcLocalize("Map offset"), 0, 100, &CUi::ms_LinearScrollbarScale, 0u, "%");
-	GameClient()->m_Tooltips.DoToolTip(&g_Config.m_BcGameMediaBackgroundOffset, &Button, BcLocalize("0 keeps the image fixed to the screen. Higher values add camera parallax. Move the camera to see the effect."));
+	Ui()->DoToolTip(&g_Config.m_BcGameMediaBackgroundOffset, &Button, BcLocalize("0 keeps the image fixed to the screen. Higher values add camera parallax. Move the camera to see the effect."));
 
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Button, &MainView);
@@ -1850,8 +1850,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	CursorTrailTitleLabel.VSplitRight(MarginSmall, &CursorTrailTitleLabel, nullptr);
 	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &CursorTrailTitleLabel, 4.0f, &CursorTrailAuthorBadge);
 	Ui()->DoButtonLogic(&s_CursorTrailAuthorBadge, 0, &CursorTrailAuthorBadge, BUTTONFLAG_NONE);
-	GameClient()->m_Tooltips.DoToolTip(&s_CursorTrailAuthorBadge, &CursorTrailAuthorBadge, "sneznyyy");
-	GameClient()->m_Tooltips.SetFadeTime(&s_CursorTrailAuthorBadge, 0.0f);
+	Ui()->DoToolTip(&s_CursorTrailAuthorBadge, &CursorTrailAuthorBadge, "sneznyyy");
+	Ui()->SetTooltipFadeTime(&s_CursorTrailAuthorBadge, 0.0f);
 	Ui()->DoLabel(&CursorTrailTitleLabel, BcLocalize("Cursor Trail"), HeadlineFontSize, TEXTALIGN_ML);
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
@@ -2021,7 +2021,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		int &Blur = Weapon ? g_Config.m_BcEnchantmentWeaponBlur : g_Config.m_BcEnchantmentBlur;
 		static CButtonContainer s_ResetAppearance;
 		const bool ResetClicked = Ui()->DoButton_FontIcon(&s_ResetAppearance, FontIcon::ARROW_ROTATE_LEFT, 0, &Reset, BUTTONFLAG_LEFT);
-		GameClient()->m_Tooltips.DoToolTip(&s_ResetAppearance, &Reset, BcLocalize("Reset to defaults"));
+		Ui()->DoToolTip(&s_ResetAppearance, &Reset, BcLocalize("Reset to defaults"));
 
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
 		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcEnchantment, BcLocalize("Enable enchantment"), &g_Config.m_BcEnchantment, &Block, LineSize))
@@ -2131,7 +2131,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &NewUiTitleLabel, &NewUiResetButton);
 	static CButtonContainer s_NewUiResetButton;
 	const bool NewUiResetClicked = Ui()->DoButton_FontIcon(&s_NewUiResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &NewUiResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_NewUiResetButton, &NewUiResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_NewUiResetButton, &NewUiResetButton, BcLocalize("Reset to defaults"));
 	if(NewUiResetClicked)
 	{
 		g_Config.m_BcMenuUiStyle = 0;
@@ -2258,7 +2258,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &UiThemesTitleLabel, &UiThemesResetButton);
 	static CButtonContainer s_UiThemesResetButton;
 	const bool UiThemesResetClicked = Ui()->DoButton_FontIcon(&s_UiThemesResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &UiThemesResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_UiThemesResetButton, &UiThemesResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_UiThemesResetButton, &UiThemesResetButton, BcLocalize("Reset to defaults"));
 	if(UiThemesResetClicked)
 	{
 		g_Config.m_BcUiThemeElement = DefaultConfig::BcUiThemeElement;
@@ -2451,7 +2451,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Input()->SetClipboardText(aBuf);
 			s_UiThemeExportFeedbackTime = Now;
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_UiThemeExportButton, &ExportButton, BcLocalize("Copy theme to clipboard"));
+		Ui()->DoToolTip(&s_UiThemeExportButton, &ExportButton, BcLocalize("Copy theme to clipboard"));
 		if(DoButton_Menu(&s_UiThemeImportButton, pImportLabel, 0, &ImportButton, BUTTONFLAG_LEFT))
 		{
 			const std::string Clipboard = Input()->GetClipboardText();
@@ -2465,7 +2465,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				s_UiThemeImportFeedbackTime = Now;
 			}
 		}
-		GameClient()->m_Tooltips.DoToolTip(&s_UiThemeImportButton, &ImportButton, BcLocalize("Paste theme from clipboard"));
+		Ui()->DoToolTip(&s_UiThemeImportButton, &ImportButton, BcLocalize("Paste theme from clipboard"));
 
 		Ui()->ClipDisable();
 	}
@@ -2497,7 +2497,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &MotionBlurTitleLabel, &MotionBlurResetButton);
 	static CButtonContainer s_MotionBlurResetButton;
 	const bool MotionBlurResetClicked = Ui()->DoButton_FontIcon(&s_MotionBlurResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &MotionBlurResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_MotionBlurResetButton, &MotionBlurResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_MotionBlurResetButton, &MotionBlurResetButton, BcLocalize("Reset to defaults"));
 	if(MotionBlurResetClicked)
 		g_Config.m_BcMotionBlurStrength = DefaultConfig::BcMotionBlurStrength;
 	MotionBlurTitleLabel.VSplitRight(MarginSmall, &MotionBlurTitleLabel, nullptr);
@@ -2547,7 +2547,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Label.VSplitRight(LineSize + 8.0f, &AnimationsTitleLabel, &AnimationsResetButton);
 	static CButtonContainer s_AnimationsResetButton;
 	const bool AnimationsResetClicked = Ui()->DoButton_FontIcon(&s_AnimationsResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &AnimationsResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_AnimationsResetButton, &AnimationsResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_AnimationsResetButton, &AnimationsResetButton, BcLocalize("Reset to defaults"));
 	if(AnimationsResetClicked)
 	{
 		g_Config.m_BcAnimations = DefaultConfig::BcAnimations;
@@ -2670,12 +2670,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcMusicPlayerShowLyrics = DefaultConfig::BcMusicPlayerShowLyrics;
 		g_Config.m_BcMusicPlayerShowCurrentTime = DefaultConfig::BcMusicPlayerShowCurrentTime;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_MusicPlayerResetButton, &MusicPlayerResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_MusicPlayerResetButton, &MusicPlayerResetButton, BcLocalize("Reset to defaults"));
 	static CButtonContainer s_MusicPlayerHudEditorButton;
 	const bool MusicPlayerCanOpenHudEditor = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool MusicPlayerHudEditorClicked = Ui()->DoButton_FontIcon(&s_MusicPlayerHudEditorButton, FontIcon::UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, MusicPlayerCanOpenHudEditor ? 0 : -1, &MusicPlayerHudEditorButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_MusicPlayerHudEditorButton, &MusicPlayerHudEditorButton, MusicPlayerCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
-	GameClient()->m_Tooltips.SetFadeTime(&s_MusicPlayerHudEditorButton, 0.0f);
+	Ui()->DoToolTip(&s_MusicPlayerHudEditorButton, &MusicPlayerHudEditorButton, MusicPlayerCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
+	Ui()->SetTooltipFadeTime(&s_MusicPlayerHudEditorButton, 0.0f);
 	if(MusicPlayerHudEditorClicked && MusicPlayerCanOpenHudEditor)
 	{
 		SetActive(false);
@@ -2824,12 +2824,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcKeystrokesMcShowSpace = DefaultConfig::BcKeystrokesMcShowSpace;
 		g_Config.m_BcKeystrokesMcPressedOpacity = DefaultConfig::BcKeystrokesMcPressedOpacity;
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_KeystrokesResetButton, &KeystrokesResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_KeystrokesResetButton, &KeystrokesResetButton, BcLocalize("Reset to defaults"));
 	static CButtonContainer s_KeystrokesHudEditorButton;
 	const bool KeystrokesCanOpenHudEditor = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool KeystrokesHudEditorClicked = Ui()->DoButton_FontIcon(&s_KeystrokesHudEditorButton, FontIcon::UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, KeystrokesCanOpenHudEditor ? 0 : -1, &KeystrokesHudEditorButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_KeystrokesHudEditorButton, &KeystrokesHudEditorButton, KeystrokesCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
-	GameClient()->m_Tooltips.SetFadeTime(&s_KeystrokesHudEditorButton, 0.0f);
+	Ui()->DoToolTip(&s_KeystrokesHudEditorButton, &KeystrokesHudEditorButton, KeystrokesCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
+	Ui()->SetTooltipFadeTime(&s_KeystrokesHudEditorButton, 0.0f);
 	if(KeystrokesHudEditorClicked && KeystrokesCanOpenHudEditor)
 	{
 		SetActive(false);
@@ -3216,7 +3216,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	static CButtonContainer s_ClearPhysicBallsButton;
 	if(Ui()->DoButton_FontIcon(&s_ClearPhysicBallsButton, FontIcon::TRASH, 0, &ClearBallsButton, BUTTONFLAG_LEFT))
 		GameClient()->m_PhysicBalls.OnReset();
-	GameClient()->m_Tooltips.DoToolTip(&s_ClearPhysicBallsButton, &ClearBallsButton, BcLocalize("Clear all balls"));
+	Ui()->DoToolTip(&s_ClearPhysicBallsButton, &ClearBallsButton, BcLocalize("Clear all balls"));
 
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Button, &MainView);
@@ -3326,7 +3326,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		if(Ui()->MouseHovered(&Name))
 		{
 			Ui()->SetHotItem(pId);
-			GameClient()->m_Tooltips.DoToolTip(pId, &Name, pTip, 360.0f);
+			Ui()->DoToolTip(pId, &Name, pTip, 360.0f);
 		}
 	};
 	const auto DoGameplayHeader = [&](const CUIRect &Row, const void *pId, const char *pName, const char *pTip) {
@@ -3971,7 +3971,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			g_Config.m_BcBetterSpectate ^= 1;
 			GameClient()->m_SpecPauseRadio.SyncSpectateBinds(g_Config.m_BcBetterSpectate != 0);
 		}
-		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_BcBetterSpectate, &BetterSpectateRow, BcLocalize("Replace your say /pause bind (default: Q) with +specpause (pause/spec radio)"));
+		Ui()->DoToolTip(&g_Config.m_BcBetterSpectate, &BetterSpectateRow, BcLocalize("Replace your say /pause bind (default: Q) with +specpause (pause/spec radio)"));
 	}
 	if(g_Config.m_BcBetterSpectate)
 	{
@@ -4234,8 +4234,8 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	static CButtonContainer s_FinishPredictionHudEditorButton;
 	const bool FinishPredictionCanOpenHudEditor = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool FinishPredictionHudEditorClicked = Ui()->DoButton_FontIcon(&s_FinishPredictionHudEditorButton, FontIcon::UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, FinishPredictionCanOpenHudEditor ? 0 : -1, &FinishPredictionHudEditorButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_FinishPredictionHudEditorButton, &FinishPredictionHudEditorButton, FinishPredictionCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
-	GameClient()->m_Tooltips.SetFadeTime(&s_FinishPredictionHudEditorButton, 0.0f);
+	Ui()->DoToolTip(&s_FinishPredictionHudEditorButton, &FinishPredictionHudEditorButton, FinishPredictionCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
+	Ui()->SetTooltipFadeTime(&s_FinishPredictionHudEditorButton, 0.0f);
 	if(FinishPredictionHudEditorClicked && FinishPredictionCanOpenHudEditor)
 	{
 		SetActive(false);
@@ -4322,8 +4322,8 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	static CButtonContainer s_EdgeInfoHudEditorButton;
 	const bool EdgeInfoCanOpenHudEditor = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool EdgeInfoHudEditorClicked = Ui()->DoButton_FontIcon(&s_EdgeInfoHudEditorButton, FontIcon::UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, EdgeInfoCanOpenHudEditor ? 0 : -1, &EdgeInfoHudEditorButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_EdgeInfoHudEditorButton, &EdgeInfoHudEditorButton, EdgeInfoCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
-	GameClient()->m_Tooltips.SetFadeTime(&s_EdgeInfoHudEditorButton, 0.0f);
+	Ui()->DoToolTip(&s_EdgeInfoHudEditorButton, &EdgeInfoHudEditorButton, EdgeInfoCanOpenHudEditor ? BcLocalize("Open in HUD editor") : BcLocalize("Join a game first"));
+	Ui()->SetTooltipFadeTime(&s_EdgeInfoHudEditorButton, 0.0f);
 	if(EdgeInfoHudEditorClicked && EdgeInfoCanOpenHudEditor)
 	{
 		SetActive(false);
@@ -5186,13 +5186,13 @@ void CMenus::RenderSettingsBestClientWeaponGlow(CUIRect &Column)
 	CUIRect ResetButton;
 	Row.VSplitRight(LineSize + 8.0f, &Row, &ResetButton);
 	const bool ResetClicked = Ui()->DoButton_FontIcon(&s_ResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &ResetButton, BUTTONFLAG_LEFT);
-	GameClient()->m_Tooltips.DoToolTip(&s_ResetButton, &ResetButton, BcLocalize("Reset to defaults"));
+	Ui()->DoToolTip(&s_ResetButton, &ResetButton, BcLocalize("Reset to defaults"));
 	CUIRect AuthorBadge;
 	Row.VSplitRight(MarginSmall, &Row, nullptr);
 	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &Row, 8.0f, &AuthorBadge);
 	Ui()->DoButtonLogic(&s_WeaponGlowAuthorBadge, 0, &AuthorBadge, BUTTONFLAG_NONE);
-	GameClient()->m_Tooltips.DoToolTip(&s_WeaponGlowAuthorBadge, &AuthorBadge, "motya");
-	GameClient()->m_Tooltips.SetFadeTime(&s_WeaponGlowAuthorBadge, 0.0f);
+	Ui()->DoToolTip(&s_WeaponGlowAuthorBadge, &AuthorBadge, "motya");
+	Ui()->SetTooltipFadeTime(&s_WeaponGlowAuthorBadge, 0.0f);
 	Ui()->DoLabel(&Row, apTitles[s_Weapon], 20.0f, TEXTALIGN_ML);
 	Block.HSplitTop(MarginSmall, nullptr, &Block);
 	Block.HSplitTop(LineSize, &Row, &Block);

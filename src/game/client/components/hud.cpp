@@ -363,11 +363,7 @@ void CHud::RenderScoreHud(bool ForcePreview)
 					TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
 					TeeInfo.m_EnchantmentPreview = true; // bestclient
 					TeeInfo.m_Size = ScoreSingleBoxHeight;
-					const CAnimState *pIdleState = CAnimState::GetIdle();
-					vec2 OffsetToMid;
-					CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-					const vec2 TeeRenderPos(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f + OffsetToMid.y);
-					RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos);
+					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f));
 				}
 			}
 		}
@@ -478,11 +474,7 @@ void CHud::RenderScoreHud(bool ForcePreview)
 				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
 				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size = ScoreSingleBoxHeight;
-				const CAnimState *pIdleState = CAnimState::GetIdle();
-				vec2 OffsetToMid;
-				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-				const vec2 TeeRenderPos(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f + OffsetToMid.y);
-				RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeRenderPos);
+				RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(RightEdge - ScoreWidthMax - TeeInfo.m_Size / 2.0f - Split, RowY + ScoreSingleBoxHeight / 2.0f));
 			}
 		}
 
