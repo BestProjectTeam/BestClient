@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -106,12 +107,80 @@ bool LanguagesEqual(const char *pA, const char *pB)
 	return str_comp_nocase(pA, pB) == 0;
 }
 
-bool IsApostropheCodepoint(int Code)
+bool IsPunctuationCodepoint(int Code)
 {
-	return Code == '\'' || Code == 0x2018 || Code == 0x2019 || Code == 0x02BC;
+	if(Code < 0x80)
+		return Code > 0 && std::strchr("!\"#%&'()*,-./:;?@[\\]_{}", Code) != nullptr;
+	static constexpr int s_aaRanges[][2] = {
+		{0x00A1, 0x00A1},
+		{0x00A7, 0x00A7},
+		{0x00AB, 0x00AB},
+		{0x00B6, 0x00B7},
+		{0x00BB, 0x00BB},
+		{0x00BF, 0x00BF},
+		{0x02BC, 0x02BC},
+		{0x037E, 0x037E},
+		{0x0387, 0x0387},
+		{0x055A, 0x055F},
+		{0x0589, 0x058A},
+		{0x05BE, 0x05BE},
+		{0x05C0, 0x05C0},
+		{0x05C3, 0x05C3},
+		{0x05C6, 0x05C6},
+		{0x05F3, 0x05F4},
+		{0x0609, 0x060A},
+		{0x060C, 0x060D},
+		{0x061B, 0x061B},
+		{0x061D, 0x061F},
+		{0x066A, 0x066D},
+		{0x06D4, 0x06D4},
+		{0x0700, 0x070D},
+		{0x0964, 0x0965},
+		{0x0970, 0x0970},
+		{0x0E4F, 0x0E4F},
+		{0x0E5A, 0x0E5B},
+		{0x2010, 0x2027},
+		{0x2030, 0x2043},
+		{0x2045, 0x2051},
+		{0x2053, 0x205E},
+		{0x2E00, 0x2E2E},
+		{0x2E30, 0x2E4F},
+		{0x2E52, 0x2E5D},
+		{0x3001, 0x3003},
+		{0x3008, 0x3011},
+		{0x3014, 0x301F},
+		{0x3030, 0x3030},
+		{0x303D, 0x303D},
+		{0x30A0, 0x30A0},
+		{0x30FB, 0x30FB},
+		{0xFE10, 0xFE19},
+		{0xFE30, 0xFE52},
+		{0xFE54, 0xFE61},
+		{0xFE63, 0xFE63},
+		{0xFE68, 0xFE68},
+		{0xFE6A, 0xFE6B},
+		{0xFF01, 0xFF03},
+		{0xFF05, 0xFF0A},
+		{0xFF0C, 0xFF0F},
+		{0xFF1A, 0xFF1B},
+		{0xFF1F, 0xFF20},
+		{0xFF3B, 0xFF3D},
+		{0xFF3F, 0xFF3F},
+		{0xFF5B, 0xFF5B},
+		{0xFF5D, 0xFF5D},
+		{0xFF5F, 0xFF65},
+	};
+	for(const auto &aRange : s_aaRanges)
+	{
+		if(Code < aRange[0])
+			break;
+		if(Code <= aRange[1])
+			return true;
+	}
+	return false;
 }
 
-void StripApostrophesFromTranslatedText(char *pText)
+void StripPunctuationFromTranslatedText(char *pText)
 {
 	char *pWrite = pText;
 	const char *pRead = pText;
@@ -121,8 +190,25 @@ void StripApostrophesFromTranslatedText(char *pText)
 		const int Code = str_utf8_decode(&pRead);
 		if(Code < 0)
 			break;
-		if(IsApostropheCodepoint(Code))
-			continue;
+		if(IsPunctuationCodepoint(Code))
+		{
+			constexpr int TEXT_PRESENTATION_SELECTOR = 0xFE0E;
+			constexpr int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
+			constexpr int COMBINING_KEYCAP = 0x20E3;
+			const char *pNext = pRead;
+			const int Next = *pNext ? str_utf8_decode(&pNext) : 0;
+			const char *pKeycap = pNext;
+			const bool IsKeycap = (Code == '#' || Code == '*') &&
+					      (Next == COMBINING_KEYCAP || (Next == EMOJI_PRESENTATION_SELECTOR && *pKeycap && str_utf8_decode(&pKeycap) == COMBINING_KEYCAP));
+			const bool IsEmojiVariant = Next == EMOJI_PRESENTATION_SELECTOR &&
+						    (Code == 0x203C || Code == 0x2049 || Code == 0x3030 || Code == 0x303D);
+			if(!IsKeycap && !IsEmojiVariant)
+			{
+				if(Next == TEXT_PRESENTATION_SELECTOR || Next == EMOJI_PRESENTATION_SELECTOR)
+					pRead = pNext;
+				continue;
+			}
+		}
 		while(pBefore < pRead)
 			*pWrite++ = *pBefore++;
 	}
@@ -825,16 +911,12 @@ void CTranslate::OnRender()
 				return true;
 			}
 			if(g_Config.m_BcTranslateOutgoingStripPunctuation)
-				StripApostrophesFromTranslatedText(Job.m_pTranslateResponse->m_Text);
-			char aText[MAX_CHAT_LENGTH] = "";
-			if(Job.m_aOutgoingPrefix[0])
-			{
-				str_copy(aText, Job.m_aOutgoingPrefix, sizeof(aText));
-				str_append(aText, Job.m_pTranslateResponse->m_Text, sizeof(aText));
-			}
-			else
-				str_copy(aText, Job.m_pTranslateResponse->m_Text, sizeof(aText));
-			if(aText[0])
+				StripPunctuationFromTranslatedText(Job.m_pTranslateResponse->m_Text);
+			char aText[MAX_CHAT_LENGTH];
+			str_copy(aText, Job.m_aOutgoingPrefix);
+			const int PrefixLength = str_length(aText);
+			str_append(aText, Job.m_pTranslateResponse->m_Text);
+			if(*str_utf8_skip_whitespaces(aText + PrefixLength))
 				GameClient()->m_Chat.SendTranslatedChatQueued(Job.m_Team, aText);
 			else
 				GameClient()->m_Chat.Echo(Localize("Translation failed; message was not sent"));

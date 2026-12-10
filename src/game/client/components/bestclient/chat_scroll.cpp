@@ -491,10 +491,15 @@ void CChatScroll::EndActions(CChat &Chat, SActionFrame &Frame, float ModuleAlpha
 			const CChat::CLine &Line = Chat.m_aLines[Chat.m_ActionLineIndex];
 			if(Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS)
 			{
-				char aBuf[MAX_CHAT_LENGTH];
-				str_format(aBuf, sizeof(aBuf), "%s: ", pClient->m_aClients[Line.m_ClientId].m_aName);
-				Chat.m_Input.Set(aBuf);
-				Chat.m_Input.SetCursorOffset(str_length(aBuf));
+				char aPrefix[MAX_NAME_LENGTH + 2];
+				str_format(aPrefix, sizeof(aPrefix), "%s: ", pClient->m_aClients[Line.m_ClientId].m_aName);
+				const size_t PrefixLength = str_length(aPrefix);
+				if(!str_startswith(Chat.m_Input.GetString(), aPrefix) && Chat.m_Input.GetLength() + PrefixLength < Chat.m_Input.GetMaxSize())
+				{
+					const size_t CursorOffset = Chat.m_Input.GetCursorOffset();
+					Chat.m_Input.Insert(aPrefix, 0);
+					Chat.m_Input.SetCursorOffset(PrefixLength + CursorOffset);
+				}
 			}
 			Chat.m_ActionLineIndex = -1;
 		}

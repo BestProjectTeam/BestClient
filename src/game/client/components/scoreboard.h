@@ -126,6 +126,10 @@ class CScoreboard : public CComponent
 	CCachedText m_HeadlineClan;
 	CCachedText m_HeadlinePing;
 
+	// bestclient
+	vec2 m_TextPixelsPerUnit = vec2(0.0f, 0.0f);
+	// bestclient
+
 public:
 	CScoreboard();
 	int Sizeof() const override { return sizeof(*this); }

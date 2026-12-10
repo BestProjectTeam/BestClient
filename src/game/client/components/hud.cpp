@@ -67,6 +67,11 @@ namespace
 	{
 		return std::clamp(g_Config.m_TcFrozenHudExpandDir, (int)FROZEN_HUD_EXPAND_RIGHT, (int)FROZEN_HUD_EXPAND_CENTER);
 	}
+
+	float RoundMovementValue(float Value)
+	{
+		return std::round(Value * 100.0f) / 100.0f;
+	}
 	// bestclient
 }
 
@@ -1598,7 +1603,7 @@ void CHud::UpdateMovementInformationTextContainer(STextContainerIndex &TextConta
 	if(!AllowUpdate && TextContainer.Valid())
 		return;
 
-	Value = std::round(Value * 100.0f) / 100.0f; // Round to 2dp
+	Value = RoundMovementValue(Value); // bestclient
 	if(TextContainer.Valid() && PrevValue == Value)
 		return;
 	PrevValue = Value;
@@ -1799,7 +1804,7 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 			char aBuf[32];
 
 			TextRender()->Text(LeftX, y, Fontsize, "DX:", -1.0f);
-			str_format(aBuf, sizeof(aBuf), "%.2f", DummyInfo.m_Pos.x);
+			str_format(aBuf, sizeof(aBuf), "%.2f", RoundMovementValue(DummyInfo.m_Pos.x)); // bestclient
 
 			ColorRGBA DummyTextColor = TextRender()->DefaultTextColor();
 			if(fabsf(Info.m_Pos.x - DummyInfo.m_Pos.x) < 0.01f)
@@ -1811,7 +1816,7 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 			y += LineHeight;
 
 			TextRender()->Text(LeftX, y, Fontsize, "DY:", -1.0f);
-			str_format(aBuf, sizeof(aBuf), "%.2f", DummyInfo.m_Pos.y);
+			str_format(aBuf, sizeof(aBuf), "%.2f", RoundMovementValue(DummyInfo.m_Pos.y)); // bestclient
 			TextRender()->Text(RightX - TextRender()->TextWidth(Fontsize, aBuf), y, Fontsize, aBuf, -1.0f);
 			y += LineHeight;
 		}

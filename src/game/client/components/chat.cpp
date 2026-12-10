@@ -436,7 +436,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 		g_Config.m_BcTranslateOutgoingTarget, sizeof(g_Config.m_BcTranslateOutgoingTarget), s_OutgoingSourceState, s_OutgoingTargetState);
 	View.HSplitTop(Gap, nullptr, &View);
 	View.HSplitTop(RowHeight, &Row, &View);
-	if(pChat->GameClient()->m_Menus.DoButton_CheckBox(&pChat->m_TranslateSettingsPunctuationButton, Localize("Remove apostrophes"), g_Config.m_BcTranslateOutgoingStripPunctuation, &Row))
+	if(pChat->GameClient()->m_Menus.DoButton_CheckBox(&pChat->m_TranslateSettingsPunctuationButton, BcLocalize("Remove punctuation"), g_Config.m_BcTranslateOutgoingStripPunctuation, &Row)) // bestclient
 		g_Config.m_BcTranslateOutgoingStripPunctuation ^= 1;
 	View.HSplitTop(Gap, nullptr, &View);
 	const STranslateBackendInfo &BackendConfig = g_aTranslateBackends[BackendIndex];

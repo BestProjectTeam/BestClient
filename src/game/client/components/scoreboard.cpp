@@ -1247,6 +1247,15 @@ void CScoreboard::OnRender()
 	Ui()->SetMousePos(Ui()->UpdatedMousePos() * vec2(Screen.w, Screen.h) / WindowSize);
 	// bestclient
 
+	// bestclient
+	const vec2 TextPixelsPerUnit = Graphics()->ScreenSize() / vec2(Screen.w, Screen.h);
+	if(TextPixelsPerUnit != m_TextPixelsPerUnit)
+	{
+		ResetTexts();
+		m_TextPixelsPerUnit = TextPixelsPerUnit;
+	}
+	// bestclient
+
 	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, 75.0f, ScoreboardWidth, 355.0f + TitleHeight};
 	CScoreboardRenderState RenderState{};
 

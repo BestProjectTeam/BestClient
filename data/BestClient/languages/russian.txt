@@ -2493,3 +2493,7 @@ Keeps short movement, jump, or hook presses from being missed, even if you relea
 [BestClient]
 Practice part of the map as a ghost. The ghost's movements do not move your character on the server.
 == Даёт потренировать участок карты призраком. Движения призрака не меняют положение твоего персонажа на сервере.
+
+[BestClient]
+Remove punctuation
+== Убирать знаки препинания
