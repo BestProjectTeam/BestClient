@@ -7,7 +7,6 @@
 #include <memory>
 
 class CGameClient;
-class CImageInfo;
 
 class CSharedGunpacks
 {
@@ -24,7 +23,7 @@ public:
 	CSharedGunpacks();
 	~CSharedGunpacks();
 
-	void OnAssetLoaded(CGameClient &Game, const char *pPath, const CImageInfo *pStock);
+	void OnAssetLoaded(const char *pPath);
 	void OnUpdate(CGameClient &Game);
 	void OnNewSnapshot(CGameClient &Game);
 	void OnStateChange(CGameClient &Game, int NewState);

@@ -94,7 +94,7 @@ public:
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }
 	CChangelog &Changelog() { return m_Changelog; }
-	void OnGunpackLoaded(const char *pPath, const CImageInfo *pStock);
+	void OnGunpackLoaded(const char *pPath);
 	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
 	CSharedGunpacks::SHookTextures HookTextures(int ClientId);
 	IGraphics::CTextureHandle SpectatedCursorTexture(int ClientId, int Weapon);

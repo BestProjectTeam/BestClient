@@ -262,12 +262,12 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 
 		m_GameSkin.m_Loaded = true;
 		// bestclient
-		m_BestClient.OnGunpackLoaded(LoadedAsset.m_IsDefault ? nullptr : LoadedAsset.m_aPath, LoadedAsset.m_IsDefault ? &ImgInfo : FallbackImgInfo ? &*FallbackImgInfo : nullptr);
+		m_BestClient.OnGunpackLoaded(LoadedAsset.m_IsDefault ? nullptr : LoadedAsset.m_aPath);
 		// bestclient
 	}
 	// bestclient
 	else
-		m_BestClient.OnGunpackLoaded(nullptr, FallbackImgInfo ? &*FallbackImgInfo : nullptr);
+		m_BestClient.OnGunpackLoaded(nullptr);
 	// bestclient
 	ImgInfo.Free();
 	if(FallbackImgInfo.has_value())

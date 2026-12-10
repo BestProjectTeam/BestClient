@@ -601,9 +601,9 @@ void CBestClient::UpdateAbsoluteMenuCursor(bool MenuActive)
 #endif
 }
 
-void CBestClient::OnGunpackLoaded(const char *pPath, const CImageInfo *pStock)
+void CBestClient::OnGunpackLoaded(const char *pPath)
 {
-	m_SharedGunpacks.OnAssetLoaded(*GameClient(), pPath, pStock);
+	m_SharedGunpacks.OnAssetLoaded(pPath);
 }
 
 IGraphics::CTextureHandle CBestClient::HeldWeaponTexture(int ClientId, int Weapon, bool Ghost)

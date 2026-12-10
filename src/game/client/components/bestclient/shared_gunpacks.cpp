@@ -45,7 +45,6 @@ namespace
 {
 	constexpr unsigned MAX_PNG_SIZE = 3 * 1024 * 1024;
 	constexpr int MAX_PRESENCE_SIZE = 32 * 1024;
-	constexpr const char *STOCK_KEY = "stock";
 	constexpr int MAX_CACHE_ENTRIES = 8;
 	constexpr size_t MAX_CACHE_BYTES = 24 * 1024 * 1024;
 	constexpr int64_t POLL_INTERVAL = 4 * time_freq();
@@ -71,9 +70,15 @@ namespace
 		return g_pData->m_aSprites[Index == HOOK_HEAD_TEXTURE ? SPRITE_HOOK_HEAD : SPRITE_HOOK_CHAIN];
 	}
 
-	IGraphics::CTextureHandle TextureOr(IGraphics::CTextureHandle Texture, IGraphics::CTextureHandle Fallback)
+	IGraphics::CTextureHandle SharedTextureOrLocal(const CPackTextures *pPack, int Index, IGraphics::CTextureHandle Local)
 	{
-		return Texture.IsValid() && !Texture.IsNullTexture() ? Texture : Fallback;
+		if(pPack)
+		{
+			const auto Texture = (*pPack)[Index];
+			if(Texture.IsValid() && !Texture.IsNullTexture())
+				return Texture;
+		}
+		return Local;
 	}
 
 	bool IsLocal(const CGameClient &Game, int ClientId)
@@ -376,32 +381,15 @@ namespace
 	class CPrepareAtlasJob : public IJob
 	{
 		std::shared_ptr<IHttpRequest> m_pRequest;
-		IStorage *m_pStockStorage = nullptr;
 
 		void Run() override
 		{
 			CImageInfo Atlas;
-			if(m_pRequest)
-			{
-				unsigned char *pData;
-				size_t Size;
-				m_pRequest->Result(&pData, &Size);
-				m_Success = DecodeAtlas(pData, Size, Atlas);
-				m_pRequest.reset();
-			}
-			else
-			{
-				const char *pName = g_pData->m_aImages[IMAGE_GAME].m_pFilename;
-				char aResource[IO_MAX_PATH_LENGTH];
-				char aPath[IO_MAX_PATH_LENGTH] = {};
-				str_format(aResource, sizeof(aResource), "data/%s", pName);
-				m_pStockStorage->GetBinaryPathAbsolute(aResource, aPath, sizeof(aPath));
-				IOHANDLE File = aPath[0] ? m_pStockStorage->OpenFile(aPath, IOFLAG_READ, IStorage::TYPE_ABSOLUTE) : nullptr;
-				if(!File)
-					File = m_pStockStorage->OpenFile(pName, IOFLAG_READ, IStorage::TYPE_ALL);
-				const auto vPng = ReadPngBytes(File);
-				m_Success = DecodeAtlas(vPng.data(), vPng.size(), Atlas);
-			}
+			unsigned char *pData;
+			size_t Size;
+			m_pRequest->Result(&pData, &Size);
+			m_Success = DecodeAtlas(pData, Size, Atlas);
+			m_pRequest.reset();
 			if(!m_Success)
 				return;
 			ConvertToRgba(Atlas);
@@ -420,24 +408,18 @@ namespace
 				const size_t MaxHeight = 512 / Sprite.m_pSet->m_Gridy * Sprite.m_H;
 				if(Image.m_Width > MaxWidth || Image.m_Height > MaxHeight)
 					ResizeImage(Image, std::min(Image.m_Width, MaxWidth), std::min(Image.m_Height, MaxHeight));
-				if(!m_pStockStorage)
-				{
-					const size_t Size = Image.DataSize();
-					size_t Alpha = 3;
-					while(Alpha < Size && Image.m_pData[Alpha] == 0)
-						Alpha += 4;
-					if(Alpha >= Size)
-						Image.Free();
-				}
+				const size_t ImageSize = Image.DataSize();
+				size_t Alpha = 3;
+				while(Alpha < ImageSize && Image.m_pData[Alpha] == 0)
+					Alpha += 4;
+				if(Alpha >= ImageSize)
+					Image.Free();
 			}
 		}
 
 	public:
 		explicit CPrepareAtlasJob(std::shared_ptr<IHttpRequest> pRequest) :
 			m_pRequest(std::move(pRequest)) {}
-
-		explicit CPrepareAtlasJob(IStorage *pStockStorage) :
-			m_pStockStorage(pStockStorage) {}
 
 		std::array<CImageInfo, NUM_PACK_TEXTURES> m_aImages;
 		bool m_Success = false;
@@ -540,10 +522,6 @@ public:
 	std::array<SPeer, MAX_CLIENTS> m_aPeers;
 	std::map<std::string, SCachedPack> m_Cache;
 	std::map<std::string, int64_t> m_Retry;
-	CPackTextures m_aStockTextures;
-	bool m_StockReady = false;
-	bool m_UsesStockLocally = false;
-	int64_t m_NextStockRetry = 0;
 	size_t m_CacheBytes = 0;
 	int64_t m_NextRemoteScan = 0;
 	int m_NextSlot = 0;
@@ -598,12 +576,6 @@ public:
 			return nullptr;
 		Cached->second.m_LastUsed = Now;
 		return &Cached->second.m_aTextures;
-	}
-
-	IGraphics::CTextureHandle DrawnTexture(const CPackTextures *pPack, int Index, IGraphics::CTextureHandle Local) const
-	{
-		const auto Stock = m_StockReady ? TextureOr(m_aStockTextures[Index], Local) : Local;
-		return pPack ? TextureOr((*pPack)[Index], Stock) : Stock;
 	}
 
 	void RetireTextures(CPackTextures &aTextures)
@@ -669,9 +641,6 @@ public:
 		m_NextSlot = 0;
 		m_NextRemoteScan = 0;
 		m_aPeers = {};
-		RetireTextures(m_aStockTextures);
-		m_StockReady = false;
-		m_NextStockRetry = 0;
 		RetireTextures(m_StagedPack.m_aTextures);
 		m_StagedPack = {};
 		m_StagedTexture = 0;
@@ -881,19 +850,13 @@ public:
 
 	void UpdateStagedPack(IGraphics &Graphics, int64_t Now)
 	{
-		const bool IsStock = m_TransferHash == STOCK_KEY;
-		const bool Wanted = IsStock ? !m_UsesStockLocally :
-					      Now < m_Expires && std::any_of(m_aPeers.begin(), m_aPeers.end(), [&](const SPeer &Peer) { return Peer.m_Hash == m_TransferHash; });
+		const bool Wanted = Now < m_Expires && std::any_of(m_aPeers.begin(), m_aPeers.end(), [&](const SPeer &Peer) { return Peer.m_Hash == m_TransferHash; });
 		if(!Wanted || m_pPrepare->State() != IJob::STATE_DONE || !m_pPrepare->m_Success)
 		{
 			if(Wanted)
-			{
-				if(IsStock)
-					m_NextStockRetry = Now + RETRY_DELAY;
-				else
-					MarkFailed(Now);
-			}
-			m_TransferHash.clear();
+				MarkFailed(Now);
+			else
+				m_TransferHash.clear();
 			RetireTextures(m_StagedPack.m_aTextures);
 		}
 		else
@@ -904,7 +867,7 @@ public:
 			if(m_StagedTexture == 0)
 			{
 				m_StagedPack.m_Bytes = TextureCharge(aImages);
-				if(!IsStock && !MakeSpace(m_StagedPack.m_Bytes, Now))
+				if(!MakeSpace(m_StagedPack.m_Bytes, Now))
 				{
 					MarkFailed(Now);
 					m_pPrepare.reset();
@@ -921,17 +884,9 @@ public:
 			if(m_StagedTexture < NUM_PACK_TEXTURES)
 				return;
 
-			if(IsStock)
-			{
-				m_aStockTextures = m_StagedPack.m_aTextures;
-				m_StockReady = true;
-			}
-			else
-			{
-				m_StagedPack.m_LastUsed = Now;
-				m_CacheBytes += m_StagedPack.m_Bytes;
-				m_Cache.emplace(std::move(m_TransferHash), m_StagedPack);
-			}
+			m_StagedPack.m_LastUsed = Now;
+			m_CacheBytes += m_StagedPack.m_Bytes;
+			m_Cache.emplace(std::move(m_TransferHash), m_StagedPack);
 			m_TransferHash.clear();
 		}
 		m_pPrepare.reset();
@@ -955,12 +910,6 @@ public:
 		if(m_pPrepare && m_pPrepare->Done())
 			UpdateStagedPack(*Game.Graphics(), Now);
 
-		if(!m_pDownload && !m_pPrepare && !m_UsesStockLocally && !m_StockReady && Now >= m_NextStockRetry)
-		{
-			m_TransferHash = STOCK_KEY;
-			m_pPrepare = std::make_shared<CPrepareAtlasJob>(Game.Storage());
-			Game.Engine()->AddJob(m_pPrepare);
-		}
 		if(m_pDownload || m_pPrepare || Now >= m_Expires || Now < m_NextRemoteScan ||
 			(m_Cache.size() >= MAX_CACHE_ENTRIES && Now - OldestPack()->second.m_LastUsed < RECENT_DRAW))
 			return;
@@ -1051,7 +1000,7 @@ CSharedGunpacks::CSharedGunpacks() :
 
 CSharedGunpacks::~CSharedGunpacks() = default;
 
-void CSharedGunpacks::OnAssetLoaded(CGameClient &Game, const char *pPath, const CImageInfo *pStock)
+void CSharedGunpacks::OnAssetLoaded(const char *pPath)
 {
 	auto &Impl = *m_pImpl;
 	const char *pLocalPath = pPath ? pPath : "";
@@ -1060,13 +1009,6 @@ void CSharedGunpacks::OnAssetLoaded(CGameClient &Game, const char *pPath, const 
 		Impl.m_LocalPath = pLocalPath;
 		Impl.ResetLocal();
 		Impl.m_NextPresence = 0;
-	}
-	Impl.m_UsesStockLocally = !pPath && pStock && Game.m_GameSkin.m_Loaded;
-	if(Impl.m_UsesStockLocally)
-	{
-		Impl.RetireTextures(Impl.m_aStockTextures);
-		Impl.m_StockReady = false;
-		Impl.m_NextStockRetry = 0;
 	}
 }
 
@@ -1162,7 +1104,7 @@ IGraphics::CTextureHandle CSharedGunpacks::WeaponTexture(const CGameClient &Game
 	const auto Local = Game.m_GameSkin.m_aSpriteWeapons[Weapon];
 	if(Ghost || !Impl.CanDrawSharedPack(Game, ClientId))
 		return Local;
-	return Impl.DrawnTexture(Impl.FindDrawnPack(ClientId), Weapon, Local);
+	return SharedTextureOrLocal(Impl.FindDrawnPack(ClientId), Weapon, Local);
 }
 
 CSharedGunpacks::SHookTextures CSharedGunpacks::HookTextures(const CGameClient &Game, int ClientId)
@@ -1172,7 +1114,7 @@ CSharedGunpacks::SHookTextures CSharedGunpacks::HookTextures(const CGameClient &
 	if(!g_Config.m_BcSharedGunpacks || !Impl.CanDrawSharedPack(Game, ClientId))
 		return Local;
 	const auto *pPack = Impl.FindDrawnPack(ClientId);
-	return {Impl.DrawnTexture(pPack, HOOK_HEAD_TEXTURE, Local.m_Head), Impl.DrawnTexture(pPack, HOOK_CHAIN_TEXTURE, Local.m_Chain)};
+	return {SharedTextureOrLocal(pPack, HOOK_HEAD_TEXTURE, Local.m_Head), SharedTextureOrLocal(pPack, HOOK_CHAIN_TEXTURE, Local.m_Chain)};
 }
 
 IGraphics::CTextureHandle CSharedGunpacks::SpectatedCursorTexture(const CGameClient &Game, int ClientId, int Weapon)
@@ -1181,5 +1123,5 @@ IGraphics::CTextureHandle CSharedGunpacks::SpectatedCursorTexture(const CGameCli
 	const auto Local = Game.m_GameSkin.m_aSpriteWeaponCursors[Weapon];
 	if(!g_Config.m_BcSharedGunpacks || !Impl.CanDrawSharedPack(Game, ClientId))
 		return Local;
-	return Impl.DrawnTexture(Impl.FindDrawnPack(ClientId), FIRST_CURSOR_TEXTURE + Weapon, Local);
+	return SharedTextureOrLocal(Impl.FindDrawnPack(ClientId), FIRST_CURSOR_TEXTURE + Weapon, Local);
 }
