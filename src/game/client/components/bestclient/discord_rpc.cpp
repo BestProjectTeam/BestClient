@@ -14,6 +14,7 @@
 #include <engine/http.h>
 #include <engine/shared/config.h>
 
+#include <array>
 #include <memory>
 #include <string>
 
@@ -73,66 +74,83 @@ class CDiscord : public IDiscord
 	static constexpr char SKIN_URL_FALLBACK[] = "https://best-client-api.vercel.app/api/assemble-foot/default.png";
 
 	std::string m_SkinImageUrl;
-	std::string m_SkinImageCheckUrl;
-	bool m_SkinImageChecked = false;
+	bool m_SkinImageChecked = true;
 	bool m_SkinImageValid = false;
+	bool m_SkinImageCheckCancelled = false;
+	size_t m_SkinImageRetries = 0;
+	int64_t m_NextSkinImageCheck = 0;
 	std::shared_ptr<IHttpRequest> m_pSkinImageCheckRequest;
 
 	void StartSkinImageCheck()
 	{
-		IHttp *pHttp = Kernel()->RequestInterface<IHttp>();
+		IHttp *pHttp = Kernel() ? Kernel()->RequestInterface<IHttp>() : nullptr;
 		if(!pHttp)
+		{
+			m_SkinImageChecked = true;
 			return;
+		}
 
-		m_SkinImageCheckUrl = m_SkinImageUrl;
-		m_pSkinImageCheckRequest = HttpHead(m_SkinImageCheckUrl.c_str());
+		m_SkinImageCheckCancelled = false;
+		m_pSkinImageCheckRequest = HttpHead(m_SkinImageUrl.c_str());
 		m_pSkinImageCheckRequest->Timeout(CTimeout{1500, 3000, 500, 2});
 		m_pSkinImageCheckRequest->LogProgress(HTTPLOG::NONE);
 		m_pSkinImageCheckRequest->FailOnErrorStatus(false);
 		pHttp->Run(m_pSkinImageCheckRequest);
 	}
 
-	void ProcessSkinImageCheck()
+	void CancelSkinImageCheck()
+	{
+		if(m_pSkinImageCheckRequest && !m_SkinImageCheckCancelled)
+		{
+			m_SkinImageCheckCancelled = true;
+			if(!m_pSkinImageCheckRequest->Done())
+				m_pSkinImageCheckRequest->Abort();
+		}
+	}
+
+	void ProcessSkinImageCheck(int64_t Now)
 	{
 		if(!m_pSkinImageCheckRequest || !m_pSkinImageCheckRequest->Done())
 			return;
 
 		std::shared_ptr<IHttpRequest> pRequest = std::move(m_pSkinImageCheckRequest);
-		const bool IsCurrent = m_SkinImageCheckUrl == m_SkinImageUrl;
-		m_SkinImageCheckUrl.clear();
-		if(!IsCurrent)
+		if(m_SkinImageCheckCancelled)
 			return;
 
+		const EHttpState State = pRequest->State();
+		const int Status = State == EHttpState::DONE ? pRequest->StatusCode() : 0;
+		constexpr std::array<int, 3> aRetrySeconds = {5, 15, 60};
+		if(m_SkinImageRetries < aRetrySeconds.size() &&
+			(State == EHttpState::ERROR || Status == 429 || (Status >= 500 && Status < 600)))
+		{
+			m_NextSkinImageCheck = Now + aRetrySeconds[m_SkinImageRetries++] * time_freq();
+			return;
+		}
 		m_SkinImageChecked = true;
-		m_SkinImageValid = pRequest->State() == EHttpState::DONE &&
-				   pRequest->StatusCode() >= 200 && pRequest->StatusCode() < 300;
-		str_copy(m_Activity.assets.small_image, m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
-		m_UpdateActivity = true;
+		m_SkinImageValid = Status >= 200 && Status < 300;
+		if(m_SkinImageValid)
+			m_UpdateActivity = true;
 	}
 
 	void SetSkinImageUrl(const char *pUrl)
 	{
-		if(m_SkinImageUrl != pUrl)
-		{
-			if(m_pSkinImageCheckRequest)
-			{
-				m_pSkinImageCheckRequest->Abort();
-				m_pSkinImageCheckRequest.reset();
-			}
-			m_SkinImageUrl = pUrl;
-			m_SkinImageCheckUrl.clear();
-			m_SkinImageChecked = false;
-			m_SkinImageValid = false;
-			StartSkinImageCheck();
-		}
-
-		str_copy(m_Activity.assets.small_image, m_SkinImageChecked && m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
+		if(m_SkinImageUrl == pUrl)
+			return;
+		CancelSkinImageCheck();
+		m_SkinImageUrl = pUrl;
+		m_SkinImageChecked = m_SkinImageUrl.empty() || m_SkinImageUrl == SKIN_URL_FALLBACK;
+		m_SkinImageValid = false;
+		m_SkinImageRetries = 0;
+		m_NextSkinImageCheck = 0;
 	}
 
 	void SetSkinImage(const char *pSkinName)
 	{
 		if(!pSkinName || pSkinName[0] == '\0')
+		{
+			SetSkinImageUrl("");
 			return;
+		}
 
 		constexpr char SKIN_URL_PREFIX[] = "https://best-client-api.vercel.app/api/assemble-foot/";
 		constexpr char SKIN_URL_SUFFIX[] = ".png";
@@ -215,9 +233,7 @@ public:
 
 	void Update(bool Enabled) override
 	{
-		ProcessSkinImageCheck();
-
-		bool NeedsUpdate = m_Enabled != Enabled;
+		const bool NeedsUpdate = m_Enabled != Enabled;
 		m_Enabled = Enabled;
 
 		if(NeedsUpdate)
@@ -226,32 +242,39 @@ public:
 			InitDiscord();
 		}
 
-		if(m_pCore && m_Enabled)
+		const SActivityVisibility Visibility{
+			g_Config.m_BcDiscordRPCShowNick != 0,
+			g_Config.m_BcDiscordRPCShowMap != 0,
+		};
+		const bool CanPublish = m_pCore && m_Enabled;
+		const bool CanCheckSkin = CanPublish && m_Activity.instance && Visibility.m_ShowNick;
+		const int64_t Now = time_get();
+		if(!CanCheckSkin)
+			CancelSkinImageCheck();
+		ProcessSkinImageCheck(Now);
+		if(CanCheckSkin && !m_SkinImageChecked && !m_pSkinImageCheckRequest && Now >= m_NextSkinImageCheck)
+			StartSkinImageCheck();
+
+		if(CanPublish)
 		{
 			static constexpr const char *s_apModernLogos[] = {"modern", "modern_gold", "modern_pink", "modern_blue", "modern_purple"};
 			const char *pLogo = g_Config.m_BcDiscordRPCModernLogo ? s_apModernLogos[g_Config.m_BcDiscordRPCLogoStyle] : "bestclientlogo";
-			const SActivityVisibility Visibility{
-				g_Config.m_BcDiscordRPCShowNick != 0,
-				g_Config.m_BcDiscordRPCShowMap != 0,
-			};
 			if(m_pPublishedLogo != pLogo || (m_Activity.instance && m_ActivityVisibility != Visibility))
 				m_UpdateActivity = true;
 
-			const bool SkinImagePending = m_pSkinImageCheckRequest && m_SkinImageCheckUrl == m_SkinImageUrl;
-			if(m_UpdateActivity && !SkinImagePending && time_get() > m_LastActivityUpdate + time_freq() * 5)
+			if(m_UpdateActivity && Now > m_LastActivityUpdate + time_freq() * 5)
 			{
 				m_UpdateActivity = false;
-				m_LastActivityUpdate = time_get();
+				m_LastActivityUpdate = Now;
 				m_ActivityVisibility = Visibility;
 				m_pPublishedLogo = pLogo;
 
 				DiscordActivity Activity = m_Activity;
 				str_copy(Activity.assets.large_image, pLogo);
 				if(!Visibility.m_ShowNick)
-				{
 					Activity.assets.small_text[0] = '\0';
-					Activity.assets.small_image[0] = '\0';
-				}
+				else if(!m_SkinImageUrl.empty())
+					str_copy(Activity.assets.small_image, m_SkinImageValid ? m_SkinImageUrl.c_str() : SKIN_URL_FALLBACK);
 				if(!Visibility.m_ShowMap)
 				{
 					Activity.state[0] = '\0';
@@ -266,15 +289,7 @@ public:
 
 	void ClearGameInfo() override
 	{
-		if(m_pSkinImageCheckRequest)
-		{
-			m_pSkinImageCheckRequest->Abort();
-			m_pSkinImageCheckRequest.reset();
-		}
-		m_SkinImageUrl.clear();
-		m_SkinImageCheckUrl.clear();
-		m_SkinImageChecked = false;
-		m_SkinImageValid = false;
+		SetSkinImageUrl("");
 
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
@@ -401,6 +416,7 @@ public:
 
 	~CDiscord() override
 	{
+		CancelSkinImageCheck();
 		if(m_pCore)
 			m_pCore->destroy(m_pCore);
 	}
