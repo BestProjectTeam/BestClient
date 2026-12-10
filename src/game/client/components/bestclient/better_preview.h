@@ -12,6 +12,7 @@ namespace BestClientBetterPreview
 {
 
 void RenderEntities(IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture, const CUIRect &TextureRect, float TextureWidth);
+void RenderGunpack(IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture, const CUIRect &GridRect);
 void RenderGunpackCard(IGraphics *pGraphics, CUi *pUi, const IGraphics::CTextureHandle &Texture, const CUIRect &CardRect, const char *pName);
 
 }

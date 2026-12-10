@@ -46,6 +46,7 @@ enum
 	ASSETS_TAB_ARROW = 7,
 	ASSETS_TAB_AUDIO = 8,
 	NUMBER_OF_ASSETS_TABS = 9,
+	ASSETS_TAB_CATALOG = NUMBER_OF_ASSETS_TABS, // bestclient
 };
 
 void CMenus::LoadEntities(SCustomEntities *pEntitiesItem, void *pUser)
@@ -953,6 +954,26 @@ void CMenus::RefreshGameAssets()
 	ClearAssetList(m_vGameList, Graphics());
 	gs_aInitCustomList[ASSETS_TAB_GAME] = true;
 }
+
+void CMenus::RefreshCatalogAssetList(const char *pCategory)
+{
+	const int Tab = FavoriteAssetTabFromString(pCategory);
+	if(Tab == ASSETS_TAB_GAME)
+		RefreshGameAssets();
+	else if(Tab == ASSETS_TAB_ENTITIES)
+	{
+		for(auto &Entity : m_vEntitiesList)
+			AssetsUnloadEntitiesPreview(Entity, Graphics());
+		m_vEntitiesList.clear();
+	}
+	else if(Tab == ASSETS_TAB_EMOTICONS)
+		ClearAssetList(m_vEmoticonList, Graphics());
+	else if(Tab == ASSETS_TAB_PARTICLES)
+		ClearAssetList(m_vParticlesList, Graphics());
+	else
+		return;
+	gs_aInitCustomList[Tab] = true;
+}
 // bestclient
 
 void CMenus::ClearCustomItems(int CurTab)
@@ -1077,12 +1098,17 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 	MainView.HSplitTop(20.0f, &TabBar, &MainView);
 	// bestclient
 	const bool EditorExplore = m_AssetsEditorState.m_Open && m_AssetsEditorState.m_ExploreSide >= 0;
-	const int VisibleAssetTabs = EditorExplore ? ASSETS_TAB_AUDIO : NUMBER_OF_ASSETS_TABS;
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+	constexpr int CatalogTabs = 0;
+#else
+	constexpr int CatalogTabs = 1;
+#endif
+	const int VisibleAssetTabs = EditorExplore ? ASSETS_TAB_AUDIO : NUMBER_OF_ASSETS_TABS + CatalogTabs;
 	if(EditorExplore && s_CurCustomTab >= VisibleAssetTabs)
 		s_CurCustomTab = ASSETS_TAB_ENTITIES;
 	const float TabWidth = TabBar.w / (float)VisibleAssetTabs;
 	// bestclient
-	static CButtonContainer s_aPageTabs[NUMBER_OF_ASSETS_TABS] = {};
+	static CButtonContainer s_aPageTabs[NUMBER_OF_ASSETS_TABS + 1] = {}; // bestclient
 	const char *apTabNames[NUMBER_OF_ASSETS_TABS] = {
 		Localize("Entities"),
 		Localize("Game"),
@@ -1100,10 +1126,16 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 		CUIRect Button;
 		TabBar.VSplitLeft(TabWidth, &Button, &TabBar);
 		const int Corners = Tab == ASSETS_TAB_ENTITIES ? IGraphics::CORNER_L : (Tab == VisibleAssetTabs - 1 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE);
-		if(DoButton_MenuTab(&s_aPageTabs[Tab], apTabNames[Tab], s_CurCustomTab == Tab, &Button, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
+		const char *pName = Tab == ASSETS_TAB_CATALOG ? BcLocalize("Catalog") : apTabNames[Tab];
+		if(DoButton_MenuTab(&s_aPageTabs[Tab], pName, s_CurCustomTab == Tab, &Button, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
 		{
 			s_CurCustomTab = Tab;
 		}
+	}
+	if(s_CurCustomTab == ASSETS_TAB_CATALOG)
+	{
+		m_AssetCatalog.Render(*this, MainView);
+		return;
 	}
 	// bestclient
 

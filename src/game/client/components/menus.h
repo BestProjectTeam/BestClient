@@ -17,6 +17,7 @@
 
 #include <game/client/component.h>
 // bestclient
+#include <game/client/components/bestclient/asset_catalog.h>
 #include <game/client/components/bestclient/server_map_preview.h>
 // bestclient
 #include <game/client/components/community_icons.h>
@@ -43,6 +44,7 @@ class CDemoTeeEditor; // bestclient
 class CMenus : public CComponent
 {
 	friend class CDemoTeeEditor; // bestclient
+	friend class CAssetCatalog; // bestclient
 	static ColorRGBA ms_GuiColor;
 	static ColorRGBA ms_ColorTabbarInactiveOutgame;
 	static ColorRGBA ms_ColorTabbarActiveOutgame;
@@ -162,6 +164,7 @@ protected:
 	std::vector<SCustomCursor> m_vCursorList;
 	std::vector<SCustomArrow> m_vArrowList;
 	std::vector<SCustomAudioPack> m_vAudioPackList;
+	CAssetCatalog m_AssetCatalog; // bestclient
 
 	bool m_IsInit = false;
 
@@ -779,6 +782,7 @@ public:
 
 	void OnStateChange(int NewState, int OldState) override;
 	void OnWindowResize() override;
+	void OnUpdate() override; // bestclient
 	void OnRender() override;
 	bool OnInput(const IInput::CEvent &Event) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
@@ -1156,6 +1160,7 @@ private:
 public:
 	void CloseBestClientFun();
 	void RefreshGameAssets(); // bestclient
+	void RefreshCatalogAssetList(const char *pCategory); // bestclient
 	void SetBestClientSettingsTab(int Tab);
 	int GetBestClientSettingsTab() const;
 	void SetTClientSettingsTab(int Tab);

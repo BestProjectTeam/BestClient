@@ -2497,3 +2497,111 @@ Practice part of the map as a ghost. The ghost's movements do not move your char
 [BestClient]
 Remove punctuation
 == Убирать знаки препинания
+
+[BestClient]
+Catalog
+== Каталог
+
+[BestClient]
+Relevance
+== По совпадению
+
+[BestClient]
+Newest
+== Сначала новые
+
+[BestClient]
+Popular
+== По популярности
+
+[BestClient]
+Name A-Z
+== По названию
+
+[BestClient]
+Installed
+== Установлено
+
+[BestClient]
+Loading catalog
+== Загружается каталог
+
+[BestClient]
+Catalog incomplete. Try Refresh.
+== Каталог загружен не полностью. Нажми «Обновить».
+
+[BestClient]
+No assets found
+== Ассеты не найдены
+
+[BestClient]
+Unknown author
+== Автор неизвестен
+
+[BestClient]
+Author
+== Автор
+
+[BestClient]
+Install
+== Установить
+
+[BestClient]
+Apply
+== Применить
+
+[BestClient]
+Applied
+== Применено
+
+[BestClient]
+Retry
+== Повторить
+
+[BestClient]
+Cancel
+== Отменить
+
+[BestClient]
+Queued
+== В очереди
+
+[BestClient]
+Downloading
+== Скачивается
+
+[BestClient]
+Checking file
+== Проверяется файл
+
+[BestClient]
+Cancelled
+== Отменено
+
+[BestClient]
+Download failed
+== Не удалось скачать
+
+[BestClient]
+Invalid or incompatible PNG
+== PNG повреждён или несовместим
+
+[BestClient]
+A local file already uses this name
+== Локальный файл уже использует это имя
+
+[BestClient]
+Not installed
+== Не установлено
+
+[BestClient]
+Could not apply this asset
+== Не удалось применить ассет
+
+[BestClient]
+Emoji
+== Эмодзи
+
+[BestClient]
+All
+== Все

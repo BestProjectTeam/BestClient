@@ -2960,6 +2960,8 @@ if(CLIENT)
     components/bestclient/server_map_preview.h
     components/bestclient/vote_map_preview.cpp
     components/bestclient/vote_map_preview.h
+    components/bestclient/asset_catalog.cpp
+    components/bestclient/asset_catalog.h
     components/bestclient/menus_assets_editor.cpp
     components/bestclient/menus_bestclient.cpp
     components/bestclient/menus_games.cpp

@@ -2570,8 +2570,16 @@ void CMenus::OnShutdown()
 	m_CommunityIcons.Shutdown();
 	// bestclient
 	m_ServerMapPreview.Shutdown();
+	m_AssetCatalog.Shutdown(*this);
 	// bestclient
 }
+
+// bestclient
+void CMenus::OnUpdate()
+{
+	m_AssetCatalog.Update(*this);
+}
+// bestclient
 
 bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 {

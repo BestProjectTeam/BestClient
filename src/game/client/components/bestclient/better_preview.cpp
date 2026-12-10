@@ -65,12 +65,13 @@ void RenderEntities(IGraphics *pGraphics, const IGraphics::CTextureHandle &Textu
 	pGraphics->WrapNormal();
 }
 
-void RenderGunpackCard(IGraphics *pGraphics, CUi *pUi, const IGraphics::CTextureHandle &Texture, const CUIRect &CardRect, const char *pName)
+void RenderGunpack(IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture, const CUIRect &GridRect)
 {
-	static constexpr float Pad = 10.0f;
-	static constexpr float LabelH = 18.0f;
-	static constexpr float Gap = 6.0f;
 	static constexpr int ROWS = 3;
+	static constexpr float CellPad = 4.0f;
+	if(!Texture.IsValid() || GridRect.h <= ROWS * CellPad * 2.0f)
+		return;
+
 	struct SSlot
 	{
 		int m_Sprite;
@@ -88,21 +89,7 @@ void RenderGunpackCard(IGraphics *pGraphics, CUi *pUi, const IGraphics::CTexture
 		{SPRITE_WEAPON_NINJA_BODY, 2, 1, 2},
 	};
 
-	CUIRect Content = CardRect;
-	Content.Margin(Pad, &Content);
-
-	CUIRect LabelRect, GridRect;
-	Content.HSplitBottom(LabelH, &GridRect, &LabelRect);
-	GridRect.HSplitBottom(Gap, &GridRect, nullptr);
-
-	if(pName && pName[0] != '\0')
-		pUi->DoLabel(&LabelRect, pName, LabelRect.h - 2.0f, TEXTALIGN_MC);
-
-	if(!Texture.IsValid())
-		return;
-
 	const float CellH = GridRect.h / (float)ROWS;
-	const float CellPad = 4.0f;
 
 	pGraphics->WrapClamp();
 	pGraphics->TextureSet(Texture);
@@ -131,6 +118,17 @@ void RenderGunpackCard(IGraphics *pGraphics, CUi *pUi, const IGraphics::CTexture
 	}
 	pGraphics->QuadsEnd();
 	pGraphics->WrapNormal();
+}
+
+void RenderGunpackCard(IGraphics *pGraphics, CUi *pUi, const IGraphics::CTextureHandle &Texture, const CUIRect &CardRect, const char *pName)
+{
+	CUIRect Content, LabelRect, GridRect;
+	CardRect.Margin(10.0f, &Content);
+	Content.HSplitBottom(18.0f, &GridRect, &LabelRect);
+	GridRect.HSplitBottom(6.0f, &GridRect, nullptr);
+	if(pName && pName[0] != '\0')
+		pUi->DoLabel(&LabelRect, pName, LabelRect.h - 2.0f, TEXTALIGN_MC);
+	RenderGunpack(pGraphics, Texture, GridRect);
 }
 
 }
