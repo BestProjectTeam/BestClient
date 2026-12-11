@@ -38,7 +38,7 @@ public:
 		int m_Y = 0;
 		int m_Scale = 100;
 		int m_Eyes = 1;
-		int m_OutlineWidth = 0;
+		int m_OutlineWidth = 1;
 		bool operator==(const SPlacement &) const = default;
 	};
 

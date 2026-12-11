@@ -2189,7 +2189,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				Placement.m_X = 0;
 				Placement.m_Y = 0;
 				Placement.m_Scale = 100;
-				Placement.m_OutlineWidth = 0;
+				Placement.m_OutlineWidth = CAnimatedSkin::SPlacement{}.m_OutlineWidth;
 				Media.SetPlacement(Placement);
 			}
 			Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));
