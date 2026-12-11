@@ -1,5 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include "components/bestclient/animated_skin.h" // bestclient
+
 #include "render.h"
 
 #include "animstate.h"
@@ -405,6 +407,8 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				}
 
 				// bestclient
+				if(!OutLine && pInfo->m_AnimatedSkinTexture.IsValid())
+					DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha);
 				if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
 				{
 					BestClientDrawGlint(Graphics(), BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, pInfo->m_EnchantmentTime, Alpha, 0, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_BODY], false, pInfo->m_EnchantmentPreview);
@@ -424,7 +428,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				{
 					Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_EYES].WithAlpha(Alpha));
 				}
-				if(Pass == 1)
+				if(Pass == 1 && !pInfo->m_AnimatedSkinHideEyes) // bestclient
 				{
 					switch(Emote)
 					{
@@ -582,6 +586,11 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				GetRenderTeeBodyScale(BaseSize, RenderBodyScale);
 				Graphics()->TextureSet(OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body);
 				Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, OutLine, BodyPos.x, BodyPos.y, RenderBodyScale * BodyScale.x, RenderBodyScale * BodyScale.y);
+				if(!OutLine && pInfo->m_AnimatedSkinTexture.IsValid()) // bestclient
+				{
+					DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha);
+					Graphics()->SetColor(pInfo->m_ColorBody.WithAlpha(Alpha));
+				} // bestclient
 				if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
 				{
 					BestClientDrawGlint(Graphics(), BodyPos, BodyScale * (64.0f * RenderBodyScale), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, pInfo->m_EnchantmentTime, Alpha, 0, nullptr, false, pInfo->m_EnchantmentPreview);
@@ -590,7 +599,7 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				// bestclient
 
 				// draw eyes
-				if(Pass == 1)
+				if(Pass == 1 && !pInfo->m_AnimatedSkinHideEyes) // bestclient
 				{
 					int QuadOffset = 2;
 					int EyeQuadOffset = 0;

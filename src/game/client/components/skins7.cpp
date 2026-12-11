@@ -1,5 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include <game/client/components/bestclient/animated_skin.h> // bestclient
+
 #include "skins7.h"
 
 #include "menus.h"
@@ -24,6 +26,8 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
+#include <generated/client_data7.h> // bestclient
+
 #include <algorithm>
 
 const char *const CSkins7::ms_apSkinPartNames[protocol7::NUM_SKINPARTS] = {"body", "marking", "decoration", "hands", "feet", "eyes"};
@@ -47,6 +51,7 @@ void CSkins7::CSkinPart::ApplyTo(CTeeRenderInfo::CSixup &SixupRenderInfo) const
 	if(m_Type == protocol7::SKINPART_BODY)
 	{
 		SixupRenderInfo.m_BloodColor = m_BloodColor;
+		SixupRenderInfo.m_pAnimatedSkinMask = m_pAnimatedSkinMask; // bestclient
 	}
 }
 
@@ -177,6 +182,13 @@ bool CSkins7::LoadSkinPart(int PartType, const char *pName, int DirType)
 	str_copy(Part.m_aName, pName, std::min(PartNameSize + 1, sizeof(Part.m_aName)));
 	Part.m_OriginalTexture = Graphics()->LoadTextureRaw(Info, 0, aFilename);
 	Part.m_BloodColor = DetermineBloodColor(Part.m_Type, Info);
+	if(PartType == protocol7::SKINPART_BODY) // bestclient
+	{
+		const auto &BodySprite = client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_BODY];
+		const int CellW = Info.m_Width / BodySprite.m_pSet->m_Gridx;
+		const int CellH = Info.m_Height / BodySprite.m_pSet->m_Gridy;
+		Part.m_pAnimatedSkinMask = MakeAnimatedSkinMask(Info, BodySprite.m_X * CellW, BodySprite.m_Y * CellH, BodySprite.m_W * CellW, BodySprite.m_H * CellH);
+	} // bestclient
 	ConvertToGrayscale(Info);
 	Part.m_ColorableTexture = Graphics()->LoadTextureRawMove(Info, 0, aFilename);
 

@@ -43,6 +43,7 @@ public:
 		IGraphics::CTextureHandle m_OriginalTexture;
 		IGraphics::CTextureHandle m_ColorableTexture;
 		ColorRGBA m_BloodColor;
+		std::shared_ptr<const SAnimatedSkinMask> m_pAnimatedSkinMask; // bestclient
 
 		void ApplyTo(CTeeRenderInfo::CSixup &SixupRenderInfo) const;
 

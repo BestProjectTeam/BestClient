@@ -1,6 +1,8 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 
+#include <game/client/components/bestclient/animated_skin.h> // bestclient
+
 #include "skins.h"
 
 #include <base/dbg.h>
@@ -339,6 +341,8 @@ bool CSkins::LoadSkinData(const char *pName, CSkinLoadData &Data) const
 
 	const size_t BodyWidth = g_pData->m_aSprites[SPRITE_TEE_BODY].m_W * (Data.m_Info.m_Width / (size_t)DivX);
 	const size_t BodyHeight = g_pData->m_aSprites[SPRITE_TEE_BODY].m_H * (Data.m_Info.m_Height / (size_t)DivY);
+	const auto &BodySprite = g_pData->m_aSprites[SPRITE_TEE_BODY]; // bestclient
+	Data.m_pAnimatedSkinMask = MakeAnimatedSkinMask(Data.m_Info, BodySprite.m_X * (Data.m_Info.m_Width / DivX), BodySprite.m_Y * (Data.m_Info.m_Height / DivY), BodyWidth, BodyHeight); // bestclient
 	if(BodyWidth > Data.m_Info.m_Width || BodyHeight > Data.m_Info.m_Height)
 	{
 		log_error("skins", "Skin size unsupported (w=%" PRIzu ", h=%" PRIzu "): %s", Data.m_Info.m_Width, Data.m_Info.m_Height, pName);
@@ -452,6 +456,7 @@ bool CSkins::LoadSkinData(const char *pName, CSkinLoadData &Data) const
 void CSkins::LoadSkinFinish(CSkinContainer *pSkinContainer, const CSkinLoadData &Data)
 {
 	CSkin Skin{pSkinContainer->Name()};
+	Skin.m_pAnimatedSkinMask = Data.m_pAnimatedSkinMask; // bestclient
 
 	// people load the jankiest skins, so we ignore empty sprites
 	Skin.m_OriginalSkin.m_Body = Graphics()->LoadSpriteTexture(Data.m_Info, std::nullopt, &g_pData->m_aSprites[SPRITE_TEE_BODY]);

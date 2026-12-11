@@ -6,6 +6,10 @@
 #include <engine/graphics.h>
 #include <engine/shared/protocol.h>
 
+#include <memory>
+
+struct SAnimatedSkinMask; // bestclient
+
 // do this better and nicer
 class CSkin
 {
@@ -32,6 +36,7 @@ public:
 
 	CSkinTextures m_OriginalSkin;
 	CSkinTextures m_ColorableSkin;
+	std::shared_ptr<const SAnimatedSkinMask> m_pAnimatedSkinMask; // bestclient
 	ColorRGBA m_BloodColor;
 
 	class CSkinMetricVariableInt

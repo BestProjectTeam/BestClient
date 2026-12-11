@@ -2637,3 +2637,51 @@ In map
 [BestClient]
 Could not add this image
 == Не удалось добавить изображение
+
+Animated Skin
+== Анимированный скин
+
+Open media folder
+== Открыть папку с медиа
+
+Refresh media list
+== Обновить список файлов
+
+Select a media file
+== Выбрать файл
+
+Add a file to the folder and select it.
+== Добавь файл в папку и выбери его.
+
+This format is unavailable in this build.
+== Этот формат недоступен в этой сборке.
+
+Cannot open media. Check the file, format and size.
+== Не удалось открыть медиа. Проверь файл, формат и размер.
+
+Cannot open media folder.
+== Не удалось открыть папку с медиа.
+
+Image ready
+== Изображение готово
+
+Playing silently
+== Воспроизводится без звука
+
+Loading media...
+== Загрузка медиа…
+
+Horizontal offset
+== Смещение по горизонтали
+
+Vertical offset
+== Смещение по вертикали
+
+Media scale
+== Масштаб медиа
+
+Show eyes
+== Показывать глаза
+
+Reset placement
+== Сбросить положение

@@ -520,6 +520,7 @@ bool CBestClient::SetChatMutePart(const char *pPart, bool Muted)
 void CBestClient::OnInit()
 {
 	m_MenuMediaBackground.Init(Graphics(), Storage());
+	m_AnimatedSkin.Init(Graphics(), Storage());
 	BestClientApplyMenuFont(TextRender());
 	BestClientUiTheme::LoadFile(Storage());
 }
@@ -634,6 +635,7 @@ void CBestClient::OnStateChange(int NewState, int OldState)
 void CBestClient::OnUpdate()
 {
 	m_SharedGunpacks.OnUpdate(*GameClient());
+	m_AnimatedSkin.Update();
 	UpdateFindHours();
 	m_Changelog.Update();
 
@@ -663,6 +665,7 @@ void CBestClient::OnUpdate()
 void CBestClient::OnShutdown()
 {
 	m_SharedGunpacks.OnShutdown(*GameClient());
+	m_AnimatedSkin.Shutdown();
 	m_Changelog.Shutdown();
 	ResetFindHours();
 	m_MenuMediaBackground.Shutdown();

@@ -16,6 +16,7 @@
 #include <cstdlib>
 
 #include <game/client/bc_menu_badges.h>
+#include <game/client/animstate.h>
 #include <game/client/bc_ui_animations.h>
 #include <game/client/components/bestclient/fast_actions.h>
 #include <game/client/components/bestclient/gradient.h>
@@ -877,6 +878,8 @@ void CMenus::RenderSettingsBestClient(CUIRect MainView)
 
 namespace
 {
+	constexpr float ANIMATED_SKIN_SETTINGS_HEIGHT = 24.0f + 5.0f + 110.0f + 22.0f + 4.0f * 20.0f;
+
 	struct SQolSettingsPopup
 	{
 		using FRender = void (*)(CMenus *pMenus, CUIRect View);
@@ -931,6 +934,113 @@ namespace
 			BestClientSettingsSearch::DrawItemHighlight(pSettingId, &Gear);
 		}
 	};
+}
+
+void CMenus::RenderAnimatedSkinSettings(CUIRect View)
+{
+	auto &Media = GameClient()->m_BestClient.AnimatedSkin();
+	CUIRect Row, Preview, Refresh, Folder;
+	View.HSplitTop(24.0f, &Row, &View);
+	Row.VSplitRight(24.0f, &Row, &Folder);
+	Row.VSplitRight(4.0f, &Row, nullptr);
+	Row.VSplitRight(24.0f, &Row, &Refresh);
+	Row.VSplitRight(4.0f, &Row, nullptr);
+	static CButtonContainer s_Folder, s_Refresh;
+	static bool s_FolderError = false;
+	if(Ui()->DoButton_FontIcon(&s_Folder, FontIcon::FOLDER, 0, &Folder, BUTTONFLAG_LEFT))
+		s_FolderError = !Media.OpenFolder(*Client());
+	Ui()->DoToolTip(&s_Folder, &Folder, BcLocalize("Open media folder"));
+	if(Ui()->DoButton_FontIcon(&s_Refresh, FontIcon::ARROW_ROTATE_RIGHT, 0, &Refresh, BUTTONFLAG_LEFT))
+	{
+		s_FolderError = false;
+		Media.RefreshFiles();
+	}
+	Ui()->DoToolTip(&s_Refresh, &Refresh, BcLocalize("Refresh media list"));
+
+	const auto &vFiles = Media.Files();
+	std::vector<const char *> vpFiles;
+	vpFiles.reserve(vFiles.size() + 1);
+	vpFiles.push_back(BcLocalize("Select a media file"));
+	int Selected = g_Config.m_BcAnimatedSkinFile[0] ? -1 : 0;
+	for(const auto &Filename : vFiles)
+	{
+		if(Filename == g_Config.m_BcAnimatedSkinFile)
+			Selected = static_cast<int>(vpFiles.size());
+		vpFiles.push_back(Filename.c_str());
+	}
+	static CUi::SDropDownState s_MediaList;
+	static CScrollRegion s_MediaScroll;
+	s_MediaList.m_SelectionPopupContext.m_pScrollRegion = &s_MediaScroll;
+	BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcAnimatedSkinFile, &Row);
+	const int Choice = Ui()->DoDropDown(&Row, Selected, vpFiles.data(), vpFiles.size(), s_MediaList);
+	if(Choice != Selected && Choice >= 0 && Choice < static_cast<int>(vpFiles.size()))
+		str_copy(g_Config.m_BcAnimatedSkinFile, Choice == 0 ? "" : vpFiles[Choice]);
+	View.HSplitTop(5.0f, nullptr, &View);
+	View.HSplitTop(110.0f, &Preview, &View);
+	Preview.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, 5.0f);
+
+	CTeeRenderInfo Tee;
+	const int MainId = GameClient()->m_aLocalIds[0];
+	if(Client()->State() == IClient::STATE_ONLINE && in_range(MainId, MAX_CLIENTS - 1) && GameClient()->m_aClients[MainId].m_Active)
+		Tee = GameClient()->m_aClients[MainId].m_RenderInfo;
+	else
+	{
+		Tee.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
+		Tee.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+	}
+	Tee.m_Size = 86.0f;
+	static char s_DragId;
+	static vec2 s_DragStart;
+	static CAnimatedSkin::SPlacement s_StartPlacement;
+	const auto *pIdle = CAnimState::GetIdle();
+	auto Placement = Media.Placement();
+	if(Choice != Selected && Ui()->CheckActiveItem(&s_DragId))
+		Ui()->SetActiveItem(nullptr);
+	const bool HasMedia = CAnimatedSkin::Available(g_Config.m_BcAnimatedSkinFile);
+	if(HasMedia && !Ui()->IsPopupOpen(&s_MediaList.m_SelectionPopupContext))
+	{
+		const bool WasDragging = Ui()->ActiveItem() == &s_DragId;
+		const bool Released = Ui()->DoButtonLogic(&s_DragId, 0, &Preview, BUTTONFLAG_LEFT) != 0;
+		const bool Dragging = Ui()->ActiveItem() == &s_DragId;
+		if(Dragging && !WasDragging)
+		{
+			s_DragStart = Ui()->MousePos();
+			s_StartPlacement = Placement;
+		}
+		if(Dragging || (WasDragging && Released))
+		{
+			const bool Sixup = Tee.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid();
+			const float BodySide = Tee.m_Size * (g_Config.m_TcTinyTees ? 0.7f * g_Config.m_TcTinyTeeSize / 100.0f : 1.0f) * (!Sixup && g_Config.m_ClFatSkins ? 1.3f : 1.0f);
+			const auto Delta = (Ui()->MousePos() - s_DragStart) * (100.0f / BodySide);
+			Placement.m_X = std::clamp(s_StartPlacement.m_X + round_to_int(Delta.x), -100, 100);
+			Placement.m_Y = std::clamp(s_StartPlacement.m_Y + round_to_int(Delta.y), -100, 100);
+		}
+	}
+
+	View.HSplitTop(22.0f, &Row, &View);
+	Ui()->DoLabel(&Row, BcLocalize(s_FolderError ? "Cannot open media folder." : Media.Status()), 10.0f, TEXTALIGN_MC);
+	View.HSplitTop(20.0f, &Row, &View);
+	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_X, &Row);
+	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_X, &Placement.m_X, &Row, BcLocalize("Horizontal offset"), -100, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+	View.HSplitTop(20.0f, &Row, &View);
+	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_Y, &Row);
+	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_Y, &Placement.m_Y, &Row, BcLocalize("Vertical offset"), -100, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+	View.HSplitTop(20.0f, &Row, &View);
+	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_SCALE, &Row);
+	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_SCALE, &Placement.m_Scale, &Row, BcLocalize("Media scale"), 10, 300, &CUi::ms_LinearScrollbarScale, 0, "%");
+	View.HSplitTop(20.0f, &Row, &View);
+	DoButton_CheckBoxAutoVMarginAndSet(&BestClientSettingsSearch::ANIMATED_SKIN_EYES, BcLocalize("Show eyes"), &Placement.m_Eyes, &Row, 20.0f);
+	Media.SetPlacement(Placement);
+	if(Ui()->IsClipped())
+	{
+		const CUIRect *pClip = Ui()->ClipArea();
+		if(Preview.y + Preview.h <= pClip->y || Preview.y >= pClip->y + pClip->h)
+			return;
+	}
+	Media.Attach(Tee, true);
+	vec2 Offset;
+	CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Tee, Offset);
+	RenderTools()->RenderTee(pIdle, &Tee, EMOTE_NORMAL, vec2(1.0f, 0.0f), Preview.Center() + Offset, 1.0f, true);
 }
 
 void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
@@ -2052,6 +2162,55 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	CUIRect RightColumn = RightView;
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
+
+	{
+		CUIRect Block, Row;
+		const bool Enabled = g_Config.m_BcAnimatedSkin != 0;
+		const float ExpandedHeight = Enabled ? MarginSmall + ANIMATED_SKIN_SETTINGS_HEIGHT : 0.0f;
+		RightColumn.HSplitTop(2.0f * LineSize + MarginSmall + ExpandedHeight, &Block, &RightColumn);
+		CUIRect Background{Block.x - BlockPadding * 0.5f, Block.y - BlockPadding * 0.5f, Block.w + BlockPadding, Block.h + BlockPadding};
+		BestClientUiTheme::DrawUiBlock(&Background, IGraphics::CORNER_ALL, 10.0f);
+		BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcAnimatedSkin, &Background);
+
+		auto &Media = GameClient()->m_BestClient.AnimatedSkin();
+		Block.HSplitTop(LineSize, &Label, &Block);
+		if(Enabled)
+		{
+			CUIRect Reset;
+			Label.VSplitRight(LineSize, &Label, &Reset);
+			Label.VSplitRight(MarginSmall, &Label, nullptr);
+			static CButtonContainer s_ResetPlacement;
+			if(Ui()->DoButton_FontIcon(&s_ResetPlacement, FontIcon::ARROW_ROTATE_LEFT, 0, &Reset, BUTTONFLAG_LEFT))
+			{
+				auto Placement = Media.Placement();
+				Placement.m_X = 0;
+				Placement.m_Y = 0;
+				Placement.m_Scale = 100;
+				Media.SetPlacement(Placement);
+			}
+			Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));
+		}
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+		Ui()->DoLabel(&Label, BcLocalize("Animated Skin"), HeadlineFontSize, TEXTALIGN_ML);
+		Block.HSplitTop(MarginSmall, nullptr, &Block);
+		Block.HSplitTop(LineSize, &Row, &Block);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAnimatedSkin, BcLocalize("Enable"), &g_Config.m_BcAnimatedSkin, &Row, LineSize);
+
+		static bool s_FilesListed = false;
+		if(!g_Config.m_BcAnimatedSkin)
+			s_FilesListed = false;
+		else if(Enabled)
+		{
+			if(!s_FilesListed)
+			{
+				Media.RefreshFiles(false);
+				s_FilesListed = true;
+			}
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			RenderAnimatedSkinSettings(Block);
+		}
+	}
+	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
 	{
 		static int s_Profile = 0;

@@ -1193,6 +1193,8 @@ void CPlayers::RenderPlayer(
 	}
 
 	RenderInfo.m_EnchantmentTime = SkinGlintTime; // bestclient
+	if(ClientId >= 0 && ClientId == GameClient()->m_aLocalIds[0] && !RenderGhost && Client()->State() == IClient::STATE_ONLINE) // bestclient
+		GameClient()->m_BestClient.AnimatedSkin().Attach(RenderInfo); // bestclient
 	RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, Position, Alpha, Local, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // bestclient
 
 	// bestclient

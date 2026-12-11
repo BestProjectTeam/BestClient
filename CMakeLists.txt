@@ -2961,6 +2961,8 @@ if(CLIENT)
     components/bestclient/vote_map_preview.cpp
     components/bestclient/vote_map_preview.h
     components/bestclient/asset_catalog.cpp
+    components/bestclient/animated_skin.cpp
+    components/bestclient/animated_skin.h
     components/bestclient/asset_catalog.h
     components/bestclient/menus_assets_editor.cpp
     components/bestclient/menus_bestclient.cpp

@@ -14,6 +14,7 @@
 #include "changelog.h"
 #include "menu_media_background.h"
 #include "shared_gunpacks.h"
+#include "animated_skin.h"
 
 #include <memory>
 #include <string>
@@ -48,6 +49,7 @@ class CBestClient : public CComponent
 	CMenuMediaBackground m_MenuMediaBackground;
 	CChangelog m_Changelog;
 	CSharedGunpacks m_SharedGunpacks;
+	CAnimatedSkin m_AnimatedSkin;
 	std::vector<std::string> m_vChatMuteParts;
 	bool m_GoresHeavyWeapon = false;
 	bool m_AbsoluteMenuCursor = false;
@@ -97,6 +99,7 @@ public:
 	void OnGunpackLoaded(const char *pPath);
 	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
 	CSharedGunpacks::SHookTextures HookTextures(int ClientId);
+	CAnimatedSkin &AnimatedSkin() { return m_AnimatedSkin; }
 	IGraphics::CTextureHandle SpectatedCursorTexture(int ClientId, int Weapon);
 
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);

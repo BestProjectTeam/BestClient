@@ -35,6 +35,7 @@ private:
 		CImageInfo m_InfoGrayscale;
 		CSkin::CSkinMetrics m_Metrics;
 		ColorRGBA m_BloodColor;
+		std::shared_ptr<const SAnimatedSkinMask> m_pAnimatedSkinMask; // bestclient
 	};
 
 	/**

@@ -84,6 +84,9 @@ public:
 		m_EnchantmentTime = -1.0f; // bestclient
 		m_EnchantmentPreview = false; // bestclient
 		m_FeetFlipped = false;
+		m_pAnimatedSkinMask.reset(); // bestclient
+		m_AnimatedSkinTexture.Invalidate();
+		m_AnimatedSkinHideEyes = false; // bestclient
 
 		for(auto &Sixup : m_aSixup)
 			Sixup.Reset();
@@ -95,6 +98,7 @@ public:
 		m_ColorableRenderSkin = pSkin->m_ColorableSkin;
 		m_BloodColor = pSkin->m_BloodColor;
 		m_SkinMetrics = pSkin->m_Metrics;
+		m_pAnimatedSkinMask = pSkin->m_pAnimatedSkinMask; // bestclient
 	}
 
 	void ApplySkin(const CTeeRenderInfo &TeeRenderInfo)
@@ -103,6 +107,7 @@ public:
 		m_ColorableRenderSkin = TeeRenderInfo.m_ColorableRenderSkin;
 		m_BloodColor = TeeRenderInfo.m_BloodColor;
 		m_SkinMetrics = TeeRenderInfo.m_SkinMetrics;
+		m_pAnimatedSkinMask = TeeRenderInfo.m_pAnimatedSkinMask; // bestclient
 	}
 
 	void ApplyColors(bool CustomColoredSkin, int ColorBody, int ColorFeet)
@@ -136,6 +141,9 @@ public:
 	float m_EnchantmentTime; // bestclient
 	bool m_EnchantmentPreview; // bestclient
 	bool m_FeetFlipped;
+	std::shared_ptr<const SAnimatedSkinMask> m_pAnimatedSkinMask; // bestclient
+	IGraphics::CTextureHandle m_AnimatedSkinTexture;
+	bool m_AnimatedSkinHideEyes; // bestclient
 
 	bool Valid() const
 	{
@@ -162,6 +170,7 @@ public:
 			m_BotTexture.Invalidate();
 			m_HatSpriteIndex = 0;
 			m_BotColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
+			m_pAnimatedSkinMask.reset(); // bestclient
 		}
 
 		IGraphics::CTextureHandle m_aOriginalTextures[protocol7::NUM_SKINPARTS];
@@ -173,6 +182,7 @@ public:
 		IGraphics::CTextureHandle m_BotTexture;
 		int m_HatSpriteIndex;
 		ColorRGBA m_BotColor;
+		std::shared_ptr<const SAnimatedSkinMask> m_pAnimatedSkinMask; // bestclient
 
 		const IGraphics::CTextureHandle &PartTexture(int Part) const
 		{

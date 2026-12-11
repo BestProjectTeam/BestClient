@@ -1020,6 +1020,7 @@ private:
 	// found in components/bestclient/menus_bestclient.cpp // bestclient
 	void RenderSettingsBestClient(CUIRect MainView);
 	void RenderSettingsBestClientVisuals(CUIRect MainView);
+	void RenderAnimatedSkinSettings(CUIRect View); // bestclient
 	void RenderSettingsBestClientGameplay(CUIRect MainView);
 	void RenderSettingsBestClientOthers(CUIRect MainView);
 	// bestclient
