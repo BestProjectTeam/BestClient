@@ -342,7 +342,7 @@ bool CSkins::LoadSkinData(const char *pName, CSkinLoadData &Data) const
 	const size_t BodyWidth = g_pData->m_aSprites[SPRITE_TEE_BODY].m_W * (Data.m_Info.m_Width / (size_t)DivX);
 	const size_t BodyHeight = g_pData->m_aSprites[SPRITE_TEE_BODY].m_H * (Data.m_Info.m_Height / (size_t)DivY);
 	const auto &BodySprite = g_pData->m_aSprites[SPRITE_TEE_BODY]; // bestclient
-	Data.m_pAnimatedSkinMask = MakeAnimatedSkinMask(Data.m_Info, BodySprite.m_X * (Data.m_Info.m_Width / DivX), BodySprite.m_Y * (Data.m_Info.m_Height / DivY), BodyWidth, BodyHeight); // bestclient
+	Data.m_pAnimatedSkinMask = MakeAnimatedSkinMask(Data.m_Info, BodySprite.m_X * (Data.m_Info.m_Width / DivX), BodySprite.m_Y * (Data.m_Info.m_Height / DivY), BodyWidth, BodyHeight, true); // bestclient
 	if(BodyWidth > Data.m_Info.m_Width || BodyHeight > Data.m_Info.m_Height)
 	{
 		log_error("skins", "Skin size unsupported (w=%" PRIzu ", h=%" PRIzu "): %s", Data.m_Info.m_Width, Data.m_Info.m_Height, pName);

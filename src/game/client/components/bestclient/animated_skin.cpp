@@ -358,7 +358,7 @@ namespace
 #endif
 }
 
-std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height)
+std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height, bool PreserveBodyEdge)
 {
 	using TMask = SAnimatedSkinMask;
 	if(Image.m_Format != CImageInfo::FORMAT_RGBA || !Image.m_pData || X < 0 || Y < 0 || Width <= 0 || Height <= 0 ||
@@ -372,6 +372,24 @@ std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &
 			const size_t SourceY = Y + (2 * y + 1) * Height / (2 * TMask::SIDE);
 			pMask->m_aAlpha[y * TMask::SIDE + x] = Image.m_pData[(SourceY * Image.m_Width + SourceX) * 4 + 3];
 		}
+	if(PreserveBodyEdge)
+	{
+		const auto aBodyAlpha = pMask->m_aAlpha;
+		constexpr int Edge = 3;
+		constexpr int Diagonal = 2;
+		constexpr int Side = TMask::SIDE;
+		pMask->m_aAlpha.fill(0);
+		for(int y = Edge; y < Side - Edge; ++y)
+			for(int x = Edge; x < Side - Edge; ++x)
+			{
+				const int i = y * Side + x;
+				if(aBodyAlpha[i] != 0)
+					pMask->m_aAlpha[i] = std::min({aBodyAlpha[i], aBodyAlpha[i - Edge], aBodyAlpha[i + Edge],
+						aBodyAlpha[i - Edge * Side], aBodyAlpha[i + Edge * Side],
+						aBodyAlpha[i - Diagonal * Side - Diagonal], aBodyAlpha[i - Diagonal * Side + Diagonal],
+						aBodyAlpha[i + Diagonal * Side - Diagonal], aBodyAlpha[i + Diagonal * Side + Diagonal]});
+			}
+	}
 	return pMask;
 }
 

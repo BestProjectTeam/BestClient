@@ -26,7 +26,7 @@ struct SAnimatedSkinMask
 	std::array<uint8_t, SIDE * SIDE> m_aAlpha{};
 };
 
-std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height);
+std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height, bool PreserveBodyEdge = false);
 void DrawAnimatedSkin(IGraphics &Graphics, IGraphics::CTextureHandle Texture, vec2 Center, vec2 Size, float Angle, float Alpha);
 
 class CAnimatedSkin

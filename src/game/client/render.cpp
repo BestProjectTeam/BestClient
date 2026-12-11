@@ -393,6 +393,8 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				// draw body (in front of marking)
 				if(!OutLine)
 				{
+					if(pInfo->m_AnimatedSkinTexture.IsValid()) // bestclient
+						DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha); // bestclient
 					Graphics()->TextureSet(BodyTexture);
 					Graphics()->QuadsBegin();
 					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle); // bestclient
@@ -407,8 +409,6 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				}
 
 				// bestclient
-				if(!OutLine && pInfo->m_AnimatedSkinTexture.IsValid())
-					DrawAnimatedSkin(*Graphics(), pInfo->m_AnimatedSkinTexture, BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, Alpha);
 				if(!OutLine && pInfo->m_EnchantmentTime >= 0.0f)
 				{
 					BestClientDrawGlint(Graphics(), BodyPos, vec2(BodyItem.m_Width, BodyItem.m_Height), pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle, pInfo->m_EnchantmentTime, Alpha, 0, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_TEE_BODY], false, pInfo->m_EnchantmentPreview);
