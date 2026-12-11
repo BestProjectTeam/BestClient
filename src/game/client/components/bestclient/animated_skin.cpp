@@ -83,6 +83,31 @@ namespace
 		}
 	}
 
+	SAnimatedSkinMask InsetMask(const SAnimatedSkinMask &Source, int WidthPercent)
+	{
+		constexpr int Side = SAnimatedSkinMask::SIDE;
+		const int Radius = round_to_int(Side * static_cast<float>(WidthPercent) / 100.0f);
+		if(Radius <= 0)
+			return Source;
+
+		SAnimatedSkinMask Horizontal, Result;
+		for(int y = 0; y < Side; ++y)
+		{
+			const auto *pRow = Source.m_aAlpha.data() + y * Side;
+			for(int x = Radius; x < Side - Radius; ++x)
+				Horizontal.m_aAlpha[y * Side + x] = *std::min_element(pRow + x - Radius, pRow + x + Radius + 1);
+		}
+		for(int y = Radius; y < Side - Radius; ++y)
+			for(int x = Radius; x < Side - Radius; ++x)
+			{
+				uint8_t Alpha = Horizontal.m_aAlpha[y * Side + x];
+				for(int Dy = -Radius; Alpha != 0 && Dy <= Radius; ++Dy)
+					Alpha = std::min(Alpha, Horizontal.m_aAlpha[(y + Dy) * Side + x]);
+				Result.m_aAlpha[y * Side + x] = Alpha;
+			}
+		return Result;
+	}
+
 	bool DecodePng(const std::vector<uint8_t> &vBytes, CImageInfo &Image)
 	{
 		constexpr uint8_t aPng[] = {137, 'P', 'N', 'G', 13, 10, 26, 10};
@@ -358,7 +383,7 @@ namespace
 #endif
 }
 
-std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height, bool PreserveBodyEdge)
+std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height)
 {
 	using TMask = SAnimatedSkinMask;
 	if(Image.m_Format != CImageInfo::FORMAT_RGBA || !Image.m_pData || X < 0 || Y < 0 || Width <= 0 || Height <= 0 ||
@@ -372,24 +397,6 @@ std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &
 			const size_t SourceY = Y + (2 * y + 1) * Height / (2 * TMask::SIDE);
 			pMask->m_aAlpha[y * TMask::SIDE + x] = Image.m_pData[(SourceY * Image.m_Width + SourceX) * 4 + 3];
 		}
-	if(PreserveBodyEdge)
-	{
-		const auto aBodyAlpha = pMask->m_aAlpha;
-		constexpr int Edge = 3;
-		constexpr int Diagonal = 2;
-		constexpr int Side = TMask::SIDE;
-		pMask->m_aAlpha.fill(0);
-		for(int y = Edge; y < Side - Edge; ++y)
-			for(int x = Edge; x < Side - Edge; ++x)
-			{
-				const int i = y * Side + x;
-				if(aBodyAlpha[i] != 0)
-					pMask->m_aAlpha[i] = std::min({aBodyAlpha[i], aBodyAlpha[i - Edge], aBodyAlpha[i + Edge],
-						aBodyAlpha[i - Edge * Side], aBodyAlpha[i + Edge * Side],
-						aBodyAlpha[i - Diagonal * Side - Diagonal], aBodyAlpha[i - Diagonal * Side + Diagonal],
-						aBodyAlpha[i + Diagonal * Side - Diagonal], aBodyAlpha[i + Diagonal * Side + Diagonal]});
-			}
-	}
 	return pMask;
 }
 
@@ -504,13 +511,15 @@ void CAnimatedSkin::LoadPlacements()
 	{
 		const auto &Entry = pRoot->u.object.values[i];
 		const auto &Value = *Entry.value;
-		if(!ValidFilename(Entry.name) || Value.type != json_array || Value.u.array.length != 4)
+		if(!ValidFilename(Entry.name) || Value.type != json_array || (Value.u.array.length != 4 && Value.u.array.length != 5))
 			continue;
 		auto Read = [&](unsigned Index, int Low, int High, int Default) {
+			if(Index >= Value.u.array.length)
+				return Default;
 			const json_value *pValue = Value.u.array.values[Index];
 			return pValue->type == json_integer ? static_cast<int>(std::clamp<int64_t>(pValue->u.integer, Low, High)) : Default;
 		};
-		m_Placements[Entry.name] = {Read(0, -100, 100, 0), Read(1, -100, 100, 0), Read(2, 10, 300, 100), Read(3, 0, 1, 1)};
+		m_Placements[Entry.name] = {Read(0, -100, 100, 0), Read(1, -100, 100, 0), Read(2, 10, 300, 100), Read(3, 0, 1, 1), Read(4, 0, MAX_OUTLINE_WIDTH, 0)};
 	}
 	json_value_free(pRoot);
 }
@@ -527,6 +536,8 @@ void CAnimatedSkin::SavePlacements()
 		Writer.WriteIntValue(Placement.m_Y);
 		Writer.WriteIntValue(Placement.m_Scale);
 		Writer.WriteIntValue(Placement.m_Eyes);
+		if(Placement.m_OutlineWidth != 0)
+			Writer.WriteIntValue(Placement.m_OutlineWidth);
 		Writer.EndArray();
 	}
 	Writer.EndObject();
@@ -769,6 +780,9 @@ void CAnimatedSkin::Attach(CTeeRenderInfo &Info, bool Preview)
 		Composed.AllocateFillZero();
 		if(!Composed.m_pData)
 			return;
+		if(Placement.m_OutlineWidth != 0 && (pMask != Slot.m_pMask || Placement.m_OutlineWidth != Slot.m_Placement.m_OutlineWidth))
+			Slot.m_InsetMask = InsetMask(*pMask, Placement.m_OutlineWidth);
+		const auto &aMaskAlpha = Placement.m_OutlineWidth != 0 ? Slot.m_InsetMask.m_aAlpha : pMask->m_aAlpha;
 		const float Scale = Side * (Placement.m_Scale / 100.0f) / static_cast<float>(std::max(Image.m_Width, Image.m_Height));
 		const float Inverse = 1.0f / Scale;
 		const float Left = Side * (0.5f + Placement.m_X / 100.0f) - Scale * Image.m_Width * 0.5f;
@@ -785,12 +799,12 @@ void CAnimatedSkin::Attach(CTeeRenderInfo &Info, bool Preview)
 			{
 				const int SourceX = aSourceX[x];
 				const int Offset = y * Side + x;
-				if(SourceX < 0 || static_cast<size_t>(SourceX) >= Image.m_Width || pMask->m_aAlpha[Offset] == 0)
+				if(SourceX < 0 || static_cast<size_t>(SourceX) >= Image.m_Width || aMaskAlpha[Offset] == 0)
 					continue;
 				const auto *pPixel = Image.m_pData + 4 * (SourceY * Image.m_Width + SourceX);
 				uint8_t *pDest = Composed.m_pData + 4 * Offset;
 				std::memcpy(pDest, pPixel, 3);
-				pDest[3] = (pPixel[3] * pMask->m_aAlpha[Offset] + 127) / 255;
+				pDest[3] = (pPixel[3] * aMaskAlpha[Offset] + 127) / 255;
 			}
 		}
 		if(Slot.m_Texture.IsValid())

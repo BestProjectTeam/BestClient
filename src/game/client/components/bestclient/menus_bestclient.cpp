@@ -878,7 +878,7 @@ void CMenus::RenderSettingsBestClient(CUIRect MainView)
 
 namespace
 {
-	constexpr float ANIMATED_SKIN_SETTINGS_HEIGHT = 24.0f + 5.0f + 110.0f + 22.0f + 4.0f * 20.0f;
+	constexpr float ANIMATED_SKIN_SETTINGS_HEIGHT = 24.0f + 5.0f + 110.0f + 22.0f + 5.0f * 20.0f;
 
 	struct SQolSettingsPopup
 	{
@@ -1028,6 +1028,9 @@ void CMenus::RenderAnimatedSkinSettings(CUIRect View)
 	View.HSplitTop(20.0f, &Row, &View);
 	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_SCALE, &Row);
 	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_SCALE, &Placement.m_Scale, &Row, BcLocalize("Media scale"), 10, 300, &CUi::ms_LinearScrollbarScale, 0, "%");
+	View.HSplitTop(20.0f, &Row, &View);
+	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_OUTLINE, &Row);
+	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_OUTLINE, &Placement.m_OutlineWidth, &Row, BcLocalize("Outline width"), 0, CAnimatedSkin::MAX_OUTLINE_WIDTH, &CUi::ms_LinearScrollbarScale, 0, "%");
 	View.HSplitTop(20.0f, &Row, &View);
 	DoButton_CheckBoxAutoVMarginAndSet(&BestClientSettingsSearch::ANIMATED_SKIN_EYES, BcLocalize("Show eyes"), &Placement.m_Eyes, &Row, 20.0f);
 	Media.SetPlacement(Placement);
@@ -2186,6 +2189,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				Placement.m_X = 0;
 				Placement.m_Y = 0;
 				Placement.m_Scale = 100;
+				Placement.m_OutlineWidth = 0;
 				Media.SetPlacement(Placement);
 			}
 			Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));

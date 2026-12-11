@@ -16,6 +16,7 @@ namespace BestClientSettingsSearch
 inline constexpr char ANIMATED_SKIN_X = 0;
 inline constexpr char ANIMATED_SKIN_Y = 0;
 inline constexpr char ANIMATED_SKIN_SCALE = 0;
+inline constexpr char ANIMATED_SKIN_OUTLINE = 0;
 inline constexpr char ANIMATED_SKIN_EYES = 0;
 
 struct SEntry

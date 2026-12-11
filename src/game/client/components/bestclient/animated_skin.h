@@ -26,7 +26,7 @@ struct SAnimatedSkinMask
 	std::array<uint8_t, SIDE * SIDE> m_aAlpha{};
 };
 
-std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height, bool PreserveBodyEdge = false);
+std::shared_ptr<const SAnimatedSkinMask> MakeAnimatedSkinMask(const CImageInfo &Image, int X, int Y, int Width, int Height);
 void DrawAnimatedSkin(IGraphics &Graphics, IGraphics::CTextureHandle Texture, vec2 Center, vec2 Size, float Angle, float Alpha);
 
 class CAnimatedSkin
@@ -38,6 +38,7 @@ public:
 		int m_Y = 0;
 		int m_Scale = 100;
 		int m_Eyes = 1;
+		int m_OutlineWidth = 0;
 		bool operator==(const SPlacement &) const = default;
 	};
 
@@ -47,6 +48,7 @@ public:
 		int m_DurationMs = 34;
 	};
 
+	static constexpr int MAX_OUTLINE_WIDTH = 8;
 	static constexpr char MEDIA_DIR[] = "animated_skins";
 
 private:
@@ -79,6 +81,7 @@ private:
 		std::shared_ptr<const SAnimatedSkinMask> m_pMask;
 		std::chrono::steady_clock::time_point m_LastUpload{};
 		SPlacement m_Placement;
+		SAnimatedSkinMask m_InsetMask;
 		bool m_Current = false;
 	};
 	SRenderSlot m_aRenderSlots[2];

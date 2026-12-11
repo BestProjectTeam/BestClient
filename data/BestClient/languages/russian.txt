@@ -2680,6 +2680,9 @@ Vertical offset
 Media scale
 == Масштаб медиа
 
+Outline width
+== Размер обводки
+
 Show eyes
 == Показывать глаза
 

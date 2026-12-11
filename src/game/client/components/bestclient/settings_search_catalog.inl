@@ -180,6 +180,7 @@
 	{"Horizontal offset", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_X, &g_Config.m_BcAnimatedSkin},
 	{"Vertical offset", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_Y, &g_Config.m_BcAnimatedSkin},
 	{"Media scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_SCALE, &g_Config.m_BcAnimatedSkin},
+	{"Outline width", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_OUTLINE, &g_Config.m_BcAnimatedSkin},
 	{"Show eyes", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_EYES, &g_Config.m_BcAnimatedSkin},
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},
 	{"Show coordinates above tees", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowTeeCoords, nullptr},
