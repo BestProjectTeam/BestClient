@@ -2169,7 +2169,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect Block, Row;
 		const bool Enabled = g_Config.m_BcAnimatedSkin != 0;
-		const float ExpandedHeight = Enabled ? MarginSmall + ANIMATED_SKIN_SETTINGS_HEIGHT : 0.0f;
+		const float ExpandedTargetHeight = MarginSmall + ANIMATED_SKIN_SETTINGS_HEIGHT;
+		const float ExpandedHeight = BC_MODULE_REVEAL(Enabled, ExpandedTargetHeight, Client()->RenderFrameTime());
 		RightColumn.HSplitTop(2.0f * LineSize + MarginSmall + ExpandedHeight, &Block, &RightColumn);
 		CUIRect Background{Block.x - BlockPadding * 0.5f, Block.y - BlockPadding * 0.5f, Block.w + BlockPadding, Block.h + BlockPadding};
 		BestClientUiTheme::DrawUiBlock(&Background, IGraphics::CORNER_ALL, 10.0f);
@@ -2177,41 +2178,39 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 		auto &Media = GameClient()->m_BestClient.AnimatedSkin();
 		Block.HSplitTop(LineSize, &Label, &Block);
-		if(Enabled)
+		CUIRect Reset;
+		Label.VSplitRight(LineSize + 8.0f, &Label, &Reset);
+		Label.VSplitRight(2.0f, &Label, nullptr);
+		static CButtonContainer s_ResetPlacement;
+		if(Ui()->DoButton_FontIcon(&s_ResetPlacement, FontIcon::ARROW_ROTATE_LEFT, 0, &Reset, BUTTONFLAG_LEFT))
 		{
-			CUIRect Reset;
-			Label.VSplitRight(LineSize, &Label, &Reset);
-			Label.VSplitRight(MarginSmall, &Label, nullptr);
-			static CButtonContainer s_ResetPlacement;
-			if(Ui()->DoButton_FontIcon(&s_ResetPlacement, FontIcon::ARROW_ROTATE_LEFT, 0, &Reset, BUTTONFLAG_LEFT))
-			{
-				auto Placement = Media.Placement();
-				Placement.m_X = 0;
-				Placement.m_Y = 0;
-				Placement.m_Scale = 100;
-				Placement.m_OutlineWidth = CAnimatedSkin::SPlacement{}.m_OutlineWidth;
-				Media.SetPlacement(Placement);
-			}
-			Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));
+			CAnimatedSkin::SPlacement Placement;
+			Placement.m_Eyes = Media.Placement().m_Eyes;
+			Media.SetPlacement(Placement);
 		}
+		Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));
 		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 		Ui()->DoLabel(&Label, BcLocalize("Animated Skin"), HeadlineFontSize, TEXTALIGN_ML);
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
 		Block.HSplitTop(LineSize, &Row, &Block);
-		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAnimatedSkin, BcLocalize("Enable"), &g_Config.m_BcAnimatedSkin, &Row, LineSize);
+		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAnimatedSkin, BcLocalize("Enable"), &g_Config.m_BcAnimatedSkin, &Row, LineSize))
+			Ui()->ClosePopupMenus();
 
 		static bool s_FilesListed = false;
 		if(!g_Config.m_BcAnimatedSkin)
 			s_FilesListed = false;
-		else if(Enabled)
+		else if(!s_FilesListed)
 		{
-			if(!s_FilesListed)
-			{
-				Media.RefreshFiles(false);
-				s_FilesListed = true;
-			}
+			Media.RefreshFiles(false);
+			s_FilesListed = true;
+		}
+		if(ExpandedHeight > 0.5f)
+		{
+			Ui()->ClipEnable(&Block);
+			Block.h = ExpandedTargetHeight;
 			Block.HSplitTop(MarginSmall, nullptr, &Block);
 			RenderAnimatedSkinSettings(Block);
+			Ui()->ClipDisable();
 		}
 	}
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
