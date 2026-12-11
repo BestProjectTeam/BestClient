@@ -2499,8 +2499,8 @@ Remove punctuation
 == Убирать знаки препинания
 
 [BestClient]
-Catalog
-== Каталог
+Assets Catalog
+== Каталог ассетов
 
 [BestClient]
 Relevance
@@ -2605,3 +2605,35 @@ Emoji
 [BestClient]
 All
 == Все
+
+[BestClient]
+Previous page
+== Предыдущая
+
+[BestClient]
+Next page
+== Следующая
+
+[BestClient]
+Page %d / %d
+== Страница %d / %d
+
+[BestClient]
+Map Assets Catalog
+== Каталог ресурсов карт
+
+[BestClient]
+Map image
+== Изображение карты
+
+[BestClient]
+Download & Add
+== Скачать и добавить
+
+[BestClient]
+In map
+== Уже на карте
+
+[BestClient]
+Could not add this image
+== Не удалось добавить изображение

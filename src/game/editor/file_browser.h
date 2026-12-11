@@ -30,6 +30,7 @@ public:
 		const char *pInitialPath, const char *pInitialFilename,
 		FFileDialogOpenCallback pfnOpenCallback, void *pOpenCallbackUser);
 	void Render();
+	static CUIRect DrawDialogFrame(CUIRect View); // bestclient
 	bool IsValidSaveFilename() const;
 
 	void OnEditorClose();

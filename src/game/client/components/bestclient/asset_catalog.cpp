@@ -25,6 +25,8 @@
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui_listbox.h>
+#include <game/editor/editor.h>
+#include <game/editor/mapitems/image.h>
 #include <game/localization.h>
 
 #include <algorithm>
@@ -34,6 +36,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,6 +51,7 @@ namespace
 {
 	constexpr char HOST[] = "https://teedata.net";
 	constexpr int PAGE_SIZE = 100;
+	constexpr int RESULTS_PER_PAGE = 24;
 	constexpr size_t MAX_REQUEST_URL_LENGTH = 255;
 	constexpr int MAX_PAGES = 25;
 	constexpr int MAX_INDEX_BYTES = 1024 * 1024;
@@ -64,6 +68,7 @@ namespace
 		EMOTICONS,
 		PARTICLES,
 		ENTITIES,
+		MAPRES,
 		NUM_CATEGORIES,
 	};
 
@@ -80,6 +85,7 @@ namespace
 		{"emoticon", "emoticons", "emoticons", "Emoji"},
 		{"particle", "particles", "particles", "Particles"},
 		{"entity", "entities", "entities", "Entities"},
+		{"mapres", "mapres", "downloaded", "Map Assets Catalog"},
 	};
 
 	struct SKey
@@ -115,7 +121,7 @@ namespace
 
 		std::string Folder() const
 		{
-			return std::string("assets/") + aCategories[m_Key.m_Category].m_pLocal;
+			return std::string(m_Key.m_Category == MAPRES ? "mapres/" : "assets/") + aCategories[m_Key.m_Category].m_pLocal;
 		}
 
 		std::string RelativePath() const
@@ -298,7 +304,7 @@ namespace
 		return Request.State() == EHttpState::DONE && Request.StatusCode() == 200;
 	}
 
-	bool FileMatches(IStorage &Storage, const SAsset &Asset, const SHA256_DIGEST &Digest)
+	bool FileMatches(IStorage &Storage, const SAsset &Asset, const SHA256_DIGEST &Digest, std::vector<uint8_t> *pVerified = nullptr)
 	{
 		IOHANDLE File = Storage.OpenFile(Asset.RelativePath().c_str(), IOFLAG_READ, IStorage::TYPE_SAVE);
 		if(!File)
@@ -309,6 +315,8 @@ namespace
 		{
 			std::vector<uint8_t> vBytes(Size);
 			Same = io_read(File, vBytes.data(), vBytes.size()) == vBytes.size() && sha256(vBytes.data(), vBytes.size()) == Digest;
+			if(Same && pVerified)
+				*pVerified = std::move(vBytes);
 		}
 		io_close(File);
 		return Same;
@@ -465,7 +473,11 @@ namespace
 
 	bool CheckSpriteLayout(const SAsset &Asset, const CImageInfo &Image)
 	{
-		if(Image.m_Width != static_cast<unsigned>(Asset.m_Width) || Image.m_Height != static_cast<unsigned>(Asset.m_Height) || Image.m_Format != CImageInfo::FORMAT_RGBA)
+		if(Image.m_Width != static_cast<unsigned>(Asset.m_Width) || Image.m_Height != static_cast<unsigned>(Asset.m_Height))
+			return false;
+		if(Asset.m_Key.m_Category == MAPRES)
+			return true;
+		if(Image.m_Format != CImageInfo::FORMAT_RGBA)
 			return false;
 		if(Asset.m_Key.m_Category == ENTITIES)
 			return Image.m_Width % 16 == 0 && Image.m_Height % 16 == 0;
@@ -520,6 +532,35 @@ namespace
 			*pFiltered = std::move(vFiltered);
 		return true;
 	}
+
+	class CReadMapImageJob : public IJob
+	{
+		IStorage &m_Storage;
+		const SAsset m_Asset;
+
+		void Run() override
+		{
+			SHA256_DIGEST Digest;
+			std::vector<uint8_t> vPng;
+			CImageInfo Image;
+			if(!ReadReceipt(m_Storage, m_Asset, Digest) || !FileMatches(m_Storage, m_Asset, Digest, &vPng) ||
+				!DecodePng(vPng.data(), vPng.size(), Image) || !CheckSpriteLayout(m_Asset, Image))
+				return;
+			ConvertToRgba(Image);
+			DilateImage(Image);
+			m_Image = std::move(Image);
+		}
+
+	public:
+		CImageInfo m_Image;
+
+		CReadMapImageJob(IStorage &Storage, const SAsset &Asset) :
+			m_Storage(Storage),
+			m_Asset(Asset)
+		{
+			Abortable(true);
+		}
+	};
 
 	enum class EInstall
 	{
@@ -581,7 +622,7 @@ namespace
 		if((HasReceipt && (!ReadReceipt(Storage, Asset, StoredDigest) || StoredDigest != Digest)) ||
 			(HasAsset && !FileMatches(Storage, Asset, Digest)))
 			return EInstall::CONFLICT;
-		if(!Storage.CreateFolder("assets", IStorage::TYPE_SAVE) || !Storage.CreateFolder(Folder.c_str(), IStorage::TYPE_SAVE))
+		if(!Storage.CreateFolder(Asset.m_Key.m_Category == MAPRES ? "mapres" : "assets", IStorage::TYPE_SAVE) || !Storage.CreateFolder(Folder.c_str(), IStorage::TYPE_SAVE))
 			return EInstall::FAILED;
 		bool WroteReceipt = false;
 		if(!HasReceipt)
@@ -689,6 +730,7 @@ class CAssetCatalog::CImpl
 		int64_t m_AuthorId = 0;
 		std::string m_AuthorName;
 		int m_Version = -1;
+		int m_Page = 0;
 		SKey m_Selected;
 		std::vector<const SAsset *> m_vMatches;
 
@@ -731,9 +773,15 @@ class CAssetCatalog::CImpl
 	std::array<SView, NUM_CATEGORIES> m_aViews;
 	std::array<CButtonContainer, NUM_CATEGORIES> m_aCategoryButtons;
 	CButtonContainer m_RefreshButton;
+	CButtonContainer m_PrevPageButton;
+	CButtonContainer m_NextPageButton;
 	CButtonContainer m_InstallActionButton;
 	CButtonContainer m_ApplyButton;
+	CButtonContainer m_DownloadAddButton;
 	int m_Tab = ENTITIES;
+	CEditorMap *m_pEditorMap = nullptr;
+	std::optional<SAsset> m_MapAdd;
+	std::shared_ptr<CReadMapImageJob> m_pMapImageJob;
 	int m_IndexVersion = 0;
 	bool m_Started = false;
 	std::array<bool, NUM_CATEGORIES> m_aIndexPending{};
@@ -851,14 +899,15 @@ class CAssetCatalog::CImpl
 		}
 	}
 
-	void QueueInstall(const SAsset &Asset)
+	bool QueueInstall(const SAsset &Asset)
 	{
 		auto &Install = m_Installs[Asset.m_Key];
 		if(Asset.m_Installed || m_vInstallQueue.size() >= MAX_INSTALL_QUEUE || Install.m_State == EInstall::QUEUED || Install.m_pRequest || Install.m_pJob)
-			return;
+			return false;
 		Install.m_Asset = Asset;
 		Install.m_State = EInstall::QUEUED;
 		m_vInstallQueue.push_back(Asset.m_Key);
+		return true;
 	}
 
 	void Cancel(SInstall &Install)
@@ -869,6 +918,8 @@ class CAssetCatalog::CImpl
 		if(Install.m_pJob)
 			Install.m_pJob->m_Cancelled = true;
 		Install.m_State = EInstall::CANCELLED;
+		if(m_MapAdd && m_MapAdd->m_Key == Install.m_Asset.m_Key && m_MapAdd->m_Checksum == Install.m_Asset.m_Checksum)
+			m_MapAdd.reset();
 	}
 
 	void UpdateInstalls(CMenus &Menus, CGameClient &Game)
@@ -906,7 +957,8 @@ class CAssetCatalog::CImpl
 						pAsset->m_Installed = true;
 						++m_IndexVersion;
 					}
-					Menus.RefreshCatalogAssetList(aCategories[Key.m_Category].m_pLocal);
+					if(Key.m_Category != MAPRES)
+						Menus.RefreshCatalogAssetList(aCategories[Key.m_Category].m_pLocal);
 				}
 			}
 			Active += Install.m_pRequest || Install.m_pJob;
@@ -1019,12 +1071,20 @@ class CAssetCatalog::CImpl
 		}
 	}
 
-	void Rebuild(SView &State)
+	static void ResetResults(SView &State)
+	{
+		State.m_Version = -1;
+		State.m_Page = 0;
+		State.m_Selected = {};
+		State.m_List.Reset();
+	}
+
+	void Rebuild(SView &State, int Category)
 	{
 		const std::string Query = Normalize(State.m_Search.GetString());
 		const auto vQuery = Tokens(Query);
 		std::vector<std::pair<const SAsset *, int>> vRanked;
-		for(const auto &[Id, Asset] : m_aAssets[m_Tab])
+		for(const auto &[Id, Asset] : m_aAssets[Category])
 		{
 			if((State.m_InstalledFilter == 1 && !Asset.m_Installed) || (State.m_InstalledFilter == 2 && Asset.m_Installed) || (State.m_AuthorId && State.m_AuthorId != Asset.m_AuthorId))
 				continue;
@@ -1179,10 +1239,25 @@ class CAssetCatalog::CImpl
 		Ui.DoLabel(&Rect, pText, Size, Align, Props);
 	}
 
-	void RenderDetails(CMenus &Menus, const SAsset &Asset, CUIRect Box, int64_t Now)
+	struct SRenderContext
 	{
-		CUi &Ui = *Menus.Ui();
-		IGraphics &Graphics = *Menus.Graphics();
+		CMenus *m_pMenus;
+		CEditor *m_pEditor;
+
+		CUi &Ui() const { return *(m_pEditor ? m_pEditor->Ui() : m_pMenus->Ui()); }
+		IGraphics &Graphics() const { return *(m_pEditor ? m_pEditor->Graphics() : m_pMenus->Graphics()); }
+
+		bool Button(CButtonContainer &Id, const char *pLabel, int Checked, const CUIRect &Rect) const
+		{
+			return m_pEditor ? m_pEditor->DoButton_Ex(&Id, pLabel, Checked, &Rect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 10.0f) :
+					   m_pMenus->DoButton_Menu(&Id, pLabel, Checked, &Rect);
+		}
+	};
+
+	void RenderDetails(const SRenderContext &Context, const SAsset &Asset, CUIRect Box, int64_t Now)
+	{
+		CUi &Ui = Context.Ui();
+		IGraphics &Graphics = Context.Graphics();
 		Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.21f), IGraphics::CORNER_ALL, 7.0f);
 		Box.Margin(9.0f, &Box);
 		CUIRect Row;
@@ -1190,13 +1265,25 @@ class CAssetCatalog::CImpl
 		Label(Ui, Row, Asset.m_Name.c_str(), 16.0f);
 		Box.HSplitTop(5.0f, nullptr, &Box);
 		Box.HSplitBottom(22.0f, &Box, &Row);
-		CUIRect InstallButton = Row, ApplyButton;
+		const bool MapAsset = Context.m_pEditor != nullptr;
+		const bool Adding = MapAsset && m_MapAdd && m_MapAdd->m_Key == Asset.m_Key && m_MapAdd->m_Checksum == Asset.m_Checksum;
+		const bool InMap = MapAsset && std::any_of(Context.m_pEditor->Map()->m_vpImages.begin(), Context.m_pEditor->Map()->m_vpImages.end(), [&](const auto &pImage) {
+			return Asset.FileName() == pImage->m_aName;
+		});
+		CUIRect InstallButton = Row;
 		if(Asset.m_Installed)
 		{
-			ApplyButton = Row;
-			const bool Applying = m_pApplyJob && m_pApplyJob->m_Asset.m_Key == Asset.m_Key;
-			if(!IsConfigured(Asset) && Menus.DoButton_Menu(&m_ApplyButton, Applying ? BcLocalize("Checking file") : BcLocalize("Apply"), 0, &ApplyButton) && !m_pApplyJob)
-				RequestApply(*Menus.GameClient(), Asset);
+			if(MapAsset)
+			{
+				if(!InMap && !m_MapAdd && !m_pMapImageJob && Context.Button(m_ApplyButton, Localize("Add"), 0, Row))
+					m_MapAdd = Asset;
+			}
+			else
+			{
+				const bool Applying = m_pApplyJob && m_pApplyJob->m_Asset.m_Key == Asset.m_Key;
+				if(!IsConfigured(Asset) && Context.Button(m_ApplyButton, Applying ? BcLocalize("Checking file") : BcLocalize("Apply"), 0, Row) && !m_pApplyJob)
+					RequestApply(*Context.m_pMenus->GameClient(), Asset);
+			}
 		}
 		const auto It = m_Installs.find(Asset.m_Key);
 		const EInstall Transfer = It == m_Installs.end() || It->second.m_Asset.m_Checksum != Asset.m_Checksum ? EInstall::NONE : It->second.m_State;
@@ -1204,9 +1291,30 @@ class CAssetCatalog::CImpl
 		const bool Cancelable = Transfer == EInstall::QUEUED || Transfer == EInstall::VALIDATING || Transfer == EInstall::DOWNLOADING;
 		if(!Asset.m_Installed)
 		{
-			const char *pAction = Cancelable ? BcLocalize("Cancel") : Transfer == EInstall::NONE ? BcLocalize("Install") :
-													       BcLocalize("Retry");
-			if(Menus.DoButton_Menu(&m_InstallActionButton, pAction, 0, &InstallButton))
+			const char *pAction = Cancelable                 ? BcLocalize("Cancel") :
+					      Transfer == EInstall::NONE ? (MapAsset ? Localize("Download") : BcLocalize("Install")) :
+									   BcLocalize("Retry");
+			if(MapAsset && !Cancelable && !InMap && !m_MapAdd && !m_pMapImageJob)
+			{
+				CUIRect DownloadAddButton;
+				const char *pAdd = BcLocalize("Download & Add");
+				const float DownloadWidth = Row.w * 0.44f;
+				ITextRender &Text = *Context.m_pEditor->TextRender();
+				if(DownloadWidth < Text.TextWidth(10.0f, pAction) + 4.0f || Row.w - DownloadWidth < Text.TextWidth(10.0f, pAdd) + 8.0f)
+				{
+					DownloadAddButton = Row;
+					Box.HSplitBottom(3.0f, &Box, nullptr);
+					Box.HSplitBottom(22.0f, &Box, &InstallButton);
+				}
+				else
+				{
+					InstallButton.VSplitLeft(DownloadWidth, &InstallButton, &DownloadAddButton);
+					DownloadAddButton.VSplitLeft(4.0f, nullptr, &DownloadAddButton);
+				}
+				if(Context.Button(m_DownloadAddButton, pAdd, 0, DownloadAddButton) && QueueInstall(Asset))
+					m_MapAdd = Asset;
+			}
+			if(Context.Button(m_InstallActionButton, pAction, 0, InstallButton))
 			{
 				if(Cancelable)
 					Cancel(It->second);
@@ -1219,7 +1327,10 @@ class CAssetCatalog::CImpl
 		if(Status == EInstall::DOWNLOADING && It->second.m_pRequest)
 			str_format(aStatus, sizeof(aStatus), "%s %d%%", StatusLabel(Status), std::clamp(It->second.m_pRequest->Progress(), 0, 100));
 		else
-			str_copy(aStatus, Asset.m_Installed && IsConfigured(Asset) ? BcLocalize("Applied") : StatusLabel(Status));
+			str_copy(aStatus, InMap                                                 ? BcLocalize("In map") :
+					  Adding && Asset.m_Installed                           ? BcLocalize("Checking file") :
+					  !MapAsset && Asset.m_Installed && IsConfigured(Asset) ? BcLocalize("Applied") :
+												  StatusLabel(Status));
 		Label(Ui, Row, aStatus, 11.0f, TEXTALIGN_MC);
 		if(Box.h <= 16.0f)
 			return;
@@ -1239,37 +1350,37 @@ class CAssetCatalog::CImpl
 	}
 
 public:
-	void Render(CMenus &Menus, CUIRect View)
+	void Render(const SRenderContext &Context, CUIRect View)
 	{
 		const int64_t Now = time_get();
 		m_LastRender = Now;
 		m_vWanted.clear();
-		if(!m_Started)
-			RequestIndex(m_Tab);
-		CUi &Ui = *Menus.Ui();
+		CUi &Ui = Context.Ui();
 		CUIRect Categories, Controls, Status, Button;
-		View.HSplitTop(8.0f, nullptr, &View);
-		View.HSplitTop(20.0f, &Categories, &View);
-		constexpr int aOrder[] = {ENTITIES, GAME, EMOTICONS, PARTICLES};
-		for(int i = 0; i < NUM_CATEGORIES; ++i)
+		if(!Context.m_pEditor)
 		{
-			const int Category = aOrder[i];
-			Categories.VSplitLeft(Categories.w / (NUM_CATEGORIES - i), &Button, &Categories);
-			const int Corners = i == 0 ? IGraphics::CORNER_L : i == NUM_CATEGORIES - 1 ? IGraphics::CORNER_R :
-												     IGraphics::CORNER_NONE;
-			if(Menus.DoButton_MenuTab(&m_aCategoryButtons[Category], BcLocalize(aCategories[Category].m_pLabel), m_Tab == Category, &Button, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
+			View.HSplitTop(8.0f, nullptr, &View);
+			View.HSplitTop(20.0f, &Categories, &View);
+			constexpr int aOrder[] = {ENTITIES, GAME, EMOTICONS, PARTICLES};
+			for(size_t i = 0; i < std::size(aOrder); ++i)
 			{
-				m_Tab = Category;
-				RequestIndex(m_Tab);
+				const int Category = aOrder[i];
+				Categories.VSplitLeft(Categories.w / (std::size(aOrder) - i), &Button, &Categories);
+				const int Corners = i == 0 ? IGraphics::CORNER_L : i == std::size(aOrder) - 1 ? IGraphics::CORNER_R :
+														IGraphics::CORNER_NONE;
+				if(Context.m_pMenus->DoButton_MenuTab(&m_aCategoryButtons[Category], BcLocalize(aCategories[Category].m_pLabel), m_Tab == Category, &Button, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
+					m_Tab = Category;
 			}
 		}
 
-		SView &State = m_aViews[m_Tab];
+		const int Category = Context.m_pEditor ? MAPRES : m_Tab;
+		RequestIndex(Category);
+		SView &State = m_aViews[Category];
 		View.HSplitTop(6.0f, nullptr, &View);
 		View.HSplitTop(20.0f, &Controls, &View);
 		Controls.VSplitRight(std::min(78.0f, View.w * 0.16f), &Controls, &Button);
-		if(Menus.DoButton_Menu(&m_RefreshButton, BcLocalize("Refresh"), 0, &Button))
-			RequestIndex(m_Tab, true);
+		if(Context.Button(m_RefreshButton, BcLocalize("Refresh"), 0, Button))
+			RequestIndex(Category, true);
 		Controls.VSplitRight(4.0f, &Controls, nullptr);
 		Controls.VSplitRight(std::min(102.0f, View.w * 0.20f), &Controls, &Button);
 		const char *apInstalled[] = {BcLocalize("All"), BcLocalize("Installed"), BcLocalize("Not installed")};
@@ -1277,8 +1388,7 @@ public:
 		if(InstalledFilter != State.m_InstalledFilter)
 		{
 			State.m_InstalledFilter = InstalledFilter;
-			State.m_Version = -1;
-			State.m_List.Reset();
+			ResetResults(State);
 		}
 		Controls.VSplitRight(4.0f, &Controls, nullptr);
 		Controls.VSplitRight(std::min(106.0f, View.w * 0.22f), &Controls, &Button);
@@ -1287,14 +1397,12 @@ public:
 		if(Sort != State.m_Sort)
 		{
 			State.m_Sort = Sort;
-			State.m_Version = -1;
-			State.m_List.Reset();
+			ResetResults(State);
 		}
 		Controls.VSplitRight(4.0f, &Controls, nullptr);
 		if(Ui.DoEditBox_Search(&State.m_Search, &Controls, 13.0f, !Ui.IsPopupOpen()))
 		{
-			State.m_Version = -1;
-			State.m_List.Reset();
+			ResetResults(State);
 		}
 		if(State.m_AuthorId)
 		{
@@ -1303,21 +1411,20 @@ public:
 			Button.VSplitLeft(std::min(200.0f, Button.w), &Button, nullptr);
 			char aLabel[160];
 			str_format(aLabel, sizeof(aLabel), "%s: %s ×", BcLocalize("Author"), State.m_AuthorName.c_str());
-			if(Menus.DoButton_Menu(&State.m_ClearAuthor, aLabel, 1, &Button))
+			if(Context.Button(State.m_ClearAuthor, aLabel, 1, Button))
 			{
 				State.m_AuthorId = 0;
 				State.m_AuthorName.clear();
-				State.m_Version = -1;
-				State.m_List.Reset();
+				ResetResults(State);
 			}
 		}
 
 		if(State.m_Version != m_IndexVersion)
-			Rebuild(State);
+			Rebuild(State, Category);
 		View.HSplitTop(21.0f, &Status, &View);
 		View.HSplitBottom(5.0f, &View, nullptr);
-		const bool IsLoading = m_IndexCategory == m_Tab || m_aIndexPending[m_Tab];
-		const bool IsPartial = m_aIndexPartial[m_Tab];
+		const bool IsLoading = m_IndexCategory == Category || m_aIndexPending[Category];
+		const bool IsPartial = m_aIndexPartial[Category];
 		char aStatus[220];
 		str_format(aStatus, sizeof(aStatus), "%s · %d%s%s", "TeeData", static_cast<int>(State.m_vMatches.size()),
 			IsLoading ? " · " : IsPartial ? " · " :
@@ -1326,13 +1433,6 @@ public:
 										"");
 		Label(Ui, Status, aStatus, 11.0f);
 
-		int Selected = -1;
-		for(size_t i = 0; i < State.m_vMatches.size(); ++i)
-			if(State.m_vMatches[i]->m_Key == State.m_Selected)
-			{
-				Selected = i;
-				break;
-			}
 		if(State.m_vMatches.empty())
 		{
 			const char *pEmpty = IsLoading ? BcLocalize("Loading catalog") :
@@ -1341,17 +1441,57 @@ public:
 			Label(Ui, View, pEmpty, 16.0f, TEXTALIGN_MC);
 			return;
 		}
-		if(Selected < 0)
-			Selected = 0;
+		const int Results = State.m_vMatches.size();
+		const int Pages = (Results + RESULTS_PER_PAGE - 1) / RESULTS_PER_PAGE;
+		const int PreviousPage = State.m_Page;
+		State.m_Page = std::clamp(State.m_Page, 0, Pages - 1);
+		if(Pages > 1)
+		{
+			CUIRect Footer, Previous, Next;
+			View.HSplitBottom(20.0f, &View, &Footer);
+			View.HSplitBottom(4.0f, &View, nullptr);
+			constexpr float ButtonWidth = 85.0f;
+			constexpr float LabelWidth = 80.0f;
+			constexpr float Gap = 5.0f;
+			constexpr float PagerWidth = 2.0f * (ButtonWidth + Gap) + LabelWidth;
+			Footer.VMargin(std::max(0.0f, (Footer.w - PagerWidth) / 2.0f), &Footer);
+			const float Scale = Footer.w / PagerWidth;
+			Footer.VSplitLeft(ButtonWidth * Scale, &Previous, &Footer);
+			Footer.VSplitRight(ButtonWidth * Scale, &Footer, &Next);
+			Footer.VMargin(Gap * Scale, &Footer);
+			if(State.m_Page > 0 && Context.Button(m_PrevPageButton, BcLocalize("Previous page"), 0, Previous))
+				--State.m_Page;
+			if(State.m_Page + 1 < Pages && Context.Button(m_NextPageButton, BcLocalize("Next page"), 0, Next))
+				++State.m_Page;
+			char aPageLabel[80];
+			str_format(aPageLabel, sizeof(aPageLabel), BcLocalize("Page %d / %d"), State.m_Page + 1, Pages);
+			Label(Ui, Footer, aPageLabel, 11.0f, TEXTALIGN_MC);
+		}
+		if(State.m_Page != PreviousPage)
+		{
+			State.m_Selected = {};
+			State.m_List.Reset();
+		}
+		const int PageStart = State.m_Page * RESULTS_PER_PAGE;
+		const int PageSize = std::min(RESULTS_PER_PAGE, Results - PageStart);
+		int Selected = 0;
+		for(int i = 0; i < PageSize; ++i)
+			if(State.m_vMatches[PageStart + i]->m_Key == State.m_Selected)
+			{
+				Selected = i;
+				break;
+			}
 
 		CUIRect Grid, Details;
 		View.VSplitRight(std::clamp(View.w * 0.31f, 142.0f, 260.0f), &Grid, &Details);
 		Grid.VSplitRight(7.0f, &Grid, nullptr);
-		RenderDetails(Menus, *State.m_vMatches[Selected], Details, Now);
+		RenderDetails(Context, *State.m_vMatches[PageStart + Selected], Details, Now);
 		State.m_List.SetActive(!Ui.IsPopupOpen() && CLineInput::GetActiveInput() != &State.m_Search);
-		State.m_List.DoStart(79.0f, State.m_vMatches.size(), std::clamp(static_cast<int>(Grid.w / 122.0f), 1, 8), 1, Selected, &Grid, false);
-		for(const SAsset *pAsset : State.m_vMatches)
+		State.m_List.DoStart(79.0f, PageSize, std::clamp(static_cast<int>(Grid.w / 122.0f), 1, 8), 1, Selected, &Grid, false);
+		bool AuthorChanged = false;
+		for(int i = 0; i < PageSize; ++i)
 		{
+			const SAsset *pAsset = State.m_vMatches[PageStart + i];
 			const auto Item = State.m_List.DoNextItem(pAsset);
 			if(!Item.m_Visible)
 				continue;
@@ -1363,9 +1503,9 @@ public:
 			Card.HSplitBottom(15.0f, &Card, &Title);
 			const auto *pImage = Preview(*pAsset, false, Now);
 			if(pImage)
-				DrawTexture(*Menus.Graphics(), *pImage, Card);
+				DrawTexture(Context.Graphics(), *pImage, Card);
 			else
-				Label(Ui, Card, BcLocalize(aCategories[pAsset->m_Key.m_Category].m_pLabel), 10.0f, TEXTALIGN_MC);
+				Label(Ui, Card, BcLocalize(Category == MAPRES ? "Map image" : aCategories[Category].m_pLabel), 10.0f, TEXTALIGN_MC);
 			Label(Ui, Title, pAsset->m_Name.c_str(), 11.5f, TEXTALIGN_MC);
 			const auto Install = m_Installs.find(pAsset->m_Key);
 			const bool HasTransfer = Install != m_Installs.end() && Install->second.m_Asset.m_Checksum == pAsset->m_Checksum &&
@@ -1385,19 +1525,111 @@ public:
 				State.m_AuthorId = pAsset->m_AuthorId;
 				State.m_AuthorName = pAsset->m_Author;
 				State.m_Search.Clear();
-				State.m_Version = -1;
+				AuthorChanged = true;
 			}
 			if(HasAuthor && Ui.HotItem() == &pAsset->m_Author)
 				Author.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.13f), IGraphics::CORNER_ALL, 3.0f);
 			Label(Ui, Author, HasAuthor ? pAsset->m_Author.c_str() : BcLocalize("Unknown author"), 9.0f, TEXTALIGN_MC);
 		}
 		const int NewSelected = State.m_List.DoEnd();
-		if(NewSelected >= 0)
-			State.m_Selected = State.m_vMatches[NewSelected]->m_Key;
+		if(AuthorChanged)
+			ResetResults(State);
+		else if(NewSelected >= 0 && NewSelected < PageSize)
+			State.m_Selected = State.m_vMatches[PageStart + NewSelected]->m_Key;
+	}
+
+	bool IsMapEditorOpen(const CEditor &Editor) const
+	{
+		return m_pEditorMap && m_pEditorMap == Editor.Map();
+	}
+
+	void OpenMapEditor(CEditor &Editor)
+	{
+		if(m_pEditorMap || Editor.m_Dialog != DIALOG_NONE)
+			return;
+		if(auto *pInput = CLineInput::GetActiveInput())
+			pInput->Deactivate();
+		Editor.Ui()->ClosePopupMenus();
+		Editor.Ui()->SetActiveItem(nullptr);
+		m_pEditorMap = Editor.Map();
+		Editor.m_Dialog = DIALOG_MAP_ASSET_CATALOG;
+	}
+
+	void CloseMapEditor(CEditor &Editor)
+	{
+		if(Editor.m_Dialog == DIALOG_MAP_ASSET_CATALOG)
+			Editor.m_Dialog = DIALOG_NONE;
+		if(!m_pEditorMap)
+			return;
+		m_pEditorMap = nullptr;
+		m_MapAdd.reset();
+		m_vWanted.clear();
+		m_LastRender = -time_freq();
+		if(m_pMapImageJob)
+			m_pMapImageJob->Abort();
+		SView &State = m_aViews[MAPRES];
+		if(CLineInput::GetActiveInput() == &State.m_Search)
+			State.m_Search.Deactivate();
+		Editor.Ui()->ClosePopupMenu(&State.m_SortState.m_SelectionPopupContext);
+		Editor.Ui()->ClosePopupMenu(&State.m_InstalledState.m_SelectionPopupContext);
+		Editor.Ui()->SetActiveItem(nullptr);
+		Editor.Ui()->SetHotItem(nullptr);
+		Editor.Ui()->SetHotScrollRegion(nullptr);
+	}
+
+	void FinishMapEditor(CEditor &Editor, bool Active)
+	{
+		if(!Active || !IsMapEditorOpen(Editor))
+		{
+			CloseMapEditor(Editor);
+			return;
+		}
+		if(!m_MapAdd || Editor.Ui()->IsPopupOpen())
+			return;
+
+		const SAsset Asset = *m_MapAdd;
+		auto *pAsset = Find(Asset.m_Key);
+		if(m_pMapImageJob)
+		{
+			if(!m_pMapImageJob->Done())
+				return;
+			const bool Valid = m_pMapImageJob->State() == IJob::STATE_DONE && m_pMapImageJob->m_Image.m_pData;
+			if(Valid && pAsset && pAsset->m_Checksum == Asset.m_Checksum)
+				Editor.AddCatalogImage(Asset.FileName().c_str(), std::move(m_pMapImageJob->m_Image));
+			else
+			{
+				if(!Valid && pAsset && pAsset->m_Checksum == Asset.m_Checksum)
+				{
+					pAsset->m_Installed = false;
+					auto &Install = m_Installs[pAsset->m_Key];
+					Install.m_Asset = *pAsset;
+					Install.m_State = EInstall::CONFLICT;
+					++m_IndexVersion;
+				}
+				Editor.ShowFileDialogError("%s", BcLocalize("Could not add this image"));
+			}
+			m_MapAdd.reset();
+			m_pMapImageJob.reset();
+		}
+		else
+		{
+			auto Install = m_Installs.find(Asset.m_Key);
+			const bool Installed = pAsset && pAsset->m_Checksum == Asset.m_Checksum && pAsset->m_Installed;
+			if(Installed)
+			{
+				m_pMapImageJob = std::make_shared<CReadMapImageJob>(*Editor.Storage(), Asset);
+				Editor.Engine()->AddJob(m_pMapImageJob);
+			}
+			else if(Install == m_Installs.end() || Install->second.m_Asset.m_Checksum != Asset.m_Checksum ||
+				(Install->second.m_State != EInstall::QUEUED && !Install->second.m_pRequest && !Install->second.m_pJob))
+				m_MapAdd.reset();
+		}
 	}
 
 	void Update(CMenus &Menus)
 	{
+		if(m_pMapImageJob && !m_MapAdd && m_pMapImageJob->Done())
+			m_pMapImageJob.reset();
 		if(!m_Started)
 			return;
 		CGameClient &Game = *Menus.GameClient();
@@ -1413,6 +1645,8 @@ public:
 			m_pIndexRequest->Abort();
 		if(m_pPreviewRequest)
 			m_pPreviewRequest->Abort();
+		if(m_pMapImageJob)
+			m_pMapImageJob->Abort();
 		for(auto &[Key, Install] : m_Installs)
 			Cancel(Install);
 		while(!m_Previews.empty())
@@ -1434,7 +1668,62 @@ void CAssetCatalog::Update(CMenus &Menus)
 
 void CAssetCatalog::Render(CMenus &Menus, CUIRect View)
 {
-	m_pImpl->Render(Menus, View);
+	m_pImpl->Render({&Menus, nullptr}, View);
+}
+
+CAssetCatalog &CAssetCatalog::ForGame(CGameClient &Game)
+{
+	return Game.m_Menus.m_AssetCatalog;
+}
+
+bool CAssetCatalog::IsMapEditorOpen(const CEditor &Editor) const
+{
+	return m_pImpl->IsMapEditorOpen(Editor);
+}
+
+void CAssetCatalog::OpenMapEditor(CEditor &Editor)
+{
+	m_pImpl->OpenMapEditor(Editor);
+}
+
+void CAssetCatalog::CloseMapEditor(CEditor &Editor)
+{
+	m_pImpl->CloseMapEditor(Editor);
+}
+
+void CAssetCatalog::RenderMapEditor(CEditor &Editor)
+{
+	if(Editor.m_Dialog != DIALOG_MAP_ASSET_CATALOG || !IsMapEditorOpen(Editor))
+		return;
+	CUi &Ui = *Editor.Ui();
+	Ui.MapScreen();
+	Ui.SetHotItem(this);
+	Ui.SetHotScrollRegion(nullptr);
+
+	CUIRect View = CFileBrowser::DrawDialogFrame(*Ui.Screen());
+	CUIRect Title, Footer, CloseButton;
+	View.HSplitTop(20.0f, &Title, &View);
+	View.HSplitTop(5.0f, nullptr, &View);
+	View.HSplitBottom(20.0f, &View, &Footer);
+	View.HSplitBottom(5.0f, &View, nullptr);
+	Title.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), IGraphics::CORNER_ALL, 5.0f);
+	Title.VMargin(10.0f, &Title);
+	Ui.DoLabel(&Title, BcLocalize("Map Assets Catalog"), 12.0f, TEXTALIGN_ML);
+	Footer.VSplitRight(60.0f, nullptr, &CloseButton);
+	static CButtonContainer s_CloseButton;
+	const bool CloseClicked = Editor.DoButton_Editor(&s_CloseButton, Localize("Close"), 0, &CloseButton, BUTTONFLAG_LEFT, nullptr);
+	const bool EscapePressed = !Ui.IsPopupOpen() && Ui.ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+	if(CloseClicked || EscapePressed)
+	{
+		CloseMapEditor(Editor);
+		return;
+	}
+	m_pImpl->Render({nullptr, &Editor}, View);
+}
+
+void CAssetCatalog::FinishMapEditor(CEditor &Editor, bool Active)
+{
+	m_pImpl->FinishMapEditor(Editor, Active);
 }
 
 void CAssetCatalog::Shutdown(CMenus &Menus)

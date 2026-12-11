@@ -50,6 +50,8 @@
 template<typename T>
 using FDropdownRenderCallback = std::function<void(const T &, char (&aOutput)[128], std::vector<STextColorSplit> &)>;
 
+class CAssetCatalog; // bestclient
+
 // CEditor SPECIFIC
 enum
 {
@@ -71,6 +73,7 @@ enum
 	// while it is active to make sure no other component
 	// interprets the key presses
 	DIALOG_PSEUDO_FONT_TYPER,
+	DIALOG_MAP_ASSET_CATALOG, // bestclient
 };
 
 class CProperty
@@ -639,6 +642,12 @@ public:
 	bool ReplaceSound(const char *pFilename, int StorageType, bool CheckDuplicate);
 	static bool ReplaceSoundCallback(const char *pFilename, int StorageType, void *pUser);
 	static bool AddImage(const char *pFilename, int StorageType, void *pUser);
+	// bestclient
+	CAssetCatalog &MapAssetCatalog();
+	bool CanAddImage(const char *pName);
+	void AddLoadedImage(CImageInfo &&Image, const char *pName, const char *pTextureName, bool External);
+	bool AddCatalogImage(const char *pName, CImageInfo &&Image);
+	// bestclient
 	static bool AddSound(const char *pFilename, int StorageType, void *pUser);
 
 	static bool IsVanillaImage(const char *pImage);

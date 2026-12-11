@@ -4,6 +4,8 @@
 
 #include <memory>
 
+class CEditor;
+class CGameClient;
 class CMenus;
 class CUIRect;
 
@@ -18,6 +20,13 @@ public:
 	void Update(CMenus &Menus);
 	void Shutdown(CMenus &Menus);
 	void Render(CMenus &Menus, CUIRect View);
+
+	static CAssetCatalog &ForGame(CGameClient &Game);
+	bool IsMapEditorOpen(const CEditor &Editor) const;
+	void OpenMapEditor(CEditor &Editor);
+	void CloseMapEditor(CEditor &Editor);
+	void RenderMapEditor(CEditor &Editor);
+	void FinishMapEditor(CEditor &Editor, bool Active);
 };
 
 #endif
