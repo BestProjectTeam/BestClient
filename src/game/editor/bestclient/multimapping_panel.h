@@ -7,7 +7,6 @@
 
 #include <game/client/lineinput.h>
 #include <game/client/ui.h>
-#include <game/client/ui_scrollregion.h>
 #include <game/mapitems.h>
 
 #include <array>
@@ -20,6 +19,7 @@
 
 class CEditor;
 class CEditorMap;
+class CLayer;
 class CLayerGroup;
 class CLayerTiles;
 class IHttpRequest;
@@ -73,14 +73,11 @@ namespace Multimapping
 		std::shared_ptr<CLayerGroup> m_pBrush;
 		std::vector<SNativeLayer> m_vLayers;
 		std::string m_RoomCode, m_Secret, m_Member, m_MapHash, m_Manifest;
-		std::string m_ServerUrl, m_DeploymentKey;
-		std::string m_Status, m_StageFile, m_ExportFile;
-		std::string m_DraftUploadFile, m_CheckpointBody;
-		std::string m_DraftPath;
-		bool m_OpenDraftAfterSave = false;
-		int m_DraftBase = -1;
+		std::string m_Status, m_StageFile;
+		bool m_ForgetAfterRender = false;
+		int m_OfflineMode = 0;
+		int m_RoomExtraEditor = -1;
 		CLineInputBuffered<33> m_CodeInput;
-		CScrollRegion m_Scroll;
 		std::deque<SOperation> m_Pending;
 		SOperation m_Stroke;
 		std::map<std::tuple<int, int, int>, STileValue> m_Preview;
@@ -90,7 +87,6 @@ namespace Multimapping
 		int m_Catchup = 0;
 		int m_NextSequence = 1;
 		int m_SubmitSequence = 0;
-		int m_ActiveLayer = 0;
 		int64_t m_LastFlush = 0;
 		std::array<int, 12> m_aButtons{};
 		std::array<unsigned char, 7> m_aRoomTileSettings{1, 1, 50, 0, 1, 0, 1};
@@ -105,18 +101,15 @@ namespace Multimapping
 		void UpdatePresence(CEditor &Editor);
 		static CUi::EPopupMenuFunctionResult Popup(void *pContext, CUIRect View, bool Active);
 		CUi::EPopupMenuFunctionResult RenderPopup(CEditor &Editor, CUIRect View);
-		void RenderStatus(CEditor &Editor, CUIRect View);
+		float MenuHeight() const;
+		void SwapRoomView(CEditor &Editor);
 		bool LoadSeed(CEditor &Editor, std::string_view Data);
 		bool ReadRoom(const _json_value &Root);
 		bool ApplyEvents(const _json_value &Root);
 		void RestorePreview();
 		void ClearPreview();
-		void PreviewEdit(const SPatchCell &Cell);
-		void Undo();
 		void FlushStroke();
-		void RenderMap(CEditor &Editor, CUIRect View);
-		void Export(CEditor &Editor, bool Draft = false);
-		void PublishDraft(CEditor &Editor);
+		void PreviewEdit(const SPatchCell &Cell);
 		bool ApplyCheckpoint(CEditor &Editor, std::string_view Body);
 
 	public:
@@ -127,7 +120,13 @@ namespace Multimapping
 		void Tick(CEditor &Editor);
 		void MenuButton(CEditor &Editor, CUIRect View);
 		void Pause(CEditor &Editor);
-		void Render(CEditor &Editor, CUIRect View);
+		void BeginFrame(CEditor &Editor);
+		void EndFrame(CEditor &Editor);
+		void RenderStatus(CEditor &Editor, CUIRect View);
+		bool Save(CEditor &Editor, const char *pFilename);
+		bool HideLayer(const CLayer &Layer) const;
+		void Undo();
+		bool CanUndo() const { return m_Online && !m_vUndo.empty(); }
 		bool AllowGrab(int Width, int Height);
 		void Paint(CLayerTiles &Layer, const CLayerTiles &Brush, vec2 Pos);
 	};

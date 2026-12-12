@@ -132,6 +132,7 @@ void CMapView::Render(CUIRect View)
 		View.w = View.h = Max;
 	}
 
+	const bool InRoom = Editor()->MultimappingPanel().IsRendering(); // bestclient
 	const bool Inside = Ui()->MouseInside(&View);
 
 	// fetch mouse position
@@ -214,7 +215,7 @@ void CMapView::Render(CUIRect View)
 		apEditLayers[0] = {0, Editor()->m_pTilesetPicker};
 		NumEditLayers++;
 	}
-	else if(Editor()->m_ShowPicker)
+	else if(Editor()->m_ShowPicker && !InRoom) // bestclient
 	{
 		apEditLayers[0] = {0, Editor()->m_pQuadsetPicker};
 		NumEditLayers++;
@@ -236,7 +237,8 @@ void CMapView::Render(CUIRect View)
 		for(size_t i = 0; i < Map()->m_vSelectedLayers.size() && NumEditLayers < 128; i++)
 		{
 			apEditLayers[NumEditLayers] = {Map()->m_vSelectedLayers[i], Map()->SelectedLayerType(i, EditingType)};
-			if(apEditLayers[NumEditLayers].second)
+			if(apEditLayers[NumEditLayers].second && (!InRoom || (EditingType == LAYERTYPE_TILES &&
+				!Editor()->MultimappingPanel().HideLayer(*apEditLayers[NumEditLayers].second)))) // bestclient
 			{
 				NumEditLayers++;
 			}
@@ -458,7 +460,7 @@ void CMapView::Render(CUIRect View)
 					Editor()->m_pBrush->Clear();
 				}
 
-				if(!Input()->ModifierIsPressed() && Ui()->MouseButton(0) && Map()->m_MapViewState.m_ActiveOp == EActiveOp::NONE && !Editor()->QuadKnife()->IsActive())
+				if((!InRoom || NumEditLayers != 0) && !Input()->ModifierIsPressed() && Ui()->MouseButton(0) && Map()->m_MapViewState.m_ActiveOp == EActiveOp::NONE && !Editor()->QuadKnife()->IsActive()) // bestclient
 				{
 					Ui()->SetActiveItem(Editor()->MapView());
 

@@ -20,7 +20,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <utility>
 
 namespace Multimapping
@@ -35,6 +34,7 @@ namespace Multimapping
 		constexpr int MAX_SIDE = 2048;
 		constexpr int MAX_LAYERS = 128;
 		constexpr int ROTATION_FLAGS = TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE;
+		constexpr const char *SERVER_ORIGIN = "https://mapping.bestclient.fun";
 		constexpr const char *MAP_FOLDER = "maps/multimapping";
 		using CJson = std::unique_ptr<json_value, decltype(&json_value_free)>;
 
@@ -86,21 +86,9 @@ namespace Multimapping
 			case 1: return Localize("Selecting tileset…");
 			case 2: return Localize("Room menu");
 			case 3: return Localize("Synchronizing…");
-			case 4: return Localize("Editing map draft…");
+			case 4: return Localize("Disconnected");
 			default: return Localize("Mapping");
 			}
-		}
-
-		bool IsBetaOrigin(std::string_view Url)
-		{
-			if(!Url.starts_with("https://"))
-				return false;
-			const auto Domain = Url.substr(8);
-			if(Domain.empty() || Domain.size() > 100 || Domain.front() == '.' || Domain.back() == '.' || Domain.find('.') == Domain.npos)
-				return false;
-			return std::all_of(Domain.begin(), Domain.end(), [](char c) {
-				return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
-			});
 		}
 
 		std::string Hash(std::string_view Data)
@@ -240,6 +228,47 @@ namespace Multimapping
 					return false;
 			}
 			int Start, Count;
+			Reader.GetType(MAPITEMTYPE_INFO, &Start, &Count);
+			for(int i = Start; i < Start + Count; ++i)
+			{
+				const int Size = Reader.GetItemSize(i);
+				if(Size < static_cast<int>(sizeof(CMapItemInfo)))
+					return false;
+				const auto *pInfo = static_cast<const CMapItemInfoSettings *>(Reader.GetItem(i));
+				if(Size >= static_cast<int>(sizeof(CMapItemInfoSettings)) && pInfo->m_Settings >= 0)
+				{
+					const auto *pSettings = static_cast<const char *>(Reader.GetData(pInfo->m_Settings));
+					const int Length = Reader.GetDataSize(pInfo->m_Settings);
+					if(!pSettings || Length <= 0 || Length > 65536 || pSettings[Length - 1] != '\0')
+						return false;
+				}
+			}
+			int LayerStart, LayerCount;
+			Reader.GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerCount);
+			Reader.GetType(MAPITEMTYPE_GROUP, &Start, &Count);
+			int NextLayer = 0;
+			for(int i = Start; i < Start + Count; ++i)
+			{
+				if(Reader.GetItemSize(i) < static_cast<int>(sizeof(CMapItemGroup)))
+					return false;
+				const auto *pGroup = static_cast<const CMapItemGroup *>(Reader.GetItem(i));
+				if(pGroup->m_Version != 3 || pGroup->m_StartLayer != NextLayer || pGroup->m_NumLayers < 0 || pGroup->m_NumLayers > LayerCount - NextLayer)
+					return false;
+				NextLayer += pGroup->m_NumLayers;
+			}
+			if(NextLayer != LayerCount)
+				return false;
+			Reader.GetType(MAPITEMTYPE_ENVELOPE, &Start, &Count);
+			int64_t Points = 0;
+			for(int i = Start; i < Start + Count; ++i)
+			{
+				if(Reader.GetItemSize(i) < static_cast<int>(sizeof(CMapItemEnvelope)))
+					return false;
+				const auto *pEnvelope = static_cast<const CMapItemEnvelope *>(Reader.GetItem(i));
+				if(pEnvelope->m_StartPoint < 0 || pEnvelope->m_NumPoints < 0 ||
+					(Points += pEnvelope->m_NumPoints) > 131072 || int64_t(pEnvelope->m_StartPoint) + pEnvelope->m_NumPoints > 131072)
+					return false;
+			}
 			Reader.GetType(MAPITEMTYPE_IMAGE, &Start, &Count);
 			if(Count > 64)
 				return false;
@@ -250,6 +279,12 @@ namespace Multimapping
 				if(Size < static_cast<int>(sizeof(CMapItemImage_v1)))
 					return false;
 				const auto *pImage = static_cast<const CMapItemImage_v1 *>(Reader.GetItem(i));
+				const int NameSize = Reader.GetDataSize(pImage->m_ImageName);
+				if(NameSize <= 1 || NameSize > 128)
+					return false;
+				const char *pName = Reader.GetDataString(pImage->m_ImageName);
+				if(!pName || str_find(pName, "/") || str_find(pName, "\\") || str_find(pName, ":"))
+					return false;
 				if(pImage->m_External || pImage->m_Version != 1)
 				{
 					StatusText = Localize("Embed external images before starting a room.");
@@ -271,14 +306,16 @@ namespace Multimapping
 					return false;
 				}
 			}
-			Reader.GetType(MAPITEMTYPE_LAYER, &Start, &Count);
 			int64_t Cells = 0;
-			for(int i = Start; i < Start + Count; ++i)
+			for(int i = LayerStart; i < LayerStart + LayerCount; ++i)
 			{
 				const int Size = Reader.GetItemSize(i);
 				if(Size < static_cast<int>(sizeof(CMapItemLayer)))
 					return false;
 				const auto *pLayer = static_cast<const CMapItemLayer *>(Reader.GetItem(i));
+				if((pLayer->m_Type == LAYERTYPE_QUADS && Size < static_cast<int>(sizeof(CMapItemLayerQuads))) ||
+					((pLayer->m_Type == LAYERTYPE_SOUNDS || pLayer->m_Type == LAYERTYPE_SOUNDS_DEPRECATED) && Size < static_cast<int>(sizeof(CMapItemLayerSounds))))
+					return false;
 				if(pLayer->m_Type != LAYERTYPE_TILES)
 					continue;
 				if(Size < static_cast<int>(sizeof(CMapItemLayerTilemap)))
@@ -303,11 +340,10 @@ namespace Multimapping
 		auto *pHttp = Editor.Kernel()->RequestInterface<IHttp>();
 		if(!pHttp)
 			return nullptr;
-		const std::string Url = m_ServerUrl + "/v2/native-rooms" + Path;
+		const std::string Url = std::string(SERVER_ORIGIN) + "/v2/native-rooms" + Path;
 		std::shared_ptr<IHttpRequest> pRequest = !Binary.empty() ? HttpPost(Url.c_str(), reinterpret_cast<const unsigned char *>(Binary.data()), Binary.size()) :
 							 pJson           ? HttpPostJson(Url.c_str(), pJson) :
 									   HttpGet(Url.c_str());
-		pRequest->AllowHttp(m_ServerUrl == "http://127.0.0.1:17834");
 		pRequest->FollowRedirects(false);
 		pRequest->DirectConnection(true);
 		pRequest->FailOnErrorStatus(false);
@@ -315,8 +351,6 @@ namespace Multimapping
 		pRequest->Timeout({1000, (!Binary.empty() || Limit >= MAP_LIMIT) ? 40000 : 7000, 0, 0});
 		pRequest->MaxResponseSize(Limit);
 		pRequest->HeaderString("Authorization", ("Bearer " + m_Secret).c_str());
-		if(!m_DeploymentKey.empty())
-			pRequest->HeaderString("X-Multimapping-Key", m_DeploymentKey.c_str());
 		pHttp->Run(pRequest);
 		return pRequest;
 	}
@@ -337,23 +371,6 @@ namespace Multimapping
 		}
 		if(m_Secret.empty())
 		{
-			const char *pUrl = std::getenv("BC_MULTIMAPPING_URL");
-			const char *pKey = std::getenv("BC_MULTIMAPPING_KEY");
-			if(pUrl && *pUrl)
-			{
-				if(!IsBetaOrigin(pUrl) || !pKey || !CRoom::IsToken(pKey, 64))
-				{
-					m_Status = Localize("Private rooms need an HTTPS origin and deployment key.");
-					return;
-				}
-				m_ServerUrl = pUrl;
-				m_DeploymentKey = pKey;
-			}
-			else
-			{
-				m_ServerUrl = "http://127.0.0.1:17834";
-				m_DeploymentKey.clear();
-			}
 			m_Secret = Token();
 			m_Member = Hash(m_Secret);
 		}
@@ -416,9 +433,15 @@ namespace Multimapping
 			Editor.Ui()->SetActiveItem(nullptr);
 		if(m_pMap)
 			m_pMap->m_MapViewState.m_ActiveOp = CMapView::EActiveOp::NONE;
-		m_Picker = m_PickerToggle = m_ConfirmForget = false;
+		if(m_Rendering)
+			Editor.m_ShowPicker = Editor.m_ShowPickerToggle = false;
+		else
+			m_Picker = m_PickerToggle = false;
 		FlushStroke();
 		Disconnect(Localize("Room paused. Reconnect to continue."));
+		Editor.Ui()->ClosePopupMenus();
+		if(Editor.m_Dialog != DIALOG_NONE && m_Open)
+			Editor.OnDialogClose();
 		m_Open = false;
 	}
 
@@ -427,14 +450,9 @@ namespace Multimapping
 		Disconnect("");
 		m_RoomCode.clear();
 		m_Secret.clear();
-		m_ServerUrl.clear();
-		m_DeploymentKey.clear();
 		m_Member.clear();
 		m_MapHash.clear();
 		m_Manifest.clear();
-		m_DraftPath.clear();
-		m_CheckpointBody.clear();
-		m_DraftBase = -1;
 		m_CodeInput.Clear();
 		m_vLayers.clear();
 		m_pBrush.reset();
@@ -444,7 +462,8 @@ namespace Multimapping
 		m_GameId = m_FrontId = 0;
 		m_Pending.clear();
 		m_Stroke = {};
-		m_Revision = m_Catchup = m_ActiveLayer = 0;
+		m_Revision = m_Catchup = 0;
+		m_RoomExtraEditor = CEditor::EXTRAEDITOR_NONE;
 		m_NextSequence = 1;
 	}
 
@@ -554,11 +573,25 @@ namespace Multimapping
 		m_pMap = std::move(pMap);
 		m_pBrush = std::make_shared<CLayerGroup>(m_pMap.get());
 		const auto FirstDecor = std::find_if(m_vLayers.begin(), m_vLayers.end(), [](const SNativeLayer &L) { return L.m_Kind == DECORATIVE; });
-		m_ActiveLayer = FirstDecor == m_vLayers.end() ? m_GameId - 1 : int(FirstDecor - m_vLayers.begin());
-		m_pMap->SelectLayer(m_vLayers[m_ActiveLayer].m_Layer, m_vLayers[m_ActiveLayer].m_Group);
-		m_pMap->m_MapViewState.m_Zoom.SetValue(170.0f);
-		auto *pTiles = m_vLayers.front().m_pTiles;
-		m_pMap->m_MapViewState.m_WorldOffset = vec2(pTiles->m_Width * 16.0f, pTiles->m_Height * 16.0f);
+		m_pMap->m_aFilename[0] = '\0';
+		str_copy(m_pMap->m_aDisplayName, Host ? Editor.Map()->m_aDisplayName : Localize("Room"));
+		str_copy(m_pMap->m_aAutosaveName, "multimapping");
+		const auto &Initial = FirstDecor == m_vLayers.end() ? m_vLayers[m_GameId - 1] : *FirstDecor;
+		m_pMap->SelectLayer(Initial.m_Layer, Initial.m_Group);
+		if(Host)
+		{
+			const auto &Source = Editor.Map()->m_MapViewState;
+			auto &Target = m_pMap->m_MapViewState;
+			Target.m_Zoom.SetValueInstant(Source.m_Zoom.GetValue());
+			Target.m_WorldZoom = Source.m_WorldZoom;
+			Target.m_WorldOffset = Source.m_WorldOffset;
+			Target.m_EditorOffset = Source.m_EditorOffset;
+		}
+		else
+		{
+			m_pMap->m_MapViewState.m_Zoom.SetValueInstant(170.0f);
+			m_pMap->m_MapViewState.m_WorldOffset = vec2(GameW * 16.0f, GameH * 16.0f);
+		}
 		m_MapHash = Digest;
 		m_Manifest = std::move(Manifest);
 		return true;
@@ -737,14 +770,7 @@ namespace Multimapping
 			return false;
 
 		const SRecord &Rec = *m_CheckpointEvent;
-		const bool Own = Rec.m_Member == m_Member && Rec.m_Sequence == m_NextSequence;
-		const bool Dropped = !Own && (!m_Pending.empty() || !m_Stroke.Empty());
-		if(Own)
-		{
-			++m_NextSequence;
-			m_DraftBase = -1;
-			m_DraftPath.clear();
-		}
+		const bool Dropped = !m_Pending.empty() || !m_Stroke.Empty();
 		if(m_pSubmit)
 			m_pSubmit->Abort();
 		m_pSubmit.reset();
@@ -752,7 +778,6 @@ namespace Multimapping
 		m_Preview.clear();
 		m_Pending.clear();
 		m_Stroke = {};
-		m_CheckpointBody.clear();
 		m_vUndo.clear();
 		m_Revision = Rec.m_Revision;
 		m_CheckpointEvent.reset();
@@ -760,42 +785,19 @@ namespace Multimapping
 		m_pBrush.reset();
 		m_pMap = std::move(Check.m_pMap);
 		m_pBrush = std::move(Check.m_pBrush);
-		m_ActiveLayer = Check.m_ActiveLayer;
 		m_GameId = Check.m_GameId;
 		m_FrontId = Check.m_FrontId;
 		m_Picker = m_PickerToggle = false;
 		Editor.m_pContainerPanned = nullptr;
 		Editor.Ui()->SetActiveItem(nullptr);
+		Editor.Ui()->ClosePopupMenus();
+		Editor.m_RenderLayersState.Reset();
 		m_Status = Dropped ? Localize("Map structure changed. Pending strokes were not applied.") : Localize("Room map updated.");
 		return true;
 	}
 
 	void CPanel::Update(CEditor &Editor)
 	{
-		if(!m_DraftUploadFile.empty() && !Editor.IsSaving(m_DraftUploadFile.c_str()))
-		{
-			std::string Bytes;
-			const bool Read = ReadMap(*Editor.Storage(), m_DraftUploadFile, Bytes);
-			Editor.Storage()->RemoveFile(m_DraftUploadFile.c_str(), IStorage::TYPE_SAVE);
-			m_DraftUploadFile.clear();
-			CPanel Check;
-			Check.m_Connect = EConnect::CREATE;
-			if(!Read)
-				m_Status = Localize("Could not prepare the room map (8 MiB maximum).");
-			else if(!Check.LoadSeed(Editor, Bytes))
-				m_Status = Check.m_Status;
-			else if(!m_Online || m_DraftBase != m_Revision || !m_Stroke.Empty() || !m_Pending.empty())
-				m_Status = Localize("The room changed. Your offline draft was kept.");
-			else
-			{
-				SOperation Op;
-				Op.m_Kind = "native_checkpoint";
-				Op.m_Id = 1;
-				Op.m_Version = m_DraftBase;
-				m_CheckpointBody = RequestBody(Check.m_Manifest, Bytes);
-				m_Pending.push_back(std::move(Op));
-			}
-		}
 		if(!m_StageFile.empty() && !Editor.IsSaving(m_StageFile.c_str()))
 		{
 			std::string Bytes;
@@ -910,11 +912,6 @@ namespace Multimapping
 						std::erase(m_vUndo, m_Pending.front().m_Version);
 						m_Status = Localize("Cannot undo: another edit touched those tiles.");
 					}
-					else if(m_Pending.front().m_Kind == "native_checkpoint")
-					{
-						m_CheckpointBody.clear();
-						m_Status = Localize("The room changed. Your offline draft was kept.");
-					}
 					else
 						m_Status = Localize("Paint not applied: those tiles changed. Try again.");
 					ClearPreview();
@@ -935,17 +932,8 @@ namespace Multimapping
 		if(!m_pSubmit && !m_Accepted && !m_Pending.empty() && m_Revision >= m_Catchup)
 		{
 			m_SubmitSequence = m_NextSequence;
-			if(m_Pending.front().m_Kind == "native_checkpoint")
-			{
-				const std::string Target = Path("checkpoint?seq=") + std::to_string(m_SubmitSequence) +
-							   "&after=" + std::to_string(m_Pending.front().m_Version);
-				m_pSubmit = Request(Editor, Target, nullptr, 32 * 1024, m_CheckpointBody);
-			}
-			else
-			{
-				const std::string Json = m_Pending.front().Encode(m_SubmitSequence);
-				m_pSubmit = Request(Editor, Path("ops"), Json.c_str(), 32 * 1024);
-			}
+			const std::string Json = m_Pending.front().Encode(m_SubmitSequence);
+			m_pSubmit = Request(Editor, Path("ops"), Json.c_str(), 32 * 1024);
 		}
 	}
 
@@ -969,12 +957,13 @@ namespace Multimapping
 	void CPanel::Paint(CLayerTiles &Layer, const CLayerTiles &Brush, vec2 Pos)
 	{
 		if(!m_Online || Layer.Editor()->Ui()->IsPopupOpen(&m_Menu) || m_CheckpointEvent || m_Revision < m_Catchup || !std::isfinite(Pos.x) || !std::isfinite(Pos.y) ||
-			std::abs(Pos.x) > 10000000.0f || std::abs(Pos.y) > 10000000.0f || m_vLayers[m_ActiveLayer].m_pTiles != &Layer ||
-			(!m_Pending.empty() && m_Pending.front().m_Kind == "native_checkpoint") ||
-			!m_DraftUploadFile.empty() || LayerKind(Layer) != LayerKind(Brush) || !AllowGrab(Brush.m_Width, Brush.m_Height))
+			std::abs(Pos.x) > 10000000.0f || std::abs(Pos.y) > 10000000.0f || LayerKind(Layer) != LayerKind(Brush) || !AllowGrab(Brush.m_Width, Brush.m_Height))
 			return;
-		const int Id = m_ActiveLayer + 1;
-		const int Kind = m_vLayers[m_ActiveLayer].m_Kind;
+		const auto It = std::find_if(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Item) { return Item.m_pTiles == &Layer; });
+		if(It == m_vLayers.end())
+			return;
+		const int Id = It - m_vLayers.begin() + 1;
+		const int Kind = It->m_Kind;
 		const bool Destructive = Layer.Editor()->m_BrushDrawDestructive || Brush.IsEmpty();
 		const int StartX = Layer.ConvertX(Pos.x);
 		const int StartY = Layer.ConvertY(Pos.y);
@@ -1052,61 +1041,27 @@ namespace Multimapping
 			}
 	}
 
-	void CPanel::Export(CEditor &Editor, bool Draft)
+	bool CPanel::Save(CEditor &Editor, const char *pFilename)
 	{
-		if(!m_pMap || !m_Online || m_CheckpointEvent || m_Revision < m_Catchup || !m_Pending.empty() || !m_Stroke.Empty() || !m_ExportFile.empty())
-			return;
-		m_ExportFile = std::string(MAP_FOLDER) + "/room-r" + std::to_string(m_Revision) + "-" + Token().substr(0, 12) + ".map";
+		if(m_CheckpointEvent || m_Revision < m_Catchup || !m_Pending.empty() || !m_Stroke.Empty())
+		{
+			m_Status = Localize("Wait for pending changes before saving.");
+			return false;
+		}
 		auto &Layers = m_pMap->m_pGameGroup->m_vpLayers;
 		auto vOriginal = Layers;
 		std::erase_if(Layers, [&](const auto &pLayer) {
-			return std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &L) {
-				return L.m_pTiles == pLayer.get() && L.m_Added && L.m_Nonempty == 0;
+			return std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Layer) {
+				return Layer.m_pTiles == pLayer.get() && Layer.m_Added && Layer.m_Nonempty == 0;
 			});
 		});
-		const bool Saved = m_pMap->Save(m_ExportFile.c_str(), [&](const char *pError) { m_Status = pError; });
+		const bool Saved = m_pMap->Save(pFilename, [&](const char *pError) { Editor.ShowFileDialogError("%s", pError); });
 		Layers = std::move(vOriginal);
-		if(!Saved)
-			m_ExportFile.clear();
-		else
-		{
-			m_OpenDraftAfterSave = Draft;
-			if(Draft)
-				m_DraftBase = m_Revision;
-			m_Status = Localize("Saving a copy…");
-		}
+		return Saved;
 	}
 
-	void CPanel::PublishDraft(CEditor &Editor)
+	void CPanel::SwapRoomView(CEditor &Editor)
 	{
-		if(m_DraftBase < 0 || m_DraftPath != Editor.Map()->m_aFilename || !m_DraftUploadFile.empty() ||
-			!m_Pending.empty() || !m_Stroke.Empty() || m_Revision < m_Catchup || m_Revision != m_DraftBase)
-		{
-			m_Status = Localize("Open the current room draft or start a fresh one. The old draft was kept.");
-			return;
-		}
-		m_DraftUploadFile = std::string(MAP_FOLDER) + "/.draft-" + Token() + ".map";
-		if(!Editor.Map()->Save(m_DraftUploadFile.c_str(), [&](const char *pError) { m_Status = pError; }))
-			m_DraftUploadFile.clear();
-		else
-			m_Status = Localize("Preparing the room draft…");
-	}
-
-	void CPanel::RenderMap(CEditor &Editor, CUIRect View)
-	{
-		struct SRestore
-		{
-			CEditorMap *&m_pMap;
-			bool &m_Rendering;
-			~SRestore()
-			{
-				m_Rendering = false;
-				m_pMap = nullptr;
-			}
-		};
-		Editor.m_pMultimappingRenderMap = m_pMap.get();
-		m_Rendering = true;
-		SRestore Restore{Editor.m_pMultimappingRenderMap, m_Rendering};
 		const std::array<unsigned char *, 7> apSettings{&Editor.m_TeleNumber, &Editor.m_TeleCheckpointNumber,
 			&Editor.m_SpeedupForce, &Editor.m_SpeedupMaxSpeed, &Editor.m_SwitchNumber, &Editor.m_SwitchDelay, &Editor.m_TuningNumber};
 		for(size_t i = 0; i < apSettings.size(); ++i)
@@ -1115,93 +1070,54 @@ namespace Multimapping
 		std::swap(Editor.m_pBrush, m_pBrush);
 		std::swap(Editor.m_ShowPicker, m_Picker);
 		std::swap(Editor.m_ShowPickerToggle, m_PickerToggle);
-		Editor.RenderBackground(View, Editor.m_CheckerTexture, 32.0f, 1.0f);
+		const auto ExtraEditor = static_cast<CEditor::EExtraEditor>(m_RoomExtraEditor);
+		m_RoomExtraEditor = Editor.m_ActiveExtraEditor;
+		Editor.m_ActiveExtraEditor = ExtraEditor;
+	}
 
-		CUIRect ToolBox;
-		View.VSplitLeft(std::min(std::max(Editor.m_ToolBoxWidth, 115.0f), View.w * 0.45f), &ToolBox, &View);
+	void CPanel::BeginFrame(CEditor &Editor)
+	{
+		if(!m_Open || !m_pMap)
+			return;
+		Editor.m_pMultimappingRenderMap = m_pMap.get();
+		m_Rendering = true;
+		m_OfflineMode = Editor.m_Mode;
+		Editor.m_Mode = MODE_LAYERS;
+		SwapRoomView(Editor);
 		Editor.MapView()->UpdateMouseWorld();
-		Editor.UpdateBrushPicker();
-		if(Editor.Ui()->MouseInside(&View) && !Editor.m_ShowPicker)
-		{
-			if(Editor.Input()->KeyPress(KEY_MOUSE_WHEEL_UP))
-				Editor.MapView()->Zoom()->ScaleValue(0.9f);
-			if(Editor.Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN))
-				Editor.MapView()->Zoom()->ScaleValue(1.111111f);
-		}
-		Editor.MapView()->UpdateZoom();
-		Editor.MapView()->Render(View);
-		Editor.MapView()->ResetMouseDeltaWorld();
+		if(Editor.Map()->m_EnvelopeEvaluator.m_Animate)
+			Editor.Map()->m_EnvelopeEvaluator.m_AnimateTime = Editor.Client()->GlobalTime() - Editor.Map()->m_EnvelopeEvaluator.m_AnimateStart;
+	}
 
-		ToolBox.Draw(ColorRGBA(0.10f, 0.10f, 0.10f, 0.92f), IGraphics::CORNER_NONE, 0);
-		ToolBox.Margin(3.0f, &ToolBox);
-		CUIRect Row;
-		ToolBox.HSplitTop(17.0f, &Row, &ToolBox);
-		Editor.Ui()->DoLabel(&Row, Localize("Room layers"), 10.0f, TEXTALIGN_ML);
-		const int Kind = m_vLayers[m_ActiveLayer].m_Kind;
-		const auto Option = [&](auto &Value, const char *pName, int Min, int Max) {
-			CUIRect Field;
-			ToolBox.HSplitBottom(16.0f, &ToolBox, &Field);
-			ToolBox.HSplitBottom(2.0f, &ToolBox, nullptr);
-			Value = Editor.UiDoValueSelector(&Value, &Field, pName, Value, Min, Max, 1, 1.0f,
-					      Localize("Applies when you next pick a tile."))
-					.m_Value;
-		};
-		if(Kind == TELE)
+	void CPanel::EndFrame(CEditor &Editor)
+	{
+		if(m_Rendering)
 		{
-			Option(Editor.m_TeleCheckpointNumber, Localize("Checkpoint"), 1, 255);
-			Option(Editor.m_TeleNumber, Localize("Tele number"), 1, 255);
+			Editor.m_Mode = m_OfflineMode;
+			Editor.MapView()->ResetMouseDeltaWorld();
+			SwapRoomView(Editor);
+			Editor.m_pMultimappingRenderMap = nullptr;
+			m_Rendering = false;
 		}
-		else if(Kind == SPEEDUP)
+		if(m_ForgetAfterRender)
 		{
-			Option(Editor.m_SpeedupAngle, Localize("Angle"), 0, 359);
-			Option(Editor.m_SpeedupMaxSpeed, Localize("Max speed"), 0, 255);
-			Option(Editor.m_SpeedupForce, Localize("Force"), 1, 255);
+			m_ForgetAfterRender = false;
+			Forget();
 		}
-		else if(Kind == SWITCH)
-		{
-			Option(Editor.m_SwitchDelay, Localize("Delay"), 0, 255);
-			Option(Editor.m_SwitchNumber, Localize("Switch number"), 1, 255);
-		}
-		else if(Kind == TUNE)
-			Option(Editor.m_TuningNumber, Localize("Tune zone"), 1, 255);
-		CScrollRegionParams Params;
-		Params.m_ScrollUnit = 48.0f;
-		m_Scroll.Begin(&ToolBox, &Params);
-		int Group = -1;
-		for(size_t i = 0; i < m_vLayers.size(); ++i)
-		{
-			const auto &Layer = m_vLayers[i];
-			if(Group != Layer.m_Group)
-			{
-				Group = Layer.m_Group;
-				ToolBox.HSplitTop(15.0f, &Row, &ToolBox);
-				if(m_Scroll.AddRect(Row))
-				{
-					char aGroupName[48];
-					str_format(aGroupName, sizeof(aGroupName), "#%d %s", Group, m_pMap->m_vpGroups[Group]->m_aName);
-					Editor.Ui()->DoLabel(&Row, aGroupName, 10.0f, TEXTALIGN_ML);
-				}
-			}
-			ToolBox.HSplitTop(16.0f, &Row, &ToolBox);
-			char aLayerLabel[48];
-			const char *pName = Layer.m_pTiles->m_aName[0] ? Layer.m_pTiles->m_aName : (Layer.m_pTiles->m_Image >= 0 ? m_pMap->m_vpImages[Layer.m_pTiles->m_Image]->m_aName : Layer.m_pTiles->TypeName());
-			str_format(aLayerLabel, sizeof(aLayerLabel), "%d  %s", Layer.m_Layer + 1, pName);
-			if(m_Scroll.AddRect(Row) && Editor.DoButton_Editor(Layer.m_pTiles, aLayerLabel, int(i) == m_ActiveLayer,
-							    &Row, BUTTONFLAG_LEFT, Localize("Select room tile layer")))
-			{
-				FlushStroke();
-				m_ActiveLayer = i;
-				m_pMap->SelectLayer(Layer.m_Layer, Layer.m_Group);
-				Editor.m_pBrush->Clear();
-			}
-		}
-		m_Scroll.End();
-		std::swap(Editor.m_ShowPickerToggle, m_PickerToggle);
-		std::swap(Editor.m_ShowPicker, m_Picker);
-		std::swap(Editor.m_pBrush, m_pBrush);
-		std::swap(Editor.m_SpeedupAngle, m_RoomSpeedupAngle);
-		for(size_t i = 0; i < apSettings.size(); ++i)
-			std::swap(*apSettings[i], m_aRoomTileSettings[i]);
+	}
+
+	bool CPanel::HideLayer(const CLayer &Layer) const
+	{
+		return Layer.IsEntitiesLayer() && std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Item) { return Item.m_pTiles == &Layer && Item.m_Added && Item.m_Nonempty == 0; });
+	}
+
+	float CPanel::MenuHeight() const
+	{
+		if(m_pConnect || m_pMapRequest || !m_StageFile.empty())
+			return 70.0f;
+		if(m_Online)
+			return 106.0f + 13.0f * m_vPeers.size();
+		return 112.0f;
 	}
 
 	void CPanel::Tick(CEditor &Editor)
@@ -1212,40 +1128,17 @@ namespace Multimapping
 		{
 			m_Open = true;
 			m_CodeInput.Deactivate();
+			Editor.Ui()->ClosePopupMenus();
+			Editor.Ui()->SetActiveItem(nullptr);
+			Editor.m_pContainerPanned = nullptr;
+			Editor.m_RenderLayersState.Reset();
 		}
-		if(m_Online || (!m_DraftPath.empty() && m_pMap && !m_pConnect && CRoom::IsToken(m_RoomCode, 32)))
+		if(m_Online)
 			UpdatePresence(Editor);
 		if(Editor.Ui()->IsPopupOpen(&m_Menu))
-		{
-			const float Height = m_Online ? 140.0f + 12.0f * m_vPeers.size() + (m_DraftBase >= 0 ? 17.0f : 0.0f) :
-					     m_pMap   ? 120.0f :
-							88.0f;
-			Editor.Ui()->SetPopupMenuHeight(&m_Menu, std::min(Height, Editor.Ui()->Screen()->h - 24.0f));
-		}
+			Editor.Ui()->SetPopupMenuHeight(&m_Menu, std::min(MenuHeight(), Editor.Ui()->Screen()->h - 24.0f));
 		else
 			m_CodeInput.Deactivate();
-		if(!m_ExportFile.empty() && !Editor.IsSaving(m_ExportFile.c_str()))
-		{
-			auto File = Editor.Storage()->OpenFile(m_ExportFile.c_str(), IOFLAG_READ, IStorage::TYPE_SAVE);
-			if(File)
-			{
-				io_close(File);
-				m_Status = std::string(Localize("Saved: ")) + m_ExportFile;
-				if(m_OpenDraftAfterSave)
-				{
-					m_DraftPath = std::move(m_ExportFile);
-					m_ExportFile.clear();
-					m_OpenDraftAfterSave = false;
-					Pause(Editor);
-					Editor.Load(m_DraftPath.c_str(), IStorage::TYPE_SAVE);
-					return;
-				}
-			}
-			else
-				m_Status = Localize("Could not save the room map.");
-			m_OpenDraftAfterSave = false;
-			m_ExportFile.clear();
-		}
 	}
 }
 
@@ -1378,10 +1271,7 @@ namespace Multimapping
 		}
 		const auto *pScreen = Editor.Ui()->Screen();
 		const float Width = std::min(240.0f, pScreen->w);
-		const float Height = std::min(m_Online ? 140.0f + 12.0f * m_vPeers.size() + (m_DraftBase >= 0 ? 17.0f : 0.0f) :
-					      m_pMap   ? 120.0f :
-							 88.0f,
-			View.y - pScreen->y - 4.0f);
+		const float Height = std::min(MenuHeight(), View.y - pScreen->y - 4.0f);
 		if(Height > 0)
 			Editor.Ui()->DoPopupMenu(&m_Menu, std::clamp(View.x, pScreen->x, pScreen->x + pScreen->w - Width),
 				View.y - Height - 2.0f, Width, Height, &Editor, Popup);
@@ -1412,6 +1302,7 @@ namespace Multimapping
 		};
 
 		Label(Localize("MultiMapping"), 16.0f, TEXTALIGN_MC);
+		View.HSplitTop(4.0f, nullptr, &View);
 		if(m_pConnect || m_pMapRequest || !m_StageFile.empty())
 		{
 			Label(m_Status.c_str());
@@ -1426,11 +1317,12 @@ namespace Multimapping
 		{
 			if(Button(6, Localize("Create room")))
 				Connect(Editor, EConnect::CREATE);
+			View.HSplitTop(4.0f, nullptr, &View);
+			Label(Localize("Join room:"));
 			View.HSplitTop(16.0f, &Row, &View);
-			CUIRect Code, Join;
-			Row.VSplitRight(80.0f, &Code, &Join);
-			pUi->DoEditBox(&m_CodeInput, &Code, 10.0f);
-			if(Editor.DoButton_Editor(&m_aButtons[7], Localize("Join room"), 0, &Join, BUTTONFLAG_LEFT, nullptr))
+			Editor.DoEditBox(&m_CodeInput, &Row, 10.0f);
+			View.HSplitTop(3.0f, nullptr, &View);
+			if(Button(7, Localize("Connect")))
 			{
 				m_RoomCode = m_CodeInput.GetString();
 				Connect(Editor, EConnect::JOIN);
@@ -1448,7 +1340,7 @@ namespace Multimapping
 				if(m_ConfirmForget || (m_Pending.empty() && m_Stroke.Empty()))
 				{
 					Pause(Editor);
-					Forget();
+					m_ForgetAfterRender = true;
 					return CUi::POPUP_CLOSE_CURRENT;
 				}
 				m_ConfirmForget = true;
@@ -1465,13 +1357,16 @@ namespace Multimapping
 		View.HSplitTop(16.0f, &Row, &View);
 		CUIRect Room, Copy;
 		Row.VSplitRight(51.0f, &Room, &Copy);
-		pUi->DoLabel(&Room, m_RoomCode.c_str(), 9.0f, TEXTALIGN_ML);
+		char aCode[80];
+		str_format(aCode, sizeof(aCode), "%s: %s", Localize("Room"), m_RoomCode.c_str());
+		pUi->DoLabel(&Room, aCode, 9.0f, TEXTALIGN_ML);
 		if(Editor.DoButton_Editor(&m_aButtons[1], Localize("Copy"), 0, &Copy, BUTTONFLAG_LEFT, Localize("Copy room code")))
 			Editor.Input()->SetClipboardText(m_RoomCode.c_str());
 		char aInfo[92];
 		const bool HasOther = std::any_of(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id != m_Member; });
-		str_format(aInfo, sizeof(aInfo), "%s: %d/8   %s: %s", Localize("Players"), std::max(1, int(m_vPeers.size())),
-			Localize("Role"), m_Creator ? Localize("Owner") : Localize("Joiner"));
+		str_format(aInfo, sizeof(aInfo), "%s: %d/8", Localize("Players"), std::max(1, int(m_vPeers.size())));
+		Label(aInfo);
+		str_format(aInfo, sizeof(aInfo), "%s: %s", Localize("Role"), m_Creator ? Localize("Owner") : Localize("Joiner"));
 		Label(aInfo);
 		static const std::array<ColorRGBA, 8> s_aColors{
 			ColorRGBA{0.20f, 0.80f, 1.00f, 0.85f}, ColorRGBA{1.00f, 0.55f, 0.10f, 0.85f},
@@ -1497,15 +1392,7 @@ namespace Multimapping
 			HasOther                                  ? Localize("Connected!") :
 								    Localize("Waiting for partner…"),
 			15.0f, TEXTALIGN_MC);
-		if(Button(2, Localize("Save copy")))
-			Export(Editor);
-		if(Button(8, Localize("Undo my edit")))
-			Undo();
-		if(Button(9, Localize("Edit map draft")))
-			Export(Editor, true);
-		if(m_DraftBase >= 0 && Button(10, Localize("Apply draft")))
-			PublishDraft(Editor);
-		if(Button(3, Localize("Disconnect")) && m_ExportFile.empty() && m_DraftUploadFile.empty())
+		if(Button(3, Localize("Disconnect")))
 		{
 			if(!m_Pending.empty() || !m_Stroke.Empty())
 				m_Status = Localize("Wait for pending changes before leaving.");
@@ -1513,7 +1400,7 @@ namespace Multimapping
 			{
 				Request(Editor, Path("leave"), "{}", 1024);
 				Pause(Editor);
-				Forget();
+				m_ForgetAfterRender = true;
 				return CUi::POPUP_CLOSE_CURRENT;
 			}
 		}
@@ -1523,9 +1410,8 @@ namespace Multimapping
 	void CPanel::RenderStatus(CEditor &Editor, CUIRect View)
 	{
 		char aInfo[200];
-		CUIRect Title, Ping;
-		View.VSplitLeft(97.0f, &Title, &View);
-		Editor.Ui()->DoLabel(&Title, Localize("MultiMapping"), 10.0f, TEXTALIGN_ML);
+		CUIRect Ping;
+		View.VSplitLeft(2.0f, nullptr, &View);
 		if(m_Online)
 		{
 			View.VSplitLeft(47.0f, &Ping, &View);
@@ -1551,52 +1437,12 @@ namespace Multimapping
 		const auto PeerActivity = std::find_if(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) {
 			return Peer.m_Id != m_Member && Peer.m_Activity != 0;
 		});
-		if(m_Online)
-			str_format(aInfo, sizeof(aInfo), "%s%s%s  |  %s %d  |  %s %d", pStatus,
-				PeerActivity == m_vPeers.end() ? "" : "  ·  ", PeerActivity == m_vPeers.end() ? "" : ActivityLabel(PeerActivity->m_Activity),
-				Localize("Revision"), m_Revision, Localize("Pending"), static_cast<int>(m_Pending.size()) + !m_Stroke.Empty());
-
-		else
-			str_copy(aInfo, pStatus);
+		str_format(aInfo, sizeof(aInfo), "%s%s%s", pStatus,
+			PeerActivity == m_vPeers.end() ? "" : "  ·  ", PeerActivity == m_vPeers.end() ? "" : ActivityLabel(PeerActivity->m_Activity));
 		SLabelProperties Props;
 		Props.m_MaxWidth = View.w;
 		Props.m_EllipsisAtEnd = true;
 		Editor.Ui()->DoLabel(&View, aInfo, 10.0f, TEXTALIGN_ML, Props);
 	}
 
-	void CPanel::Render(CEditor &Editor, CUIRect View)
-	{
-		auto *pUi = Editor.Ui();
-		CUIRect Bar, Footer;
-		View.HSplitTop(20.0f, &Bar, &View);
-		View.HSplitBottom(16.0f, &View, &Footer);
-		const bool PopupOpen = pUi->IsPopupOpen(&m_Menu);
-		const auto Mouse = pUi->MousePos();
-		const bool UiEnabled = pUi->Enabled();
-		if(PopupOpen)
-		{
-			pUi->SetMousePos(vec2(-1.0f, -1.0f));
-			pUi->SetEnabled(false);
-		}
-		if(m_pMap)
-			RenderMap(Editor, View);
-		pUi->SetMousePos(Mouse);
-		pUi->SetEnabled(UiEnabled);
-		pUi->MapScreen();
-		Bar.Draw(ColorRGBA(0.10f, 0.10f, 0.10f, 0.98f), IGraphics::CORNER_NONE, 0);
-		Footer.Draw(ColorRGBA(0.10f, 0.10f, 0.10f, 0.98f), IGraphics::CORNER_NONE, 0);
-		Bar.VMargin(4.0f, &Bar);
-		RenderStatus(Editor, Bar);
-		CUIRect Menu, Instructions;
-		Footer.VSplitRight(std::min(330.0f, Footer.w / 2), &Footer, nullptr);
-		Footer.VSplitRight(std::min(110.0f, Footer.w), &Instructions, &Menu);
-		MenuButton(Editor, Menu);
-		pUi->DoLabel(&Instructions, Localize("Space: tile picker. Ctrl+Z: undo your edit."), 9.0f, TEXTALIGN_ML);
-		if(!PopupOpen && Editor.Input()->ModifierIsPressed() && !Editor.Input()->ShiftIsPressed() && Editor.Input()->KeyPress(KEY_Z))
-			Undo();
-		if(!PopupOpen && pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE) && m_StageFile.empty() && !m_pConnect &&
-			!m_pMapRequest && m_ExportFile.empty() && m_DraftUploadFile.empty())
-			Pause(Editor);
-		pUi->RenderPopupMenus();
-	}
 }
