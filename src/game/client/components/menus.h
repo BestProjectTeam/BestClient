@@ -104,6 +104,7 @@ public:
 
 		char m_aName[50];
 		bool m_Deletable = false;
+		bool m_PreviewLoaded = false;
 
 		bool operator<(const SCustomItem &Other) const { return str_comp(m_aName, Other.m_aName) < 0; }
 	};
