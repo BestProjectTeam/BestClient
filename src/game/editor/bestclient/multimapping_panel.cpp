@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 
@@ -2486,7 +2487,7 @@ namespace Multimapping
 			std::swap(*apSettings[i], m_aRoomTileSettings[i]);
 		std::swap(Editor.m_SpeedupAngle, m_RoomSpeedupAngle);
 		std::swap(Editor.m_pBrush, m_pBrush);
-		static_assert(std::size(Editor.m_apSavedBrushes) == std::tuple_size_v<decltype(m_aSavedBrushes)>);
+		static_assert(std::extent_v<decltype(CEditor::m_apSavedBrushes)> == std::tuple_size_v<decltype(m_aSavedBrushes)>);
 		for(size_t i = 0; i < m_aSavedBrushes.size(); ++i)
 			std::swap(Editor.m_apSavedBrushes[i], m_aSavedBrushes[i]);
 		std::swap(Editor.m_ShowPicker, m_Picker);
