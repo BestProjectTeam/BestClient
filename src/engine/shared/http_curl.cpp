@@ -247,6 +247,15 @@ void CHttpRequestCurl::OnCompletionInternal(CURL *pHandle, CURLcode Code)
 		long StatusCode;
 		curl_easy_getinfo(pHandle, CURLINFO_RESPONSE_CODE, &StatusCode);
 		m_StatusCode = StatusCode;
+		// bestclient
+		curl_off_t PreTransferUs = 0;
+		curl_off_t StartTransferUs = 0;
+		if(Code == CURLE_OK &&
+			curl_easy_getinfo(pHandle, CURLINFO_PRETRANSFER_TIME_T, &PreTransferUs) == CURLE_OK &&
+			curl_easy_getinfo(pHandle, CURLINFO_STARTTRANSFER_TIME_T, &StartTransferUs) == CURLE_OK &&
+			StartTransferUs > 0 && StartTransferUs >= PreTransferUs)
+			m_ResponseLatencyMs = static_cast<int>(std::min<curl_off_t>((StartTransferUs - PreTransferUs + 500) / 1000, std::numeric_limits<int>::max()));
+		// bestclient
 	}
 
 	EHttpState State;

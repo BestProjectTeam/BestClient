@@ -108,6 +108,7 @@ CEditorMap::CEditorMap(CEditor *pEditor) :
 
 void CEditorMap::OnModify()
 {
+	Editor()->MultimappingPanel().NativeModified(*this); // bestclient
 	m_Modified = true;
 	m_ModifiedAuto = true;
 	m_LastModifiedTime = Editor()->Client()->GlobalTime();

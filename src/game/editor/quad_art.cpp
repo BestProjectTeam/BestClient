@@ -201,6 +201,8 @@ void CEditorMap::AddQuadArt(CImageInfo &&Image, const CQuadArtParameters &Parame
 bool CEditor::CallbackAddQuadArt(const char *pFilepath, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	if(!pEditor->m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false;
 
 	pEditor->m_QuadArtParameters.m_ImagePixelSize = 1;
 	pEditor->m_QuadArtParameters.m_QuadPixelSize = 4;
@@ -289,7 +291,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupQuadArt(void *pContext, CUIRect View
 	BottomBar.VSplitRight(110.f, &BottomBar, &Right);
 	static int s_Confirm;
 	constexpr int MaximumQuadThreshold = 100'000;
-	if(pEditor->DoButton_Editor(&s_Confirm, "Confirm", 0, &Right, BUTTONFLAG_LEFT, nullptr))
+	if(pEditor->DoButton_Editor(&s_Confirm, "Confirm", pEditor->m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Right, BUTTONFLAG_LEFT, nullptr)) // bestclient
 	{
 		size_t MaximumQuadNumber = (pEditor->m_QuadArtImageInfo.m_Width / pEditor->m_QuadArtParameters.m_ImagePixelSize) *
 					   (pEditor->m_QuadArtImageInfo.m_Height / pEditor->m_QuadArtParameters.m_ImagePixelSize);

@@ -61,14 +61,15 @@ CDataFileWriterFinishJob::CDataFileWriterFinishJob(IStorage *pStorage, const cha
 	m_aErrorMessage[0] = '\0';
 }
 
-bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
+bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler, EImageSaveMode ImageSaveMode) // bestclient
 {
 	char aFilenameTmp[IO_MAX_PATH_LENGTH];
 	IStorage::FormatTmpPath(aFilenameTmp, sizeof(aFilenameTmp), pFilename);
 
 	log_info("editor/save", "Saving map to '%s'...", aFilenameTmp);
 
-	if(!PerformPreSaveSanityChecks(ErrorHandler))
+	const bool EmbedExternalImages = ImageSaveMode == EImageSaveMode::EMBED; // bestclient
+	if(!PerformPreSaveSanityChecks(ErrorHandler, EmbedExternalImages)) // bestclient
 	{
 		return false;
 	}
@@ -136,9 +137,9 @@ bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 
 		Item.m_Width = pImg->m_Width;
 		Item.m_Height = pImg->m_Height;
-		Item.m_External = pImg->m_External;
+		Item.m_External = pImg->m_External && !EmbedExternalImages; // bestclient
 		Item.m_ImageName = Writer.AddDataString(pImg->m_aName);
-		if(pImg->m_External)
+		if(Item.m_External) // bestclient
 		{
 			Item.m_ImageData = -1;
 		}
@@ -436,14 +437,14 @@ bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 	return true;
 }
 
-bool CEditorMap::PerformPreSaveSanityChecks(const FErrorHandler &ErrorHandler)
+bool CEditorMap::PerformPreSaveSanityChecks(const FErrorHandler &ErrorHandler, bool EmbedExternalImages) // bestclient
 {
 	bool Success = true;
 	char aErrorMessage[256];
 
 	for(const std::shared_ptr<CEditorImage> &pImage : m_vpImages)
 	{
-		if(!pImage->m_External && pImage->m_pData == nullptr)
+		if((!pImage->m_External || EmbedExternalImages) && pImage->m_pData == nullptr) // bestclient
 		{
 			str_format(aErrorMessage, sizeof(aErrorMessage), "Error: Saving is not possible because the image '%s' could not be loaded. Remove or replace this image.", pImage->m_aName);
 			ErrorHandler(aErrorMessage);
@@ -472,6 +473,15 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		ErrorHandler("Error: Failed to open map file. See local console for details.");
 		return false;
 	}
+
+	// bestclient
+	return LoadPrepared(*pMap, ErrorHandler, pFilename);
+}
+
+bool CEditorMap::LoadPrepared(IMap &Data, const FErrorHandler &ErrorHandler, const char *pFilename)
+{
+	auto *pMap = &Data;
+	// bestclient
 
 	// load map info
 	{
@@ -1004,7 +1014,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 
 	// load envelopes
 	{
-		const CMapBasedEnvelopePointAccess EnvelopePoints(pMap.get());
+		const CMapBasedEnvelopePointAccess EnvelopePoints(pMap);
 
 		int EnvelopeStart, EnvelopeNum;
 		pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
@@ -1088,8 +1098,21 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 bool CEditorMap::Append(const char *pFilename, int StorageType, bool IgnoreHistory, const FErrorHandler &ErrorHandler)
 {
 	CEditorMap NewMap(Editor());
-	if(!NewMap.Load(pFilename, StorageType, ErrorHandler))
+	// bestclient
+	const bool SharedMap = Editor()->MultimappingPanel().IsRendering() && Editor()->Map() == this;
+	bool Warning = false;
+	if(!NewMap.Load(pFilename, StorageType, [&](const char *pError) {
+		   Warning = true;
+		   ErrorHandler(pError);
+	   }) ||
+		(SharedMap && Warning))
 		return false;
+	if(SharedMap)
+	{
+		for(const auto &pImage : NewMap.m_vpImages)
+			pImage->m_External = false;
+	}
+	// bestclient
 
 	CEditorActionAppendMap::SPrevInfo Info{
 		(int)m_vpGroups.size(),

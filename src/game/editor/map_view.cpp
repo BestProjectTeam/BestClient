@@ -215,7 +215,7 @@ void CMapView::Render(CUIRect View)
 		apEditLayers[0] = {0, Editor()->m_pTilesetPicker};
 		NumEditLayers++;
 	}
-	else if(Editor()->m_ShowPicker && !InRoom) // bestclient
+	else if(Editor()->m_ShowPicker)
 	{
 		apEditLayers[0] = {0, Editor()->m_pQuadsetPicker};
 		NumEditLayers++;
@@ -237,8 +237,8 @@ void CMapView::Render(CUIRect View)
 		for(size_t i = 0; i < Map()->m_vSelectedLayers.size() && NumEditLayers < 128; i++)
 		{
 			apEditLayers[NumEditLayers] = {Map()->m_vSelectedLayers[i], Map()->SelectedLayerType(i, EditingType)};
-			if(apEditLayers[NumEditLayers].second && (!InRoom || (EditingType == LAYERTYPE_TILES &&
-				!Editor()->MultimappingPanel().HideLayer(*apEditLayers[NumEditLayers].second)))) // bestclient
+			if(apEditLayers[NumEditLayers].second && (!InRoom || (!Editor()->MultimappingPanel().HideLayer(*apEditLayers[NumEditLayers].second) &&
+				(EditingType == LAYERTYPE_TILES || Editor()->MultimappingPanel().CanEditStructure())))) // bestclient
 			{
 				NumEditLayers++;
 			}
@@ -438,10 +438,20 @@ void CMapView::Render(CUIRect View)
 							if(Editor()->m_pBrush->m_vpLayers.size() != NumEditLayers)
 								BrushIndex = 0;
 							std::shared_ptr<CLayer> pBrush = Editor()->m_pBrush->IsEmpty() ? nullptr : Editor()->m_pBrush->m_vpLayers[BrushIndex];
-							apEditLayers[k].second->FillSelection(Editor()->m_pBrush->IsEmpty(), pBrush.get(), r);
+							// bestclient
+							if(InRoom && apEditLayers[k].second->m_Type == LAYERTYPE_TILES)
+								Editor()->MultimappingPanel().FillSelection(static_cast<CLayerTiles &>(*apEditLayers[k].second), pBrush.get(), r);
+							else if(!InRoom)
+								apEditLayers[k].second->FillSelection(Editor()->m_pBrush->IsEmpty(), pBrush.get(), r);
+							// bestclient
 						}
-						std::shared_ptr<IEditorAction> Action = std::make_shared<CEditorBrushDrawAction>(Map(), Map()->m_SelectedGroup);
-						Map()->m_EditorHistory.RecordAction(Action);
+						// bestclient
+						if(!InRoom)
+						{
+							std::shared_ptr<IEditorAction> Action = std::make_shared<CEditorBrushDrawAction>(Map(), Map()->m_SelectedGroup);
+							Map()->m_EditorHistory.RecordAction(Action);
+						}
+						// bestclient
 					}
 					else
 					{
@@ -481,7 +491,7 @@ void CMapView::Render(CUIRect View)
 					}
 
 					std::shared_ptr<CLayerTiles> pLayer = std::static_pointer_cast<CLayerTiles>(Map()->SelectedLayerType(0, LAYERTYPE_TILES));
-					if(Input()->ShiftIsPressed() && pLayer && !Editor()->MultimappingPanel().IsRendering()) // bestclient
+					if(Input()->ShiftIsPressed() && pLayer && (!InRoom || !Editor()->m_ShowPicker)) // bestclient
 						Map()->m_MapViewState.m_ActiveOp = EActiveOp::BRUSH_PAINT;
 				}
 
@@ -708,6 +718,8 @@ void CMapView::Render(CUIRect View)
 	}
 
 	Ui()->MapScreen();
+	if(InRoom && !Editor()->m_ShowPicker) // bestclient
+		Editor()->MultimappingPanel().RenderCursors(*Editor(), View); // bestclient
 }
 
 void CMapView::UpdateMouseWorld()

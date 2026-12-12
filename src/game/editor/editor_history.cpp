@@ -102,7 +102,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 	CListBox &ListBox = State.m_aListBoxes[(int)State.m_HistoryType];
 	int &SelectedActionIndex = State.m_aSelectedActionIndices[(int)State.m_HistoryType];
 
-	ListBox.SetActive(m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen());
+	ListBox.SetActive(m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen() && m_MultimappingPanel.NativeHistoryEditable()); // bestclient
 
 	const bool GotSelection = ListBox.Active() && SelectedActionIndex >= 0 && (size_t)SelectedActionIndex < Map()->m_vSettings.size();
 
@@ -223,7 +223,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 	}
 
 	const int NewSelected = ListBox.DoEnd();
-	if(SelectedActionIndex != NewSelected)
+	if(SelectedActionIndex != NewSelected && m_MultimappingPanel.NativeHistoryEditable()) // bestclient
 	{
 		// Figure out if we should undo or redo some actions
 		// Undo everything until the selected index
@@ -242,5 +242,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 			}
 		}
 		SelectedActionIndex = NewSelected;
+		if(m_MultimappingPanel.IsRendering()) // bestclient
+			Map()->OnModify(); // bestclient
 	}
 }

@@ -88,6 +88,18 @@ bool CEditor::IsVanillaImage(const char *pImage)
 bool CEditor::CallbackOpenMap(const char *pFilename, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	// bestclient
+	if(pEditor->m_MultimappingPanel.IsRendering())
+	{
+		if(!pEditor->m_MultimappingPanel.ReplaceMap(*pEditor, pFilename, StorageType))
+		{
+			pEditor->ShowFileDialogError("%s", Localize("Could not replace the room map."));
+			return false;
+		}
+		pEditor->OnDialogClose();
+		return true;
+	}
+	// bestclient
 	if(pEditor->Load(pFilename, StorageType))
 	{
 		pEditor->Map()->m_ValidSaveFilename = StorageType == IStorage::TYPE_SAVE && pEditor->m_FileBrowser.IsValidSaveFilename();
@@ -107,6 +119,13 @@ bool CEditor::CallbackOpenMap(const char *pFilename, int StorageType, void *pUse
 bool CEditor::CallbackAppendMap(const char *pFilename, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	// bestclient
+	if(!pEditor->m_MultimappingPanel.CanEditStructure())
+	{
+		pEditor->ShowFileDialogError("%s", Localize("Wait for the room to finish synchronizing."));
+		return false;
+	}
+	// bestclient
 	const auto &&ErrorHandler = [pEditor](const char *pErrorMessage) {
 		pEditor->ShowFileDialogError("%s", pErrorMessage);
 		log_error("editor/append", "%s", pErrorMessage);
@@ -624,11 +643,13 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		// undo/redo group
 		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_UndoButton = 0;
-		if(DoButton_FontIcon(&s_UndoButton, FontIcon::UNDO, (InRoom ? m_MultimappingPanel.CanUndo() : Map()->m_EditorHistory.CanUndo()) - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Z] Undo the last action.", IGraphics::CORNER_L))
+		if(DoButton_FontIcon(&s_UndoButton, FontIcon::UNDO, (InRoom ? (m_MultimappingPanel.CanUndo() || m_MultimappingPanel.CanChangeNativeHistory(*this, false, false)) : Map()->m_EditorHistory.CanUndo()) - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Z] Undo the last action.", IGraphics::CORNER_L))
 		{
 			// bestclient
-			if(InRoom)
+			if(InRoom && m_MultimappingPanel.CanUndo())
 				m_MultimappingPanel.Undo();
+			else if(InRoom)
+				m_MultimappingPanel.ChangeNativeHistory(*this, false, false);
 			else
 				Map()->m_EditorHistory.Undo();
 			// bestclient
@@ -636,10 +657,15 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 
 		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
 		static int s_RedoButton = 0;
-		if(DoButton_FontIcon(&s_RedoButton, FontIcon::REDO, Map()->m_EditorHistory.CanRedo() - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Y] Redo the last action.", IGraphics::CORNER_R))
+		if(DoButton_FontIcon(&s_RedoButton, FontIcon::REDO, (InRoom ? (m_MultimappingPanel.CanRedo() || m_MultimappingPanel.CanChangeNativeHistory(*this, true, false)) : Map()->m_EditorHistory.CanRedo()) - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Y] Redo the last action.", IGraphics::CORNER_R)) // bestclient
 		{
-			Map()->m_EditorHistory.Redo();
-		}
+			if(InRoom && m_MultimappingPanel.CanRedo())
+				m_MultimappingPanel.Redo();
+			else if(InRoom)
+				m_MultimappingPanel.ChangeNativeHistory(*this, true, false);
+			else
+				Map()->m_EditorHistory.Redo();
+		} // bestclient
 
 		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
 
@@ -820,16 +846,16 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 
 			if(pLayer->m_Type == LAYERTYPE_QUADS)
 			{
-				if(DoButton_Editor(&m_QuickActionAddQuad, m_QuickActionAddQuad.Label(), InRoom ? -1 : 0, &Button, BUTTONFLAG_LEFT, m_QuickActionAddQuad.Description()) || // bestclient
-					(!InRoom && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_Q) && ModPressed))
+				if(DoButton_Editor(&m_QuickActionAddQuad, m_QuickActionAddQuad.Label(), m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionAddQuad.Description()) || // bestclient
+					(m_MultimappingPanel.CanEditStructure() && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_Q) && ModPressed))
 				{
 					m_QuickActionAddQuad.Call();
 				}
 			}
 			else if(pLayer->m_Type == LAYERTYPE_SOUNDS)
 			{
-				if(DoButton_Editor(&m_QuickActionAddSoundSource, m_QuickActionAddSoundSource.Label(), InRoom ? -1 : 0, &Button, BUTTONFLAG_LEFT, m_QuickActionAddSoundSource.Description()) || // bestclient
-					(!InRoom && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_Q) && ModPressed))
+				if(DoButton_Editor(&m_QuickActionAddSoundSource, m_QuickActionAddSoundSource.Label(), m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionAddSoundSource.Description()) || // bestclient
+					(m_MultimappingPanel.CanEditStructure() && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_Q) && ModPressed))
 				{
 					m_QuickActionAddSoundSource.Call();
 				}
@@ -2560,7 +2586,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 					SetOperation(ELayerOperation::NONE);
 				}
 
-				if(!InRoom && State.m_Operation == ELayerOperation::CLICK && absolute(Ui()->MouseY() - State.m_InitialMouseY) > MinDragDistance) // bestclient
+				if(m_MultimappingPanel.CanEditStructure() && State.m_Operation == ELayerOperation::CLICK && absolute(Ui()->MouseY() - State.m_InitialMouseY) > MinDragDistance) // bestclient
 				{
 					StartDragGroup = true;
 					State.m_pDraggedButton = Map()->m_vpGroups[g].get();
@@ -2571,7 +2597,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 					if(g != Map()->m_SelectedGroup)
 						Map()->SelectLayer(0, g);
 
-					if(!InRoom && Input()->ShiftIsPressed() && Map()->m_SelectedGroup == g) // bestclient
+					if(Input()->ShiftIsPressed() && Map()->m_SelectedGroup == g) // bestclient
 					{
 						Map()->m_vSelectedLayers.clear();
 						for(size_t i = 0; i < Map()->m_vpGroups[g]->m_vpLayers.size(); i++)
@@ -2580,7 +2606,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 						}
 					}
 
-					if(Result == 2 && !InRoom) // bestclient
+					if(Result == 2 && m_MultimappingPanel.CanEditStructure()) // bestclient
 					{
 						Ui()->DoPopupMenu(&State.m_PopupGroupId, Ui()->MouseX(), Ui()->MouseY(), 145, 256, this, PopupGroup);
 					}
@@ -2739,7 +2765,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 					SetOperation(ELayerOperation::CLICK);
 
-					if((InRoom || !Input()->ShiftIsPressed()) && !IsLayerSelected) // bestclient
+					if(!Input()->ShiftIsPressed() && !IsLayerSelected) // bestclient
 					{
 						Map()->SelectLayer(i, g);
 					}
@@ -2750,19 +2776,20 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 					SetOperation(ELayerOperation::NONE);
 				}
 
-				if(!InRoom && State.m_Operation == ELayerOperation::CLICK && absolute(Ui()->MouseY() - State.m_InitialMouseY) > MinDragDistance) // bestclient
+				if(m_MultimappingPanel.CanEditStructure() && State.m_Operation == ELayerOperation::CLICK && absolute(Ui()->MouseY() - State.m_InitialMouseY) > MinDragDistance) // bestclient
 				{
-					bool EntitiesLayerSelected = false;
-					for(int k : Map()->m_vSelectedLayers)
+					const auto pSelectedGroup = Map()->SelectedGroup(); // bestclient
+					const bool Movable = pSelectedGroup && Map()->m_SelectedGroup == g &&
+							     !Map()->m_vSelectedLayers.empty() &&
+							     std::all_of(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end(), [&](int Index) {
+								     return Index >= 0 && Index < static_cast<int>(pSelectedGroup->m_vpLayers.size()) &&
+									    !pSelectedGroup->m_vpLayers[Index]->IsEntitiesLayer();
+							     });
+					if(Movable)
 					{
-						if(Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers[k]->IsEntitiesLayer())
-							EntitiesLayerSelected = true;
-					}
-
-					if(!EntitiesLayerSelected)
 						StartDragLayer = true;
-
-					State.m_pDraggedButton = Map()->m_vpGroups[g]->m_vpLayers[i].get();
+						State.m_pDraggedButton = Map()->m_vpGroups[g]->m_vpLayers[i].get();
+					} // bestclient
 				}
 
 				if(State.m_Operation == ELayerOperation::CLICK && Clicked)
@@ -2770,7 +2797,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 					State.m_LayerPopupContext.m_pEditor = this;
 					if(Result == 1)
 					{
-						if(!InRoom && Input()->ShiftIsPressed() && Map()->m_SelectedGroup == g) // bestclient
+						if(Input()->ShiftIsPressed() && Map()->m_SelectedGroup == g) // bestclient
 						{
 							auto Position = std::find(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end(), i);
 							if(Position != Map()->m_vSelectedLayers.end())
@@ -2778,12 +2805,12 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 							else
 								Map()->AddSelectedLayer(i);
 						}
-						else if(InRoom || !Input()->ShiftIsPressed()) // bestclient
+						else if(!Input()->ShiftIsPressed()) // bestclient
 						{
 							Map()->SelectLayer(i, g);
 						}
 					}
-					else if(Result == 2 && !InRoom) // bestclient
+					else if(Result == 2 && m_MultimappingPanel.CanEditStructure()) // bestclient
 					{
 						State.m_LayerPopupContext.m_vpLayers.clear();
 						State.m_LayerPopupContext.m_vLayerIndices.clear();
@@ -2799,7 +2826,8 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 							if(Map()->m_vSelectedLayers[0] != i)
 							{
 								auto Position = std::find(Map()->m_vSelectedLayers.begin(), Map()->m_vSelectedLayers.end(), i);
-								std::swap(Map()->m_vSelectedLayers[0], *Position);
+								if(Position != Map()->m_vSelectedLayers.end()) // bestclient
+									std::swap(Map()->m_vSelectedLayers[0], *Position); // bestclient
 							}
 
 							bool AllTile = true;
@@ -2951,26 +2979,28 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		}
 	}
 
-	if(!InRoom && Input()->KeyPress(KEY_DOWN) && m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr && State.m_Operation == ELayerOperation::NONE)
+	if(Input()->KeyPress(KEY_DOWN) && m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr && State.m_Operation == ELayerOperation::NONE)
 	{
-		if(Input()->ShiftIsPressed())
+		if(Input()->ShiftIsPressed() && !Map()->m_vSelectedLayers.empty() && Map()->SelectedGroup()) // bestclient
 		{
-			if(Map()->m_vSelectedLayers[Map()->m_vSelectedLayers.size() - 1] < (int)Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers.size() - 1)
-				Map()->AddSelectedLayer(Map()->m_vSelectedLayers[Map()->m_vSelectedLayers.size() - 1] + 1);
-		}
+			const int Last = Map()->m_vSelectedLayers.back();
+			if(Last >= 0 && Last + 1 < static_cast<int>(Map()->SelectedGroup()->m_vpLayers.size()))
+				Map()->AddSelectedLayer(Last + 1);
+		} // bestclient
 		else
 		{
 			Map()->SelectNextLayer();
 		}
 		State.m_ScrollToSelectionNext = true;
 	}
-	if(!InRoom && Input()->KeyPress(KEY_UP) && m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr && State.m_Operation == ELayerOperation::NONE)
+	if(Input()->KeyPress(KEY_UP) && m_Dialog == DIALOG_NONE && !Ui()->IsPopupOpen() && CLineInput::GetActiveInput() == nullptr && State.m_Operation == ELayerOperation::NONE)
 	{
-		if(Input()->ShiftIsPressed())
+		if(Input()->ShiftIsPressed() && !Map()->m_vSelectedLayers.empty() && Map()->SelectedGroup()) // bestclient
 		{
-			if(Map()->m_vSelectedLayers[Map()->m_vSelectedLayers.size() - 1] > 0)
-				Map()->AddSelectedLayer(Map()->m_vSelectedLayers[Map()->m_vSelectedLayers.size() - 1] - 1);
-		}
+			const int Last = Map()->m_vSelectedLayers.back();
+			if(Last > 0 && Last < static_cast<int>(Map()->SelectedGroup()->m_vpLayers.size()))
+				Map()->AddSelectedLayer(Last - 1);
+		} // bestclient
 		else
 		{
 			Map()->SelectPreviousLayer();
@@ -2984,7 +3014,7 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 	if(ScrollRegion.AddRect(AddGroupButton))
 	{
 		AddGroupButton.HSplitTop(RowHeight, &AddGroupButton, nullptr);
-		if(DoButton_Editor(&State.m_AddGroupButtonId, m_QuickActionAddGroup.Label(), InRoom ? -1 : 0, &AddGroupButton, BUTTONFLAG_LEFT, m_QuickActionAddGroup.Description()))
+		if(DoButton_Editor(&State.m_AddGroupButtonId, m_QuickActionAddGroup.Label(), m_MultimappingPanel.CanEditStructure() ? 0 : -1, &AddGroupButton, BUTTONFLAG_LEFT, m_QuickActionAddGroup.Description()))
 		{
 			m_QuickActionAddGroup.Call();
 		}
@@ -3053,6 +3083,8 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 
 bool CEditor::ReplaceImage(const char *pFilename, int StorageType, bool CheckDuplicate)
 {
+	if(!m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false; // bestclient
 	// check if we have that image already
 	char aBuf[IO_MAX_PATH_LENGTH];
 	fs_split_file_extension(fs_filename(pFilename), aBuf, sizeof(aBuf));
@@ -3079,7 +3111,7 @@ bool CEditor::ReplaceImage(const char *pFilename, int StorageType, bool CheckDup
 	pImg->CEditorImage::Free();
 	*pImg = std::move(ImgInfo);
 	str_copy(pImg->m_aName, aBuf);
-	pImg->m_External = IsVanillaImage(pImg->m_aName);
+	pImg->m_External = !m_MultimappingPanel.IsRendering() && IsVanillaImage(pImg->m_aName); // bestclient
 
 	ConvertToRgba(*pImg);
 	DilateImage(*pImg);
@@ -3092,6 +3124,8 @@ bool CEditor::ReplaceImage(const char *pFilename, int StorageType, bool CheckDup
 
 	Map()->SortImages();
 	Map()->SelectImage(pImg);
+	if(m_MultimappingPanel.IsRendering()) // bestclient
+		Map()->OnModify(); // bestclient
 	OnDialogClose();
 	return true;
 }
@@ -3145,7 +3179,7 @@ void CEditor::AddLoadedImage(CImageInfo &&Image, const char *pName, const char *
 
 bool CEditor::AddCatalogImage(const char *pName, CImageInfo &&Image)
 {
-	if(!CanAddImage(pName))
+	if(!m_MultimappingPanel.CanEditStructure() || !CanAddImage(pName)) // bestclient
 		return false;
 	AddLoadedImage(std::move(Image), pName, pName, false);
 	Map()->OnModify();
@@ -3155,6 +3189,8 @@ bool CEditor::AddCatalogImage(const char *pName, CImageInfo &&Image)
 bool CEditor::AddImage(const char *pFilename, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	if(!pEditor->m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false; // bestclient
 	char aBuf[IO_MAX_PATH_LENGTH];
 	fs_split_file_extension(fs_filename(pFilename), aBuf, sizeof(aBuf));
 	if(!pEditor->CanAddImage(aBuf))
@@ -3169,7 +3205,9 @@ bool CEditor::AddImage(const char *pFilename, int StorageType, void *pUser)
 
 	ConvertToRgba(ImgInfo);
 	DilateImage(ImgInfo);
-	pEditor->AddLoadedImage(std::move(ImgInfo), aBuf, pFilename, IsVanillaImage(aBuf));
+	pEditor->AddLoadedImage(std::move(ImgInfo), aBuf, pFilename, !pEditor->m_MultimappingPanel.IsRendering() && IsVanillaImage(aBuf)); // bestclient
+	if(pEditor->m_MultimappingPanel.IsRendering())
+		pEditor->Map()->OnModify(); // bestclient
 	pEditor->OnDialogClose();
 	return true;
 }
@@ -3178,6 +3216,8 @@ bool CEditor::AddImage(const char *pFilename, int StorageType, void *pUser)
 bool CEditor::AddSound(const char *pFilename, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	if(!pEditor->m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false; // bestclient
 
 	// check if we have that sound already
 	char aBuf[IO_MAX_PATH_LENGTH];
@@ -3225,12 +3265,16 @@ bool CEditor::AddSound(const char *pFilename, int StorageType, void *pUser)
 	pEditor->Map()->m_vpSounds.push_back(pSound);
 
 	pEditor->Map()->SelectSound(pSound);
+	if(pEditor->m_MultimappingPanel.IsRendering()) // bestclient
+		pEditor->Map()->OnModify(); // bestclient
 	pEditor->OnDialogClose();
 	return true;
 }
 
 bool CEditor::ReplaceSound(const char *pFilename, int StorageType, bool CheckDuplicate)
 {
+	if(!m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false; // bestclient
 	// check if we have that sound already
 	char aBuf[IO_MAX_PATH_LENGTH];
 	fs_split_file_extension(fs_filename(pFilename), aBuf, sizeof(aBuf));
@@ -3282,6 +3326,10 @@ bool CEditor::ReplaceSound(const char *pFilename, int StorageType, bool CheckDup
 	pSound->m_DataSize = DataSize;
 
 	Map()->SelectSound(pSound);
+	// bestclient
+	if(m_MultimappingPanel.IsRendering())
+		Map()->OnModify();
+	// bestclient
 	OnDialogClose();
 	return true;
 }
@@ -3366,7 +3414,7 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 			{
 				Map()->m_SelectedImage = i;
 
-				if(Result == 2)
+				if(Result == 2 && m_MultimappingPanel.CanEditStructure()) // bestclient
 				{
 					const int Height = Map()->SelectedImage()->m_External ? 73 : 107;
 					static SPopupMenuId s_PopupImageId;
@@ -3395,7 +3443,7 @@ void CEditor::RenderImagesList(CUIRect ToolBox)
 	{
 		AddImageButton.HSplitTop(5.0f, nullptr, &AddImageButton);
 		AddImageButton.HSplitTop(RowHeight, &AddImageButton, nullptr);
-		if(DoButton_Editor(&s_AddImageButton, m_QuickActionAddImage.Label(), 0, &AddImageButton, BUTTONFLAG_LEFT, m_QuickActionAddImage.Description()))
+		if(DoButton_Editor(&s_AddImageButton, m_QuickActionAddImage.Label(), m_MultimappingPanel.CanEditStructure() ? 0 : -1, &AddImageButton, BUTTONFLAG_LEFT, m_QuickActionAddImage.Description()))
 			m_QuickActionAddImage.Call();
 	}
 	// bestclient
@@ -3493,7 +3541,7 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 		{
 			Map()->m_SelectedSound = i;
 
-			if(Result == 2)
+			if(Result == 2 && m_MultimappingPanel.CanEditStructure()) // bestclient
 			{
 				static SPopupMenuId s_PopupSoundId;
 				Ui()->DoPopupMenu(&s_PopupSoundId, Ui()->MouseX(), Ui()->MouseY(), 140, 90, this, PopupSound);
@@ -3520,7 +3568,7 @@ void CEditor::RenderSounds(CUIRect ToolBox)
 	{
 		AddSoundButton.HSplitTop(5.0f, nullptr, &AddSoundButton);
 		AddSoundButton.HSplitTop(RowHeight, &AddSoundButton, nullptr);
-		if(DoButton_Editor(&s_AddSoundButton, "Add sound", 0, &AddSoundButton, BUTTONFLAG_LEFT, "Load a new sound to use in the map."))
+		if(DoButton_Editor(&s_AddSoundButton, "Add sound", m_MultimappingPanel.CanEditStructure() ? 0 : -1, &AddSoundButton, BUTTONFLAG_LEFT, "Load a new sound to use in the map."))
 			m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::SOUND, "Add sound", "Add", "mapres", "", AddSound, this);
 	}
 	ScrollRegion.End();
@@ -3590,7 +3638,6 @@ void CEditor::RenderModebar(CUIRect View)
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
-	const bool InRoom = m_MultimappingPanel.IsRendering(); // bestclient
 	// mode buttons
 	{
 		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
@@ -3602,23 +3649,23 @@ void CEditor::RenderModebar(CUIRect View)
 
 		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
 		static int s_ImagesButton = 0;
-		if(DoButton_FontIcon(&s_ImagesButton, FontIcon::IMAGE, InRoom ? -1 : m_Mode == MODE_IMAGES, &ModeButton, BUTTONFLAG_LEFT, "Go to images management.", IGraphics::CORNER_NONE))
+		if(DoButton_FontIcon(&s_ImagesButton, FontIcon::IMAGE, m_Mode == MODE_IMAGES, &ModeButton, BUTTONFLAG_LEFT, "Go to images management.", IGraphics::CORNER_NONE))
 		{
 			m_Mode = MODE_IMAGES;
 		}
 
 		ModeButtons.VSplitLeft(ButtonWidth, &ModeButton, &ModeButtons);
 		static int s_SoundsButton = 0;
-		if(DoButton_FontIcon(&s_SoundsButton, FontIcon::MUSIC, InRoom ? -1 : m_Mode == MODE_SOUNDS, &ModeButton, BUTTONFLAG_LEFT, "Go to sounds management.", IGraphics::CORNER_R))
+		if(DoButton_FontIcon(&s_SoundsButton, FontIcon::MUSIC, m_Mode == MODE_SOUNDS, &ModeButton, BUTTONFLAG_LEFT, "Go to sounds management.", IGraphics::CORNER_R))
 		{
 			m_Mode = MODE_SOUNDS;
 		}
 
-		if(!InRoom && Input()->KeyPress(KEY_LEFT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
+		if(Input()->KeyPress(KEY_LEFT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
 		{
 			m_Mode = (m_Mode + NUM_MODES - 1) % NUM_MODES;
 		}
-		else if(!InRoom && Input()->KeyPress(KEY_RIGHT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
+		else if(Input()->KeyPress(KEY_RIGHT) && m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
 		{
 			m_Mode = (m_Mode + 1) % NUM_MODES;
 		}
@@ -3629,14 +3676,14 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 {
 	CUIRect Button;
 	View.VSplitRight(100.0f, &View, &Button);
-	if(DoButton_Editor(&m_QuickActionEnvelopes, m_QuickActionEnvelopes.Label(), m_MultimappingPanel.IsRendering() ? -1 : m_QuickActionEnvelopes.Color(), &Button, BUTTONFLAG_LEFT, m_QuickActionEnvelopes.Description()))
+	if(DoButton_Editor(&m_QuickActionEnvelopes, m_QuickActionEnvelopes.Label(), m_MultimappingPanel.CanEditStructure() ? m_QuickActionEnvelopes.Color() : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionEnvelopes.Description()))
 	{
 		m_QuickActionEnvelopes.Call();
 	}
 
 	View.VSplitRight(10.0f, &View, nullptr);
 	View.VSplitRight(100.0f, &View, &Button);
-	if(DoButton_Editor(&m_QuickActionServerSettings, m_QuickActionServerSettings.Label(), m_MultimappingPanel.IsRendering() ? -1 : m_QuickActionServerSettings.Color(), &Button, BUTTONFLAG_LEFT, m_QuickActionServerSettings.Description()))
+	if(DoButton_Editor(&m_QuickActionServerSettings, m_QuickActionServerSettings.Label(), m_MultimappingPanel.CanEditStructure() ? m_QuickActionServerSettings.Color() : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionServerSettings.Description()))
 	{
 		m_QuickActionServerSettings.Call();
 	}
@@ -3750,7 +3797,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	CUIRect ToolsButton;
 	static int s_ToolsButton = 0;
 	MenuBar.VSplitLeft(60.0f, &ToolsButton, &MenuBar);
-	if(DoButton_Ex(&s_ToolsButton, "Tools", m_MultimappingPanel.IsRendering() ? -1 : 0, &ToolsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
+	if(DoButton_Ex(&s_ToolsButton, "Tools", m_MultimappingPanel.CanEditStructure() ? 0 : -1, &ToolsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
 	{
 		static SPopupMenuId s_PopupMenuToolsId;
 		Ui()->DoPopupMenu(&s_PopupMenuToolsId, ToolsButton.x, ToolsButton.y + ToolsButton.h - 1.0f, 200.0f, 78.0f, this, PopupMenuTools, PopupProperties);
@@ -3893,17 +3940,32 @@ void CEditor::Render()
 			if(Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && !Input()->ShiftIsPressed())
 			{
 				if(InRoom && !Ui()->IsPopupOpen())
-					m_MultimappingPanel.Undo();
+				{
+					if(m_MultimappingPanel.CanUndo() && m_ActiveExtraEditor != EXTRAEDITOR_ENVELOPES && m_ActiveExtraEditor != EXTRAEDITOR_SERVER_SETTINGS)
+						m_MultimappingPanel.Undo();
+					else
+						m_MultimappingPanel.ChangeNativeHistory(*this, false, true);
+				}
 				else if(!InRoom)
 					ActiveHistory().Undo();
 			}
 			// bestclient
-			if(!InRoom && ((Input()->KeyPress(KEY_Y) && Input()->ModifierIsPressed()) || (Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && Input()->ShiftIsPressed()))) // bestclient
-				ActiveHistory().Redo();
+			if(Input()->ModifierIsPressed() && (Input()->KeyPress(KEY_Y) || (Input()->KeyPress(KEY_Z) && Input()->ShiftIsPressed()))) // bestclient
+			{
+				if(InRoom && !Ui()->IsPopupOpen())
+				{
+					if(m_MultimappingPanel.CanRedo() && m_ActiveExtraEditor != EXTRAEDITOR_ENVELOPES && m_ActiveExtraEditor != EXTRAEDITOR_SERVER_SETTINGS)
+						m_MultimappingPanel.Redo();
+					else
+						m_MultimappingPanel.ChangeNativeHistory(*this, true, true);
+				}
+				else if(!InRoom)
+					ActiveHistory().Redo();
+			} // bestclient
 		}
 
 		// handle brush save/load hotkeys
-		for(int i = KEY_1; !InRoom && i <= KEY_0; i++) // bestclient
+		for(int i = KEY_1; i <= KEY_0; i++)
 		{
 			if(Input()->KeyPress(i))
 			{
@@ -3964,19 +4026,19 @@ void CEditor::Render()
 		if(CLineInput::GetActiveInput() == nullptr)
 		{
 			// ctrl+a to append map
-			if(!InRoom && Input()->KeyPress(KEY_A) && ModPressed) // bestclient
+			if(m_MultimappingPanel.CanEditStructure() && Input()->KeyPress(KEY_A) && ModPressed) // bestclient
 			{
 				m_QuickActionAppendMap.Call();
 			}
 		}
 
 		// ctrl+n to create new map
-		if(!InRoom && Input()->KeyPress(KEY_N) && ModPressed) // bestclient
+		if((!InRoom || m_MultimappingPanel.CanReplaceMap()) && Input()->KeyPress(KEY_N) && ModPressed) // bestclient
 		{
 			m_QuickActionNewMap.Call();
 		}
 		// ctrl+o or ctrl+l to open
-		if(!InRoom && (Input()->KeyPress(KEY_O) || Input()->KeyPress(KEY_L)) && ModPressed) // bestclient
+		if((!InRoom || m_MultimappingPanel.CanReplaceMap()) && (Input()->KeyPress(KEY_O) || Input()->KeyPress(KEY_L)) && ModPressed) // bestclient
 		{
 			if(ShiftPressed)
 			{
@@ -4959,6 +5021,14 @@ void CEditor::UpdateMapDisplayNames()
 	}
 }
 
+// bestclient
+void CEditor::OnBackgroundUpdate()
+{
+	if(m_MultimappingTesting)
+		m_MultimappingPanel.UpdateTesting(*this);
+}
+// bestclient
+
 void CEditor::OnUpdate()
 {
 	CUIElementBase::Init(Ui()); // update static pointer because game and editor use separate UI
@@ -4992,6 +5062,7 @@ void CEditor::OnUpdate()
 	{
 		HandleAutosave();
 		HandleWriterFinishJobs();
+		UpdateRoomMapTest();
 		return;
 	}
 	// bestclient
@@ -4999,6 +5070,7 @@ void CEditor::OnUpdate()
 	LayerSelector()->UpdateHoveredTiles();
 	HandleAutosave();
 	HandleWriterFinishJobs();
+	UpdateRoomMapTest(); // bestclient
 
 	for(CEditorComponent &Component : m_vComponents)
 		Component.OnUpdate();
@@ -5012,7 +5084,8 @@ void CEditor::OnInput(const IInput::CEvent &Event)
 		if(Event.m_Flags & IInput::FLAG_RELEASE)
 			for(CEditorComponent &Component : m_vComponents)
 				Component.OnInput(Event);
-		Ui()->OnInput(Event);
+		if(!m_MultimappingPanel.StructuralBusy())
+			Ui()->OnInput(Event);
 		return;
 	}
 	// bestclient
@@ -5076,7 +5149,16 @@ void CEditor::OnRender()
 	// bestclient
 	m_MultimappingPanel.Tick(*this);
 	m_MultimappingPanel.BeginFrame(*this);
+	const bool BlockRoomInput = m_MultimappingPanel.IsRendering() && m_MultimappingPanel.StructuralBusy();
+	const bool RestoreUi = Ui()->Enabled();
+	if(BlockRoomInput)
+	{
+		Ui()->SetEnabled(false);
+		Input()->Clear();
+	}
 	Render();
+	if(BlockRoomInput)
+		Ui()->SetEnabled(RestoreUi);
 	m_MultimappingPanel.EndFrame(*this);
 	// bestclient
 
@@ -5105,6 +5187,11 @@ void CEditor::OnRender()
 void CEditor::OnActivate()
 {
 	// bestclient
+	if(m_MultimappingTesting)
+	{
+		m_MultimappingTesting = false;
+		m_MultimappingPanel.ReturnFromTesting(*this);
+	}
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif
@@ -5121,7 +5208,17 @@ void CEditor::OnWindowResize()
 void CEditor::OnClose()
 {
 	// bestclient
-	m_MultimappingPanel.Pause(*this);
+	if(!m_MultimappingTesting)
+		m_MultimappingPanel.Pause(*this);
+	if(!m_MultimappingTesting)
+	{
+		m_MultimappingTestCancelled = true;
+		if(!m_MultimappingTestReady.empty())
+		{
+			Storage()->RemoveFile(m_MultimappingTestReady.c_str(), IStorage::TYPE_SAVE);
+			m_MultimappingTestReady.clear();
+		}
+	}
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif
@@ -5145,6 +5242,16 @@ void CEditor::LoadIngameMap()
 {
 	CGameClient *pGameClient = (CGameClient *)Kernel()->RequestInterface<IGameClient>();
 
+	// bestclient
+	if(m_MultimappingPanel.IsRendering())
+	{
+		if(!m_MultimappingPanel.CanReplaceMap() || m_QuickActionLoadIngameMap.Disabled() ||
+			(!m_MultimappingPanel.ReplaceMap(*this, pGameClient->Map()->Path(), IStorage::TYPE_SAVE) &&
+			 !m_MultimappingPanel.ReplaceMap(*this, pGameClient->Map()->Path(), IStorage::TYPE_ALL)))
+			ShowFileDialogError("%s", Localize("Could not replace the room map."));
+		return;
+	}
+	// bestclient
 	if(Load(pGameClient->Map()->Path(), IStorage::TYPE_SAVE))
 	{
 		Map()->m_ValidSaveFilename = !str_startswith(pGameClient->Map()->Path(), "downloadedmaps/");

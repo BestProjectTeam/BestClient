@@ -2775,9 +2775,6 @@ Room operation limit reached.
 Change not confirmed. Reconnect to retry.
 == Правка не подтверждена. Подключись снова, чтобы повторить.
 
-Room brushes are limited to 256 tiles.
-== В комнате кисть ограничена 256 тайлами.
-
 Waiting for earlier changes. Release the brush and retry.
 == Дождись предыдущих правок, отпусти кисть и попробуй снова.
 
@@ -2876,3 +2873,79 @@ Synchronizing…
 
 Mapping
 == Редактирует карту
+
+Dialog
+== В диалоге
+
+Away
+== Отошёл
+
+Envelopes
+== Редактирует огибающие
+
+Server settings
+== Редактирует настройки сервера
+
+Round-trip time to the Multimapping server.
+== Задержка до сервера мультимаппинга и обратно.
+
+Could not prepare the room change.
+== Не удалось подготовить изменение карты.
+
+Room change was not confirmed. The room is catching up.
+== Изменение не подтверждено. Комната догоняет сервер.
+
+This change cannot be shared in the room.
+== Это изменение нельзя применить в комнате.
+
+Another editor changed the same map structure. Your change was not applied.
+== Другой участник изменил ту же часть карты. Твоё изменение не применилось.
+
+Connection interrupted while sharing the map change.
+== Соединение прервалось во время отправки изменения карты.
+
+
+This room requires a newer BestClient.
+== Для этой комнаты нужна новая версия BestClient.
+
+This edit is too large to undo in one operation.
+== Правка слишком большая, чтобы отменить её за один раз.
+
+Cannot redo: another edit touched those tiles.
+== Не удалось повторить: эти тайлы изменились.
+
+Some pending tiles were skipped after the map changed.
+== Часть ожидающих правок пропущена после изменения карты.
+
+Room change interrupted pending edits. The room is catching up.
+== Изменение структуры прервало ожидающие правки. Комната догоняет сервер.
+
+Replace missing or unsupported images before starting a room.
+== Замени отсутствующие или неподдерживаемые изображения перед созданием комнаты.
+
+The room map is too large.
+== Карта слишком большая для комнаты.
+
+Wait for the room to finish synchronizing.
+== Дождись окончания синхронизации комнаты.
+
+Local copy of conflicting edit:
+== Локальная копия конфликтующей правки:
+
+Could not save a local copy.
+== Не удалось сохранить локальную копию.
+
+New room map
+== Новая карта комнаты
+
+Replace the current map for everyone in the room?
+== Заменить текущую карту у всех участников комнаты?
+
+Could not replace the room map.
+== Не удалось заменить карту комнаты.
+
+Testing locally
+== Тестирует локально
+
+Load ingame map
+== Загрузить карту из игры

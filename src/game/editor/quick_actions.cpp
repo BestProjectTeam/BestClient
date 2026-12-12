@@ -1,6 +1,9 @@
 #include "editor.h"
 #include "editor_actions.h"
 
+#include <base/secure.h> // bestclient
+#include <utility> // bestclient
+
 #include <engine/keys.h>
 
 #include <game/client/gameclient.h>
@@ -223,7 +226,57 @@ void CEditor::DeleteSelectedLayer()
 
 void CEditor::TestMapLocally()
 {
-	const char *pFilenameNoMaps = str_startswith(Map()->m_aFilename, "maps/");
+	// bestclient
+	if(m_MultimappingPanel.IsRendering())
+	{
+		if(!m_MultimappingTestPending.empty() || !m_MultimappingPanel.CanEditStructure())
+			return;
+		unsigned char aId[8];
+		secure_random_fill(aId, sizeof(aId));
+		char aIdHex[sizeof(aId) * 2 + 1];
+		constexpr char HEX[] = "0123456789abcdef";
+		for(size_t i = 0; i < sizeof(aId); ++i)
+		{
+			aIdHex[2 * i] = HEX[aId[i] >> 4];
+			aIdHex[2 * i + 1] = HEX[aId[i] & 15];
+		}
+		aIdHex[sizeof(aIdHex) - 1] = '\0';
+		m_MultimappingTestCancelled = false;
+		m_MultimappingTestPending = std::string("maps/multimapping/test-") + aIdHex + ".map";
+		if(!m_MultimappingPanel.Save(*this, m_MultimappingTestPending.c_str()))
+			m_MultimappingTestPending.clear();
+		return;
+	}
+	// bestclient
+	RunLocalMapTest(Map()->m_aFilename, false);
+}
+
+// bestclient
+void CEditor::UpdateRoomMapTest()
+{
+	if(m_MultimappingTestPending.empty() || IsSaving(m_MultimappingTestPending.c_str()))
+		return;
+	if(!Storage()->FileExists(m_MultimappingTestPending.c_str(), IStorage::TYPE_SAVE))
+	{
+		m_MultimappingTestPending.clear();
+		return;
+	}
+	if(m_MultimappingTestCancelled || !m_MultimappingPanel.IsOpen())
+	{
+		Storage()->RemoveFile(m_MultimappingTestPending.c_str(), IStorage::TYPE_SAVE);
+		m_MultimappingTestPending.clear();
+		return;
+	}
+	if(!m_MultimappingTestReady.empty())
+		Storage()->RemoveFile(m_MultimappingTestReady.c_str(), IStorage::TYPE_SAVE);
+	m_MultimappingTestReady = std::exchange(m_MultimappingTestPending, {});
+	RunLocalMapTest(m_MultimappingTestReady.c_str(), true);
+}
+// bestclient
+
+void CEditor::RunLocalMapTest(const char *pFilename, bool RoomTest)
+{
+	const char *pFilenameNoMaps = str_startswith(pFilename, "maps/");
 	if(!pFilenameNoMaps)
 	{
 		ShowFileDialogError("The map isn't saved in the maps/ folder. It must be saved there to load on the server.");
@@ -233,7 +286,7 @@ void CEditor::TestMapLocally()
 	char aFilenameNoExt[IO_MAX_PATH_LENGTH];
 	fs_split_file_extension(pFilenameNoMaps, aFilenameNoExt, sizeof(aFilenameNoExt));
 
-	if(Client()->RconAuthed())
+	if(!RoomTest && Client()->RconAuthed()) // bestclient
 	{
 		if(net_addr_is_local(&Client()->ServerAddress()))
 		{
@@ -256,8 +309,21 @@ void CEditor::TestMapLocally()
 	{
 		char aMapChange[IO_MAX_PATH_LENGTH + 64];
 		str_format(aMapChange, sizeof(aMapChange), "change_map %s", aFilenameNoExt);
-		if(pGameClient->m_LocalServer.RunServer({"sv_register 0", aMapChange}))
+		// bestclient
+		const bool Started = RoomTest ?
+					     pGameClient->m_LocalServer.RunServer({"bindaddr 127.0.0.1", "sv_ipv4only 1", "sv_register 0", aMapChange}) :
+					     pGameClient->m_LocalServer.RunServer({"sv_register 0", aMapChange});
+		if(Started) // bestclient
 		{
+			// bestclient
+			m_MultimappingTesting = RoomTest;
+			if(RoomTest)
+			{
+				if(!m_MultimappingTestPrevious.empty())
+					Storage()->RemoveFile(m_MultimappingTestPrevious.c_str(), IStorage::TYPE_SAVE);
+				m_MultimappingTestPrevious = std::exchange(m_MultimappingTestReady, {});
+			}
+			// bestclient
 			OnClose();
 			g_Config.m_ClEditor = 0;
 			pGameClient->m_LocalServer.Connect();

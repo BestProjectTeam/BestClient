@@ -170,6 +170,13 @@ void CEditorMap::AddTileArt(CImageInfo &&Image, const char *pFilename, bool Igno
 
 void CEditor::TileArtCheckColors()
 {
+	// bestclient
+	if(!m_MultimappingPanel.CanEditStructure())
+	{
+		m_TileArtImageInfo.Free();
+		return;
+	}
+	// bestclient
 	auto vUniqueColors = GetUniqueColors(m_TileArtImageInfo);
 	int NumColorGroups = std::ceil(vUniqueColors.size() / 255.0f);
 	if(Map()->m_vpImages.size() + NumColorGroups >= 64)
@@ -193,6 +200,8 @@ void CEditor::TileArtCheckColors()
 bool CEditor::CallbackAddTileArt(const char *pFilepath, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	if(!pEditor->m_MultimappingPanel.CanEditStructure()) // bestclient
+		return false;
 
 	if(!pEditor->Graphics()->LoadPng(pEditor->m_TileArtImageInfo, pFilepath, StorageType))
 	{

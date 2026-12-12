@@ -4,14 +4,20 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct _json_value;
 
 namespace Multimapping
 {
+	std::string EncodeMapDelta(std::string_view Basis, std::string_view Target);
+	std::string DecodeMapDelta(std::string_view Basis, std::string_view Delta);
+
 	constexpr int SIDE = 64;
 	constexpr int MAX_BATCH = 256;
+	constexpr int MAX_HISTORY_CELLS = 4096;
+	constexpr int MAX_HISTORY_PACKET = 768 * 1024;
 	constexpr int MAX_REVISION = 24000;
 
 	struct SGroup
@@ -55,8 +61,9 @@ namespace Multimapping
 		std::string m_Kind;
 		int m_Id = 0;
 		int m_Group = 0;
+		int m_Gesture = 0;
 		int m_Version = 0;
-		std::string m_Name;
+		std::string m_Name, m_ObjectsHash;
 		std::vector<SCell> m_vCells;
 		std::vector<SPatchCell> m_vPatch;
 		bool Empty() const { return m_vCells.empty() && m_vPatch.empty(); }

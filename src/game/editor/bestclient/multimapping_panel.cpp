@@ -6,20 +6,26 @@
 #include <base/str.h>
 #include <base/time.h>
 
+#include <engine/engine.h>
 #include <engine/external/json-parser/json.h>
 #include <engine/http.h>
 #include <engine/input.h>
 #include <engine/keys.h>
+#include <engine/map.h>
 #include <engine/shared/config.h>
 #include <engine/shared/datafile.h>
+#include <engine/shared/jobs.h>
+#include <engine/sound.h>
 #include <engine/storage.h>
 
 #include <game/editor/editor.h>
 #include <game/editor/mapitems/image.h>
+#include <game/editor/mapitems/sound.h>
 #include <game/localization.h>
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 #include <utility>
 
 namespace Multimapping
@@ -27,7 +33,29 @@ namespace Multimapping
 	namespace
 	{
 		constexpr int MAX_PENDING = 8;
-		constexpr int MANIFEST_LIMIT = 16 * 1024;
+		constexpr int BRUSH_STEP = 1024;
+		constexpr int MAX_CURSOR_COORD = 40000000;
+		constexpr float CURSOR_SCALE = 4.0f;
+		constexpr std::array<ColorRGBA, 8> PEER_COLORS{
+			ColorRGBA{0.20f, 0.80f, 1.00f, 0.85f}, ColorRGBA{1.00f, 0.55f, 0.10f, 0.85f},
+			ColorRGBA{1.00f, 0.25f, 0.75f, 0.85f}, ColorRGBA{0.35f, 0.90f, 0.25f, 0.85f},
+			ColorRGBA{1.00f, 0.90f, 0.15f, 0.85f}, ColorRGBA{0.65f, 0.35f, 1.00f, 0.85f},
+			ColorRGBA{1.00f, 0.25f, 0.25f, 0.85f}, ColorRGBA{0.90f, 0.90f, 0.90f, 0.85f}};
+		enum EActivity
+		{
+			ACTIVITY_MAPPING,
+			ACTIVITY_PICKER,
+			ACTIVITY_ROOM_MENU,
+			ACTIVITY_SYNC,
+			ACTIVITY_DISCONNECTED,
+			ACTIVITY_DIALOG,
+			ACTIVITY_ENVELOPES,
+			ACTIVITY_SETTINGS,
+			ACTIVITY_AWAY,
+			ACTIVITY_TESTING,
+		};
+		constexpr int MANIFEST_LIMIT = 256 * 1024;
+		constexpr int LEGACY_MANIFEST_LIMIT = 16 * 1024;
 		constexpr int MAP_LIMIT = 8 * 1024 * 1024;
 		constexpr int DECODE_LIMIT = 64 * 1024 * 1024;
 		constexpr int MAX_MAP_CELLS = 4 * 1024 * 1024;
@@ -35,6 +63,7 @@ namespace Multimapping
 		constexpr int MAX_LAYERS = 128;
 		constexpr int ROTATION_FLAGS = TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE;
 		constexpr const char *SERVER_ORIGIN = "https://mapping.bestclient.fun";
+		constexpr const char *SERVER_PING_PATH = "/healthz";
 		constexpr const char *MAP_FOLDER = "maps/multimapping";
 		using CJson = std::unique_ptr<json_value, decltype(&json_value_free)>;
 
@@ -43,12 +72,48 @@ namespace Multimapping
 			return pRequest->State() == EHttpState::DONE ? pRequest->StatusCode() : 0;
 		}
 
+		bool RetryRequest(int Code, bool RetryConflict, int &Attempts, int64_t &Next)
+		{
+			if(Attempts >= 4 || !(Code == 0 || Code == 429 || Code == 502 || Code == 503 || Code == 504 || (RetryConflict && Code == 409)))
+				return false;
+			Next = time_get() + (time_freq() << Attempts) / 4;
+			++Attempts;
+			return true;
+		}
+
 		bool ReadInteger(const json_value &Value, int Min, int Max, int &Dest)
 		{
 			if(Value.type != json_integer || Value.u.integer < Min || Value.u.integer > Max)
 				return false;
 			Dest = static_cast<int>(Value.u.integer);
 			return true;
+		}
+
+		std::string NormalizeJoinCode(std::string_view Code)
+		{
+			if(Code.size() == 32 && CRoom::IsToken(std::string(Code), 32))
+				return std::string(Code);
+			constexpr std::string_view ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+			while(!Code.empty() && (Code.front() == ' ' || Code.front() == '\t'))
+				Code.remove_prefix(1);
+			while(!Code.empty() && (Code.back() == ' ' || Code.back() == '\t'))
+				Code.remove_suffix(1);
+			if(Code.size() != 6)
+				return {};
+			std::string Result;
+			for(char C : Code)
+			{
+				if(C >= 'a' && C <= 'z')
+					C = C - 'a' + 'A';
+				if(C == 'O')
+					C = '0';
+				else if(C == 'I' || C == 'L')
+					C = '1';
+				if(ALPHABET.find(C) == std::string_view::npos)
+					return {};
+				Result += C;
+			}
+			return Result;
 		}
 
 		std::string Token()
@@ -83,10 +148,15 @@ namespace Multimapping
 		{
 			switch(Activity)
 			{
-			case 1: return Localize("Selecting tileset…");
-			case 2: return Localize("Room menu");
-			case 3: return Localize("Synchronizing…");
-			case 4: return Localize("Disconnected");
+			case ACTIVITY_PICKER: return Localize("Selecting tileset…");
+			case ACTIVITY_ROOM_MENU: return Localize("Room menu");
+			case ACTIVITY_SYNC: return Localize("Synchronizing…");
+			case ACTIVITY_DISCONNECTED: return Localize("Disconnected");
+			case ACTIVITY_DIALOG: return Localize("Dialog");
+			case ACTIVITY_ENVELOPES: return Localize("Envelopes");
+			case ACTIVITY_SETTINGS: return Localize("Server settings");
+			case ACTIVITY_AWAY: return Localize("Away");
+			case ACTIVITY_TESTING: return Localize("Testing locally");
 			default: return Localize("Mapping");
 			}
 		}
@@ -191,6 +261,60 @@ namespace Multimapping
 				static_cast<CLayerTune &>(L).m_pTuneTile[I] = {A, T};
 		}
 
+		std::function<STileValue(STileValue)> FillSettings(const CLayerTiles &Brush)
+		{
+			const CEditor &Editor = *Brush.Editor();
+			const auto Pick = [](int Value, int Current, int Original) { return Value && Current == Original ? Value : Current; };
+			if(Brush.m_HasTele)
+			{
+				const auto &Tele = static_cast<const CLayerTele &>(Brush);
+				return [=, Number = Editor.m_TeleNumber, Checkpoint = Editor.m_TeleCheckpointNumber,
+					       OldNumber = Tele.m_TeleNumber, OldCheckpoint = Tele.m_TeleCheckpointNumber](STileValue Tile) {
+					if(IsTeleTileCheckpoint(Tile.m_Tile))
+						Tile.m_Aux = Pick(Tile.m_Aux, Checkpoint, OldCheckpoint);
+					else if(IsTeleTileNumberUsed(Tile.m_Tile, false))
+						Tile.m_Aux = Pick(Tile.m_Aux, Number, OldNumber);
+					else
+						Tile.m_Aux = 255;
+					return Tile;
+				};
+			}
+			if(Brush.m_HasSpeedup)
+			{
+				const auto &Speedup = static_cast<const CLayerSpeedup &>(Brush);
+				return [=, Force = Editor.m_SpeedupForce, MaxSpeed = Editor.m_SpeedupMaxSpeed, Angle = Editor.m_SpeedupAngle,
+					       OldForce = Speedup.m_SpeedupForce, OldMaxSpeed = Speedup.m_SpeedupMaxSpeed, OldAngle = Speedup.m_SpeedupAngle](STileValue Tile) {
+					const int NewForce = Pick(Tile.m_Aux & 255, Force, OldForce);
+					const int NewMaxSpeed = Pick((Tile.m_Aux >> 8) & 255, MaxSpeed, OldMaxSpeed);
+					const int NewAngle = Pick(Tile.m_Aux >> 16, Angle, OldAngle);
+					Tile.m_Aux = NewForce | (NewMaxSpeed << 8) | (((NewAngle % 360 + 360) % 360) << 16);
+					return Tile;
+				};
+			}
+			if(Brush.m_HasSwitch)
+			{
+				const auto &Switch = static_cast<const CLayerSwitch &>(Brush);
+				return [=, Number = Editor.m_SwitchNumber, Delay = Editor.m_SwitchDelay,
+					       OldNumber = Switch.m_SwitchNumber, OldDelay = Switch.m_SwitchDelay](STileValue Tile) {
+					const int NewNumber = IsSwitchTileNumberUsed(Tile.m_Tile) ? Pick(Tile.m_Aux & 255, Number, OldNumber) : 0;
+					const int NewDelay = IsSwitchTileDelayUsed(Tile.m_Tile) ? Pick(Tile.m_Aux >> 8, Delay, OldDelay) : 0;
+					Tile.m_Aux = NewNumber | (NewDelay << 8);
+					if(!IsSwitchTileFlagsUsed(Tile.m_Tile))
+						Tile.m_Flags = 0;
+					return Tile;
+				};
+			}
+			if(Brush.m_HasTune)
+			{
+				const auto &Tune = static_cast<const CLayerTune &>(Brush);
+				return [=, Number = Editor.m_TuningNumber, OldNumber = Tune.m_TuningNumber](STileValue Tile) {
+					Tile.m_Aux = Pick(Tile.m_Aux, Number, OldNumber);
+					return Tile;
+				};
+			}
+			return {};
+		}
+
 		bool ValidTile(int Kind, const STileValue &V)
 		{
 			if(V.m_Tile == TILE_AIR)
@@ -215,7 +339,7 @@ namespace Multimapping
 			return Result + '}';
 		}
 
-		bool CheckMap(IStorage *pStorage, const char *pFile, std::string &StatusText)
+		bool CheckMap(IStorage *pStorage, const char *pFile, std::string *pStatusText)
 		{
 			CDataFileReader Reader;
 			if(!Reader.Open(pStorage, pFile, IStorage::TYPE_SAVE) || Reader.NumItems() > 4096 || Reader.NumData() > 4096)
@@ -287,7 +411,8 @@ namespace Multimapping
 					return false;
 				if(pImage->m_External || pImage->m_Version != 1)
 				{
-					StatusText = Localize("Embed external images before starting a room.");
+					if(pStatusText)
+						*pStatusText = Localize("Embed external images before starting a room.");
 					return false;
 				}
 				if(pImage->m_Width <= 0 || pImage->m_Width > 4096 || pImage->m_Height <= 0 || pImage->m_Height > 4096 ||
@@ -302,7 +427,8 @@ namespace Multimapping
 				const auto *pSound = static_cast<const CMapItemSound *>(Reader.GetItem(i));
 				if(pSound->m_External)
 				{
-					StatusText = Localize("Embed external sounds before starting a room.");
+					if(pStatusText)
+						*pStatusText = Localize("Embed external sounds before starting a room.");
 					return false;
 				}
 			}
@@ -329,6 +455,294 @@ namespace Multimapping
 		}
 	}
 
+	class CStructuralUpload : public IJob
+	{
+		IStorage &m_Storage;
+		std::string m_Path, m_Manifest, m_BasisMeta;
+		std::shared_ptr<const std::string> m_pBasis;
+		bool m_AllowDelta;
+
+		void Run() override
+		{
+			std::string Map;
+			if(!ReadMap(m_Storage, m_Path, Map))
+				return;
+			m_Unchanged = m_pBasis && Map == *m_pBasis && m_BasisMeta == m_Manifest;
+			if(m_Unchanged)
+				return;
+			m_Hash = Hash(Map);
+			std::string Full = RequestBody(m_Manifest, Map);
+			if(m_AllowDelta && m_pBasis)
+				m_Body = EncodeMapDelta(*m_pBasis, Full);
+			m_Delta = !m_Body.empty();
+			if(!m_Delta)
+				m_Body = std::move(Full);
+		}
+
+	public:
+		std::string m_Body, m_Hash;
+		bool m_Delta = false;
+		bool m_Unchanged = false;
+
+		CStructuralUpload(IStorage &Storage, std::string Path, std::string Manifest, std::string BasisMeta, std::shared_ptr<const std::string> pBasis, bool AllowDelta) :
+			m_Storage(Storage),
+			m_Path(std::move(Path)),
+			m_Manifest(std::move(Manifest)),
+			m_BasisMeta(std::move(BasisMeta)),
+			m_pBasis(std::move(pBasis)),
+			m_AllowDelta(AllowDelta)
+		{
+		}
+
+		~CStructuralUpload() override
+		{
+			if(!m_Path.empty())
+				m_Storage.RemoveFile(m_Path.c_str(), IStorage::TYPE_SAVE);
+		}
+
+		std::string PreserveDraft()
+		{
+			if(State() != STATE_DONE || m_Path.empty())
+				return {};
+			const std::string Draft = std::string(MAP_FOLDER) + "/conflict-" + Token().substr(0, 16) + ".map";
+			if(m_Storage.FileExists(Draft.c_str(), IStorage::TYPE_SAVE) ||
+				!m_Storage.RenameFile(m_Path.c_str(), Draft.c_str(), IStorage::TYPE_SAVE))
+				return {};
+			m_Path.clear();
+			return Draft;
+		}
+	};
+
+	class CCheckpointPreparation : public IJob
+	{
+		IStorage &m_Storage;
+		std::shared_ptr<IHttpRequest> m_pRequest;
+		std::shared_ptr<const std::string> m_pBasis;
+		std::string m_Digest;
+		bool m_LoadMap;
+
+		void Run() override
+		{
+			unsigned char *pData;
+			size_t Size;
+			m_pRequest->Result(&pData, &Size);
+			std::string_view Body{reinterpret_cast<const char *>(pData), Size};
+			if(Body.starts_with("MMD1"))
+			{
+				if(!m_pBasis)
+					return;
+				m_Reconstructed = DecodeMapDelta(*m_pBasis, Body);
+				Body = m_Reconstructed;
+			}
+			if(Body.size() < 4)
+				return;
+			size_t MetaSize = 0;
+			for(int i = 0; i < 4; ++i)
+				MetaSize = (MetaSize << 8) | static_cast<unsigned char>(Body[i]);
+			if(MetaSize == 0 || MetaSize > MANIFEST_LIMIT || MetaSize > Body.size() - 4)
+				return;
+			m_Manifest = Body.substr(4, MetaSize);
+			m_Bytes = Body.substr(4 + MetaSize);
+			if(State() == STATE_ABORTED || m_Bytes.empty() || m_Bytes.size() > MAP_LIMIT || Hash(m_Bytes) != m_Digest)
+				return;
+			if(m_LoadMap)
+			{
+				auto File = m_Storage.OpenFile(m_Path.c_str(), IOFLAG_WRITE, IStorage::TYPE_SAVE);
+				if(!File)
+					return;
+				const bool Wrote = io_write(File, m_Bytes.data(), m_Bytes.size()) == m_Bytes.size();
+				const bool Closed = io_close(File) == 0;
+				if(!Wrote || !Closed || !CheckMap(&m_Storage, m_Path.c_str(), nullptr))
+					return;
+				auto pMap = CreateMap();
+				if(!pMap->Load(&m_Storage, m_Path.c_str(), IStorage::TYPE_SAVE))
+					return;
+				int Start, Count;
+				pMap->GetType(MAPITEMTYPE_IMAGE, &Start, &Count);
+				for(int i = Start; i < Start + Count; ++i)
+				{
+					const auto *pImage = static_cast<const CMapItemImage_v1 *>(pMap->GetItem(i));
+					const int Index = pImage->m_ImageData;
+					const int Expected = pImage->m_Width * pImage->m_Height * 4;
+					if(State() == STATE_ABORTED || pMap->GetDataSize(Index) != Expected || !pMap->GetData(Index))
+						return;
+				}
+				m_pMap = std::move(pMap);
+			}
+			m_Ready = true;
+		}
+
+	public:
+		std::string m_Reconstructed, m_Path;
+		std::string_view m_Manifest, m_Bytes;
+		std::unique_ptr<IMap> m_pMap;
+		bool m_Ready = false;
+
+		CCheckpointPreparation(IStorage &Storage, std::shared_ptr<IHttpRequest> pRequest, std::shared_ptr<const std::string> pBasis, std::string Digest, bool LoadMap) :
+			m_Storage(Storage),
+			m_pRequest(std::move(pRequest)),
+			m_pBasis(std::move(pBasis)),
+			m_Digest(std::move(Digest)),
+			m_LoadMap(LoadMap),
+			m_Path(LoadMap ? std::string(MAP_FOLDER) + "/.load-" + Token() + ".map" : std::string())
+		{
+			Abortable(true);
+		}
+
+		~CCheckpointPreparation() override
+		{
+			m_pMap.reset();
+			if(!m_Path.empty())
+				m_Storage.RemoveFile(m_Path.c_str(), IStorage::TYPE_SAVE);
+		}
+	};
+
+	namespace
+	{
+		std::string LayersManifest(std::string_view Meta)
+		{
+			const auto Offset = Meta.find(",\"objects\":");
+			if(Offset == std::string_view::npos)
+				return std::string(Meta);
+			return std::string(Meta.substr(0, Offset)) + '}';
+		}
+	}
+
+	bool CPanel::IsSynthetic(const CLayer &Object) const
+	{
+		return std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Layer) {
+			return Layer.m_pTiles == &Object && Layer.m_Added && Layer.m_Nonempty == 0;
+		});
+	}
+
+	std::string_view CPanel::ObjectId(const CMapObject &Object) const
+	{
+		const auto Found = m_ObjectIds.find(&Object);
+		if(Found == m_ObjectIds.end() || Found->second.first.expired())
+			return {};
+		return Found->second.second;
+	}
+
+	std::string CPanel::RememberObject(const std::shared_ptr<const CMapObject> &pObject)
+	{
+		const auto Existing = ObjectId(*pObject);
+		if(!Existing.empty())
+			return std::string(Existing);
+		std::string Id = Token();
+		m_ObjectIds[pObject.get()] = {pObject, Id};
+		return Id;
+	}
+
+	void CPanel::InitializeObjectIds(std::string_view Digest)
+	{
+		m_ObjectIds.clear();
+		m_ExtendedObjectIds = false;
+		for(size_t g = 0; g < m_pMap->m_vpGroups.size(); ++g)
+		{
+			const auto &pGroup = m_pMap->m_vpGroups[g];
+			const auto Group = Hash(std::string(Digest) + "/group/" + std::to_string(g)).substr(0, 32);
+			m_ObjectIds[pGroup.get()] = {pGroup, Group};
+			for(size_t l = 0; l < pGroup->m_vpLayers.size(); ++l)
+			{
+				const auto &pLayer = pGroup->m_vpLayers[l];
+				const auto Id = IsSynthetic(*pLayer) ? Hash(Group + "/physics/" + std::to_string(LayerKind(static_cast<const CLayerTiles &>(*pLayer)))).substr(0, 32) :
+								       Hash(Group + "/layer/" + std::to_string(l)).substr(0, 32);
+				m_ObjectIds[pLayer.get()] = {pLayer, Id};
+			}
+		}
+	}
+
+	std::string CPanel::AppendObjects(std::string Manifest, const CEditorMap &Map)
+	{
+		std::erase_if(m_ObjectIds, [](const auto &Entry) { return Entry.second.first.expired(); });
+		Manifest.pop_back();
+		Manifest += ",\"objects\":[";
+		bool FirstGroup = true;
+		for(const auto &pGroup : Map.m_vpGroups)
+		{
+			if(!FirstGroup)
+				Manifest += ',';
+			FirstGroup = false;
+			Manifest += "{\"group\":\"" + RememberObject(pGroup) + "\",\"layers\":[";
+			bool FirstLayer = true;
+			for(const auto &pLayer : pGroup->m_vpLayers)
+			{
+				if(IsSynthetic(*pLayer))
+					continue;
+				if(!FirstLayer)
+					Manifest += ',';
+				FirstLayer = false;
+				Manifest += '\"' + RememberObject(pLayer) + '\"';
+			}
+			Manifest += "]}";
+		}
+		Manifest += "]}";
+		return Manifest;
+	}
+
+	bool CPanel::ReadObjectIds(std::string_view Meta, std::string_view Digest)
+	{
+		if(Digest.empty())
+			return Meta.size() <= LEGACY_MANIFEST_LIMIT && Meta.find(",\"objects\":") == std::string_view::npos;
+		if(!CRoom::IsToken(std::string(Digest), 64) || Hash(Meta) != Digest)
+			return false;
+		json_settings Settings{};
+		Settings.max_memory = 8 * 1024 * 1024;
+		CJson pMeta(json_parse_ex(&Settings, Meta.data(), Meta.size(), nullptr), &json_value_free);
+		if(!pMeta)
+			return false;
+		const auto &Groups = (*pMeta)["objects"];
+		if(Groups.type != json_array || Groups.u.array.length != m_pMap->m_vpGroups.size())
+			return false;
+		decltype(m_ObjectIds) Objects;
+		std::unordered_set<std::string> Used;
+		const auto ReadId = [&](const json_value &Value, std::string &Id) {
+			if(Value.type != json_string || Value.u.string.length != 32)
+				return false;
+			Id.assign(Value.u.string.ptr, Value.u.string.length);
+			return CRoom::IsToken(Id, 32) && Id.find_first_not_of('0') != std::string::npos && Used.insert(Id).second;
+		};
+		for(size_t g = 0; g < m_pMap->m_vpGroups.size(); ++g)
+		{
+			const auto &pGroup = m_pMap->m_vpGroups[g];
+			const auto &Group = *Groups.u.array.values[g];
+			const auto &Layers = Group["layers"];
+			std::string GroupId;
+			if(!ReadId(Group["group"], GroupId) || Layers.type != json_array)
+				return false;
+			Objects.emplace(pGroup.get(), std::make_pair(pGroup, GroupId));
+			unsigned Index = 0;
+			for(const auto &pLayer : pGroup->m_vpLayers)
+			{
+				std::string Id;
+				if(IsSynthetic(*pLayer))
+				{
+					const int Kind = LayerKind(static_cast<const CLayerTiles &>(*pLayer));
+					Id = Hash(GroupId + "/physics/" + std::to_string(Kind)).substr(0, 32);
+					if(!Used.insert(Id).second)
+						return false;
+				}
+				else
+				{
+					if(Index >= Layers.u.array.length || !ReadId(*Layers.u.array.values[Index++], Id))
+						return false;
+				}
+				Objects.emplace(pLayer.get(), std::make_pair(pLayer, std::move(Id)));
+			}
+			if(Index != Layers.u.array.length)
+				return false;
+		}
+		if(m_StructuralAccepted)
+		{
+			for(const auto &[pObject, Identity] : m_ObjectIds)
+				if(!Identity.first.expired() && !Used.contains(Identity.second))
+					Objects.try_emplace(pObject, Identity);
+		}
+		m_ObjectIds = std::move(Objects);
+		m_ExtendedObjectIds = true;
+		return true;
+	}
+
 	CPanel::CPanel() = default;
 	CPanel::~CPanel()
 	{
@@ -340,7 +754,10 @@ namespace Multimapping
 		auto *pHttp = Editor.Kernel()->RequestInterface<IHttp>();
 		if(!pHttp)
 			return nullptr;
-		const std::string Url = std::string(SERVER_ORIGIN) + "/v2/native-rooms" + Path;
+		const bool IsPing = Path == SERVER_PING_PATH;
+		const std::string Url = std::string(SERVER_ORIGIN) + (IsPing ? "" : "/v2/native-rooms") + Path +
+					(IsPing ? "" : Path.find('?') == std::string::npos ? "?history=2" :
+											     "&history=2");
 		std::shared_ptr<IHttpRequest> pRequest = !Binary.empty() ? HttpPost(Url.c_str(), reinterpret_cast<const unsigned char *>(Binary.data()), Binary.size()) :
 							 pJson           ? HttpPostJson(Url.c_str(), pJson) :
 									   HttpGet(Url.c_str());
@@ -348,9 +765,14 @@ namespace Multimapping
 		pRequest->DirectConnection(true);
 		pRequest->FailOnErrorStatus(false);
 		pRequest->LogProgress(HTTPLOG::NONE);
-		pRequest->Timeout({1000, (!Binary.empty() || Limit >= MAP_LIMIT) ? 40000 : 7000, 0, 0});
+		pRequest->Timeout({1000, IsPing ? 3000 : (!Binary.empty() || Limit >= MAP_LIMIT) ? 40000 :
+												   7000,
+			0, 0});
 		pRequest->MaxResponseSize(Limit);
-		pRequest->HeaderString("Authorization", ("Bearer " + m_Secret).c_str());
+		if(IsPing)
+			pRequest->Header("Cache-Control: no-cache");
+		else
+			pRequest->HeaderString("Authorization", ("Bearer " + m_Secret).c_str());
 		pHttp->Run(pRequest);
 		return pRequest;
 	}
@@ -364,7 +786,7 @@ namespace Multimapping
 	{
 		if(m_pConnect || m_pMapRequest || !m_StageFile.empty())
 			return;
-		if(Action != EConnect::CREATE && !CRoom::IsToken(m_RoomCode, 32))
+		if((Action == EConnect::JOIN && m_JoinCode.empty()) || (Action == EConnect::RESUME && !CRoom::IsToken(m_RoomCode, 32)))
 		{
 			m_Status = Localize("Enter a valid room code.");
 			return;
@@ -380,51 +802,75 @@ namespace Multimapping
 		m_Connect = Action;
 		if(Action == EConnect::CREATE)
 		{
-			if(std::any_of(Editor.Map()->m_vpImages.begin(), Editor.Map()->m_vpImages.end(), [](const auto &pImage) { return pImage->m_External; }))
+			int64_t ImageBytes = 0;
+			for(const auto &pImage : Editor.Map()->m_vpImages)
 			{
-				m_Status = Localize("Embed external images before starting a room.");
-				return;
+				if(!pImage->m_pData || pImage->m_Format != CImageInfo::FORMAT_RGBA ||
+					pImage->m_Width == 0 || pImage->m_Width > 4096 || pImage->m_Height == 0 || pImage->m_Height > 4096)
+				{
+					m_Status = Localize("Replace missing or unsupported images before starting a room.");
+					return;
+				}
+				ImageBytes += int64_t(pImage->m_Width) * pImage->m_Height * 4;
+				if(ImageBytes > DECODE_LIMIT)
+				{
+					m_Status = Localize("The room map is too large.");
+					return;
+				}
 			}
 			Editor.Storage()->CreateFolder(MAP_FOLDER, IStorage::TYPE_SAVE);
 			m_StageFile = std::string(MAP_FOLDER) + "/.seed-" + Token() + ".map";
-			if(!Editor.Map()->Save(m_StageFile.c_str(), [&](const char *pError) { m_Status = pError; }))
+			if(!Editor.Map()->Save(m_StageFile.c_str(), [&](const char *pError) { m_Status = pError; }, CEditorMap::EImageSaveMode::EMBED))
 				m_StageFile.clear();
 			else
 				m_Status = Localize("Preparing a copy of this map…");
 			return;
 		}
-		const std::string Target = Action == EConnect::JOIN ? Path("join") : Path("resume?after=") + std::to_string(m_Revision);
+		const std::string Target = Action == EConnect::JOIN ? "/" + m_JoinCode + "/join" : Path("resume?after=") + std::to_string(m_Revision);
 		m_pConnect = Request(Editor, Target, "{}", 32 * 1024);
 		m_Status = m_pConnect ? Localize("Connecting…") : Localize("HTTP is unavailable.");
 	}
 
 	void CPanel::Disconnect(const char *pReason)
 	{
-		for(auto *pSlot : {&m_pConnect, &m_pMapRequest, &m_pPoll, &m_pSubmit, &m_pCheckpoint, &m_pPresencePoll, &m_pPresencePost})
+		for(auto *pSlot : {&m_pConnect, &m_pMapRequest, &m_pPoll, &m_pSubmit, &m_pCheckpoint, &m_pStructuralPost, &m_pPresencePoll, &m_pPresencePost, &m_pPing})
 		{
 			if(*pSlot)
 				(*pSlot)->Abort();
 			pSlot->reset();
 		}
 		m_CheckpointEvent.reset();
+		if(m_pCheckpointPreparation)
+			m_pCheckpointPreparation->Abort();
+		m_pCheckpointPreparation.reset();
+		m_PollRetries = m_CheckpointRetries = m_OpRetries = 0;
+		m_NextPollRetry = m_NextCheckpointRetry = m_NextOpRetry = 0;
+		m_StructuralAccepted = false;
+		m_StructuralRebasing = false;
 		m_vPeers.clear();
-		m_Echoes.clear();
-		m_LastEcho.clear();
+		m_LocalCursor.reset();
+		m_SentCursor.reset();
 		m_PresenceVersion = m_PingMs = m_LastActivity = -1;
-		m_ProbeStart = m_NextPresence = m_NextPoll = m_NextProbe = m_LastPresence = 0;
-		m_ProbePeer.clear();
+		m_VisualVersion = -1;
+		m_VisualMask = m_VisualValue = 0;
+		m_VisualPendingMask = m_VisualPendingValue = m_VisualPostedMask = m_VisualPostedValue = 0;
+		m_NextPresence = m_NextPresencePost = m_NextPresencePoll = m_NextPing = m_LastPresence = 0;
 		m_Online = false;
 		m_Accepted = false;
 		m_ConfirmForget = false;
 		m_Status = pReason;
 	}
 
-	void CPanel::Pause(CEditor &Editor)
+	void CPanel::Pause(CEditor &Editor, bool Notify)
 	{
 		if(!m_Open && !m_pConnect && !m_pMapRequest && m_StageFile.empty() && !m_pPresencePoll && !m_pPresencePost)
 			return;
 		if(!m_StageFile.empty())
 			m_Connect = EConnect::CANCELLED;
+		if(m_Open)
+			ResetSoundPreview(Editor, m_pMap.get());
+		if(m_Online && Notify)
+			PostPresence(Editor, ACTIVITY_DISCONNECTED, std::nullopt);
 		Editor.Ui()->ClosePopupMenu(&m_Menu);
 		m_CodeInput.Deactivate();
 		if(Editor.m_pContainerPanned == Editor.MapView())
@@ -449,25 +895,47 @@ namespace Multimapping
 	{
 		Disconnect("");
 		m_RoomCode.clear();
+		m_JoinCode.clear();
+		m_InviteCode.clear();
 		m_Secret.clear();
+		m_ActivitySerial = 0;
 		m_Member.clear();
 		m_MapHash.clear();
 		m_Manifest.clear();
+		m_pStructuralBasis.reset();
+		m_pConflictingUpload.reset();
+		m_RecoveryDraft.clear();
+		m_StructuralBasisMeta.clear();
+		m_ObjectIds.clear();
+		m_ExtendedObjectIds = false;
+		m_StructuralBasisRevision = 0;
+		m_StructuralBasisSequence = 1;
+		m_RoomMode = MODE_LAYERS;
+		m_StructuralDirty = false;
+		m_StructuralAccepted = false;
+		m_ReplacingMap = false;
+		m_StructuralRebasing = false;
+		m_StructuralRebaseCount = 0;
 		m_CodeInput.Clear();
 		m_vLayers.clear();
+		m_aSavedBrushes = {};
 		m_pBrush.reset();
 		m_pMap.reset();
 		m_Preview.clear();
 		m_vUndo.clear();
+		m_vRedo.clear();
+		m_History2 = false;
+		m_ActiveGesture = m_LastGesture = 0;
 		m_GameId = m_FrontId = 0;
 		m_Pending.clear();
 		m_Stroke = {};
+		ClearBrushWork();
 		m_Revision = m_Catchup = 0;
 		m_RoomExtraEditor = CEditor::EXTRAEDITOR_NONE;
 		m_NextSequence = 1;
 	}
 
-	bool CPanel::LoadSeed(CEditor &Editor, std::string_view Data)
+	bool CPanel::LoadSeed(CEditor &Editor, std::string_view Data, IMap *pPrepared)
 	{
 		IStorage &Storage = *Editor.Storage();
 		if(Data.empty() || Data.size() > MAP_LIMIT)
@@ -476,22 +944,29 @@ namespace Multimapping
 		const std::string Digest = Hash(Data);
 		if(!Host && m_MapHash != Digest)
 			return false;
-		Storage.CreateFolder(MAP_FOLDER, IStorage::TYPE_SAVE);
-		const std::string Path = std::string(MAP_FOLDER) + "/.load-" + Token() + ".map";
-		auto File = Storage.OpenFile(Path.c_str(), IOFLAG_WRITE, IStorage::TYPE_SAVE);
-		if(!File)
-			return false;
-		const bool Wrote = io_write(File, Data.data(), Data.size()) == Data.size();
-		const bool Closed = io_close(File) == 0;
 		m_Status = Localize("This map cannot be opened in a room.");
 		auto pMap = std::make_unique<CEditorMap>(&Editor);
 		bool Warning = false;
-		const bool Loaded = Wrote && Closed && CheckMap(&Storage, Path.c_str(), m_Status) &&
-				    pMap->Load(Path.c_str(), IStorage::TYPE_SAVE, [&](const char *pError) {
-					    m_Status = pError;
-					    Warning = true;
-				    });
-		Storage.RemoveFile(Path.c_str(), IStorage::TYPE_SAVE);
+		const auto OnWarning = [&](const char *pError) {
+			m_Status = pError;
+			Warning = true;
+		};
+		bool Loaded = false;
+		if(pPrepared)
+			Loaded = pMap->LoadPrepared(*pPrepared, OnWarning);
+		else
+		{
+			Storage.CreateFolder(MAP_FOLDER, IStorage::TYPE_SAVE);
+			const std::string Path = std::string(MAP_FOLDER) + "/.load-" + Token() + ".map";
+			auto File = Storage.OpenFile(Path.c_str(), IOFLAG_WRITE, IStorage::TYPE_SAVE);
+			if(!File)
+				return false;
+			const bool Wrote = io_write(File, Data.data(), Data.size()) == Data.size();
+			const bool Closed = io_close(File) == 0;
+			Loaded = Wrote && Closed && CheckMap(&Storage, Path.c_str(), &m_Status) &&
+				 pMap->Load(Path.c_str(), IStorage::TYPE_SAVE, OnWarning);
+			Storage.RemoveFile(Path.c_str(), IStorage::TYPE_SAVE);
+		}
 		if(!Loaded || Warning || !pMap->m_pGameLayer || !pMap->m_pGameGroup)
 			return false;
 
@@ -532,7 +1007,7 @@ namespace Multimapping
 				auto *pTiles = static_cast<CLayerTiles *>(pLayer);
 				Cells += int64_t(pTiles->m_Width) * pTiles->m_Height;
 				const int Kind = LayerKind(*pTiles);
-				if(Kind == DECORATIVE && (pTiles->m_Image < 0 || pTiles->m_Readonly || pTiles->m_AutoAutomapper || pTiles->m_LiveGameTiles))
+				if(Kind == DECORATIVE && (pTiles->m_Image < 0 || pTiles->m_AutoAutomapper))
 					continue;
 				if(Kind != DECORATIVE && (pTiles->m_Width != GameW || pTiles->m_Height != GameH))
 					return false;
@@ -594,6 +1069,10 @@ namespace Multimapping
 		}
 		m_MapHash = Digest;
 		m_Manifest = std::move(Manifest);
+		m_StructuralBasisMeta = m_Manifest;
+		InitializeObjectIds(Digest);
+		m_pStructuralBasis = std::make_shared<const std::string>(Data);
+		m_StructuralBasisRevision = 0;
 		return true;
 	}
 
@@ -628,14 +1107,55 @@ namespace Multimapping
 		Manifest += "]}";
 		if(m_Connect == EConnect::CREATE && (m_MapHash != MapHash || m_Manifest != Manifest || Revision != 0))
 			return false;
-		if(m_Connect != EConnect::CREATE && Code != m_RoomCode)
+		if((m_Connect == EConnect::RESUME && Code != m_RoomCode) ||
+			(m_Connect == EConnect::JOIN && m_JoinCode.size() == 32 && Code != m_JoinCode))
 			return false;
 		if(m_Connect == EConnect::RESUME && (m_MapHash != MapHash || m_Manifest != Manifest || Revision < m_Revision))
 			return false;
+		const auto &Invite = Json["invite"];
+		std::string DisplayCode = Code;
+		if(Invite.type != json_none)
+		{
+			if(Invite.type != json_string || Invite.u.string.length != 6)
+				return false;
+			DisplayCode = NormalizeJoinCode({Invite.u.string.ptr, Invite.u.string.length});
+			if(DisplayCode.empty())
+				return false;
+		}
+		if(m_Connect == EConnect::JOIN && m_JoinCode.size() == 6 && m_JoinCode != DisplayCode)
+			return false;
+		int History = 0;
+		if((Json["history"].type != json_none && !ReadInteger(Json["history"], 2, 2, History)) ||
+			(m_Connect == EConnect::RESUME && (History == 2) != m_History2))
+			return false;
+		m_History2 = History == 2;
 		m_RoomCode = Code;
+		m_InviteCode = std::move(DisplayCode);
 		m_MapHash = MapHash;
 		m_Manifest = std::move(Manifest);
 		m_Catchup = Revision;
+		m_JoinCheckpoint = 0;
+		m_JoinCheckpointHash.clear();
+		m_JoinObjectsHash.clear();
+		if(m_Connect == EConnect::JOIN && Json["checkpoint"].type != json_none)
+		{
+			const auto &CheckpointHash = Json["checkpoint_hash"];
+			if(!ReadInteger(Json["checkpoint"], 1, Revision, m_JoinCheckpoint) ||
+				CheckpointHash.type != json_string || CheckpointHash.u.string.length != 64)
+				return false;
+			m_JoinCheckpointHash.assign(CheckpointHash.u.string.ptr, CheckpointHash.u.string.length);
+			if(!CRoom::IsToken(m_JoinCheckpointHash, 64))
+				return false;
+			const auto &ObjectsHash = Json["checkpoint_objects_hash"];
+			if(ObjectsHash.type != json_none)
+			{
+				if(ObjectsHash.type != json_string || ObjectsHash.u.string.length != 64)
+					return false;
+				m_JoinObjectsHash.assign(ObjectsHash.u.string.ptr, ObjectsHash.u.string.length);
+				if(!m_History2 || !CRoom::IsToken(m_JoinObjectsHash, 64))
+					return false;
+			}
+		}
 		return true;
 	}
 
@@ -670,20 +1190,103 @@ namespace Multimapping
 			PreviewEdit(Cell);
 	}
 
-	void CPanel::Undo()
+	bool CPanel::NativeHistoryEditable() const
 	{
-		if(!m_Online || m_CheckpointEvent || m_Revision < m_Catchup || !m_Pending.empty() || !m_Stroke.Empty())
+		return !m_Rendering || (m_Revision == m_NativeHistoryRevision && !m_StructuralDirty && CanEditStructure());
+	}
+
+	bool CPanel::CanChangeNativeHistory(CEditor &Editor, bool Redo, bool Active) const
+	{
+		if(!NativeHistoryEditable())
+			return false;
+		const auto &History = Active ? Editor.ActiveHistory() : Editor.Map()->m_EditorHistory;
+		return Redo ? History.CanRedo() : History.CanUndo();
+	}
+
+	void CPanel::ChangeNativeHistory(CEditor &Editor, bool Redo, bool Active)
+	{
+		if(!CanChangeNativeHistory(Editor, Redo, Active))
 			return;
-		if(m_vUndo.empty())
+		auto &History = Active ? Editor.ActiveHistory() : Editor.Map()->m_EditorHistory;
+		if(Redo ? History.Redo() : History.Undo())
+			Editor.Map()->OnModify();
+	}
+
+	void CPanel::MoveHistory(bool Redo)
+	{
+		if(!m_Online || m_StructuralDirty || m_CheckpointEvent || m_Revision < m_Catchup || HasQueuedTileWork() ||
+			(Redo && !m_History2))
+			return;
+		const auto &Stack = Redo ? m_vRedo : m_vUndo;
+		if(Stack.empty())
+			return;
+		SOperation Op;
+		Op.m_Kind = Redo ? "native_redo" : "native_undo";
+		Op.m_Id = 1;
+		Op.m_Version = Stack.back().m_Revision;
+		Op.m_Gesture = Stack.back().m_Gesture;
+		m_Pending.push_back(std::move(Op));
+	}
+
+	void CPanel::ConfirmHistory(const SRecord &Record)
+	{
+		const auto &Op = Record.m_Operation;
+		if(Op.m_Kind == "native_patch")
 		{
-			m_Status = Localize("No personal room edits to undo.");
+			if(Op.m_Gesture && !m_vUndo.empty() && m_vUndo.back().m_Gesture == Op.m_Gesture)
+				m_vUndo.back().m_Revision = Record.m_Revision;
+			else
+				m_vUndo.push_back({Record.m_Revision, Op.m_Gesture});
+			m_vRedo.clear();
 			return;
 		}
-		SOperation Op;
-		Op.m_Kind = "native_undo";
-		Op.m_Id = 1;
-		Op.m_Version = m_vUndo.back();
-		m_Pending.push_back(std::move(Op));
+		const bool Redo = Op.m_Kind == "native_redo";
+		auto &Stack = Redo ? m_vRedo : m_vUndo;
+		std::erase_if(Stack, [&](const SHistoryStep &Step) { return Step.m_Revision == Op.m_Version; });
+		if(m_History2)
+			(Redo ? m_vUndo : m_vRedo).push_back({Record.m_Revision, Op.m_Gesture});
+	}
+
+	bool CPanel::CanRebaseStructure(const json_value &Events) const
+	{
+		if(Events.type != json_array || Events.u.array.length > 16 || HasQueuedTileWork())
+			return false;
+		std::array<bool, MAX_LAYERS> aPresent{};
+		for(const auto &pGroup : m_pMap->m_vpGroups)
+			for(const auto &pLayer : pGroup->m_vpLayers)
+			{
+				if(pLayer->m_Type != LAYERTYPE_TILES)
+					continue;
+				const auto It = std::find_if(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Layer) {
+					return Layer.m_pTiles == pLayer.get() && Layer.m_Kind == LayerKind(static_cast<const CLayerTiles &>(*pLayer));
+				});
+				if(It != m_vLayers.end())
+					aPresent[It - m_vLayers.begin()] = true;
+			}
+		std::map<std::tuple<int, int, int>, STileValue> Preview;
+		for(const auto *pEvent : Events.u.array)
+		{
+			SRecord Record{};
+			if(!CRoom::ReadRecord(*pEvent, Record) ||
+				(Record.m_Operation.m_Kind != "native_patch" && Record.m_Operation.m_Kind != "native_undo" &&
+					Record.m_Operation.m_Kind != "native_redo"))
+				return false;
+			for(const auto &Cell : Record.m_Operation.m_vPatch)
+			{
+				if(Cell.m_Layer < 1 || size_t(Cell.m_Layer) > m_vLayers.size() || !aPresent[Cell.m_Layer - 1])
+					return false;
+				const auto &Layer = *m_vLayers[Cell.m_Layer - 1].m_pTiles;
+				if(Cell.m_X >= Layer.m_Width || Cell.m_Y >= Layer.m_Height)
+					return false;
+				const auto Key = std::tuple{Cell.m_Layer, Cell.m_X, Cell.m_Y};
+				const auto [It, Inserted] = Preview.try_emplace(Key);
+				const auto Before = Inserted ? ReadTile(Layer, Cell.m_X, Cell.m_Y) : It->second;
+				if(Before != Cell.m_Before)
+					return false;
+				It->second = Cell.m_Value;
+			}
+		}
+		return true;
 	}
 
 	bool CPanel::ApplyEvents(const json_value &Root)
@@ -695,13 +1298,16 @@ namespace Multimapping
 		for(unsigned i = 0; i < Root.u.array.length; ++i)
 		{
 			auto &Record = aRecords[i];
-			if(!CRoom::ReadRecord(*Root.u.array.values[i], Record) || Record.m_Revision != m_Revision + int(i) + 1 ||
-				(Record.m_Operation.m_Kind != "native_patch" && Record.m_Operation.m_Kind != "native_undo" && Record.m_Operation.m_Kind != "native_checkpoint"))
+			if(!CRoom::ReadRecord(*Root.u.array.values[i], Record) || Record.m_Revision != m_Revision + int(i) + 1)
 				return false;
-			if(Record.m_Operation.m_Kind == "native_checkpoint" && i + 1 != Root.u.array.length)
+			const auto &Op = Record.m_Operation;
+			const bool History = Op.m_Kind == "native_undo" || Op.m_Kind == "native_redo";
+			if((Op.m_Kind != "native_patch" && !History && Op.m_Kind != "native_checkpoint") ||
+				(!m_History2 && (Op.m_Kind == "native_redo" || Op.m_Gesture || Op.m_vPatch.size() > MAX_BATCH)) ||
+				(Op.m_Kind == "native_checkpoint" && i + 1 != Root.u.array.length))
 				return false;
-			Cells += Record.m_Operation.m_vPatch.size();
-			if(Cells > 1024)
+			Cells += Op.m_vPatch.size();
+			if(Cells > 1024 && !(m_History2 && History && Root.u.array.length == 1))
 				return false;
 			for(const auto &Cell : Record.m_Operation.m_vPatch)
 			{
@@ -709,7 +1315,7 @@ namespace Multimapping
 					return false;
 				const auto &Layer = m_vLayers[Cell.m_Layer - 1];
 				if(Cell.m_X >= Layer.m_pTiles->m_Width || Cell.m_Y >= Layer.m_pTiles->m_Height ||
-					(Record.m_Operation.m_Kind != "native_undo" && !ValidTile(Layer.m_Kind, Cell.m_Value)))
+					(!History && !ValidTile(Layer.m_Kind, Cell.m_Value)))
 					return false;
 			}
 		}
@@ -738,14 +1344,13 @@ namespace Multimapping
 			m_Revision = Record.m_Revision;
 			if(Record.m_Member == m_Member && Record.m_Sequence == m_NextSequence)
 			{
-				if(Op.m_Kind == "native_patch")
-					m_vUndo.push_back(Record.m_Revision);
-				else
-					std::erase(m_vUndo, Op.m_Version);
+				ConfirmHistory(Record);
 				if(!m_Pending.empty())
 					m_Pending.pop_front();
 				++m_NextSequence;
 				m_Accepted = false;
+				m_OpRetries = 0;
+				m_NextOpRetry = 0;
 			}
 		}
 		m_pMap->OnModify();
@@ -753,24 +1358,197 @@ namespace Multimapping
 		return true;
 	}
 
-	bool CPanel::ApplyCheckpoint(CEditor &Editor, std::string_view Body)
+	bool CPanel::ReindexOwnStructure(std::string_view Manifest)
 	{
-		if(!m_CheckpointEvent || Body.size() < 4)
+		std::array<std::optional<SNativeLayer>, 7> aSynthetic{};
+		std::vector<SNativeLayer> vLayers;
+		for(size_t g = 0; g < m_pMap->m_vpGroups.size(); ++g)
+		{
+			const auto &vpLayers = m_pMap->m_vpGroups[g]->m_vpLayers;
+			for(size_t l = 0; l < vpLayers.size(); ++l)
+			{
+				if(vpLayers[l]->m_Type != LAYERTYPE_TILES)
+					continue;
+				auto *pTiles = static_cast<CLayerTiles *>(vpLayers[l].get());
+				const int Kind = LayerKind(*pTiles);
+				if(Kind == DECORATIVE && (pTiles->m_Image < 0 || pTiles->m_AutoAutomapper))
+					continue;
+				const bool Synthetic = Kind != DECORATIVE && std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Layer) {
+					return Layer.m_pTiles == pTiles && Layer.m_Added && Layer.m_Nonempty == 0;
+				});
+				const SNativeLayer NewLayer{int(g), int(l), Kind, Synthetic, 0, pTiles};
+				if(Synthetic)
+				{
+					if(aSynthetic[Kind])
+						return false;
+					aSynthetic[Kind] = NewLayer;
+				}
+				else
+					vLayers.push_back(NewLayer);
+			}
+		}
+		for(const auto &Item : aSynthetic)
+			if(Item)
+				vLayers.push_back(*Item);
+		if(vLayers.empty() || vLayers.size() > MAX_LAYERS)
 			return false;
-		size_t MetaSize = 0;
-		for(int i = 0; i < 4; ++i)
-			MetaSize = (MetaSize << 8) | static_cast<unsigned char>(Body[i]);
-		if(MetaSize == 0 || MetaSize > MANIFEST_LIMIT || MetaSize > Body.size() - 4)
+		int Game = 0;
+		int Front = 0;
+		std::string Actual = "{\"layers\":[";
+		for(size_t i = 0; i < vLayers.size(); ++i)
+		{
+			if(i)
+				Actual += ',';
+			const int Id = i + 1;
+			const auto &Layer = vLayers[i];
+			if(Layer.m_Kind == GAME)
+				Game = Id;
+			else if(Layer.m_Kind == FRONT)
+				Front = Id;
+			Actual += LayerJson(Id, Layer.m_pTiles->m_Width, Layer.m_pTiles->m_Height, Layer.m_Kind);
+		}
+		Actual += "]}";
+		if(Game == 0 || Front == 0 || Actual != Manifest)
 			return false;
-		const auto Bytes = Body.substr(4 + MetaSize);
+		m_vLayers = std::move(vLayers);
+		m_GameId = Game;
+		m_FrontId = Front;
+		return true;
+	}
+
+	bool CPanel::ApplyCheckpoint(CEditor &Editor, CCheckpointPreparation &Prepared)
+	{
+		if(!m_CheckpointEvent || !Prepared.m_Ready)
+			return false;
+		const auto &Rec = *m_CheckpointEvent;
+		const bool Own = Rec.m_Member == m_Member;
+		if(Own && Rec.m_Sequence != m_NextSequence)
+			return false;
+		const auto Bytes = Prepared.m_Bytes;
+		const auto Manifest = Prepared.m_Manifest;
+
+		const bool KeepNativeHistory = Own && !m_ReplacingMap && m_StructuralAccepted && !m_ModifiedDuringStructure && !HasQueuedTileWork() &&
+					       m_StructuralUploadHash == Rec.m_Operation.m_Name && ReindexOwnStructure(LayersManifest(Manifest)) && ReadObjectIds(Manifest, Rec.m_Operation.m_ObjectsHash);
 		CPanel Check;
 		Check.m_Connect = EConnect::CREATE;
-		if(Hash(Bytes) != m_CheckpointEvent->m_Operation.m_Name || !Check.LoadSeed(Editor, Bytes) ||
-			Body.substr(4, MetaSize) != Check.m_Manifest)
+		if(!KeepNativeHistory && (!Check.LoadSeed(Editor, Bytes, Prepared.m_pMap.get()) || LayersManifest(Manifest) != Check.m_Manifest ||
+						 !Check.ReadObjectIds(Manifest, Rec.m_Operation.m_ObjectsHash)))
 			return false;
-
-		const SRecord &Rec = *m_CheckpointEvent;
-		const bool Dropped = !m_Pending.empty() || !m_Stroke.Empty();
+		bool Dropped = false;
+		std::deque<SOperation> Carry;
+		std::deque<SBrushWork> CarryBrush;
+		if(!Own && !m_StructuralDirty && HasQueuedTileWork())
+		{
+			std::array<int, MAX_LAYERS> aDestination{};
+			for(size_t i = 0; i < m_vLayers.size(); ++i)
+			{
+				const auto &Old = m_vLayers[i];
+				for(size_t j = 0; j < Check.m_vLayers.size(); ++j)
+				{
+					const auto &New = Check.m_vLayers[j];
+					const auto Stable = ObjectId(*Old.m_pTiles);
+					const bool SameObject = Check.m_ExtendedObjectIds ?
+									!Stable.empty() && Stable == Check.ObjectId(*New.m_pTiles) :
+									Old.m_Kind != DECORATIVE;
+					if(!SameObject || Old.m_Kind != New.m_Kind || Old.m_pTiles->m_Width != New.m_pTiles->m_Width ||
+						Old.m_pTiles->m_Height != New.m_pTiles->m_Height)
+						continue;
+					if(aDestination[i] != 0)
+					{
+						aDestination[i] = -1;
+						break;
+					}
+					aDestination[i] = j + 1;
+				}
+			}
+			const auto Candidates = aDestination;
+			for(auto &Id : aDestination)
+				if(Id > 0 && std::count(Candidates.begin(), Candidates.end(), Id) > 1)
+					Id = -1;
+			std::map<std::tuple<int, int, int>, STileValue> Preview;
+			const auto RebasePaint = [&](const SOperation &Operation) {
+				if(Operation.Empty() && Operation.m_Kind.empty())
+					return;
+				if(Operation.m_Kind != "native_patch")
+				{
+					Dropped = true;
+					return;
+				}
+				SOperation Edit = Operation;
+				Edit.m_Version = Rec.m_Revision;
+				for(auto &Cell : Edit.m_vPatch)
+				{
+					const int Dest = aDestination[Cell.m_Layer - 1];
+					if(Dest <= 0)
+					{
+						Dropped = true;
+						return;
+					}
+					const auto It = Preview.find({Dest, Cell.m_X, Cell.m_Y});
+					const auto Before = It == Preview.end() ?
+								    ReadTile(*Check.m_vLayers[Dest - 1].m_pTiles, Cell.m_X, Cell.m_Y) :
+								    It->second;
+					if(Before != Cell.m_Before)
+					{
+						Dropped = true;
+						return;
+					}
+					Cell.m_Layer = Dest;
+				}
+				if(Carry.size() >= MAX_PENDING)
+				{
+					Dropped = true;
+					return;
+				}
+				for(const auto &Cell : Edit.m_vPatch)
+					Preview[{Cell.m_Layer, Cell.m_X, Cell.m_Y}] = Cell.m_Value;
+				Carry.push_back(std::move(Edit));
+			};
+			for(const auto &Operation : m_Pending)
+				RebasePaint(Operation);
+			RebasePaint(m_Stroke);
+			const auto LayerPtr = [&](int Id) {
+				const auto &Layer = m_vLayers[Id - 1];
+				return std::static_pointer_cast<const CLayerTiles>(m_pMap->m_vpGroups[Layer.m_Group]->m_vpLayers[Layer.m_Layer]);
+			};
+			std::unordered_set<const CLayerTiles *> GuardLayers;
+			size_t GuardCells = 0;
+			for(auto &Work : m_BrushWork)
+			{
+				const int Dest = aDestination[Work.m_Layer - 1];
+				const int Kind = m_vLayers[Work.m_Layer - 1].m_Kind;
+				const bool Physics = Kind == GAME || Kind == FRONT;
+				if(Dest <= 0 || (Physics && (aDestination[m_GameId - 1] <= 0 || aDestination[m_FrontId - 1] <= 0)))
+				{
+					Dropped = true;
+					continue;
+				}
+				if(!Work.m_pExpected)
+				{
+					Work.m_pExpected = LayerPtr(Physics ? m_GameId : Work.m_Layer);
+					if(Physics)
+						Work.m_pExpectedFront = LayerPtr(m_FrontId);
+				}
+				const auto CellCost = [&](const std::shared_ptr<const CLayerTiles> &pLayer) {
+					return pLayer && !GuardLayers.contains(pLayer.get()) ? size_t(pLayer->m_Width) * pLayer->m_Height : 0;
+				};
+				const size_t Added = CellCost(Work.m_pExpected) + CellCost(Work.m_pExpectedFront);
+				if(Added > MAX_MAP_CELLS - GuardCells)
+				{
+					Dropped = true;
+					continue;
+				}
+				GuardCells += Added;
+				GuardLayers.insert(Work.m_pExpected.get());
+				if(Work.m_pExpectedFront)
+					GuardLayers.insert(Work.m_pExpectedFront.get());
+				Work.m_Layer = Dest;
+				Work.m_Revision = Rec.m_Revision;
+				CarryBrush.push_back(std::move(Work));
+			}
+		}
+		else
+			Dropped = HasQueuedTileWork();
 		if(m_pSubmit)
 			m_pSubmit->Abort();
 		m_pSubmit.reset();
@@ -778,22 +1556,458 @@ namespace Multimapping
 		m_Preview.clear();
 		m_Pending.clear();
 		m_Stroke = {};
+		ClearBrushWork();
 		m_vUndo.clear();
+		m_vRedo.clear();
 		m_Revision = Rec.m_Revision;
+		m_pStructuralBasis = KeepNativeHistory ? std::make_shared<const std::string>(Bytes) : std::move(Check.m_pStructuralBasis);
+		m_StructuralBasisMeta.assign(Manifest);
+		m_StructuralBasisRevision = m_Revision;
+		if(Own)
+			++m_NextSequence;
 		m_CheckpointEvent.reset();
-		m_vLayers = std::move(Check.m_vLayers);
+		m_StructuralBasisSequence = m_NextSequence;
+		m_StructuralDirty = false;
+		m_StructuralAccepted = false;
+		m_ReplacingMap = false;
+		m_StructuralRebasing = false;
+		m_StructuralRebaseCount = 0;
+		m_StructuralUploadHash.clear();
+		m_pConflictingUpload.reset();
+		m_ModifiedDuringStructure = false;
+		if(!KeepNativeHistory)
+			AdoptStructure(Editor, Check);
+		else
+		{
+			m_aSavedBrushes = {};
+			m_NativeHistoryRevision = m_Revision;
+		}
+		m_Pending = std::move(Carry);
+		m_BrushWork = std::move(CarryBrush);
+		std::unordered_set<const CLayerTiles *> Brushes;
+		for(const auto &Work : m_BrushWork)
+			if(Work.m_pBrush && Brushes.insert(Work.m_pBrush.get()).second)
+				m_QueuedBrushCells += size_t(Work.m_pBrush->m_Width) * Work.m_pBrush->m_Height;
+		RestorePreview();
+		m_Status = Dropped ? Localize("Some pending tiles were skipped after the map changed.") : "";
+		return true;
+	}
+
+	void CPanel::ResetSoundPreview(CEditor &Editor, const CEditorMap *pSource)
+	{
+		const int Sample = std::exchange(Editor.m_ToolbarPreviewSound, -1);
+		if(Sample >= 0 && pSource && std::any_of(pSource->m_vpSounds.begin(), pSource->m_vpSounds.end(), [&](const auto &pSound) {
+			   return pSound->m_SoundId == Sample;
+		   }))
+			Editor.Sound()->Stop(Sample);
+	}
+
+	namespace
+	{
+		template<typename CRange, typename TPredicate>
+		int UniqueIndex(const CRange &Range, TPredicate Predicate)
+		{
+			int Index = -1;
+			for(size_t i = 0; i < Range.size(); ++i)
+			{
+				if(!Predicate(*Range[i]))
+					continue;
+				if(Index >= 0)
+					return -1;
+				Index = i;
+			}
+			return Index;
+		}
+
+		template<typename TIdentity>
+		void KeepLocalMapView(const CEditorMap &Source, CEditorMap &Target, bool Stable, const TIdentity &GetId)
+		{
+			int GroupSelection = -1;
+			std::vector<int> vLayersSelected;
+			if(Stable)
+			{
+				std::map<std::string_view, int> Groups;
+				std::map<std::string_view, std::pair<int, int>> Layers;
+				for(size_t g = 0; g < Target.m_vpGroups.size(); ++g)
+				{
+					const auto &Group = *Target.m_vpGroups[g];
+					Groups.emplace(GetId(Group, false), g);
+					for(size_t l = 0; l < Group.m_vpLayers.size(); ++l)
+						Layers.emplace(GetId(*Group.m_vpLayers[l], false), std::make_pair(g, l));
+				}
+				std::vector<std::pair<int, int>> vSurvivors;
+				for(size_t g = 0; g < Source.m_vpGroups.size(); ++g)
+				{
+					const auto &Old = *Source.m_vpGroups[g];
+					const bool Selected = int(g) == Source.m_SelectedGroup;
+					const auto Group = Groups.find(GetId(Old, true));
+					if(Group != Groups.end() && !Group->first.empty())
+					{
+						auto &New = *Target.m_vpGroups[Group->second];
+						New.m_Visible = Old.m_Visible;
+						New.m_Collapse = Old.m_Collapse;
+						if(Selected)
+							GroupSelection = Group->second;
+					}
+					for(size_t l = 0; l < Old.m_vpLayers.size(); ++l)
+					{
+						const auto &OldLayer = *Old.m_vpLayers[l];
+						const auto Layer = Layers.find(GetId(OldLayer, true));
+						if(Layer == Layers.end() || Layer->first.empty())
+							continue;
+						const auto [NewGroup, NewLayer] = Layer->second;
+						auto &New = *Target.m_vpGroups[NewGroup]->m_vpLayers[NewLayer];
+						if(OldLayer.m_Type != New.m_Type)
+							continue;
+						New.m_Visible = OldLayer.m_Visible;
+						if(Selected && std::find(Source.m_vSelectedLayers.begin(), Source.m_vSelectedLayers.end(), int(l)) != Source.m_vSelectedLayers.end())
+							vSurvivors.emplace_back(NewGroup, NewLayer);
+					}
+				}
+				if(!vSurvivors.empty())
+				{
+					if(std::none_of(vSurvivors.begin(), vSurvivors.end(), [&](const auto &Item) { return Item.first == GroupSelection; }))
+						GroupSelection = vSurvivors.front().first;
+					for(const auto &[Group, Layer] : vSurvivors)
+						if(Group == GroupSelection)
+							vLayersSelected.push_back(Layer);
+				}
+			}
+			else
+			{
+				const auto pSourceGroup = Source.SelectedGroup();
+				if(pSourceGroup && pSourceGroup->m_GameGroup)
+				{
+					GroupSelection = UniqueIndex(Target.m_vpGroups, [](const CLayerGroup &Group) { return Group.m_GameGroup; });
+					for(const int LayerIndex : Source.m_vSelectedLayers)
+					{
+						if(LayerIndex < 0 || LayerIndex >= static_cast<int>(pSourceGroup->m_vpLayers.size()) || GroupSelection < 0)
+							continue;
+						const auto &Layer = *pSourceGroup->m_vpLayers[LayerIndex];
+						if(Layer.m_Type != LAYERTYPE_TILES)
+							continue;
+						const int Kind = LayerKind(static_cast<const CLayerTiles &>(Layer));
+						if(Kind == DECORATIVE)
+							continue;
+						const int Index = UniqueIndex(Target.m_vpGroups[GroupSelection]->m_vpLayers, [&](const CLayer &New) {
+							return New.m_Type == LAYERTYPE_TILES && LayerKind(static_cast<const CLayerTiles &>(New)) == Kind;
+						});
+						if(Index >= 0)
+							vLayersSelected.push_back(Index);
+					}
+				}
+			}
+			Target.SelectLayer(vLayersSelected.empty() ? -1 : vLayersSelected.front(), GroupSelection);
+			for(size_t i = 1; i < vLayersSelected.size(); ++i)
+				Target.AddSelectedLayer(vLayersSelected[i]);
+			if(const auto pImage = Source.SelectedImage())
+			{
+				const int Image = UniqueIndex(Target.m_vpImages, [&](const CEditorImage &Other) {
+					return str_comp(pImage->m_aName, Other.m_aName) == 0;
+				});
+				if(Image >= 0)
+					Target.SelectImage(Target.m_vpImages[Image]);
+			}
+			if(const auto pSound = Source.SelectedSound())
+			{
+				const int Sound = UniqueIndex(Target.m_vpSounds, [&](const CEditorSound &Other) {
+					return str_comp(pSound->m_aName, Other.m_aName) == 0;
+				});
+				if(Sound >= 0)
+					Target.SelectSound(Target.m_vpSounds[Sound]);
+			}
+		}
+	}
+
+	void CPanel::AdoptStructure(CEditor &Editor, CPanel &Next)
+	{
+		ResetSoundPreview(Editor, m_pMap.get());
+		if(CLineInput::GetActiveInputPriority() == EInputPriority::UI)
+			if(auto *pInput = CLineInput::GetActiveInput())
+				pInput->Deactivate();
+		Editor.Ui()->ClosePopupMenus();
+		Editor.Ui()->SetActiveItem(nullptr);
+		if(Editor.m_Dialog != DIALOG_NONE)
+			Editor.OnDialogClose();
+		Editor.m_PopupEventActivated = false;
+		m_NativeHistoryRevision = -1;
+		auto &TargetView = Next.m_pMap->m_MapViewState;
+		const auto &SourceView = m_pMap->m_MapViewState;
+		const bool NewMap = Next.m_ExtendedObjectIds && ObjectId(*m_pMap->m_pGameGroup) != Next.ObjectId(*Next.m_pMap->m_pGameGroup);
+		if(!NewMap)
+		{
+			TargetView.m_Zoom.SetValueInstant(SourceView.m_Zoom.GetValue());
+			TargetView.m_WorldZoom = SourceView.m_WorldZoom;
+			TargetView.m_WorldOffset = SourceView.m_WorldOffset;
+			TargetView.m_EditorOffset = SourceView.m_EditorOffset;
+			Next.m_pMap->m_ShowDetail = m_pMap->m_ShowDetail;
+			Next.m_pMap->m_PreviewZoom = m_pMap->m_PreviewZoom;
+			Next.m_pMap->m_MapGridState = m_pMap->m_MapGridState;
+			str_copy(Next.m_pMap->m_aFilename, m_pMap->m_aFilename);
+			str_copy(Next.m_pMap->m_aDisplayName, m_pMap->m_aDisplayName);
+			Next.m_pMap->m_ValidSaveFilename = m_pMap->m_ValidSaveFilename;
+			KeepLocalMapView(*m_pMap, *Next.m_pMap, Next.m_ExtendedObjectIds,
+				[&](const CMapObject &Object, bool Source) {
+					return Source ? ObjectId(Object) : Next.ObjectId(Object);
+				});
+		}
+		else
+			str_copy(Next.m_pMap->m_aDisplayName, Localize("Room"));
+		Next.m_pMap->OnModify();
+		m_vLayers = std::move(Next.m_vLayers);
+		m_ObjectIds = std::move(Next.m_ObjectIds);
+		m_ExtendedObjectIds = Next.m_ExtendedObjectIds;
+		m_aSavedBrushes = {};
 		m_pBrush.reset();
-		m_pMap = std::move(Check.m_pMap);
-		m_pBrush = std::move(Check.m_pBrush);
-		m_GameId = Check.m_GameId;
-		m_FrontId = Check.m_FrontId;
+		m_pMap = std::move(Next.m_pMap);
+		m_pBrush = std::move(Next.m_pBrush);
+		m_GameId = Next.m_GameId;
+		m_FrontId = Next.m_FrontId;
 		m_Picker = m_PickerToggle = false;
 		Editor.m_pContainerPanned = nullptr;
-		Editor.Ui()->SetActiveItem(nullptr);
-		Editor.Ui()->ClosePopupMenus();
 		Editor.m_RenderLayersState.Reset();
-		m_Status = Dropped ? Localize("Map structure changed. Pending strokes were not applied.") : Localize("Room map updated.");
+	}
+
+	bool CPanel::CanEditStructure() const
+	{
+		return !m_Rendering || (m_Online && !StructuralBusy() && !m_CheckpointEvent && m_Revision >= m_Catchup && !HasQueuedTileWork());
+	}
+
+	bool CPanel::StructuralBusy() const
+	{
+		return m_Online && (!m_StructuralStageFile.empty() || m_pStructuralUpload || m_pStructuralPost || m_StructuralAccepted || m_StructuralRebasing);
+	}
+
+	void CPanel::NativeModified(const CEditorMap &Map)
+	{
+		if(m_Rendering && m_pMap.get() == &Map)
+		{
+			m_StructuralDirty = true;
+			m_ModifiedDuringStructure |= StructuralBusy();
+		}
+	}
+
+	bool CPanel::CanReplaceMap() const
+	{
+		return m_Rendering && m_Creator && m_History2 && !m_StructuralDirty && CanEditStructure();
+	}
+
+	bool CPanel::ReplaceMap(CEditor &Editor, const char *pFilename, int StorageType)
+	{
+		if(!CanReplaceMap())
+			return false;
+		CEditorMap Candidate(&Editor);
+		if(pFilename)
+		{
+			bool Warning = false;
+			if(!Candidate.Load(pFilename, StorageType, [&](const char *pError) {
+				   m_Status = pError;
+				   Warning = true;
+			   }) || Warning)
+				return false;
+		}
+		else
+			Candidate.CreateDefault();
+		return SaveStructure(Editor, Candidate, true);
+	}
+
+	bool CPanel::SaveStructure(CEditor &Editor, CEditorMap &Map, bool Replace)
+	{
+		std::string Manifest = "{\"layers\":[";
+		int Id = 0;
+		std::array<bool, 7> aPresent{};
+		const auto IsSynthetic = [&](const std::shared_ptr<CLayer> &pLayer) {
+			return !Replace && std::any_of(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Layer) {
+				return Layer.m_pTiles == pLayer.get() && Layer.m_Added && Layer.m_Nonempty == 0;
+			});
+		};
+		for(const auto &pGroup : Map.m_vpGroups)
+		{
+			for(const auto &pLayer : pGroup->m_vpLayers)
+			{
+				if(pLayer->m_Type != LAYERTYPE_TILES || IsSynthetic(pLayer))
+					continue;
+				const auto &Layer = static_cast<const CLayerTiles &>(*pLayer);
+				const int Kind = LayerKind(Layer);
+				if(Kind == DECORATIVE && (Layer.m_Image < 0 || Layer.m_AutoAutomapper))
+					continue;
+				aPresent[Kind] = true;
+				if(Id)
+					Manifest += ',';
+				if(++Id > MAX_LAYERS || Layer.m_Width > MAX_SIDE || Layer.m_Height > MAX_SIDE)
+					return false;
+				Manifest += LayerJson(Id, Layer.m_Width, Layer.m_Height, Kind);
+			}
+		}
+		if(!aPresent[GAME] || !Map.m_pGameLayer || !Map.m_pGameGroup ||
+			(!Replace && std::any_of(Map.m_vpImages.begin(), Map.m_vpImages.end(), [](const auto &pImage) { return pImage->m_External; })))
+			return false;
+		for(int Kind : {FRONT, TELE, SPEEDUP, SWITCH, TUNE})
+		{
+			if(aPresent[Kind])
+				continue;
+			if(++Id > MAX_LAYERS)
+				return false;
+			Manifest += ',' + LayerJson(Id, Map.m_pGameLayer->m_Width, Map.m_pGameLayer->m_Height, Kind);
+		}
+		Manifest += "]}";
+		if(m_History2)
+			Manifest = AppendObjects(std::move(Manifest), Map);
+		if(Manifest.size() > static_cast<size_t>(m_History2 ? MANIFEST_LIMIT : LEGACY_MANIFEST_LIMIT))
+			return false;
+		const std::string Path = std::string(MAP_FOLDER) + "/.structure-" + Token() + ".map";
+		auto &Layers = Map.m_pGameGroup->m_vpLayers;
+		auto vUnfiltered = Layers;
+		std::erase_if(Layers, IsSynthetic);
+		const bool Saved = Map.Save(Path.c_str(), [&](const char *pError) { m_Status = pError; }, Replace ? CEditorMap::EImageSaveMode::EMBED : CEditorMap::EImageSaveMode::PRESERVE);
+		Layers = std::move(vUnfiltered);
+		if(!Saved)
+			return false;
+		m_StructuralStageFile = Path;
+		m_ReplacingMap = Replace;
+		m_ModifiedDuringStructure = false;
+		m_StructuralManifest = std::move(Manifest);
+		m_StructuralAttempts = 0;
+		m_StructuralRetryAt = 0;
 		return true;
+	}
+
+	void CPanel::RecoverStructure(CEditor &Editor, const char *pReason)
+	{
+		std::string Reason = pReason;
+		if(auto pDraft = std::move(m_pConflictingUpload))
+		{
+			const std::string Draft = pDraft->PreserveDraft();
+			if(!Draft.empty())
+				m_RecoveryDraft = Draft;
+			else
+			{
+				Reason += " ";
+				Reason += Localize("Could not save a local copy.");
+			}
+		}
+		m_StructuralDirty = false;
+		m_StructuralAccepted = false;
+		m_ReplacingMap = false;
+		m_StructuralRebasing = false;
+		m_StructuralRebaseCount = 0;
+		if(m_pPoll)
+			m_pPoll->Abort();
+		m_pPoll.reset();
+		CPanel Next;
+		Next.m_Connect = EConnect::CREATE;
+		if(!m_pStructuralBasis || !Next.LoadSeed(Editor, *m_pStructuralBasis) ||
+			!Next.ReadObjectIds(m_StructuralBasisMeta,
+				m_StructuralBasisMeta.find(",\"objects\":") == std::string::npos ? std::string() : Hash(m_StructuralBasisMeta)))
+		{
+			Disconnect(Reason.c_str());
+			return;
+		}
+		if(m_pSubmit)
+			m_pSubmit->Abort();
+		m_pSubmit.reset();
+		m_Accepted = false;
+		m_OpRetries = 0;
+		m_NextOpRetry = 0;
+		m_Pending.clear();
+		m_Stroke = {};
+		m_Preview.clear();
+		ClearBrushWork();
+		m_Catchup = std::max(m_Catchup, m_Revision);
+		m_Revision = m_StructuralBasisRevision;
+		m_NextSequence = m_StructuralBasisSequence;
+		m_vUndo.clear();
+		m_vRedo.clear();
+		AdoptStructure(Editor, Next);
+		m_Status = std::move(Reason);
+	}
+
+	bool CPanel::UpdateStructure(CEditor &Editor)
+	{
+		if(!m_StructuralStageFile.empty())
+		{
+			if(Editor.IsSaving(m_StructuralStageFile.c_str()))
+				return true;
+			m_pStructuralUpload = std::make_shared<CStructuralUpload>(*Editor.Storage(), std::exchange(m_StructuralStageFile, {}),
+				std::exchange(m_StructuralManifest, {}), m_StructuralBasisMeta, m_pStructuralBasis, m_History2);
+			Editor.Engine()->AddJob(m_pStructuralUpload);
+		}
+		if(m_pStructuralPost)
+		{
+			if(!m_pStructuralPost->Done())
+				return true;
+			const auto Post = std::move(m_pStructuralPost);
+			const int Code = Status(Post);
+			if(Code == 200)
+			{
+				m_pStructuralUpload.reset();
+				m_StructuralAccepted = true;
+			}
+			else if(Code == 409 && !m_ReplacingMap && m_StructuralRebaseCount < 3)
+			{
+				m_pConflictingUpload = std::move(m_pStructuralUpload);
+				m_StructuralRebasing = true;
+				++m_StructuralRebaseCount;
+				return false;
+			}
+			else if((Code == 503 || Code == 429 || Code == 0) && m_StructuralAttempts < 3)
+			{
+				m_StructuralRetryAt = time_get() + time_freq() * m_StructuralAttempts;
+				return true;
+			}
+			else
+			{
+				m_pConflictingUpload = std::move(m_pStructuralUpload);
+				RecoverStructure(Editor, Localize("Room change was not confirmed. The room is catching up."));
+				return true;
+			}
+		}
+		if(m_pStructuralUpload)
+		{
+			if(!m_pStructuralUpload->Done() || time_get() < m_StructuralRetryAt)
+				return true;
+			const auto &Upload = *m_pStructuralUpload;
+			if(Upload.State() == IJob::STATE_DONE && Upload.m_Unchanged)
+			{
+				m_pStructuralUpload.reset();
+				m_StructuralDirty = m_ModifiedDuringStructure;
+				m_StructuralRebaseCount = 0;
+				m_pConflictingUpload.reset();
+				return m_StructuralDirty;
+			}
+			if(m_Online && Upload.State() == IJob::STATE_DONE && !Upload.m_Body.empty())
+			{
+				auto Target = Path("checkpoint?after=") + std::to_string(m_Revision) + "&seq=" + std::to_string(m_NextSequence);
+				if(Upload.m_Delta)
+					Target += "&delta_from=" + std::to_string(m_StructuralBasisRevision);
+				m_pStructuralPost = Request(Editor, Target, nullptr, 8192, Upload.m_Body);
+				if(m_pStructuralPost)
+				{
+					m_StructuralUploadHash = Upload.m_Hash;
+					++m_StructuralAttempts;
+					return true;
+				}
+			}
+			m_pStructuralUpload.reset();
+			RecoverStructure(Editor, Localize("Could not prepare the room change."));
+		}
+		if(!m_Online && m_StructuralDirty)
+		{
+			RecoverStructure(Editor, Localize("Connection interrupted while sharing the map change."));
+			return false;
+		}
+		if(m_StructuralDirty && !m_StructuralAccepted && !m_StructuralRebasing && m_Online)
+		{
+			if(HasQueuedTileWork() || !m_Preview.empty())
+			{
+				RecoverStructure(Editor, Localize("Room change interrupted pending edits. The room is catching up."));
+				return true;
+			}
+			if(Editor.Ui()->CheckActiveItem(nullptr) && CLineInput::GetActiveInput() == nullptr && !SaveStructure(Editor, *m_pMap))
+				RecoverStructure(Editor, Localize("This change cannot be shared in the room."));
+			return true;
+		}
+		return false;
 	}
 
 	void CPanel::Update(CEditor &Editor)
@@ -828,12 +2042,17 @@ namespace Multimapping
 					m_Online = true;
 				else
 				{
-					m_pMapRequest = Request(Editor, Path("map"), nullptr, MAP_LIMIT);
+					if(m_JoinCheckpoint > 0)
+						m_pMapRequest = Request(Editor, Path("checkpoint?rev=") + std::to_string(m_JoinCheckpoint), nullptr, MAP_LIMIT + MANIFEST_LIMIT + 4);
+					else
+						m_pMapRequest = Request(Editor, Path("map"), nullptr, MAP_LIMIT);
 					m_Status = m_pMapRequest ? Localize("Downloading room map…") : Localize("HTTP is unavailable.");
 				}
 			}
 			else
-				m_Status = Code == 409 ? Localize("Room full or revision unavailable.") : Localize("Cannot connect to the room.");
+				m_Status = Code == 426 ? Localize("This room requires a newer BestClient.") :
+					   Code == 409 ? Localize("Room full or revision unavailable.") :
+							 Localize("Cannot connect to the room.");
 			if(m_Online)
 				m_Status.clear();
 			else if(!m_pMapRequest && m_Connect == EConnect::CREATE)
@@ -852,31 +2071,76 @@ namespace Multimapping
 				unsigned char *pData;
 				size_t Size;
 				pRequest->Result(&pData, &Size);
-				if(LoadSeed(Editor, {reinterpret_cast<const char *>(pData), Size}))
+				const std::string_view Body{reinterpret_cast<const char *>(pData), Size};
+				if(m_JoinCheckpoint > 0)
 				{
-					m_Online = true;
-					m_Status.clear();
+					if(Body.size() >= 4)
+					{
+						size_t Meta = 0;
+						for(int i = 0; i < 4; ++i)
+							Meta = (Meta << 8) | static_cast<unsigned char>(Body[i]);
+						if(Meta > 0 && Meta <= MANIFEST_LIMIT && Meta <= Body.size() - 4)
+						{
+							const auto HashBefore = std::exchange(m_MapHash, m_JoinCheckpointHash);
+							const auto CheckpointMeta = Body.substr(4, Meta);
+							const auto ManifestBefore = std::exchange(m_Manifest, LayersManifest(CheckpointMeta));
+							m_Online = LoadSeed(Editor, Body.substr(4 + Meta)) && ReadObjectIds(CheckpointMeta, m_JoinObjectsHash);
+							m_MapHash = HashBefore;
+							m_Manifest = ManifestBefore;
+							if(m_Online)
+							{
+								m_StructuralBasisMeta.assign(CheckpointMeta);
+								m_Revision = m_StructuralBasisRevision = m_JoinCheckpoint;
+							}
+						}
+					}
 				}
+				else
+					m_Online = LoadSeed(Editor, Body);
+				if(m_Online)
+					m_Status.clear();
 			}
 			if(!m_Online)
 				Request(Editor, Path("leave"), "{}", 1024);
 		}
 
-		if(!m_Online)
+		if(UpdateStructure(Editor) || !m_Online)
 			return;
 		if(m_CheckpointEvent)
 		{
-			if(!m_pCheckpoint)
-				m_pCheckpoint = Request(Editor, Path("checkpoint?rev=") + std::to_string(m_CheckpointEvent->m_Revision), nullptr, MAP_LIMIT + MANIFEST_LIMIT + 4);
-			if(!m_pCheckpoint || !m_pCheckpoint->Done())
-				return;
-			auto pRequest = std::move(m_pCheckpoint);
-			if(Status(pRequest) == 200)
+			if(!m_pCheckpointPreparation)
 			{
-				unsigned char *pData;
-				size_t Size;
-				pRequest->Result(&pData, &Size);
-				if(ApplyCheckpoint(Editor, {reinterpret_cast<const char *>(pData), Size}))
+				if(!m_pCheckpoint && time_get() >= m_NextCheckpointRetry)
+				{
+					std::string Target = Path("checkpoint?rev=") + std::to_string(m_CheckpointEvent->m_Revision);
+					if(m_pStructuralBasis)
+						Target += "&delta_from=" + std::to_string(m_StructuralBasisRevision);
+					m_pCheckpoint = Request(Editor, Target, nullptr, MAP_LIMIT + MANIFEST_LIMIT + 4);
+				}
+				if(!m_pCheckpoint || !m_pCheckpoint->Done())
+					return;
+				auto pRequest = std::move(m_pCheckpoint);
+				const int Code = Status(pRequest);
+				if(RetryRequest(Code, false, m_CheckpointRetries, m_NextCheckpointRetry))
+					return;
+				if(Code == 200)
+				{
+					m_CheckpointRetries = 0;
+					m_NextCheckpointRetry = 0;
+					const auto &Rec = *m_CheckpointEvent;
+					const bool Own = Rec.m_Member == m_Member;
+					m_pCheckpointPreparation = std::make_shared<CCheckpointPreparation>(*Editor.Storage(), std::move(pRequest), m_pStructuralBasis, Rec.m_Operation.m_Name, !Own || m_ReplacingMap);
+					Editor.Engine()->AddJob(m_pCheckpointPreparation);
+					return;
+				}
+			}
+			else
+			{
+				if(!m_pCheckpointPreparation->Done() ||
+					(!m_StructuralAccepted && CLineInput::GetActiveInputPriority() == EInputPriority::UI && CLineInput::GetActiveInput() != nullptr))
+					return;
+				const auto pPrepared = std::move(m_pCheckpointPreparation);
+				if(pPrepared->State() == IJob::STATE_DONE && ApplyCheckpoint(Editor, *pPrepared))
 					return;
 			}
 			Disconnect(Localize("Could not verify the new room map. Reconnect to retry."));
@@ -885,10 +2149,26 @@ namespace Multimapping
 		if(m_pPoll && m_pPoll->Done())
 		{
 			auto pRequest = std::move(m_pPoll);
-			CJson pJson(Status(pRequest) == 200 ? pRequest->ResultJson() : nullptr, &json_value_free);
+			const int Code = Status(pRequest);
+			if(RetryRequest(Code, true, m_PollRetries, m_NextPollRetry))
+				return;
+			m_PollRetries = 0;
+			m_NextPollRetry = 0;
+			CJson pJson(Code == 200 ? pRequest->ResultJson() : nullptr, &json_value_free);
+			if(m_StructuralRebasing && (!pJson || !CanRebaseStructure(*pJson)))
+			{
+				RecoverStructure(Editor, Localize("Another editor changed the same map structure. Your change was not applied."));
+				return;
+			}
+			const int Before = m_Revision;
 			if(!pJson || !ApplyEvents(*pJson))
 			{
 				Disconnect(Localize("Room connection lost. Reconnect to keep pending changes."));
+				return;
+			}
+			if(m_StructuralRebasing && m_Revision > Before)
+			{
+				m_StructuralRebasing = false;
 				return;
 			}
 			if(m_CheckpointEvent)
@@ -900,17 +2180,26 @@ namespace Multimapping
 			const int Code = Status(pRequest);
 			if(m_SubmitSequence == m_NextSequence && !m_Pending.empty())
 			{
+				if(RetryRequest(Code, false, m_OpRetries, m_NextOpRetry))
+					return;
+				m_OpRetries = 0;
+				m_NextOpRetry = 0;
 				if(Code == 200)
 				{
 					m_Accepted = true;
 					m_Status.clear();
 				}
-				else if(Code == 409 || Code == 400)
+				else if(Code == 409 || Code == 400 || Code == 422)
 				{
-					if(m_Pending.front().m_Kind == "native_undo")
+					const auto &Rejected = m_Pending.front();
+					if(Rejected.m_Kind == "native_undo" || Rejected.m_Kind == "native_redo")
 					{
-						std::erase(m_vUndo, m_Pending.front().m_Version);
-						m_Status = Localize("Cannot undo: another edit touched those tiles.");
+						const bool Redo = Rejected.m_Kind == "native_redo";
+						auto &Stack = Redo ? m_vRedo : m_vUndo;
+						std::erase_if(Stack, [&](const SHistoryStep &Step) { return Step.m_Revision == Rejected.m_Version; });
+						m_Status = Code == 422 ? Localize("This edit is too large to undo in one operation.") :
+							   Redo        ? Localize("Cannot redo: another edit touched those tiles.") :
+									 Localize("Cannot undo: another edit touched those tiles.");
 					}
 					else
 						m_Status = Localize("Paint not applied: those tiles changed. Try again.");
@@ -925,15 +2214,18 @@ namespace Multimapping
 				}
 			}
 		}
-		if(!m_pPoll)
-			m_pPoll = Request(Editor, Path("events?after=") + std::to_string(m_Revision), nullptr, 192 * 1024);
+		if(!m_pPoll && time_get() >= m_NextPollRetry)
+			m_pPoll = Request(Editor, Path("events?after=") + std::to_string(m_Revision), nullptr, m_History2 ? MAX_HISTORY_PACKET : 192 * 1024);
+		if(m_Revision >= m_Catchup)
+			ProcessBrush();
 		if(!m_Stroke.Empty() && time_get() - m_LastFlush >= time_freq() / 25)
 			FlushStroke();
-		if(!m_pSubmit && !m_Accepted && !m_Pending.empty() && m_Revision >= m_Catchup)
+		if(!m_pSubmit && !m_Accepted && !m_Pending.empty() && m_Revision >= m_Catchup && time_get() >= m_NextOpRetry)
 		{
 			m_SubmitSequence = m_NextSequence;
 			const std::string Json = m_Pending.front().Encode(m_SubmitSequence);
-			m_pSubmit = Request(Editor, Path("ops"), Json.c_str(), 32 * 1024);
+			const bool History = m_Pending.front().m_Kind != "native_patch";
+			m_pSubmit = Request(Editor, Path("ops"), Json.c_str(), m_History2 && History ? MAX_HISTORY_PACKET : 32 * 1024);
 		}
 	}
 
@@ -946,104 +2238,230 @@ namespace Multimapping
 		m_LastFlush = time_get();
 	}
 
-	bool CPanel::AllowGrab(int Width, int Height)
+	int CPanel::Gesture()
 	{
-		if(Width <= 0 || Height <= 0 || int64_t(Width) * Height <= MAX_BATCH)
+		if(m_History2 && !m_ActiveGesture)
+			m_ActiveGesture = ++m_LastGesture;
+		return m_ActiveGesture;
+	}
+
+	void CPanel::ClearBrushWork()
+	{
+		m_BrushWork.clear();
+		m_LastStamp.clear();
+		m_StampSources.clear();
+		m_ActiveGesture = 0;
+		m_QueuedBrushCells = 0;
+	}
+
+	int CPanel::PaintLayer(CLayerTiles &Layer) const
+	{
+		if(!m_Online || m_StructuralDirty || m_ReplacingMap || Layer.m_Readonly || Layer.Editor()->Ui()->IsPopupOpen(&m_Menu) || m_CheckpointEvent || m_Revision < m_Catchup)
+			return 0;
+		const auto It = std::find_if(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Item) { return Item.m_pTiles == &Layer; });
+		return It == m_vLayers.end() ? 0 : It - m_vLayers.begin() + 1;
+	}
+
+	bool CPanel::StageTile(int Id, int Revision, int Gesture, int X, int Y, STileValue Tile, bool Destructive)
+	{
+		auto &Layer = *m_vLayers[Id - 1].m_pTiles;
+		const int Kind = m_vLayers[Id - 1].m_Kind;
+		const STileValue Old = ReadTile(Layer, X, Y);
+		if((!Destructive && Layer.GetTile(X, Y).m_Index) || !ValidTile(Kind, Tile))
 			return true;
-		m_Status = Localize("Room brushes are limited to 256 tiles.");
-		return false;
+
+		std::array<SPatchCell, 2> aWrites;
+		size_t Count = 1;
+		if(Kind == GAME || Kind == FRONT)
+		{
+			const STileValue OldGame = ReadTile(*m_vLayers[m_GameId - 1].m_pTiles, X, Y);
+			const STileValue OldFront = ReadTile(*m_vLayers[m_FrontId - 1].m_pTiles, X, Y);
+			STileValue Game = OldGame;
+			STileValue Front = OldFront;
+			if(Tile.m_Tile == TILE_THROUGH_CUT)
+			{
+				if(!Destructive && (Game.m_Tile || Front.m_Tile))
+					return true;
+				Game = {TILE_NOHOOK};
+				Front = {TILE_THROUGH_CUT};
+			}
+			else if(Kind == GAME)
+			{
+				Game = Tile;
+				if(Front.m_Tile == TILE_THROUGH_CUT)
+					Front = {};
+			}
+			else
+			{
+				Front = Tile;
+				if(OldFront.m_Tile == TILE_THROUGH_CUT && Front.m_Tile == TILE_AIR)
+					Game = {};
+			}
+			if(Game == OldGame && Front == OldFront)
+				return true;
+			aWrites = {{{m_GameId, X, Y, Game, OldGame}, {m_FrontId, X, Y, Front, OldFront}}};
+			Count = 2;
+		}
+		else
+		{
+			if(Tile == Old)
+				return true;
+			aWrites[0] = {Id, X, Y, Tile, Old};
+		}
+
+		if(!m_Stroke.Empty() && (m_Stroke.m_Version != Revision || m_Stroke.m_Gesture != Gesture || m_Stroke.m_vPatch.size() + Count > MAX_BATCH))
+		{
+			FlushStroke();
+			if(!m_Stroke.Empty())
+				return false;
+		}
+		if(m_Stroke.Empty())
+		{
+			m_Stroke.m_Id = 1;
+			m_Stroke.m_Kind = "native_patch";
+			m_Stroke.m_Version = Revision;
+			m_Stroke.m_Gesture = Gesture;
+		}
+		for(size_t i = 0; i < Count; ++i)
+		{
+			const auto &Write = aWrites[i];
+			const auto Existing = std::find_if(m_Stroke.m_vPatch.begin(), m_Stroke.m_vPatch.end(), [&](const SPatchCell &Cell) {
+				return Cell.m_Layer == Write.m_Layer && Cell.m_X == X && Cell.m_Y == Y;
+			});
+			if(Existing == m_Stroke.m_vPatch.end())
+				m_Stroke.m_vPatch.push_back(Write);
+			else
+				Existing->m_Value = Write.m_Value;
+			PreviewEdit(Write);
+		}
+		return true;
+	}
+
+	void CPanel::QueueBrush(const CLayerTiles &Layer, int Id, const CLayerTiles *pBrush, CIntRect Area, bool Fill)
+	{
+		const ivec2 Origin(Area.x, Area.y);
+		Layer.Clamp(&Area);
+		if(Area.w <= 0 || Area.h <= 0)
+			return;
+
+		const auto Previous = m_LastStamp.find(Id);
+		if(!Fill && Previous != m_LastStamp.end() && Previous->second == Origin)
+			return;
+		std::shared_ptr<const CLayerTiles> pSnapshot;
+		if(!Fill && pBrush)
+		{
+			const auto It = m_StampSources.find(pBrush);
+			if(It != m_StampSources.end())
+				pSnapshot = It->second;
+		}
+		const bool NewInQueue = pBrush && (!pSnapshot || std::none_of(m_BrushWork.begin(), m_BrushWork.end(), [&](const SBrushWork &Work) {
+			return Work.m_pBrush.get() == pSnapshot.get();
+		}));
+		const size_t SourceCells = NewInQueue ? size_t(pBrush->m_Width) * pBrush->m_Height : 0;
+		if(m_BrushWork.size() >= MAX_LAYERS || SourceCells > MAX_MAP_CELLS - m_QueuedBrushCells)
+		{
+			m_Status = Localize("Waiting for earlier changes. Release the brush and retry.");
+			return;
+		}
+		if(!Fill)
+			m_LastStamp[Id] = Origin;
+
+		const ivec2 Start(Area.x, Area.y);
+		const bool Destructive = Layer.Editor()->m_BrushDrawDestructive || !pBrush || pBrush->IsEmpty();
+		if(pBrush && !pSnapshot)
+		{
+			pSnapshot = std::static_pointer_cast<const CLayerTiles>(pBrush->Duplicate());
+			if(!Fill)
+				m_StampSources[pBrush] = pSnapshot;
+		}
+		m_BrushWork.push_back({Id, m_Revision, Gesture(), Origin, Start, Start + ivec2(Area.w, Area.h), Start, Destructive,
+			std::move(pSnapshot), pBrush && Fill ? FillSettings(*pBrush) : nullptr, {}, {}});
+		m_QueuedBrushCells += SourceCells;
+	}
+
+	void CPanel::ProcessBrush()
+	{
+		for(int Left = BRUSH_STEP; Left > 0 && !m_BrushWork.empty() && m_Pending.size() < MAX_PENDING; --Left)
+		{
+			auto &Work = m_BrushWork.front();
+			STileValue Tile;
+			if(Work.m_pBrush)
+			{
+				const ivec2 P = Work.m_Cursor - Work.m_Origin;
+				const auto &Brush = *Work.m_pBrush;
+				Tile = ReadTile(Brush, P.x % Brush.m_Width, P.y % Brush.m_Height, true);
+				if(Tile.m_Tile && Work.m_FillSettings)
+					Tile = Work.m_FillSettings(Tile);
+			}
+			const int X = Work.m_Cursor.x;
+			const int Y = Work.m_Cursor.y;
+			const bool Match = !Work.m_pExpected ||
+					   (Work.m_pExpectedFront ?
+							   ReadTile(*Work.m_pExpected, X, Y) == ReadTile(*m_vLayers[m_GameId - 1].m_pTiles, X, Y) &&
+								   ReadTile(*Work.m_pExpectedFront, X, Y) == ReadTile(*m_vLayers[m_FrontId - 1].m_pTiles, X, Y) :
+							   ReadTile(*Work.m_pExpected, X, Y) == ReadTile(*m_vLayers[Work.m_Layer - 1].m_pTiles, X, Y));
+			if(Match)
+			{
+				if(!StageTile(Work.m_Layer, Work.m_Revision, Work.m_Gesture, X, Y, Tile, Work.m_Destructive))
+					break;
+			}
+			else
+				m_Status = Localize("Some pending tiles were skipped after the map changed.");
+			if(++Work.m_Cursor.x == Work.m_End.x)
+			{
+				Work.m_Cursor.x = Work.m_Start.x;
+				if(++Work.m_Cursor.y == Work.m_End.y)
+				{
+					if(Work.m_pBrush && std::none_of(std::next(m_BrushWork.begin()), m_BrushWork.end(), [&](const SBrushWork &Other) {
+						   return Other.m_pBrush.get() == Work.m_pBrush.get();
+					   }))
+						m_QueuedBrushCells -= size_t(Work.m_pBrush->m_Width) * Work.m_pBrush->m_Height;
+					m_BrushWork.pop_front();
+				}
+			}
+		}
+	}
+
+	void CPanel::FillSelection(CLayerTiles &Layer, const CLayer *pBrush, CUIRect Rect)
+	{
+		const int Id = PaintLayer(Layer);
+		const auto *pTiles = pBrush && pBrush->m_Type == LAYERTYPE_TILES ? static_cast<const CLayerTiles *>(pBrush) : nullptr;
+		const auto SafeCoord = [](float Value) { return std::isfinite(Value) && std::abs(Value) <= 10000000.0f; };
+		if(!Id || (pBrush && (!pTiles || LayerKind(Layer) != LayerKind(*pTiles) || pTiles->m_Width <= 0 || pTiles->m_Height <= 0)) ||
+			!SafeCoord(Rect.x) || !SafeCoord(Rect.y) || !SafeCoord(Rect.x + Rect.w) || !SafeCoord(Rect.y + Rect.h))
+			return;
+		CIntRect Area;
+		Layer.Convert(Rect, &Area);
+		QueueBrush(Layer, Id, pTiles, Area, true);
 	}
 
 	void CPanel::Paint(CLayerTiles &Layer, const CLayerTiles &Brush, vec2 Pos)
 	{
-		if(!m_Online || Layer.Editor()->Ui()->IsPopupOpen(&m_Menu) || m_CheckpointEvent || m_Revision < m_Catchup || !std::isfinite(Pos.x) || !std::isfinite(Pos.y) ||
-			std::abs(Pos.x) > 10000000.0f || std::abs(Pos.y) > 10000000.0f || LayerKind(Layer) != LayerKind(Brush) || !AllowGrab(Brush.m_Width, Brush.m_Height))
+		const int Id = PaintLayer(Layer);
+		if(!Id || LayerKind(Layer) != LayerKind(Brush) || Brush.m_Width <= 0 || Brush.m_Height <= 0 ||
+			!std::isfinite(Pos.x) || !std::isfinite(Pos.y) || std::abs(Pos.x) > 10000000.0f || std::abs(Pos.y) > 10000000.0f)
 			return;
-		const auto It = std::find_if(m_vLayers.begin(), m_vLayers.end(), [&](const SNativeLayer &Item) { return Item.m_pTiles == &Layer; });
-		if(It == m_vLayers.end())
+		const int X = Layer.ConvertX(Pos.x);
+		const int Y = Layer.ConvertY(Pos.y);
+		if(!m_BrushWork.empty() || int64_t(Brush.m_Width) * Brush.m_Height > MAX_BATCH / 2)
+		{
+			QueueBrush(Layer, Id, &Brush, {X, Y, Brush.m_Width, Brush.m_Height}, false);
 			return;
-		const int Id = It - m_vLayers.begin() + 1;
-		const int Kind = It->m_Kind;
+		}
+
 		const bool Destructive = Layer.Editor()->m_BrushDrawDestructive || Brush.IsEmpty();
-		const int StartX = Layer.ConvertX(Pos.x);
-		const int StartY = Layer.ConvertY(Pos.y);
-		for(int y = 0; y < Brush.m_Height; ++y)
-			for(int x = 0; x < Brush.m_Width; ++x)
-			{
-				const int X = StartX + x, Y = StartY + y;
-				if(X < 0 || X >= Layer.m_Width || Y < 0 || Y >= Layer.m_Height)
-					continue;
-				const STileValue Old = ReadTile(Layer, X, Y);
-				const STileValue Tile = ReadTile(Brush, x, y, true);
-				if((!Destructive && Layer.GetTile(X, Y).m_Index) || !ValidTile(Kind, Tile))
-					continue;
-				std::array<SPatchCell, 2> aWrites;
-				size_t Count = 1;
-				if(Kind == GAME || Kind == FRONT)
-				{
-					const STileValue OldGame = ReadTile(*m_vLayers[m_GameId - 1].m_pTiles, X, Y);
-					const STileValue OldFront = ReadTile(*m_vLayers[m_FrontId - 1].m_pTiles, X, Y);
-					STileValue Game = OldGame;
-					STileValue Front = OldFront;
-					if(Tile.m_Tile == TILE_THROUGH_CUT)
-					{
-						Game = {TILE_NOHOOK};
-						Front = {TILE_THROUGH_CUT};
-					}
-					else if(Kind == GAME)
-					{
-						Game = Tile;
-						if(Front.m_Tile == TILE_THROUGH_CUT)
-							Front = {};
-					}
-					else
-					{
-						Front = Tile;
-						if(OldFront.m_Tile == TILE_THROUGH_CUT && Front.m_Tile == TILE_AIR)
-							Game = {};
-					}
-					if(Game == OldGame && Front == OldFront)
-						continue;
-					aWrites = {{{m_GameId, X, Y, Game, OldGame}, {m_FrontId, X, Y, Front, OldFront}}};
-					Count = 2;
-				}
-				else
-				{
-					if(Tile == Old)
-						continue;
-					aWrites[0] = {Id, X, Y, Tile, Old};
-				}
-				if(m_Stroke.m_vPatch.size() + Count > MAX_BATCH)
-					FlushStroke();
-				if(m_Stroke.m_vPatch.size() + Count > MAX_BATCH)
+		for(int Dy = std::max(0, -Y); Dy < std::min(Brush.m_Height, Layer.m_Height - Y); ++Dy)
+			for(int Dx = std::max(0, -X); Dx < std::min(Brush.m_Width, Layer.m_Width - X); ++Dx)
+				if(!StageTile(Id, m_Revision, Gesture(), X + Dx, Y + Dy, ReadTile(Brush, Dx, Dy, true), Destructive))
 				{
 					m_Status = Localize("Waiting for earlier changes. Release the brush and retry.");
 					return;
 				}
-				if(m_Stroke.Empty())
-				{
-					m_Stroke.m_Id = 1;
-					m_Stroke.m_Kind = "native_patch";
-					m_Stroke.m_Version = m_Revision;
-				}
-				for(size_t i = 0; i < Count; ++i)
-				{
-					const auto &Write = aWrites[i];
-					const auto Existing = std::find_if(m_Stroke.m_vPatch.begin(), m_Stroke.m_vPatch.end(), [&](const SPatchCell &C) {
-						return C.m_Layer == Write.m_Layer && C.m_X == X && C.m_Y == Y;
-					});
-					if(Existing == m_Stroke.m_vPatch.end())
-						m_Stroke.m_vPatch.push_back(Write);
-					else
-						Existing->m_Value = Write.m_Value;
-					PreviewEdit(Write);
-				}
-			}
 	}
 
 	bool CPanel::Save(CEditor &Editor, const char *pFilename)
 	{
-		if(m_CheckpointEvent || m_Revision < m_Catchup || !m_Pending.empty() || !m_Stroke.Empty())
+		if(m_StructuralDirty || StructuralBusy() || m_CheckpointEvent || m_Revision < m_Catchup || HasQueuedTileWork())
 		{
 			m_Status = Localize("Wait for pending changes before saving.");
 			return false;
@@ -1068,11 +2486,52 @@ namespace Multimapping
 			std::swap(*apSettings[i], m_aRoomTileSettings[i]);
 		std::swap(Editor.m_SpeedupAngle, m_RoomSpeedupAngle);
 		std::swap(Editor.m_pBrush, m_pBrush);
+		static_assert(std::size(Editor.m_apSavedBrushes) == std::tuple_size_v<decltype(m_aSavedBrushes)>);
+		for(size_t i = 0; i < m_aSavedBrushes.size(); ++i)
+			std::swap(Editor.m_apSavedBrushes[i], m_aSavedBrushes[i]);
 		std::swap(Editor.m_ShowPicker, m_Picker);
 		std::swap(Editor.m_ShowPickerToggle, m_PickerToggle);
+		std::swap(Editor.m_Mode, m_RoomMode);
 		const auto ExtraEditor = static_cast<CEditor::EExtraEditor>(m_RoomExtraEditor);
 		m_RoomExtraEditor = Editor.m_ActiveExtraEditor;
 		Editor.m_ActiveExtraEditor = ExtraEditor;
+	}
+
+	int CPanel::EditorVisual(const CEditor &Editor)
+	{
+		return (Editor.m_BrushColorEnabled ? 1 : 0) |
+		       (static_cast<int>(Editor.m_ShowTileInfo) << 1) |
+		       (Editor.m_ShowEnvelopePreview ? 8 : 0) |
+		       (g_Config.m_EdAlignQuads ? 16 : 0) |
+		       (g_Config.m_EdShowQuadsRect ? 32 : 0) |
+		       (g_Config.m_EdLayerSelector ? 64 : 0) |
+		       (g_Config.m_EdShowIngameEntities ? 128 : 0);
+	}
+
+	void CPanel::ApplyVisual(CEditor &Editor, int Value)
+	{
+		Editor.m_BrushColorEnabled = (Value & 1) != 0;
+		Editor.m_ShowTileInfo = static_cast<CEditor::EShowTile>((Value >> 1) & 3);
+		Editor.m_ShowEnvelopePreview = (Value & 8) != 0;
+		g_Config.m_EdAlignQuads = (Value & 16) != 0;
+		g_Config.m_EdShowQuadsRect = (Value & 32) != 0;
+		g_Config.m_EdLayerSelector = (Value & 64) != 0;
+		g_Config.m_EdShowIngameEntities = (Value & 128) != 0;
+	}
+
+	bool CPanel::ReadVisual(const json_value &Visual)
+	{
+		int Version, Mask, Value;
+		if(!ReadInteger(Visual["version"], 0, 2147483647, Version) || !ReadInteger(Visual["mask"], 0, 255, Mask) ||
+			!ReadInteger(Visual["value"], 0, 255, Value) || (Value & ~Mask) || (Value & 6) == 6 || ((Mask & 6) && (Mask & 6) != 6))
+			return false;
+		if(Version >= m_VisualVersion)
+		{
+			m_VisualVersion = Version;
+			m_VisualMask = Mask;
+			m_VisualValue = Value;
+		}
+		return true;
 	}
 
 	void CPanel::BeginFrame(CEditor &Editor)
@@ -1081,9 +2540,17 @@ namespace Multimapping
 			return;
 		Editor.m_pMultimappingRenderMap = m_pMap.get();
 		m_Rendering = true;
-		m_OfflineMode = Editor.m_Mode;
-		Editor.m_Mode = MODE_LAYERS;
+		m_LocalCursor.reset();
 		SwapRoomView(Editor);
+		if(m_VisualVersion >= 0)
+		{
+			m_VisualOffline = EditorVisual(Editor);
+			const int Shared = (m_VisualOffline & ~m_VisualMask) | m_VisualValue;
+			const int Posted = (Shared & ~m_VisualPostedMask) | m_VisualPostedValue;
+			m_VisualFrame = (Posted & ~m_VisualPendingMask) | m_VisualPendingValue;
+			ApplyVisual(Editor, m_VisualFrame);
+			m_VisualApplied = true;
+		}
 		Editor.MapView()->UpdateMouseWorld();
 		if(Editor.Map()->m_EnvelopeEvaluator.m_Animate)
 			Editor.Map()->m_EnvelopeEvaluator.m_AnimateTime = Editor.Client()->GlobalTime() - Editor.Map()->m_EnvelopeEvaluator.m_AnimateStart;
@@ -1091,9 +2558,30 @@ namespace Multimapping
 
 	void CPanel::EndFrame(CEditor &Editor)
 	{
+		if(!Editor.Ui()->MouseButton(0))
+		{
+			m_LastStamp.clear();
+			m_StampSources.clear();
+			m_ActiveGesture = 0;
+		}
 		if(m_Rendering)
 		{
-			Editor.m_Mode = m_OfflineMode;
+			if(m_VisualApplied)
+			{
+				const int Visual = EditorVisual(Editor);
+				int Modified = Visual ^ m_VisualFrame;
+				if(Modified & 6)
+					Modified |= 6;
+				if(m_Online)
+				{
+					m_VisualPendingMask |= Modified;
+					m_VisualPendingValue = (m_VisualPendingValue & ~Modified) | (Visual & Modified);
+				}
+				ApplyVisual(Editor, m_VisualOffline);
+				m_VisualApplied = false;
+			}
+			if(m_Online)
+				UpdatePresence(Editor);
 			Editor.MapView()->ResetMouseDeltaWorld();
 			SwapRoomView(Editor);
 			Editor.m_pMultimappingRenderMap = nullptr;
@@ -1115,9 +2603,10 @@ namespace Multimapping
 	{
 		if(m_pConnect || m_pMapRequest || !m_StageFile.empty())
 			return 70.0f;
+		const float Extra = m_RecoveryDraft.empty() ? 0.0f : 28.0f;
 		if(m_Online)
-			return 106.0f + 13.0f * m_vPeers.size();
-		return 112.0f;
+			return 106.0f + 13.0f * m_vPeers.size() + Extra;
+		return 112.0f + Extra;
 	}
 
 	void CPanel::Tick(CEditor &Editor)
@@ -1126,6 +2615,7 @@ namespace Multimapping
 		Update(Editor);
 		if(m_Online && !WasOnline)
 		{
+			ResetSoundPreview(Editor, Editor.Map());
 			m_Open = true;
 			m_CodeInput.Deactivate();
 			Editor.Ui()->ClosePopupMenus();
@@ -1133,8 +2623,6 @@ namespace Multimapping
 			Editor.m_pContainerPanned = nullptr;
 			Editor.m_RenderLayersState.Reset();
 		}
-		if(m_Online)
-			UpdatePresence(Editor);
 		if(Editor.Ui()->IsPopupOpen(&m_Menu))
 			Editor.Ui()->SetPopupMenuHeight(&m_Menu, std::min(MenuHeight(), Editor.Ui()->Screen()->h - 24.0f));
 		else
@@ -1144,14 +2632,68 @@ namespace Multimapping
 
 namespace Multimapping
 {
-	void CPanel::UpdatePresence(CEditor &Editor)
+	std::shared_ptr<IHttpRequest> CPanel::PostPresence(CEditor &Editor, int Activity, std::optional<ivec2> Cursor, int VisualMask, int VisualValue)
+	{
+		std::string Body = "{\"name\":" + JsonString(g_Config.m_PlayerName) + ",\"activity\":" + std::to_string(Activity) +
+				   ",\"serial\":" + std::to_string(++m_ActivitySerial);
+		if(Cursor)
+			Body += ",\"cursor\":{\"x\":" + std::to_string(Cursor->x) + ",\"y\":" + std::to_string(Cursor->y) + "}";
+		if(VisualMask)
+			Body += ",\"visual\":{\"mask\":" + std::to_string(VisualMask) + ",\"value\":" + std::to_string(VisualValue) + "}";
+		Body += '}';
+		return Request(Editor, Path("presence"), Body.c_str(), 8192);
+	}
+
+	void CPanel::UpdateTesting(CEditor &Editor)
+	{
+		if(m_Open && m_Online)
+			UpdatePresence(Editor, true);
+	}
+
+	void CPanel::ReturnFromTesting(CEditor &Editor)
+	{
+		if(!m_Open || !m_Online)
+			return;
+		Disconnect(Localize("Synchronizing…"));
+		Connect(Editor, EConnect::RESUME);
+	}
+
+	void CPanel::UpdatePresence(CEditor &Editor, bool Testing)
 	{
 		const auto Now = time_get();
 		const auto Freq = time_freq();
+		if(m_pPing && m_pPing->Done())
+		{
+			m_PingMs = Status(m_pPing) == 204 ? m_pPing->ResponseLatencyMs() : -1;
+			m_pPing.reset();
+		}
+		if(!m_pPing && Now >= m_NextPing)
+		{
+			m_pPing = Request(Editor, SERVER_PING_PATH, nullptr, 0);
+			m_NextPing = Now + 2 * Freq;
+		}
 		if(m_pPresencePost && m_pPresencePost->Done())
 		{
-			if(Status(m_pPresencePost) != 204)
-				m_ProbeStart = 0;
+			if(Testing && Status(m_pPresencePost) == 403)
+			{
+				Disconnect(Localize("Room connection lost. Reconnect to keep pending changes."));
+				return;
+			}
+			const int Code = Status(m_pPresencePost);
+			bool Confirmed = Code == 204 && m_VisualPostedMask == 0;
+			if(Code == 200 && m_VisualPostedMask)
+			{
+				CJson Ack(m_pPresencePost->ResultJson(), &json_value_free);
+				Confirmed = Ack && ReadVisual(*Ack);
+			}
+			if(!Confirmed)
+			{
+				m_VisualPendingValue |= m_VisualPostedValue & ~m_VisualPendingMask;
+				m_VisualPendingMask |= m_VisualPostedMask;
+				m_LastActivity = -1;
+				m_NextPresencePost = Now + Freq / 2;
+			}
+			m_VisualPostedMask = m_VisualPostedValue = 0;
 			m_pPresencePost.reset();
 		}
 		if(m_pPresencePoll && m_pPresencePoll->Done())
@@ -1161,9 +2703,9 @@ namespace Multimapping
 			int Version;
 			if(pJson && ReadInteger((*pJson)["version"], 0, 2147483647, Version))
 			{
+				ReadVisual((*pJson)["visual"]);
 				const auto &Peers = (*pJson)["peers"];
-				const auto &Probes = (*pJson)["probes"];
-				if(Peers.type == json_array && Peers.u.array.length <= 8 && Probes.type == json_array && Probes.u.array.length <= 8)
+				if(Peers.type == json_array && Peers.u.array.length <= PEER_COLORS.size())
 				{
 					std::vector<SPeer> vPeers;
 					for(const auto *pPeer : Peers.u.array)
@@ -1173,90 +2715,99 @@ namespace Multimapping
 						int Activity, Slot;
 						if(Id.type != json_string || Id.u.string.length != 64 || !CRoom::IsToken(Id.u.string.ptr, 64) ||
 							Name.type != json_string || Name.u.string.length > 32 ||
-							!ReadInteger((*pPeer)["activity"], 0, 4, Activity) || !ReadInteger((*pPeer)["slot"], 0, 7, Slot))
+							!ReadInteger((*pPeer)["activity"], ACTIVITY_MAPPING, ACTIVITY_TESTING, Activity) ||
+							!ReadInteger((*pPeer)["slot"], 0, PEER_COLORS.size() - 1, Slot))
 							continue;
-						vPeers.push_back({Id.u.string.ptr, Name.u.string.ptr, Activity, Slot});
+						const auto &Cursor = (*pPeer)["cursor"];
+						ivec2 Position;
+						const bool HasCursor = Activity == ACTIVITY_MAPPING &&
+								       ReadInteger(Cursor["x"], -MAX_CURSOR_COORD, MAX_CURSOR_COORD, Position.x) &&
+								       ReadInteger(Cursor["y"], -MAX_CURSOR_COORD, MAX_CURSOR_COORD, Position.y);
+						vPeers.push_back({Id.u.string.ptr, Name.u.string.ptr, Activity, Slot, HasCursor ? std::optional(Position) : std::nullopt});
 					}
 					m_vPeers = std::move(vPeers);
 					m_PresenceVersion = Version;
 					m_LastPresence = Now;
-					for(const auto *pProbe : Probes.u.array)
-					{
-						const auto &Id = (*pProbe)["id"];
-						int Nonce;
-						if(Id.type == json_string && Id.u.string.length == 64 && CRoom::IsToken(Id.u.string.ptr, 64) &&
-							ReadInteger((*pProbe)["nonce"], 1, 1000000000, Nonce) && m_LastEcho[Id.u.string.ptr] != Nonce)
-						{
-							m_LastEcho[Id.u.string.ptr] = Nonce;
-							m_Echoes[Id.u.string.ptr] = Nonce;
-						}
-					}
-					std::erase_if(m_LastEcho, [&](const auto &Item) {
-						return std::none_of(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id == Item.first; });
-					});
-					int Pong;
-					if(m_ProbeStart && ReadInteger((*pJson)["pong"], 1, 1000000000, Pong) && Pong == m_ProbeNonce)
-					{
-						m_PingMs = static_cast<int>((Now - m_ProbeStart) * 1000 / Freq);
-						m_ProbeStart = 0;
-					}
 				}
 			}
 			else
-				m_NextPoll = Now + Freq / 2;
+				m_NextPresencePoll = Now + Freq / 2;
 		}
 		if(m_LastPresence && Now - m_LastPresence > 5 * Freq)
-		{
 			m_vPeers.clear();
-			m_Echoes.clear();
-			m_LastEcho.clear();
-			m_PingMs = -1;
-		}
-		if(m_ProbeStart && Now - m_ProbeStart > 5 * Freq)
+		if(!m_pPresencePoll && Now >= m_NextPresencePoll)
 		{
-			m_ProbeStart = 0;
-			m_PingMs = -1;
-		}
-		if(!m_pPresencePoll && Now >= m_NextPoll)
 			m_pPresencePoll = Request(Editor, Path("presence?after=") + std::to_string(m_PresenceVersion), nullptr, 8192);
+			m_NextPresencePoll = Now + Freq / 30;
+		}
 
-		const int Act = !m_Online ? 4 : m_Revision < m_Catchup || m_CheckpointEvent ? 3 :
-					Editor.Ui()->IsPopupOpen(&m_Menu)                   ? 2 :
-					m_Picker                                            ? 1 :
-											      0;
-		const auto Other = std::find_if(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id != m_Member; });
-		const std::string Target = Other == m_vPeers.end() ? "" : Other->m_Id;
-		if(Target != m_ProbePeer)
-		{
-			m_ProbePeer = Target;
-			m_PingMs = -1;
-			m_ProbeStart = 0;
-			m_NextProbe = 0;
-		}
-		const bool Probe = m_Online && !Target.empty() && !m_ProbeStart && Now >= m_NextProbe;
-		if(m_pPresencePost || (!Probe && m_Echoes.empty() && Act == m_LastActivity && Now < m_NextPresence))
+		const auto Act = Testing ? ACTIVITY_TESTING : StructuralBusy() || m_StructuralDirty || m_Revision < m_Catchup || m_CheckpointEvent ? ACTIVITY_SYNC :
+						      Editor.m_ShowPicker                                                                          ? ACTIVITY_PICKER :
+						      Editor.Ui()->IsPopupOpen(&m_Menu)                                                            ? ACTIVITY_ROOM_MENU :
+						      Editor.m_Dialog != DIALOG_NONE || Editor.Ui()->IsPopupOpen()                                 ? ACTIVITY_DIALOG :
+						      Editor.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_ENVELOPES                                 ? ACTIVITY_ENVELOPES :
+						      Editor.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_SERVER_SETTINGS                           ? ACTIVITY_SETTINGS :
+						      static_cast<IEngineGraphics *>(Editor.Graphics())->WindowActive() == 0                       ? ACTIVITY_AWAY :
+																		     ACTIVITY_MAPPING;
+		const auto Cursor = Act == ACTIVITY_MAPPING ? m_LocalCursor : std::nullopt;
+		if(m_pPresencePost || Now < m_NextPresencePost ||
+			(!m_VisualPendingMask && Act == m_LastActivity && Cursor == m_SentCursor && Now < m_NextPresence))
 			return;
-		if(Probe)
-		{
-			m_ProbeNonce = m_ProbeNonce % 1000000000 + 1;
-			m_ProbeStart = Now;
-			m_NextProbe = Now + 2 * Freq;
-		}
-		std::string Body = "{\"name\":" + JsonString(g_Config.m_PlayerName) + ",\"activity\":" + std::to_string(Act) +
-				   ",\"target\":" + JsonString(Probe ? Target : "") + ",\"nonce\":" + std::to_string(Probe ? m_ProbeNonce : 0) + ",\"echoes\":[";
-		bool First = true;
-		for(const auto &[Peer, Nonce] : m_Echoes)
-		{
-			if(!First)
-				Body += ',';
-			Body += "{\"id\":" + JsonString(Peer) + ",\"nonce\":" + std::to_string(Nonce) + '}';
-			First = false;
-		}
-		Body += "]}";
-		m_Echoes.clear();
 		m_LastActivity = Act;
+		m_SentCursor = Cursor;
 		m_NextPresence = Now + 2 * Freq;
-		m_pPresencePost = Request(Editor, Path("presence"), Body.c_str(), 8192);
+		m_NextPresencePost = Now + Freq / 30;
+		m_pPresencePost = PostPresence(Editor, Act, Cursor, m_VisualPendingMask, m_VisualPendingValue);
+		if(m_pPresencePost)
+		{
+			m_VisualPostedMask = std::exchange(m_VisualPendingMask, 0);
+			m_VisualPostedValue = std::exchange(m_VisualPendingValue, 0);
+		}
+	}
+
+	void CPanel::RenderCursors(CEditor &Editor, const CUIRect &View)
+	{
+		if(!m_Online || StructuralBusy() || m_CheckpointEvent || m_Revision < m_Catchup || !m_pMap->m_pGameGroup || View.w <= 0.0f || View.h <= 0.0f)
+			return;
+		const auto Mapping = m_pMap->m_pGameGroup->Mapping();
+		if(!(Mapping.Width() > 0.0f && Mapping.Height() > 0.0f))
+			return;
+		const auto *pScreen = Editor.Ui()->Screen();
+		if(Editor.Ui()->MouseHovered(&View))
+		{
+			const float X = CURSOR_SCALE * (Mapping.m_TopLeft.x + Mapping.Width() * Editor.Ui()->MouseX() / pScreen->w);
+			const float Y = CURSOR_SCALE * (Mapping.m_TopLeft.y + Mapping.Height() * Editor.Ui()->MouseY() / pScreen->h);
+			if(std::abs(X) <= MAX_CURSOR_COORD && std::abs(Y) <= MAX_CURSOR_COORD)
+				m_LocalCursor = ivec2(round_to_int(X), round_to_int(Y));
+		}
+		if(std::none_of(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id != m_Member && Peer.m_Cursor; }))
+			return;
+		auto *pGraphics = Editor.Graphics();
+		Editor.Ui()->ClipEnable(&View);
+		for(const auto &Peer : m_vPeers)
+		{
+			if(Peer.m_Id == m_Member || !Peer.m_Cursor)
+				continue;
+			const float X = (Peer.m_Cursor->x / CURSOR_SCALE - Mapping.m_TopLeft.x) / Mapping.Width() * pScreen->w;
+			const float Y = (Peer.m_Cursor->y / CURSOR_SCALE - Mapping.m_TopLeft.y) / Mapping.Height() * pScreen->h;
+			if(!(X >= View.x && X < View.x + View.w && Y >= View.y && Y < View.y + View.h))
+				continue;
+
+			const ColorRGBA Color = PEER_COLORS[Peer.m_Slot];
+			pGraphics->WrapClamp();
+			pGraphics->TextureSet(Editor.m_aCursorTextures[CEditor::CURSOR_NORMAL]);
+			pGraphics->QuadsBegin();
+			pGraphics->SetColor(Color);
+			const IGraphics::CQuadItem Quad(X, Y, 16.0f, 16.0f);
+			pGraphics->QuadsDrawTL(&Quad, 1);
+			pGraphics->QuadsEnd();
+			pGraphics->WrapNormal();
+			const CUIRect Name{X + 12.0f, Y - 2.0f, 120.0f, 12.0f};
+			Editor.TextRender()->TextColor(Color.r, Color.g, Color.b, 1.0f);
+			Editor.Ui()->DoLabel(&Name, Peer.m_Name.c_str(), 8.0f, TEXTALIGN_ML);
+			Editor.TextRender()->TextColor(1, 1, 1, 1);
+		}
+		Editor.Ui()->ClipDisable();
 	}
 
 	void CPanel::MenuButton(CEditor &Editor, CUIRect View)
@@ -1301,6 +2852,14 @@ namespace Multimapping
 			return Editor.DoButton_Editor(&m_aButtons[Id], pText, 0, &Row, BUTTONFLAG_LEFT, nullptr);
 		};
 
+		const auto LabelRecovery = [&] {
+			if(!m_RecoveryDraft.empty())
+			{
+				Label(Localize("Local copy of conflicting edit:"));
+				Label(m_RecoveryDraft.c_str());
+			}
+		};
+
 		Label(Localize("MultiMapping"), 16.0f, TEXTALIGN_MC);
 		View.HSplitTop(4.0f, nullptr, &View);
 		if(m_pConnect || m_pMapRequest || !m_StageFile.empty())
@@ -1324,7 +2883,7 @@ namespace Multimapping
 			View.HSplitTop(3.0f, nullptr, &View);
 			if(Button(7, Localize("Connect")))
 			{
-				m_RoomCode = m_CodeInput.GetString();
+				m_JoinCode = NormalizeJoinCode(m_CodeInput.GetString());
 				Connect(Editor, EConnect::JOIN);
 			}
 			Label(m_Status.empty() ? Localize("Enter room code to join.") : m_Status.c_str());
@@ -1333,11 +2892,12 @@ namespace Multimapping
 		if(!m_Online)
 		{
 			Label(m_Status.empty() ? Localize("Disconnected") : m_Status.c_str());
+			LabelRecovery();
 			if(Button(4, Localize("Reconnect")))
 				Connect(Editor, EConnect::RESUME);
 			if(Button(5, m_ConfirmForget ? Localize("Discard and leave") : Localize("Forget room")))
 			{
-				if(m_ConfirmForget || (m_Pending.empty() && m_Stroke.Empty()))
+				if(m_ConfirmForget || (!m_StructuralDirty && !HasQueuedTileWork()))
 				{
 					Pause(Editor);
 					m_ForgetAfterRender = true;
@@ -1358,28 +2918,23 @@ namespace Multimapping
 		CUIRect Room, Copy;
 		Row.VSplitRight(51.0f, &Room, &Copy);
 		char aCode[80];
-		str_format(aCode, sizeof(aCode), "%s: %s", Localize("Room"), m_RoomCode.c_str());
+		str_format(aCode, sizeof(aCode), "%s: %s", Localize("Room"), m_InviteCode.c_str());
 		pUi->DoLabel(&Room, aCode, 9.0f, TEXTALIGN_ML);
 		if(Editor.DoButton_Editor(&m_aButtons[1], Localize("Copy"), 0, &Copy, BUTTONFLAG_LEFT, Localize("Copy room code")))
-			Editor.Input()->SetClipboardText(m_RoomCode.c_str());
+			Editor.Input()->SetClipboardText(m_InviteCode.c_str());
 		char aInfo[92];
 		const bool HasOther = std::any_of(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id != m_Member; });
 		str_format(aInfo, sizeof(aInfo), "%s: %d/8", Localize("Players"), std::max(1, int(m_vPeers.size())));
 		Label(aInfo);
 		str_format(aInfo, sizeof(aInfo), "%s: %s", Localize("Role"), m_Creator ? Localize("Owner") : Localize("Joiner"));
 		Label(aInfo);
-		static const std::array<ColorRGBA, 8> s_aColors{
-			ColorRGBA{0.20f, 0.80f, 1.00f, 0.85f}, ColorRGBA{1.00f, 0.55f, 0.10f, 0.85f},
-			ColorRGBA{1.00f, 0.25f, 0.75f, 0.85f}, ColorRGBA{0.35f, 0.90f, 0.25f, 0.85f},
-			ColorRGBA{1.00f, 0.90f, 0.15f, 0.85f}, ColorRGBA{0.65f, 0.35f, 1.00f, 0.85f},
-			ColorRGBA{1.00f, 0.25f, 0.25f, 0.85f}, ColorRGBA{0.90f, 0.90f, 0.90f, 0.85f}};
 		for(const auto &Peer : m_vPeers)
 		{
 			View.HSplitTop(12.0f, &Row, &View);
 			CUIRect Dot;
 			Row.VSplitLeft(12.0f, &Dot, &Row);
 			Dot.Margin(2.0f, &Dot);
-			Dot.Draw(s_aColors[Peer.m_Slot], IGraphics::CORNER_ALL, 2.0f);
+			Dot.Draw(PEER_COLORS[Peer.m_Slot], IGraphics::CORNER_ALL, 2.0f);
 			const char *pState = ActivityLabel(Peer.m_Activity);
 			str_format(aInfo, sizeof(aInfo), "%s%s  %s", Peer.m_Name.empty() ? Localize("Player") : Peer.m_Name.c_str(),
 				Peer.m_Id == m_Member ? Localize(" (You)") : "", pState);
@@ -1388,18 +2943,19 @@ namespace Multimapping
 			Props.m_EllipsisAtEnd = true;
 			pUi->DoLabel(&Row, aInfo, 9.0f, TEXTALIGN_ML, Props);
 		}
-		Label(m_Revision < m_Catchup || m_CheckpointEvent ? Localize("Synchronizing…") :
-			HasOther                                  ? Localize("Connected!") :
-								    Localize("Waiting for partner…"),
+		Label(StructuralBusy() || m_Revision < m_Catchup || m_CheckpointEvent ? Localize("Synchronizing…") :
+			HasOther                                                      ? Localize("Connected!") :
+											Localize("Waiting for partner…"),
 			15.0f, TEXTALIGN_MC);
+		LabelRecovery();
 		if(Button(3, Localize("Disconnect")))
 		{
-			if(!m_Pending.empty() || !m_Stroke.Empty())
+			if(m_StructuralDirty || HasQueuedTileWork())
 				m_Status = Localize("Wait for pending changes before leaving.");
 			else
 			{
 				Request(Editor, Path("leave"), "{}", 1024);
-				Pause(Editor);
+				Pause(Editor, false);
 				m_ForgetAfterRender = true;
 				return CUi::POPUP_CLOSE_CURRENT;
 			}
@@ -1428,14 +2984,16 @@ namespace Multimapping
 			Editor.TextRender()->TextColor(Color);
 			Editor.Ui()->DoLabel(&Ping, aInfo, 10.0f, TEXTALIGN_ML);
 			Editor.TextRender()->TextColor(1, 1, 1, 1);
+			if(Editor.Ui()->MouseHovered(&Ping))
+				str_copy(Editor.m_aTooltip, Localize("Round-trip time to the Multimapping server."));
 		}
 		const bool HasOther = std::any_of(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) { return Peer.m_Id != m_Member; });
-		const char *pStatus = !m_Status.empty() ? m_Status.c_str() : !m_Online                           ? Localize("Disconnected") :
-								     m_Revision < m_Catchup || m_CheckpointEvent ? Localize("Synchronizing…") :
-								     HasOther                                    ? Localize("Connected!") :
-														   Localize("Waiting for partner…");
+		const char *pStatus = !m_Status.empty() ? m_Status.c_str() : !m_Online                                               ? Localize("Disconnected") :
+								     StructuralBusy() || m_Revision < m_Catchup || m_CheckpointEvent ? Localize("Synchronizing…") :
+								     HasOther                                                        ? Localize("Connected!") :
+																       Localize("Waiting for partner…");
 		const auto PeerActivity = std::find_if(m_vPeers.begin(), m_vPeers.end(), [&](const SPeer &Peer) {
-			return Peer.m_Id != m_Member && Peer.m_Activity != 0;
+			return Peer.m_Id != m_Member && Peer.m_Activity != ACTIVITY_MAPPING;
 		});
 		str_format(aInfo, sizeof(aInfo), "%s%s%s", pStatus,
 			PeerActivity == m_vPeers.end() ? "" : "  ·  ", PeerActivity == m_vPeers.end() ? "" : ActivityLabel(PeerActivity->m_Activity));

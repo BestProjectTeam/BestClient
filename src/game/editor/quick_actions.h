@@ -255,6 +255,17 @@ REGISTER_QUICK_ACTION(
 	NewMap,
 	"New map",
 	[&]() {
+		// bestclient
+		if(m_MultimappingPanel.IsRendering())
+		{
+			if(m_MultimappingPanel.CanReplaceMap())
+			{
+				m_PopupEventType = POPEVENT_MULTIMAPPING_NEW;
+				m_PopupEventActivated = true;
+			}
+			return;
+		}
+		// bestclient
 		Reset();
 		AddDefaultMap();
 	},
@@ -303,6 +314,14 @@ REGISTER_QUICK_ACTION(
 	LoadMap,
 	"Load map",
 	[&]() {
+		// bestclient
+		if(m_MultimappingPanel.IsRendering())
+		{
+			if(m_MultimappingPanel.CanReplaceMap())
+				m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::MAP, "Replace room map", "Replace", "maps", "", CallbackOpenMap, this);
+			return;
+		}
+		// bestclient
 		m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::MAP, "Load map", "Load", "maps", "", CallbackOpenMap, this);
 	},
 	ALWAYS_FALSE,
@@ -313,6 +332,17 @@ REGISTER_QUICK_ACTION(
 	LoadIngameMap,
 	"Load ingame map",
 	[&]() {
+		// bestclient
+		if(m_MultimappingPanel.IsRendering())
+		{
+			if(m_MultimappingPanel.CanReplaceMap())
+			{
+				m_PopupEventType = POPEVENT_MULTIMAPPING_INGAME;
+				m_PopupEventActivated = true;
+			}
+			return;
+		}
+		// bestclient
 		LoadIngameMap();
 	},
 	[&]() -> bool { return Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK; },

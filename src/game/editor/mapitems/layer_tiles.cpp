@@ -306,9 +306,6 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 	Convert(Rect, &r);
 	Clamp(&r);
 
-	if(Editor()->MultimappingPanel().IsRendering() && !Editor()->MultimappingPanel().AllowGrab(r.w, r.h)) // bestclient
-		return 0; // bestclient
-
 	if(!r.w || !r.h)
 		return 0;
 
@@ -512,8 +509,6 @@ int CLayerTiles::BrushGrab(CLayerGroup *pBrush, CUIRect Rect)
 
 void CLayerTiles::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 {
-	if(Editor()->MultimappingPanel().IsRendering()) // bestclient
-		return; // bestclient
 	if(m_Readonly || (!Empty && pBrush->m_Type != LAYERTYPE_TILES))
 		return;
 

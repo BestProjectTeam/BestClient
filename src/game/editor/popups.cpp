@@ -14,6 +14,7 @@
 #include <engine/storage.h>
 
 #include <game/client/gameclient.h>
+#include <game/localization.h> // bestclient
 #include <game/client/ui_scrollregion.h>
 #include <game/editor/mapitems/image.h>
 #include <game/editor/mapitems/sound.h>
@@ -27,7 +28,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 	const bool InRoom = pEditor->m_MultimappingPanel.IsRendering(); // bestclient
 	CUIRect Slot;
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionNewMap, "New", InRoom ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionNewMap.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionNewMap, "New", InRoom && !pEditor->m_MultimappingPanel.CanReplaceMap() ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionNewMap.Description()))
 	{
 		pEditor->m_QuickActionNewMap.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -35,7 +36,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 
 	View.HSplitTop(10.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionLoadMap, "Load", InRoom ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadMap.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionLoadMap, "Load", InRoom && !pEditor->m_MultimappingPanel.CanReplaceMap() ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadMap.Description()))
 	{
 		pEditor->m_QuickActionLoadMap.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -43,7 +44,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 
 	View.HSplitTop(2.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionLoadIngameMap, pEditor->m_QuickActionLoadIngameMap.Label(), (InRoom || pEditor->m_QuickActionLoadIngameMap.Disabled()) ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadIngameMap.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionLoadIngameMap, pEditor->m_QuickActionLoadIngameMap.Label(), ((InRoom && !pEditor->m_MultimappingPanel.CanReplaceMap()) || pEditor->m_QuickActionLoadIngameMap.Disabled()) ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionLoadIngameMap.Description()))
 	{
 		pEditor->m_QuickActionLoadIngameMap.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -51,7 +52,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 
 	View.HSplitTop(10.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionAppendMap, "Append", InRoom ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionAppendMap.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionAppendMap, "Append", pEditor->m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionAppendMap.Description())) // bestclient
 	{
 		pEditor->m_QuickActionAppendMap.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -83,7 +84,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 
 	View.HSplitTop(10.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionMapDetails, pEditor->m_QuickActionMapDetails.Label(), InRoom ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionMapDetails.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionMapDetails, pEditor->m_QuickActionMapDetails.Label(), pEditor->m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionMapDetails.Description())) // bestclient
 	{
 		pEditor->m_QuickActionMapDetails.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -91,7 +92,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuFile(void *pContext, CUIRect Vie
 
 	View.HSplitTop(2.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &Slot, &View);
-	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionTestMapLocally, pEditor->m_QuickActionTestMapLocally.Label(), InRoom ? -1 : 0, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionTestMapLocally.Description()))
+	if(pEditor->DoButton_MenuItem(&pEditor->m_QuickActionTestMapLocally, pEditor->m_QuickActionTestMapLocally.Label(), pEditor->m_MultimappingPanel.CanEditStructure() ? 0 : -1, &Slot, BUTTONFLAG_LEFT, pEditor->m_QuickActionTestMapLocally.Description()))
 	{
 		pEditor->m_QuickActionTestMapLocally.Call();
 		return CUi::POPUP_CLOSE_CURRENT;
@@ -131,7 +132,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuTools(void *pContext, CUIRect Vi
 		str_copy(s_ConfirmPopupContext.m_aMessage, "Are you sure that you want to remove all unused envelopes from this map?");
 		pEditor->Ui()->ShowPopupConfirm(Slot.x + Slot.w, Slot.y, &s_ConfirmPopupContext);
 	}
-	if(s_ConfirmPopupContext.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
+	if(s_ConfirmPopupContext.m_Result == CUi::SConfirmPopupContext::CONFIRMED && pEditor->m_MultimappingPanel.CanEditStructure()) // bestclient
 		pEditor->Map()->RemoveUnusedEnvelopes();
 	if(s_ConfirmPopupContext.m_Result != CUi::SConfirmPopupContext::UNSET)
 	{
@@ -1495,7 +1496,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupImage(void *pContext, CUIRect View, 
 		View.HSplitTop(5.0f, nullptr, &View);
 		View.HSplitTop(RowHeight, &Slot, &View);
 	}
-	else if(CEditor::IsVanillaImage(pImg->m_aName))
+	else if(!pEditor->m_MultimappingPanel.IsRendering() && CEditor::IsVanillaImage(pImg->m_aName)) // bestclient
 	{
 		if(pEditor->DoButton_MenuItem(&s_ExternalButton, "Make external", 0, &Slot, BUTTONFLAG_LEFT, "Remove the image from the map file."))
 		{
@@ -1750,7 +1751,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMapInfo(void *pContext, CUIRect View
 
 	ButtonBar.VSplitRight(110.0f, &ButtonBar, &Label);
 	static int s_ConfirmButton = 0;
-	if(pEditor->DoButton_Editor(&s_ConfirmButton, "Confirm", 0, &Label, BUTTONFLAG_LEFT, nullptr) || (Active && pEditor->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+	// bestclient
+	const bool CanApply = pEditor->m_MultimappingPanel.CanEditStructure();
+	if(pEditor->DoButton_Editor(&s_ConfirmButton, "Confirm", CanApply ? 0 : -1, &Label, BUTTONFLAG_LEFT, nullptr) || (CanApply && Active && pEditor->Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+	// bestclient
 	{
 		bool AuthorDifferent = str_comp(pEditor->Map()->m_MapInfoTmp.m_aAuthor, pEditor->Map()->m_MapInfo.m_aAuthor) != 0;
 		bool VersionDifferent = str_comp(pEditor->Map()->m_MapInfoTmp.m_aVersion, pEditor->Map()->m_MapInfo.m_aVersion) != 0;
@@ -1847,6 +1851,13 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		pTitle = "Remove sound";
 		pMessage = "This sound is used in the map. Removing it will reset all layers that use this sound to their default.\n\nRemove anyway?";
 	}
+	// bestclient
+	else if(pEditor->m_PopupEventType == POPEVENT_MULTIMAPPING_NEW || pEditor->m_PopupEventType == POPEVENT_MULTIMAPPING_INGAME)
+	{
+		pTitle = pEditor->m_PopupEventType == POPEVENT_MULTIMAPPING_NEW ? Localize("New room map") : Localize("Load ingame map");
+		pMessage = Localize("Replace the current map for everyone in the room?");
+	}
+	// bestclient
 	else if(pEditor->m_PopupEventType == POPEVENT_RESTART_SERVER)
 	{
 		pTitle = "Restart server";
@@ -1860,7 +1871,12 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		CGameClient *pGameClient = (CGameClient *)pEditor->Kernel()->RequestInterface<IGameClient>();
 		if(!pGameClient->m_LocalServer.IsServerRunning())
 		{
-			pEditor->TestMapLocally();
+			// bestclient
+			if(pEditor->m_MultimappingPanel.IsRendering() && !pEditor->m_MultimappingTestReady.empty())
+				pEditor->RunLocalMapTest(pEditor->m_MultimappingTestReady.c_str(), true);
+			else
+				pEditor->TestMapLocally();
+			// bestclient
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 	}
@@ -1931,7 +1947,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_PLACE_BORDER_TILES)
 		{
-			pEditor->Map()->PlaceBorderTiles();
+			// bestclient
+			if(pEditor->m_MultimappingPanel.CanEditStructure() && pEditor->Map()->SelectedLayerType(0, LAYERTYPE_TILES))
+				pEditor->Map()->PlaceBorderTiles();
+			// bestclient
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_TILE_ART_BIG_IMAGE)
 		{
@@ -1939,12 +1958,22 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_TILE_ART_MANY_COLORS)
 		{
-			pEditor->Map()->AddTileArt(std::move(pEditor->m_TileArtImageInfo), pEditor->m_aTileArtFilename, false);
+			// bestclient
+			if(pEditor->m_MultimappingPanel.CanEditStructure())
+				pEditor->Map()->AddTileArt(std::move(pEditor->m_TileArtImageInfo), pEditor->m_aTileArtFilename, false);
+			else
+				pEditor->m_TileArtImageInfo.Free();
+			// bestclient
 			pEditor->OnDialogClose();
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_QUAD_ART_BIG_IMAGE)
 		{
-			pEditor->Map()->AddQuadArt(std::move(pEditor->m_QuadArtImageInfo), pEditor->m_QuadArtParameters, false);
+			// bestclient
+			if(pEditor->m_MultimappingPanel.CanEditStructure())
+				pEditor->Map()->AddQuadArt(std::move(pEditor->m_QuadArtImageInfo), pEditor->m_QuadArtParameters, false);
+			else
+				pEditor->m_QuadArtImageInfo.Free();
+			// bestclient
 			pEditor->OnDialogClose();
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_REMOVE_USED_IMAGE)
@@ -1958,6 +1987,17 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 			pEditor->Map()->ModifySoundIndex(gs_ModifyIndexDeleted(pEditor->Map()->m_SelectedSound));
 			pEditor->m_ToolbarPreviewSound = -1;
 		}
+		// bestclient
+		else if(pEditor->m_PopupEventType == POPEVENT_MULTIMAPPING_NEW)
+		{
+			if(!pEditor->m_MultimappingPanel.ReplaceMap(*pEditor))
+				pEditor->ShowFileDialogError("%s", Localize("Could not replace the room map."));
+		}
+		else if(pEditor->m_PopupEventType == POPEVENT_MULTIMAPPING_INGAME)
+		{
+			pEditor->LoadIngameMap();
+		}
+		// bestclient
 		else if(pEditor->m_PopupEventType == POPEVENT_RESTART_SERVER)
 		{
 			CGameClient *pGameClient = (CGameClient *)pEditor->Kernel()->RequestInterface<IGameClient>();

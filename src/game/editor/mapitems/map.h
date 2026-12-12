@@ -41,6 +41,7 @@ class CLayerTele;
 class CLayerTune;
 class CQuad;
 class IEditorEnvelopeReference;
+class IMap; // bestclient
 
 class CDataFileWriterFinishJob : public IJob
 {
@@ -187,9 +188,17 @@ public:
 	void ModifySoundIndex(const FIndexModifyFunction &IndexModifyFunction);
 
 	// I/O
-	bool Save(const char *pFilename, const FErrorHandler &ErrorHandler);
-	bool PerformPreSaveSanityChecks(const FErrorHandler &ErrorHandler);
+	// bestclient
+	enum class EImageSaveMode
+	{
+		PRESERVE,
+		EMBED,
+	};
+	bool Save(const char *pFilename, const FErrorHandler &ErrorHandler, EImageSaveMode ImageSaveMode = EImageSaveMode::PRESERVE);
+	// bestclient
+	bool PerformPreSaveSanityChecks(const FErrorHandler &ErrorHandler, bool EmbedExternalImages = false); // bestclient
 	bool Load(const char *pFilename, int StorageType, const FErrorHandler &ErrorHandler);
+	bool LoadPrepared(IMap &Data, const FErrorHandler &ErrorHandler, const char *pFilename = ""); // bestclient
 	bool Append(const char *pFilename, int StorageType, bool IgnoreHistory, const FErrorHandler &ErrorHandler);
 	void PerformSanityChecks(const FErrorHandler &ErrorHandler);
 	bool PerformAutosave(const FErrorHandler &ErrorHandler);

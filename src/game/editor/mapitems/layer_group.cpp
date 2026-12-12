@@ -126,7 +126,9 @@ void CLayerGroup::Render(const CEditorMap *pRenderMap)
 
 void CLayerGroup::AddLayer(const std::shared_ptr<CLayer> &pLayer)
 {
-	Map()->OnModify();
+	if(!Editor()->MultimappingPanel().IsRendering() || // bestclient
+		std::any_of(Map()->m_vpGroups.begin(), Map()->m_vpGroups.end(), [&](const auto &pGroup) { return pGroup.get() == this; }))
+		Map()->OnModify(); // bestclient
 	m_vpLayers.push_back(pLayer);
 }
 

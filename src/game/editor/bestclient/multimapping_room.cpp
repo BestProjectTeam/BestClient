@@ -3,7 +3,9 @@
 #include <engine/external/json-parser/json.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -48,6 +50,127 @@ namespace Multimapping
 			Result.push_back('"');
 			return Result;
 		}
+	}
+
+	namespace
+	{
+		constexpr size_t DELTA_BLOCK = 512;
+		constexpr unsigned DELTA_OPS = 16384;
+		constexpr size_t DELTA_MAX = (8 * 1024 + 256) * 1024 + 4;
+		constexpr uint64_t DELTA_FACTOR = 257;
+
+		void PutU32(std::string &Out, uint32_t Value)
+		{
+			for(int Shift = 24; Shift >= 0; Shift -= 8)
+				Out.push_back(static_cast<char>((Value >> Shift) & 255));
+		}
+
+		bool GetU32(std::string_view &Input, uint32_t &Value)
+		{
+			if(Input.size() < 4)
+				return false;
+			Value = 0;
+			for(int i = 0; i < 4; ++i)
+				Value = (Value << 8) | static_cast<unsigned char>(Input[i]);
+			Input.remove_prefix(4);
+			return true;
+		}
+
+		uint64_t BlockHash(std::string_view Block)
+		{
+			uint64_t Hash = 0;
+			for(unsigned char C : Block)
+				Hash = Hash * DELTA_FACTOR + C;
+			return Hash;
+		}
+	}
+
+	std::string EncodeMapDelta(std::string_view Basis, std::string_view Target)
+	{
+		if(Basis.size() < DELTA_BLOCK || Basis.size() > DELTA_MAX || Target.size() < DELTA_BLOCK || Target.size() > DELTA_MAX)
+			return {};
+		std::unordered_map<uint64_t, size_t> Blocks;
+		Blocks.reserve(Basis.size() / DELTA_BLOCK);
+		for(size_t i = 0; i + DELTA_BLOCK <= Basis.size(); i += DELTA_BLOCK)
+			Blocks.try_emplace(BlockHash(Basis.substr(i, DELTA_BLOCK)), i);
+
+		uint64_t LeadingFactor = 1;
+		for(size_t i = 1; i < DELTA_BLOCK; ++i)
+			LeadingFactor *= DELTA_FACTOR;
+		std::string Out = "MMD1";
+		PutU32(Out, Target.size());
+		unsigned Operations = 0;
+		size_t LiteralStart = 0;
+		const auto FlushLiteral = [&](size_t End) {
+			if(End == LiteralStart)
+				return;
+			++Operations;
+			Out.push_back(0);
+			PutU32(Out, End - LiteralStart);
+			Out.append(Target.substr(LiteralStart, End - LiteralStart));
+		};
+		uint64_t Hash = BlockHash(Target.substr(0, DELTA_BLOCK));
+		for(size_t i = 0; i + DELTA_BLOCK <= Target.size();)
+		{
+			const auto Match = Blocks.find(Hash);
+			if(Match != Blocks.end() && Basis.substr(Match->second, DELTA_BLOCK) == Target.substr(i, DELTA_BLOCK))
+			{
+				const size_t Offset = Match->second;
+				size_t Count = DELTA_BLOCK;
+				const size_t MaxCount = std::min(Basis.size() - Offset, Target.size() - i);
+				while(Count < MaxCount && Basis[Offset + Count] == Target[i + Count])
+					++Count;
+				FlushLiteral(i);
+				++Operations;
+				Out.push_back(1);
+				PutU32(Out, Offset);
+				PutU32(Out, Count);
+				if(Operations > DELTA_OPS || Out.size() >= Target.size())
+					return {};
+				i += Count;
+				LiteralStart = i;
+				Hash = BlockHash(Target.substr(i, DELTA_BLOCK));
+			}
+			else
+			{
+				if(i + DELTA_BLOCK < Target.size())
+					Hash = (Hash - static_cast<unsigned char>(Target[i]) * LeadingFactor) * DELTA_FACTOR + static_cast<unsigned char>(Target[i + DELTA_BLOCK]);
+				++i;
+			}
+		}
+		FlushLiteral(Target.size());
+		return Operations <= DELTA_OPS && Out.size() < Target.size() ? std::move(Out) : std::string();
+	}
+
+	std::string DecodeMapDelta(std::string_view Basis, std::string_view Delta)
+	{
+		if(Delta.size() > DELTA_MAX || !Delta.starts_with("MMD1"))
+			return {};
+		Delta.remove_prefix(4);
+		uint32_t Size;
+		if(!GetU32(Delta, Size) || Size == 0 || Size > DELTA_MAX)
+			return {};
+		std::string Out;
+		Out.reserve(Size);
+		for(unsigned Operations = 0; !Delta.empty(); ++Operations)
+		{
+			if(Operations == DELTA_OPS)
+				return {};
+			const char Kind = Delta.front();
+			Delta.remove_prefix(1);
+			uint32_t Offset = 0;
+			uint32_t Count;
+			if((Kind != 0 && Kind != 1) || (Kind == 1 && !GetU32(Delta, Offset)) ||
+				!GetU32(Delta, Count) || Count == 0 || Count > Size - Out.size())
+				return {};
+			const auto Source = Kind == 1 ? Basis : Delta;
+			if(Offset > Source.size() || Count > Source.size() - Offset)
+				return {};
+			Out.append(Source.substr(Offset, Count));
+			if(Kind == 0)
+				Delta.remove_prefix(Count);
+		}
+		return Out.size() == Size ? std::move(Out) : std::string();
 	}
 
 	bool CRoom::IsToken(const std::string &Value, int Length)
@@ -125,14 +248,19 @@ namespace Multimapping
 			return false;
 		if(Op.m_Kind == "native_checkpoint")
 			return Op.m_Id == 1 && ((Record.m_Revision == 1 && Data["version"].type == json_none) || Integer(Data["version"], Record.m_Revision - 1, Record.m_Revision - 1, Op.m_Version)) &&
-			       String(Data["name"], 64, Op.m_Name) && IsToken(Op.m_Name, 64);
-		if(Op.m_Kind == "native_patch" || Op.m_Kind == "native_undo")
+			       String(Data["name"], 64, Op.m_Name) && IsToken(Op.m_Name, 64) &&
+			       (Data["objects_hash"].type == json_none ||
+				       (String(Data["objects_hash"], 64, Op.m_ObjectsHash) && IsToken(Op.m_ObjectsHash, 64)));
+		const bool History = Op.m_Kind == "native_undo" || Op.m_Kind == "native_redo";
+		if(Op.m_Kind == "native_patch" || History)
 		{
 			const auto &Patch = Data["patch"];
-			const bool ValidBase = (Op.m_Kind == "native_patch" && Data["version"].type == json_none) ||
-					       Integer(Data["version"], Op.m_Kind == "native_undo" ? 1 : 0, Record.m_Revision - 1, Op.m_Version);
+			const bool ValidBase = (!History && Data["version"].type == json_none) ||
+					       Integer(Data["version"], History ? 1 : 0, Record.m_Revision - 1, Op.m_Version);
+			const auto &Gesture = Data["gesture"];
 			if(Op.m_Id != 1 || !ValidBase ||
-				Patch.type != json_array || Patch.u.array.length < 1 || Patch.u.array.length > MAX_BATCH)
+				(Gesture.type != json_none && !Integer(Gesture, 1, (1 << 30) - 1, Op.m_Gesture)) ||
+				Patch.type != json_array || Patch.u.array.length < 1 || Patch.u.array.length > static_cast<unsigned>(History ? MAX_HISTORY_CELLS : MAX_BATCH))
 				return false;
 			const auto Optional = [&](const json_value &V, int Max, int &Out) {
 				return V.type == json_none || Integer(V, 0, Max, Out);
@@ -267,6 +395,8 @@ namespace Multimapping
 	{
 		std::string Out = "{\"seq\":" + std::to_string(Sequence) + ",\"op\":{\"kind\":" + EncodeString(m_Kind);
 		Out += ",\"id\":" + std::to_string(m_Id) + ",\"group\":" + std::to_string(m_Group) + ",\"version\":" + std::to_string(m_Version);
+		if(m_Gesture)
+			Out += ",\"gesture\":" + std::to_string(m_Gesture);
 		Out += ",\"name\":" + EncodeString(m_Name) + ",\"cells\":[";
 		for(size_t i = 0; i < m_vCells.size(); ++i)
 		{

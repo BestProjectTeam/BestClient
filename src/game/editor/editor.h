@@ -125,6 +125,8 @@ class CEditor : public IEditor
 	// bestclient
 	Multimapping::CPanel m_MultimappingPanel;
 	CEditorMap *m_pMultimappingRenderMap = nullptr;
+	std::string m_MultimappingTestPending, m_MultimappingTestReady, m_MultimappingTestPrevious;
+	bool m_MultimappingTesting = false, m_MultimappingTestCancelled = false;
 	// bestclient
 
 	std::vector<std::reference_wrapper<CEditorComponent>> m_vComponents;
@@ -193,6 +195,8 @@ public:
 	bool IsNonGameTileLayerSelected() const;
 	void MapDetails();
 	void TestMapLocally();
+	void RunLocalMapTest(const char *pFilename, bool RoomTest); // bestclient
+	void UpdateRoomMapTest(); // bestclient
 	void GotoPosition();
 #define REGISTER_QUICK_ACTION(name, text, callback, disabled, active, button_color, description) CQuickAction m_QuickAction##name;
 #include <game/editor/quick_actions.h>
@@ -261,6 +265,7 @@ public:
 
 	void Init() override;
 	void OnUpdate() override;
+	void OnBackgroundUpdate() override; // bestclient
 	void OnRender() override;
 	void OnActivate() override;
 	void OnWindowResize() override;
@@ -354,6 +359,8 @@ public:
 		POPEVENT_QUAD_ART_BIG_IMAGE,
 		POPEVENT_REMOVE_USED_IMAGE,
 		POPEVENT_REMOVE_USED_SOUND,
+		POPEVENT_MULTIMAPPING_NEW, // bestclient
+		POPEVENT_MULTIMAPPING_INGAME, // bestclient
 		POPEVENT_RESTART_SERVER,
 		POPEVENT_RESTARTING_SERVER,
 	};

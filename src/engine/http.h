@@ -133,6 +133,7 @@ public:
 	const SHA256_DIGEST &ResultSha256() const;
 
 	int StatusCode() const;
+	int ResponseLatencyMs() const { return State() == EHttpState::DONE ? m_ResponseLatencyMs : -1; } // bestclient
 	std::optional<int64_t> ResultAgeSeconds() const;
 	std::optional<int64_t> ResultLastModified() const;
 
@@ -176,6 +177,7 @@ protected:
 	SHA256_CTX m_ActualSha256Ctx;
 	uint64_t m_ResponseLength = 0;
 	int m_StatusCode = 0;
+	int m_ResponseLatencyMs = -1; // bestclient
 	std::optional<int64_t> m_ResultDate = std::nullopt;
 	std::optional<int64_t> m_ResultLastModified = std::nullopt;
 

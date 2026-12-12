@@ -2947,8 +2947,13 @@ void CClient::Update()
 	// update editor/gameclient, before input snapping
 	if(m_EditorActive)
 		m_pEditor->OnUpdate();
+	// bestclient
 	else
+	{
+		m_pEditor->OnBackgroundUpdate();
 		GameClient()->OnUpdate();
+	}
+	// bestclient
 
 	if(State() == IClient::STATE_DEMOPLAYBACK)
 	{
