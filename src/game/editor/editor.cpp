@@ -3616,6 +3616,15 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 		m_QuickActionHistory.Call();
 	}
 
+	// bestclient
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	View.VSplitRight(10.0f, &View, nullptr);
+	View.VSplitRight(110.0f, &View, &Button);
+	if(m_Dialog == DIALOG_NONE)
+		m_MultimappingPanel.MenuButton(*this, Button);
+#endif
+	// bestclient
+
 	View.VSplitRight(10.0f, pTooltipRect, nullptr);
 }
 
@@ -3726,6 +3735,7 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		Ui()->DoPopupMenu(&s_PopupMenuSettingsId, SettingsButton.x, SettingsButton.y + SettingsButton.h - 1.0f, 280.0f, 148.0f, this, PopupMenuSettings, PopupProperties);
 	}
 
+
 	CUIRect Info, Help, Close;
 	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
 	MenuBar.VSplitRight(15.0f, &MenuBar, &Close);
@@ -3779,6 +3789,17 @@ void CEditor::Exit()
 
 void CEditor::Render()
 {
+	// bestclient
+	m_MultimappingPanel.Tick(*this);
+	if(m_MultimappingPanel.IsOpen())
+	{
+		Ui()->MapScreen();
+		m_CursorType = CURSOR_NORMAL;
+		m_MultimappingPanel.Render(*this, *Ui()->Screen());
+		RenderMousePointer();
+		return;
+	}
+	// bestclient
 	// bestclient
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	const bool MapCatalogWasOpen = m_Dialog == DIALOG_MAP_ASSET_CATALOG;
@@ -4929,6 +4950,14 @@ void CEditor::OnUpdate()
 		OnInput(Event);
 	});
 
+	// bestclient
+	if(m_MultimappingPanel.IsOpen())
+	{
+		HandleAutosave();
+		HandleWriterFinishJobs();
+		return;
+	}
+	// bestclient
 	MapView()->UpdateMouseWorld();
 	LayerSelector()->UpdateHoveredTiles();
 	HandleAutosave();
@@ -4940,6 +4969,16 @@ void CEditor::OnUpdate()
 
 void CEditor::OnInput(const IInput::CEvent &Event)
 {
+	// bestclient
+	if(m_MultimappingPanel.IsOpen())
+	{
+		if(Event.m_Flags & IInput::FLAG_RELEASE)
+			for(CEditorComponent &Component : m_vComponents)
+				Component.OnInput(Event);
+		Ui()->OnInput(Event);
+		return;
+	}
+	// bestclient
 	// bestclient
 	if(m_Dialog == DIALOG_MAP_ASSET_CATALOG)
 	{
@@ -4994,7 +5033,7 @@ void CEditor::OnRender()
 
 	Ui()->Update();
 
-	if(m_Dialog != DIALOG_MAP_ASSET_CATALOG) // bestclient
+	if(m_Dialog != DIALOG_MAP_ASSET_CATALOG && !m_MultimappingPanel.IsOpen()) // bestclient
 		Ui()->DoBackButton();
 
 	Render();
@@ -5040,6 +5079,7 @@ void CEditor::OnWindowResize()
 void CEditor::OnClose()
 {
 	// bestclient
+	m_MultimappingPanel.Pause(*this);
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif
@@ -5124,12 +5164,20 @@ bool CEditor::Load(const char *pFilename, int StorageType)
 
 CEditorMap *CEditor::Map()
 {
+	// bestclient
+	if(m_pMultimappingRenderMap)
+		return m_pMultimappingRenderMap;
+	// bestclient
 	dbg_assert(m_SelectedMap < m_vpMaps.size(), "Invalid m_SelectedMap: %" PRIzu, m_SelectedMap);
 	return m_vpMaps[m_SelectedMap].get();
 }
 
 const CEditorMap *CEditor::Map() const
 {
+	// bestclient
+	if(m_pMultimappingRenderMap)
+		return m_pMultimappingRenderMap;
+	// bestclient
 	dbg_assert(m_SelectedMap < m_vpMaps.size(), "Invalid m_SelectedMap: %" PRIzu, m_SelectedMap);
 	return m_vpMaps[m_SelectedMap].get();
 }

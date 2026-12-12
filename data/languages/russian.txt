@@ -2723,3 +2723,240 @@ not bound
 
 Show cursor
 == Показать курсор
+
+Open a local collaborative mapping room.
+== Открыть локальную комнату для совместного редактирования карт.
+
+Embed external images before starting a room.
+== Встрой внешние изображения в карту перед созданием комнаты.
+
+Embed external sounds before starting a room.
+== Встрой внешние звуки в карту перед созданием комнаты.
+
+Enter a valid room code.
+== Введи действительный код комнаты.
+
+Preparing a copy of this map…
+== Подготовка копии карты…
+
+Room paused. Reconnect to continue.
+== Комната на паузе. Подключись снова, чтобы продолжить.
+
+This map cannot be opened in a room.
+== Эту карту нельзя открыть в комнате.
+
+This map needs an embedded decorative tile layer without automatic rules.
+== Нужен декоративный тайловый слой со встроенной текстурой и без автоматических правил.
+
+The decoded map does not match the room.
+== Загруженная карта не совпадает с картой комнаты.
+
+Could not prepare the room map (8 MiB maximum).
+== Не удалось подготовить карту (не больше 8 МиБ).
+
+Creating room…
+== Создание комнаты…
+
+Invalid room description.
+== Неверное описание комнаты.
+
+Downloading room map…
+== Загрузка карты комнаты…
+
+Room full or revision unavailable.
+== Комната заполнена или ревизия недоступна.
+
+Cannot connect to the room.
+== Не удалось подключиться к комнате.
+
+Could not download or verify the room map.
+== Не удалось загрузить или проверить карту комнаты.
+
+Room connection lost. Reconnect to keep pending changes.
+== Связь потеряна. Подключись снова, чтобы отправить ожидающие правки.
+
+Room operation limit reached.
+== Достигнут лимит правок комнаты.
+
+Change not confirmed. Reconnect to retry.
+== Правка не подтверждена. Подключись снова, чтобы повторить.
+
+Room brushes are limited to 256 tiles.
+== В комнате кисть ограничена 256 тайлами.
+
+Waiting for earlier changes. Release the brush and retry.
+== Дождись предыдущих правок, отпусти кисть и попробуй снова.
+
+Saving a copy…
+== Сохранение копии…
+
+Decorative layers
+== Декоративные слои
+
+Select decorative tile layer
+== Выбрать декоративный тайловый слой
+
+Copy room code
+== Копировать код
+
+Save copy
+== Сохранить копию
+
+Export the confirmed revision as a regular map.
+== Сохранить подтверждённую ревизию как обычную карту.
+
+Wait for synchronization before saving.
+== Дождись синхронизации перед сохранением.
+
+Leave room
+== Выйти
+
+Wait for pending changes before leaving.
+== Дождись отправки правок перед выходом.
+
+Reconnect
+== Подключиться
+
+Discard and leave
+== Отбросить и выйти
+
+Forget room
+== Забыть комнату
+
+Unconfirmed changes will be lost. Click again to discard them.
+== Неподтверждённые правки пропадут. Нажми ещё раз, чтобы отбросить их.
+
+Create from current map
+== Создать из карты
+
+Revision
+== Ревизия
+
+Pending
+== В очереди
+
+Catching up…
+== Синхронизация…
+
+Space: tile picker. Paint decorative tiles with the brush.
+== Пробел: выбор тайлов. Кисть рисует на декоративном слое.
+
+Create a room from the current map, or enter a room code.
+== Создай комнату из текущей карты или введи код комнаты.
+
+Room layers
+== Слои комнаты
+
+Select room tile layer
+== Выбрать тайловый слой комнаты
+
+Space: tile picker. Ctrl+Z: undo your edit.
+== Пробел: выбор тайлов. Ctrl+Z: отменить свою правку.
+
+No personal room edits to undo.
+== Нет своих правок для отмены.
+
+Cannot undo: another edit touched those tiles.
+== Не удалось отменить: эти тайлы уже кто-то изменил.
+
+Paint not applied: those tiles changed. Try again.
+== Правка не применена: эти тайлы уже изменились.
+
+Undo my edit
+== Отменить своё
+
+Edit map draft
+== Править копию
+
+Open a separate editable copy for objects and map structure.
+== Открыть отдельную копию для правки объектов и структуры карты.
+
+Apply draft
+== Применить копию
+
+Replace the room map only if the room revision is unchanged.
+== Заменить карту комнаты, только если её ревизия не изменилась.
+
+The room changed. Your offline draft was kept.
+== Комната изменилась. Твоя локальная копия сохранена в редакторе.
+
+Open the current room draft or start a fresh one. The old draft was kept.
+== Открой актуальную копию комнаты или создай новую. Старая копия осталась в редакторе.
+
+Preparing the room draft…
+== Подготовка копии комнаты…
+
+Could not verify the new room map. Reconnect to retry.
+== Не удалось проверить новую карту. Подключись снова, чтобы повторить.
+
+Map structure changed. Pending strokes were not applied.
+== Структура карты изменилась. Ожидающие правки не применены.
+
+Room map updated.
+== Карта комнаты обновлена.
+
+Private rooms need an HTTPS origin and deployment key.
+== Для закрытых комнат нужны адрес HTTPS и ключ доступа.
+
+Applies when you next pick a tile.
+== Применяется при следующем выборе тайла.
+
+Tele number
+== Номер телепорта
+
+Switch number
+== Номер переключателя
+
+Tune zone
+== Зона настроек
+
+Collaborate on a map in real-time.
+== Совместно редактировать карту.
+
+Create room
+== Создать комнату
+
+Join room
+== Войти в комнату
+
+Enter room code to join.
+== Введи код комнаты, чтобы войти.
+
+Connection cancelled.
+== Подключение отменено.
+
+Back to editor
+== Назад в редактор
+
+Role
+== Роль
+
+Owner
+== Владелец
+
+Joiner
+== Участник
+
+ (You)
+==  (ты)
+
+Waiting for partner…
+== Ждём напарника…
+
+Connected!
+== Подключено!
+
+Selecting tileset…
+== Выбирает тайлы…
+
+Room menu
+== В меню комнаты
+
+Synchronizing…
+== Синхронизация…
+
+Mapping
+== Редактирует карту
+
+Editing map draft…
+== Правит черновик…

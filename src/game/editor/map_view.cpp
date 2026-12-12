@@ -479,7 +479,7 @@ void CMapView::Render(CUIRect View)
 					}
 
 					std::shared_ptr<CLayerTiles> pLayer = std::static_pointer_cast<CLayerTiles>(Map()->SelectedLayerType(0, LAYERTYPE_TILES));
-					if(Input()->ShiftIsPressed() && pLayer)
+					if(Input()->ShiftIsPressed() && pLayer && !Editor()->MultimappingPanel().IsRendering()) // bestclient
 						Map()->m_MapViewState.m_ActiveOp = EActiveOp::BRUSH_PAINT;
 				}
 
@@ -666,7 +666,7 @@ void CMapView::Render(CUIRect View)
 		// release mouse
 		if(!Ui()->MouseButton(0))
 		{
-			if(Map()->m_MapViewState.m_ActiveOp == EActiveOp::BRUSH_DRAW)
+			if(Map()->m_MapViewState.m_ActiveOp == EActiveOp::BRUSH_DRAW && !Editor()->MultimappingPanel().IsRendering()) // bestclient
 			{
 				std::shared_ptr<IEditorAction> pAction = std::make_shared<CEditorBrushDrawAction>(Map(), Map()->m_SelectedGroup);
 

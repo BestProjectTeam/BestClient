@@ -3,6 +3,7 @@
 #ifndef GAME_EDITOR_EDITOR_H
 #define GAME_EDITOR_EDITOR_H
 
+#include "bestclient/multimapping_panel.h" // bestclient
 #include "editor_history.h"
 #include "editor_server_settings.h"
 #include "editor_trackers.h"
@@ -109,6 +110,7 @@ enum
 
 class CEditor : public IEditor
 {
+	friend class Multimapping::CPanel; // bestclient
 	class IInput *m_pInput = nullptr;
 	class IClient *m_pClient = nullptr;
 	class IConfigManager *m_pConfigManager = nullptr;
@@ -120,6 +122,10 @@ class CEditor : public IEditor
 	class IStorage *m_pStorage = nullptr;
 	CRenderMap m_RenderMap;
 	CUi m_UI;
+	// bestclient
+	Multimapping::CPanel m_MultimappingPanel;
+	CEditorMap *m_pMultimappingRenderMap = nullptr;
+	// bestclient
 
 	std::vector<std::reference_wrapper<CEditorComponent>> m_vComponents;
 	CMapView m_MapView;
@@ -161,6 +167,7 @@ public:
 	CUi *Ui() { return &m_UI; }
 	CRenderMap *RenderMap() { return &m_RenderMap; }
 
+	Multimapping::CPanel &MultimappingPanel() { return m_MultimappingPanel; } // bestclient
 	CEditorMap *Map();
 	const CEditorMap *Map() const;
 	CMapView *MapView() { return &m_MapView; }

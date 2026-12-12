@@ -79,6 +79,13 @@ bool CLayerSwitch::IsEmpty() const
 
 void CLayerSwitch::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 {
+	// bestclient
+	if(Editor()->MultimappingPanel().IsRendering())
+	{
+		Editor()->MultimappingPanel().Paint(*this, *static_cast<CLayerTiles *>(pBrush), WorldPos);
+		return;
+	}
+	// bestclient
 	if(m_Readonly)
 		return;
 

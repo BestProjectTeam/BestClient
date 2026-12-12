@@ -3329,6 +3329,10 @@ if(CLIENT)
     # tidy-alphabetical-start
     auto_map.cpp
     auto_map.h
+    bestclient/multimapping_panel.cpp
+    bestclient/multimapping_panel.h
+    bestclient/multimapping_room.cpp
+    bestclient/multimapping_room.h
     component.cpp
     component.h
     editor.cpp
