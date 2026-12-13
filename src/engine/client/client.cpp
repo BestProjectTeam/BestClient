@@ -2944,6 +2944,8 @@ void CClient::Update()
 {
 	PumpNetwork();
 
+	m_pEditor->OnBackgroundUpdate(); // bestclient
+
 	// update editor/gameclient, before input snapping
 	if(m_EditorActive)
 		m_pEditor->OnUpdate();

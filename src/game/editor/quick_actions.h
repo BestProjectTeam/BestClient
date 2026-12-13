@@ -255,6 +255,22 @@ REGISTER_QUICK_ACTION(
 	NewMap,
 	"New map",
 	[&]() {
+		// bestclient
+		if(m_MultiMappingSession.m_State >= CMultiMappingSession::STATE_CONNECTING)
+		{
+			if(!m_MultiMappingSession.m_IsCreator)
+			{
+				m_PopupEventType = POPEVENT_MULTIMAPPING_NEW;
+				m_PopupEventActivated = true;
+				return;
+			}
+			m_MultiMappingSession.m_OwnerLoadingMap = true;
+			Reset();
+			m_MultiMappingSession.m_OwnerLoadingMap = false;
+			m_MultiMappingSession.SendMapNew();
+			return;
+		}
+		// bestclient
 		Reset();
 		AddDefaultMap();
 	},

@@ -157,6 +157,21 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 			g_Config.m_ClEditor = 1;
 			Input()->MouseModeRelative();
 		}
+
+		// bestclient
+		// "MULTIMAPPING" badge in the editor button's top-left corner
+		{
+			CUIRect Badge = ScaledButton;
+			Badge.VSplitLeft(90.0f, &Badge, nullptr);
+			Badge.HSplitTop(16.0f, &Badge, nullptr);
+			Badge.Margin(3.0f, &Badge);
+			Graphics()->DrawRect4(Badge.x, Badge.y, Badge.w, Badge.h,
+				ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), ColorRGBA(0.42f, 0.10f, 0.78f, 1.0f),
+				ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), ColorRGBA(0.42f, 0.10f, 0.78f, 1.0f),
+				IGraphics::CORNER_ALL, 4.0f);
+			Ui()->DoLabel(&Badge, "MULTIMAPPING", 8.0f, TEXTALIGN_MC);
+		}
+		// bestclient
 	}
 
 	{

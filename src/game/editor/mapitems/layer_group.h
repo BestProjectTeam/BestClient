@@ -37,6 +37,7 @@ public:
 	void Render(const CEditorMap *pRenderMap);
 	void MapScreen();
 	CScreenRect Mapping() const;
+	void Mapping(float (&aPoints)[4]) const; // bestclient
 
 	void GetSize(float *pWidth, float *pHeight) const;
 

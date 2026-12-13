@@ -42,6 +42,17 @@ void CLayerGroup::Convert(CUIRect *pRect) const
 	pRect->y += m_OffsetY;
 }
 
+// bestclient
+void CLayerGroup::Mapping(float (&aPoints)[4]) const
+{
+	const auto Rect = Mapping();
+	aPoints[0] = Rect.m_TopLeft.x;
+	aPoints[1] = Rect.m_TopLeft.y;
+	aPoints[2] = Rect.m_BottomRight.x;
+	aPoints[3] = Rect.m_BottomRight.y;
+}
+// bestclient
+
 CScreenRect CLayerGroup::Mapping() const
 {
 	float NormalParallaxZoom = std::clamp((float)std::max(m_ParallaxX, m_ParallaxY), 0.0f, 100.0f);

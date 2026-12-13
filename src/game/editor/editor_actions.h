@@ -19,6 +19,7 @@
 class CEditorMap;
 class IEditorEnvelopeReference;
 class CLayerGroup;
+int GetLayerSubType(const std::shared_ptr<CLayer> &pLayer); // bestclient
 
 class CEditorActionLayerBase : public IEditorAction
 {

@@ -242,5 +242,6 @@ void CEditor::RenderEditorHistory(CUIRect View)
 			}
 		}
 		SelectedActionIndex = NewSelected;
+		m_MultiMappingSession.NotifyFullSync(); // bestclient
 	}
 }

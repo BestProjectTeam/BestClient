@@ -20,6 +20,7 @@
 
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
+#include <game/editor/multimapping/multimapping_session.h> // bestclient
 #include <game/editor/enums.h>
 #include <game/editor/envelope_editor.h>
 #include <game/editor/file_browser.h>
@@ -169,6 +170,10 @@ public:
 	const CQuadKnife *QuadKnife() const { return &m_QuadKnife; }
 	CLayerSelector *LayerSelector() { return &m_LayerSelector; }
 
+	// bestclient
+	CMultiMappingSession m_MultiMappingSession;
+	// bestclient
+
 	void FillGameTiles(EGameTileOp FillTile) const;
 	bool CanFillGameTiles() const;
 	void AddQuadOrSound();
@@ -254,6 +259,12 @@ public:
 
 	void Init() override;
 	void OnUpdate() override;
+	// bestclient
+	void OnBackgroundUpdate() override;
+	vec2 m_MouseWorldNoParaPos{0.0f, 0.0f};
+	char m_aFilenamePendingLoad[IO_MAX_PATH_LENGTH] = {};
+	int m_PendingLoadStorageType = 0;
+	// bestclient
 	void OnRender() override;
 	void OnActivate() override;
 	void OnWindowResize() override;
@@ -299,7 +310,7 @@ public:
 	std::map<const char *, CUi::SMessagePopupContext *, CStringKeyComparator> m_PopupMessageContexts;
 	[[gnu::format(printf, 2, 3)]] void ShowFileDialogError(const char *pFormat, ...);
 
-	void Reset();
+	void Reset(bool ResetSessionMap = true); // bestclient
 	void AddDefaultMap();
 	void CloseMap(size_t Index, bool Confirm);
 	bool Save(const char *pFilename) override;
@@ -349,6 +360,11 @@ public:
 		POPEVENT_REMOVE_USED_SOUND,
 		POPEVENT_RESTART_SERVER,
 		POPEVENT_RESTARTING_SERVER,
+		// bestclient
+		POPEVENT_MULTIMAPPING_LOAD,
+		POPEVENT_MULTIMAPPING_NOT_OWNER,
+		POPEVENT_MULTIMAPPING_NEW,
+		// bestclient
 	};
 
 	int m_PopupEventType;

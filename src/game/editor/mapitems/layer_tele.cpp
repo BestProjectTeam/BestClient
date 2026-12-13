@@ -165,6 +165,19 @@ void CLayerTele::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
+
+			// bestclient
+			if(Editor()->m_MultiMappingSession.IsLive())
+			{
+				int GroupIdx = -1, LayerIdx = -1;
+				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
+				if(GroupIdx >= 0)
+					Editor()->m_MultiMappingSession.NotifyTileEditTele(GroupIdx, LayerIdx, fx, fy,
+						m_pTiles[TgtIndex].m_Index,
+						m_pTeleTile[TgtIndex].m_Number,
+						m_pTeleTile[TgtIndex].m_Type);
+			}
+			// bestclient
 		}
 	FlagModified(sx, sy, pTeleLayer->m_Width, pTeleLayer->m_Height);
 }
@@ -306,6 +319,19 @@ void CLayerTele::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
+
+			// bestclient
+			if(Editor()->m_MultiMappingSession.IsLive())
+			{
+				int GroupIdx = -1, LayerIdx = -1;
+				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
+				if(GroupIdx >= 0)
+					Editor()->m_MultiMappingSession.NotifyTileEditTele(GroupIdx, LayerIdx, fx, fy,
+						m_pTiles[TgtIndex].m_Index,
+						m_pTeleTile[TgtIndex].m_Number,
+						m_pTeleTile[TgtIndex].m_Type);
+			}
+			// bestclient
 		}
 	}
 	FlagModified(sx, sy, w, h);

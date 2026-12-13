@@ -2516,6 +2516,7 @@ set_src(BASE GLOB_RECURSE src/base
   sphore.h
   str.cpp
   str.h
+  system.h # bestclient
   thread.cpp
   thread.h
   time.cpp
@@ -3398,6 +3399,11 @@ if(CLIENT)
     mapitems/map_io.cpp
     mapitems/sound.cpp
     mapitems/sound.h
+    # bestclient
+    multimapping/multimapping_protocol.h
+    multimapping/multimapping_session.cpp
+    multimapping/multimapping_session.h
+    # bestclient
     popups.cpp
     prompt.cpp
     prompt.h
@@ -3442,6 +3448,10 @@ if(CLIENT)
     src/generated/client_data7.h
     # tidy-alphabetical-end
   )
+  # bestclient
+  set_source_files_properties(src/game/editor/multimapping/multimapping_session.cpp PROPERTIES
+    COMPILE_DEFINITIONS CONF_MULTIMAPPING_LEGACY_NAMES)
+  # bestclient
   set(CLIENT_SRC ${ENGINE_CLIENT} ${PLATFORM_CLIENT} ${GAME_CLIENT} ${GAME_EDITOR} ${GAME_MAP} ${GAME_GENERATED_CLIENT})
 
   set(DEPS_CLIENT ${DEPS} ${GLEW_DEP})

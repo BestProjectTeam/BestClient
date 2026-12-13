@@ -9,6 +9,7 @@
 #include "str.h"
 #include "windows.h"
 
+#include <algorithm> // bestclient
 #include <chrono>
 #include <iterator> // std::size
 #include <string_view>
@@ -25,6 +26,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h> // bestclient
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 
@@ -1402,10 +1404,53 @@ int net_tcp_connect(NETSOCKET sock, const NETADDR *a)
 int net_tcp_connect_non_blocking(NETSOCKET sock, NETADDR bindaddr)
 {
 	net_set_non_blocking(sock);
-	int res = net_tcp_connect(sock, &bindaddr);
-	net_set_blocking(sock);
-	return res;
+	return net_tcp_connect(sock, &bindaddr); // bestclient
 }
+
+// bestclient
+int net_tcp_set_nodelay(NETSOCKET sock)
+{
+	int flag = 1;
+	int result = -1;
+	if(sock->ipv4sock >= 0)
+		result = setsockopt(sock->ipv4sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
+	if(sock->ipv6sock >= 0)
+		result = setsockopt(sock->ipv6sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag));
+	return result;
+}
+
+int net_tcp_connect_poll(NETSOCKET sock)
+{
+	fd_set writefds;
+	FD_ZERO(&writefds);
+	int maxfd = -1;
+	if(sock->ipv4sock >= 0)
+	{
+		FD_SET(sock->ipv4sock, &writefds);
+		maxfd = sock->ipv4sock;
+	}
+	if(sock->ipv6sock >= 0)
+	{
+		FD_SET(sock->ipv6sock, &writefds);
+		maxfd = std::max(maxfd, sock->ipv6sock);
+	}
+	if(maxfd < 0)
+		return -1;
+
+	struct timeval tv = {};
+	int SelectResult = select(maxfd + 1, nullptr, &writefds, nullptr, &tv);
+	if(SelectResult <= 0)
+		return SelectResult;
+
+	int SockError = 0;
+	socklen_t Len = sizeof(SockError);
+	if(sock->ipv4sock >= 0 && FD_ISSET(sock->ipv4sock, &writefds) && getsockopt(sock->ipv4sock, SOL_SOCKET, SO_ERROR, (char *)&SockError, &Len) == 0)
+		return SockError == 0 ? 1 : -1;
+	if(sock->ipv6sock >= 0 && FD_ISSET(sock->ipv6sock, &writefds) && getsockopt(sock->ipv6sock, SOL_SOCKET, SO_ERROR, (char *)&SockError, &Len) == 0)
+		return SockError == 0 ? 1 : -1;
+	return -1;
+}
+// bestclient
 
 // bestclient
 int net_tcp_connect_timeout(NETSOCKET sock, const NETADDR *addr, int TimeoutMs)

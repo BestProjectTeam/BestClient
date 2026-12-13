@@ -29,6 +29,7 @@ public:
 	virtual bool OnInput(const IInput::CEvent &Event);
 
 	virtual void OnUpdate();
+	virtual void OnRender(CUIRect) {} // bestclient
 
 	/**
 	 * Initialize all registered subcomponents.

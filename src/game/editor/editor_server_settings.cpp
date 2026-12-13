@@ -80,6 +80,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 	{
 		Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::DELETE, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand));
 
+		m_MultiMappingSession.NotifySettingDel(Context.m_CommandSelectedIndex); // bestclient
 		Map()->m_vSettings.erase(Map()->m_vSettings.begin() + Context.m_CommandSelectedIndex);
 		if(Context.m_CommandSelectedIndex >= (int)Map()->m_vSettings.size())
 			Context.m_CommandSelectedIndex = Map()->m_vSettings.size() - 1;
@@ -100,6 +101,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 	{
 		Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::MOVE_DOWN, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex));
 
+		m_MultiMappingSession.NotifySettingMove(Context.m_CommandSelectedIndex, 1); // bestclient
 		std::swap(Map()->m_vSettings[Context.m_CommandSelectedIndex], Map()->m_vSettings[Context.m_CommandSelectedIndex + 1]);
 		Context.m_CommandSelectedIndex++;
 		Map()->OnModify();
@@ -115,6 +117,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 	{
 		Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::MOVE_UP, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex));
 
+		m_MultiMappingSession.NotifySettingMove(Context.m_CommandSelectedIndex, -1); // bestclient
 		std::swap(Map()->m_vSettings[Context.m_CommandSelectedIndex], Map()->m_vSettings[Context.m_CommandSelectedIndex - 1]);
 		Context.m_CommandSelectedIndex--;
 		Map()->OnModify();
@@ -170,6 +173,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 			if(Found)
 			{
 				Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::DELETE, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand));
+				m_MultiMappingSession.NotifySettingDel(Context.m_CommandSelectedIndex); // bestclient
 				Map()->m_vSettings.erase(Map()->m_vSettings.begin() + Context.m_CommandSelectedIndex);
 				Context.m_CommandSelectedIndex = i > Context.m_CommandSelectedIndex ? i - 1 : i;
 			}
@@ -178,6 +182,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 				const char *pStr = Context.m_CommandInput.GetString();
 				Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::EDIT, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr));
 				str_copy(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr);
+				m_MultiMappingSession.NotifySettingEdit(Context.m_CommandSelectedIndex, pStr); // bestclient
 			}
 		}
 		else
@@ -187,6 +192,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 				const char *pStr = Context.m_CommandInput.GetString();
 				Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::EDIT, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr));
 				str_copy(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr);
+				m_MultiMappingSession.NotifySettingEdit(Context.m_CommandSelectedIndex, pStr); // bestclient
 			}
 			else
 			{ // If not, then editing the current selected line will result in the deletion of the colliding line, and the editing of the selected line
@@ -198,11 +204,13 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 				Map()->m_ServerSettingsHistory.BeginBulk();
 				// Delete the colliding command
 				Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::DELETE, &Context.m_CommandSelectedIndex, CollidingCommandIndex, Map()->m_vSettings[CollidingCommandIndex].m_aCommand));
+				m_MultiMappingSession.NotifySettingDel(CollidingCommandIndex); // bestclient
 				Map()->m_vSettings.erase(Map()->m_vSettings.begin() + CollidingCommandIndex);
 				// Edit the selected command
 				Context.m_CommandSelectedIndex = Context.m_CommandSelectedIndex > CollidingCommandIndex ? Context.m_CommandSelectedIndex - 1 : Context.m_CommandSelectedIndex;
 				Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::EDIT, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr));
 				str_copy(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr);
+				m_MultiMappingSession.NotifySettingEdit(Context.m_CommandSelectedIndex, pStr); // bestclient
 
 				Map()->m_ServerSettingsHistory.EndBulk(aBuf);
 			}
@@ -230,12 +238,14 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 			const char *pStr = Context.m_CommandInput.GetString();
 			Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::EDIT, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr));
 			str_copy(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand, pStr);
+			m_MultiMappingSession.NotifySettingEdit(Context.m_CommandSelectedIndex, pStr); // bestclient
 		}
 		else if(CanAdd)
 		{
 			Map()->m_vSettings.emplace_back(Context.m_CommandInput.GetString());
 			Context.m_CommandSelectedIndex = Map()->m_vSettings.size() - 1;
 			Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::ADD, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand));
+			m_MultiMappingSession.NotifySettingAdd(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand); // bestclient
 		}
 
 		Map()->OnModify();

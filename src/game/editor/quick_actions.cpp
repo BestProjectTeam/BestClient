@@ -51,6 +51,7 @@ void CEditor::AddGroup()
 	Map()->NewGroup();
 	Map()->m_SelectedGroup = Map()->m_vpGroups.size() - 1;
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionGroup>(Map(), Map()->m_SelectedGroup, false));
+	m_MultiMappingSession.NotifyAddGroup(); // bestclient
 }
 
 void CEditor::AddSoundLayer()
@@ -61,6 +62,7 @@ void CEditor::AddSoundLayer()
 	Map()->SelectLayer(LayerIndex);
 	Map()->m_vpGroups[Map()->m_SelectedGroup]->m_Collapse = false;
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_SOUNDS, pSoundLayer->m_aName); // bestclient
 }
 
 void CEditor::AddTileLayer()
@@ -71,6 +73,7 @@ void CEditor::AddTileLayer()
 	Map()->SelectLayer(LayerIndex);
 	Map()->m_vpGroups[Map()->m_SelectedGroup]->m_Collapse = false;
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pTileLayer->m_aName); // bestclient
 }
 
 void CEditor::AddQuadsLayer()
@@ -81,6 +84,7 @@ void CEditor::AddQuadsLayer()
 	Map()->SelectLayer(LayerIndex);
 	Map()->m_vpGroups[Map()->m_SelectedGroup]->m_Collapse = false;
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_QUADS, pQuadLayer->m_aName); // bestclient
 }
 
 void CEditor::AddSwitchLayer()
@@ -92,6 +96,7 @@ void CEditor::AddSwitchLayer()
 	Map()->SelectLayer(LayerIndex);
 	m_pBrush->Clear();
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pSwitchLayer->m_aName, 4); // bestclient
 }
 
 void CEditor::AddFrontLayer()
@@ -103,6 +108,7 @@ void CEditor::AddFrontLayer()
 	Map()->SelectLayer(LayerIndex);
 	m_pBrush->Clear();
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pFrontLayer->m_aName, 1); // bestclient
 }
 
 void CEditor::AddTuneLayer()
@@ -114,6 +120,7 @@ void CEditor::AddTuneLayer()
 	Map()->SelectLayer(LayerIndex);
 	m_pBrush->Clear();
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pTuneLayer->m_aName, 5); // bestclient
 }
 
 void CEditor::AddSpeedupLayer()
@@ -125,6 +132,7 @@ void CEditor::AddSpeedupLayer()
 	Map()->SelectLayer(LayerIndex);
 	m_pBrush->Clear();
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pSpeedupLayer->m_aName, 3); // bestclient
 }
 
 void CEditor::AddTeleLayer()
@@ -136,6 +144,7 @@ void CEditor::AddTeleLayer()
 	Map()->SelectLayer(LayerIndex);
 	m_pBrush->Clear();
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), Map()->m_SelectedGroup, LayerIndex));
+	m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, LayerIndex, LAYERTYPE_TILES, pTeleLayer->m_aName, 2); // bestclient
 }
 
 bool CEditor::IsNonGameTileLayerSelected() const
@@ -204,6 +213,12 @@ void CEditor::DeleteSelectedLayer()
 	if(Map()->m_pGameLayer == pCurrentLayer)
 		return;
 
+	// bestclient
+	int DelGroup = Map()->m_SelectedGroup;
+	int DelLayer = Map()->m_vSelectedLayers[0];
+	m_MultiMappingSession.NotifyDelLayer(DelGroup, DelLayer);
+	// bestclient
+
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionDeleteLayer>(Map(), Map()->m_SelectedGroup, Map()->m_vSelectedLayers[0]));
 
 	if(pCurrentLayer == Map()->m_pFrontLayer)
@@ -237,6 +252,7 @@ void CEditor::TestMapLocally()
 	{
 		if(net_addr_is_local(&Client()->ServerAddress()))
 		{
+			m_MultiMappingSession.m_LocalTestingActive = true; // bestclient
 			OnClose();
 			g_Config.m_ClEditor = 0;
 			char aMapChange[IO_MAX_PATH_LENGTH + 64];
@@ -258,6 +274,7 @@ void CEditor::TestMapLocally()
 		str_format(aMapChange, sizeof(aMapChange), "change_map %s", aFilenameNoExt);
 		if(pGameClient->m_LocalServer.RunServer({"sv_register 0", aMapChange}))
 		{
+			m_MultiMappingSession.m_LocalTestingActive = true; // bestclient
 			OnClose();
 			g_Config.m_ClEditor = 0;
 			pGameClient->m_LocalServer.Connect();

@@ -186,6 +186,7 @@ void CEditor::TileArtCheckColors()
 	else
 	{
 		Map()->AddTileArt(std::move(m_TileArtImageInfo), m_aTileArtFilename, false);
+		m_MultiMappingSession.StartMapTransfer(); // bestclient
 		OnDialogClose();
 	}
 }

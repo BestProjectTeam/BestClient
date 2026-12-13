@@ -301,6 +301,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupQuadArt(void *pContext, CUIRect View
 		else
 		{
 			pEditor->Map()->AddQuadArt(std::move(pEditor->m_QuadArtImageInfo), pEditor->m_QuadArtParameters, false);
+			pEditor->m_MultiMappingSession.StartMapTransfer(); // bestclient
 			pEditor->OnDialogClose();
 		}
 		return CUi::POPUP_CLOSE_CURRENT;

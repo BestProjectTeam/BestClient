@@ -151,6 +151,10 @@ void CLayerSounds::BrushPlace(CLayer *pBrush, vec2 WorldPos)
 
 		m_vSources.push_back(NewSource);
 		vAddedSources.push_back(NewSource);
+		// bestclient
+		int SourceIdx = (int)m_vSources.size() - 1;
+		Editor()->m_MultiMappingSession.NotifyAddSoundSource(Map()->m_SelectedGroup, Map()->m_vSelectedLayers[0], SourceIdx);
+		// bestclient
 	}
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionSoundPlace>(Map(), Map()->m_SelectedGroup, Map()->m_vSelectedLayers[0], vAddedSources));
 	Map()->OnModify();
@@ -179,6 +183,10 @@ CUi::EPopupMenuFunctionResult CLayerSounds::RenderProperties(CUIRect *pToolBox)
 			m_Sound = NewVal % Map()->m_vpSounds.size();
 		else
 			m_Sound = -1;
+		// bestclient
+		if(State == EEditState::END || State == EEditState::ONE_GO)
+			Editor()->m_MultiMappingSession.NotifySetSound(Map()->m_SelectedGroup, Map()->m_vSelectedLayers[0], m_Sound);
+		// bestclient
 	}
 
 	Map()->m_LayerSoundsPropTracker.End(Prop, State);

@@ -88,6 +88,34 @@ bool CEditor::IsVanillaImage(const char *pImage)
 bool CEditor::CallbackOpenMap(const char *pFilename, int StorageType, void *pUser)
 {
 	CEditor *pEditor = (CEditor *)pUser;
+	// bestclient
+	auto &MultiMapping = pEditor->m_MultiMappingSession;
+
+	if(MultiMapping.m_State >= CMultiMappingSession::STATE_CONNECTING)
+	{
+		if(!MultiMapping.m_IsCreator)
+		{
+			// Joiner can't load maps вЂ” show warning with Disconnect option
+			if(pEditor->m_Dialog == DIALOG_FILE)
+				pEditor->OnDialogClose();
+			pEditor->m_PopupEventType = POPEVENT_MULTIMAPPING_NOT_OWNER;
+			pEditor->m_PopupEventActivated = true;
+			return true;
+		}
+
+		// Owner: loading a different map ends the shared session вЂ” warn and
+		// let the user confirm before disconnecting, instead of silently
+		// replacing the partner's map underneath them.
+		if(pEditor->m_Dialog == DIALOG_FILE)
+			pEditor->OnDialogClose();
+		str_copy(pEditor->m_aFilenamePendingLoad, pFilename);
+		pEditor->m_PendingLoadStorageType = StorageType;
+		pEditor->m_PopupEventType = POPEVENT_MULTIMAPPING_LOAD;
+		pEditor->m_PopupEventActivated = true;
+		return true;
+	}
+
+	// bestclient
 	if(pEditor->Load(pFilename, StorageType))
 	{
 		pEditor->Map()->m_ValidSaveFilename = StorageType == IStorage::TYPE_SAVE && pEditor->m_FileBrowser.IsValidSaveFilename();
@@ -343,6 +371,11 @@ void CEditor::DoAudioPreview(CUIRect View, const void *pPlayPauseButtonId, const
 
 void CEditor::DoMapTabs(CUIRect MapTabs)
 {
+	// bestclient
+	if(m_MultiMappingSession.m_Socket != nullptr)
+		return;
+	// bestclient
+
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollbarThickness = 6.0f;
 	ScrollParams.m_ScrollbarMargin = 2.0f;
@@ -606,6 +639,7 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		if(DoButton_FontIcon(&s_UndoButton, FontIcon::UNDO, Map()->m_EditorHistory.CanUndo() - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Z] Undo the last action.", IGraphics::CORNER_L))
 		{
 			Map()->m_EditorHistory.Undo();
+			m_MultiMappingSession.NotifyFullSync(); // bestclient
 		}
 
 		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
@@ -613,6 +647,7 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		if(DoButton_FontIcon(&s_RedoButton, FontIcon::REDO, Map()->m_EditorHistory.CanRedo() - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Y] Redo the last action.", IGraphics::CORNER_R))
 		{
 			Map()->m_EditorHistory.Redo();
+			m_MultiMappingSession.NotifyFullSync(); // bestclient
 		}
 
 		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
@@ -821,6 +856,52 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 				m_BrushDrawDestructive = !m_BrushDrawDestructive;
 			ToolbarBottom.VSplitLeft(5.0f, &Button, &ToolbarBottom);
 		}
+
+		// bestclient
+		// MultiMapping partner activity status
+		if(m_MultiMappingSession.m_State == CMultiMappingSession::STATE_LIVE || m_MultiMappingSession.m_RemoteDisconnected)
+		{
+			const char *pStatus = nullptr;
+			using namespace MultiMappingProtocol;
+			if(m_MultiMappingSession.m_RemoteDisconnected)
+			{
+				pStatus = "Alone in room...";
+			}
+			else
+			{
+				// show the first connected peer that isn't just mapping
+				for(int Slot = 0; Slot < MAX_MULTIMAPPING_PLAYERS; Slot++)
+				{
+					if(Slot == m_MultiMappingSession.m_LocalSlot)
+						continue;
+					const CMultiMappingSession::SPeer &Peer = m_MultiMappingSession.m_aPeers[Slot];
+					if(!Peer.m_Connected || Peer.m_Activity == ACTIVITY_MAPPING)
+						continue;
+					switch(Peer.m_Activity)
+					{
+					case ACTIVITY_DIALOG: pStatus = "Selecting file..."; break;
+					case ACTIVITY_ENVELOPES: pStatus = "Editing envelopes..."; break;
+					case ACTIVITY_SETTINGS: pStatus = "Server settings..."; break;
+					case ACTIVITY_TESTING: pStatus = "Local testing..."; break;
+					case ACTIVITY_AWAY: pStatus = "Left editor..."; break;
+					case ACTIVITY_PICKER: pStatus = "Selecting tileset..."; break;
+					default: break;
+					}
+					break;
+				}
+			}
+			if(pStatus)
+			{
+				ToolbarBottom.VSplitLeft(130.0f, &Button, &ToolbarBottom);
+				if(m_MultiMappingSession.m_RemoteDisconnected)
+					TextRender()->TextColor(1.0f, 0.3f, 0.3f, 1.0f);
+				else
+					TextRender()->TextColor(0.2f, 0.8f, 1.0f, 1.0f);
+				Ui()->DoLabel(&Button, pStatus, 10.0f, TEXTALIGN_ML);
+				TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+			}
+		}
+		// bestclient
 	}
 }
 
@@ -2995,12 +3076,27 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		{
 			State.m_PreviousOperation = ELayerOperation::NONE;
 			Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionEditGroupProp>(Map(), Map()->m_SelectedGroup, EGroupProp::ORDER, State.m_InitialGroupIndex, Map()->m_SelectedGroup));
+			m_MultiMappingSession.NotifyGroupProp(State.m_InitialGroupIndex, (int)EGroupProp::ORDER, Map()->m_SelectedGroup); // bestclient
 		}
 		else if(State.m_PreviousOperation == ELayerOperation::LAYER_DRAG)
 		{
 			if(State.m_InitialGroupIndex != Map()->m_SelectedGroup)
 			{
 				Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionEditLayersGroupAndOrder>(Map(), State.m_InitialGroupIndex, State.m_vInitialLayerIndices, Map()->m_SelectedGroup, Map()->m_vSelectedLayers));
+				// bestclient
+				// RecordAction doesn't call Redo(), so mirror its MultiMapping sync here:
+				// delete from the old group (descending) then re-add into the new
+				// group (ascending) so the receiver's indices stay valid each step.
+				for(int i = (int)State.m_vInitialLayerIndices.size() - 1; i >= 0; --i)
+					m_MultiMappingSession.NotifyDelLayer(State.m_InitialGroupIndex, State.m_vInitialLayerIndices[i]);
+				auto &vNewLayers = Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers;
+				for(int NewLayerIndex : Map()->m_vSelectedLayers)
+				{
+					auto &pLayer = vNewLayers[NewLayerIndex];
+					m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, NewLayerIndex, pLayer->m_Type, pLayer->m_aName, GetLayerSubType(pLayer));
+					m_MultiMappingSession.SyncLayerContents(Map()->m_SelectedGroup, NewLayerIndex);
+				}
+				// bestclient
 			}
 			else
 			{
@@ -3012,6 +3108,10 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				{
 					int LayerIndex = vLayerIndices[k];
 					vpActions.push_back(std::make_shared<CEditorActionEditLayerProp>(Map(), Map()->m_SelectedGroup, LayerIndex, ELayerProp::ORDER, State.m_vInitialLayerIndices[k], LayerIndex));
+					// bestclient
+					// RecordAction doesn't call Redo(), so mirror its MultiMapping sync here.
+					m_MultiMappingSession.NotifyLayerProp(Map()->m_SelectedGroup, State.m_vInitialLayerIndices[k], (int)ELayerProp::ORDER, LayerIndex);
+					// bestclient
 				}
 				Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionBulk>(Map(), vpActions, nullptr, true));
 			}
@@ -3108,6 +3208,21 @@ void CEditor::AddLoadedImage(CImageInfo &&Image, const char *pName, const char *
 	str_copy(pImg->m_aName, pName);
 	pImg->m_Automapper.Load(pImg->m_aName);
 	Map()->m_vpImages.push_back(pImg);
+	// bestclient
+	if(m_MultiMappingSession.IsLive())
+	{
+		if(pImg->m_External)
+		{
+			m_MultiMappingSession.NotifyAddImage(pImg->m_aName, true, nullptr, 0);
+		}
+		else
+		{
+			CByteBufferWriter PngWriter;
+			if(CImageLoader::SavePng(PngWriter, *pImg))
+				m_MultiMappingSession.NotifyAddImage(pImg->m_aName, false, PngWriter.Data(), (int)PngWriter.Size());
+		}
+	}
+	// bestclient
 	Map()->SortImages();
 	Map()->SelectImage(pImg);
 }
@@ -3192,6 +3307,7 @@ bool CEditor::AddSound(const char *pFilename, int StorageType, void *pUser)
 	pSound->m_pData = pData;
 	str_copy(pSound->m_aName, aBuf);
 	pEditor->Map()->m_vpSounds.push_back(pSound);
+	pEditor->m_MultiMappingSession.NotifyAddSound(pSound->m_aName, static_cast<const uint8_t *>(pData), (int)DataSize); // bestclient
 
 	pEditor->Map()->SelectSound(pSound);
 	pEditor->OnDialogClose();
@@ -3616,6 +3732,34 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 		m_QuickActionHistory.Call();
 	}
 
+	// bestclient
+	View.VSplitRight(10.0f, &View, nullptr);
+	View.VSplitRight(110.0f, &View, &Button);
+	{
+		// highlight button when session is active
+		static SPopupMenuId s_MultiMappingPopupId;
+		int Checked = m_MultiMappingSession.IsLive() ? 1 : 0;
+		static int s_MultiMappingButton = 0;
+		if(DoButton_Env(&s_MultiMappingButton, "MultiMapping", Checked, &Button, "Collaborate on a map in real-time.", ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), IGraphics::CORNER_ALL))
+		{
+			// Exact content height for the live/waiting layout (see PopupMultiMapping):
+			// 109px of always-present rows/gaps + 12px from its own View.Margin(6.0f)
+			// + one 13px row per roster entry + a 28px block only while a map
+			// transfer is actively showing. This used to be an approximation
+			// (110 + Count*13, capped at 240) that under-shot the real layout by
+			// ~11px even with few players, and didn't budget for the transfer
+			// block at all — with 8 players (and transfers more likely to be
+			// in flight) the roster/status/disconnect button ended up pushed
+			// past the popup's bottom edge.
+			const bool ShowingTransferBar = m_MultiMappingSession.m_MapTransferActive && m_MultiMappingSession.m_MapTransferTotal > 0;
+			const float PopupHeight = m_MultiMappingSession.m_State == CMultiMappingSession::STATE_LIVE || m_MultiMappingSession.m_State == CMultiMappingSession::STATE_WAITING ?
+				121.0f + m_MultiMappingSession.m_ParticipantCount * 13.0f + (ShowingTransferBar ? 28.0f : 0.0f) :
+				(m_MultiMappingSession.m_State == CMultiMappingSession::STATE_CONNECTING ? 112.0f : 142.0f);
+			Ui()->DoPopupMenu(&s_MultiMappingPopupId, Button.x, Button.y - PopupHeight - 2.0f, 240.0f, PopupHeight, this, CMultiMappingSession::PopupMultiMapping);
+		}
+	}
+	// bestclient
+
 	View.VSplitRight(10.0f, pTooltipRect, nullptr);
 }
 
@@ -3725,6 +3869,59 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 		static SPopupMenuId s_PopupMenuSettingsId;
 		Ui()->DoPopupMenu(&s_PopupMenuSettingsId, SettingsButton.x, SettingsButton.y + SettingsButton.h - 1.0f, 280.0f, 148.0f, this, PopupMenuSettings, PopupProperties);
 	}
+
+	// bestclient
+	// MultiMapping status log in menubar вЂ” show most recent entry
+	if(m_MultiMappingSession.m_State >= CMultiMappingSession::STATE_CONNECTING || m_MultiMappingSession.m_LogCount > 0)
+	{
+		if(m_MultiMappingSession.m_LogCount > 0)
+		{
+			CUIRect LogRect;
+			MenuBar.VSplitLeft(200.0f, &LogRect, &MenuBar);
+			const char *pMsg = m_MultiMappingSession.m_aLog[0].m_aText;
+			bool IsError = str_find(pMsg, "lost") != nullptr || str_find(pMsg, "disconnected") != nullptr || str_find(pMsg, "full") != nullptr || str_find(pMsg, "not found") != nullptr;
+			bool IsMap = str_find(pMsg, "Map loaded") != nullptr;
+			bool IsSession = str_find(pMsg, "Session") != nullptr || str_find(pMsg, "reconnected") != nullptr || str_find(pMsg, "created") != nullptr;
+			if(IsError)
+				TextRender()->TextColor(1.0f, 0.3f, 0.3f, 1.0f);
+			else if(IsMap || IsSession)
+				TextRender()->TextColor(0.3f, 1.0f, 0.5f, 1.0f);
+			else
+				TextRender()->TextColor(0.2f, 0.8f, 1.0f, 1.0f);
+			SLabelProperties LogProps;
+			LogProps.m_MaxWidth = LogRect.w;
+			LogProps.m_EllipsisAtEnd = true;
+			Ui()->DoLabel(&LogRect, pMsg, 10.0f, TEXTALIGN_ML, LogProps);
+			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+		}
+	}
+
+	// MultiMapping ping indicator вЂ” always visible while STATE_LIVE
+	if(m_MultiMappingSession.m_State == CMultiMappingSession::STATE_LIVE)
+	{
+		CUIRect PingRect;
+		MenuBar.VSplitLeft(55.0f, &PingRect, &MenuBar);
+		char aPingBuf[32];
+		if(m_MultiMappingSession.m_PingMs >= 0)
+		{
+			str_format(aPingBuf, sizeof(aPingBuf), "%d ms", m_MultiMappingSession.m_PingMs);
+			int Ms = m_MultiMappingSession.m_PingMs;
+			if(Ms < 100)
+				TextRender()->TextColor(0.3f, 1.0f, 0.5f, 1.0f);
+			else if(Ms < 300)
+				TextRender()->TextColor(1.0f, 0.8f, 0.2f, 1.0f);
+			else
+				TextRender()->TextColor(1.0f, 0.3f, 0.3f, 1.0f);
+		}
+		else
+		{
+			str_copy(aPingBuf, "-- ms");
+			TextRender()->TextColor(0.6f, 0.6f, 0.6f, 1.0f);
+		}
+		Ui()->DoLabel(&PingRect, aPingBuf, 10.0f, TEXTALIGN_ML);
+		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+	// bestclient
 
 	CUIRect Info, Help, Close;
 	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
@@ -3839,9 +4036,15 @@ void CEditor::Render()
 		if(Ui()->CheckActiveItem(nullptr))
 		{
 			if(Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && !Input()->ShiftIsPressed())
+			{
 				ActiveHistory().Undo();
+				m_MultiMappingSession.NotifyFullSync(); // bestclient
+			}
 			if((Input()->KeyPress(KEY_Y) && Input()->ModifierIsPressed()) || (Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && Input()->ShiftIsPressed()))
+			{
 				ActiveHistory().Redo();
+				m_MultiMappingSession.NotifyFullSync(); // bestclient
+			}
 		}
 
 		// handle brush save/load hotkeys
@@ -4096,6 +4299,7 @@ void CEditor::Render()
 	m_FileBrowser.Render();
 	m_Prompt.Render();
 	m_FontTyper.Render();
+	m_MultiMappingSession.OnRender(View); // bestclient
 
 	MapView()->UpdateZoom();
 
@@ -4537,14 +4741,23 @@ void CEditor::RenderIngameEntities(const CLayerGroup &Group, const CLayerTiles &
 	}
 }
 
-void CEditor::Reset()
+void CEditor::Reset(bool ResetSessionMap) // bestclient
 {
+	// bestclient
+	if(ResetSessionMap && (m_MultiMappingSession.m_ApplyingRemote || m_MultiMappingSession.m_OwnerLoadingMap))
+	{
+		m_vpMaps[m_SelectedMap] = std::make_unique<CEditorMap>(this);
+		Map()->CreateDefault();
+		UpdateMapDisplayNames();
+	}
+	// bestclient
 	// bestclient
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif
 	// bestclient
-	Ui()->ClosePopupMenus();
+	if(!m_MultiMappingSession.m_ApplyingRemote) // bestclient
+		Ui()->ClosePopupMenus(); // bestclient
 	Ui()->SetActiveItem(nullptr);
 
 	for(CEditorComponent &Component : m_vComponents)
@@ -4573,6 +4786,11 @@ void CEditor::AddDefaultMap()
 
 void CEditor::CloseMap(size_t Index, bool Confirm)
 {
+	// bestclient
+	if(Index == m_SelectedMap && m_MultiMappingSession.m_Socket != nullptr)
+		return;
+	// bestclient
+
 	if(IsSaving(m_vpMaps[Index]->m_aFilename))
 	{
 		return;
@@ -4685,6 +4903,7 @@ void CEditor::Init()
 	m_vComponents.emplace_back(m_Prompt);
 	m_vComponents.emplace_back(m_FontTyper);
 	m_vComponents.emplace_back(m_QuadKnife);
+	m_vComponents.emplace_back(m_MultiMappingSession); // bestclient
 	for(CEditorComponent &Component : m_vComponents)
 		Component.OnInit(this);
 
@@ -4901,8 +5120,19 @@ void CEditor::UpdateMapDisplayNames()
 	}
 }
 
+// bestclient
+void CEditor::OnBackgroundUpdate()
+{
+	m_MultiMappingSession.OnBackgroundUpdate();
+}
+// bestclient
+
 void CEditor::OnUpdate()
 {
+	// bestclient
+	m_MultiMappingSession.m_LocalTestingActive = false;
+	m_MouseWorldNoParaPos = MapView()->MouseWorldNoParaPos();
+	// bestclient
 	CUIElementBase::Init(Ui()); // update static pointer because game and editor use separate UI
 
 	// bestclient
@@ -5063,6 +5293,14 @@ void CEditor::LoadIngameMap()
 {
 	CGameClient *pGameClient = (CGameClient *)Kernel()->RequestInterface<IGameClient>();
 
+	// bestclient
+	if(m_MultiMappingSession.m_Socket != nullptr)
+	{
+		CallbackOpenMap(pGameClient->Map()->Path(), IStorage::TYPE_ALL, this);
+		return;
+	}
+	// bestclient
+
 	if(Load(pGameClient->Map()->Path(), IStorage::TYPE_SAVE))
 	{
 		Map()->m_ValidSaveFilename = !str_startswith(pGameClient->Map()->Path(), "downloadedmaps/");
@@ -5094,6 +5332,8 @@ bool CEditor::Save(const char *pFilename)
 bool CEditor::HandleMapDrop(const char *pFilename, int StorageType)
 {
 	OnDialogClose();
+	if(m_MultiMappingSession.m_State >= CMultiMappingSession::STATE_CONNECTING) // bestclient
+		return CallbackOpenMap(pFilename, StorageType, this); // bestclient
 	return Load(pFilename, StorageType);
 }
 
@@ -5104,13 +5344,20 @@ bool CEditor::Load(const char *pFilename, int StorageType)
 		log_error("editor/load", "%s", pErrorMessage);
 	};
 
-	Reset();
+	Reset(false); // bestclient
 	std::unique_ptr<CEditorMap> pNewMap = std::make_unique<CEditorMap>(this);
 	const bool Result = pNewMap->Load(pFilename, StorageType, std::move(ErrorHandler));
 	if(Result)
 	{
-		m_vpMaps.push_back(std::move(pNewMap));
-		m_SelectedMap = m_vpMaps.size() - 1;
+		// bestclient
+		if(m_MultiMappingSession.m_ApplyingRemote)
+			m_vpMaps[m_SelectedMap] = std::move(pNewMap);
+		else
+		{
+			m_vpMaps.push_back(std::move(pNewMap));
+			m_SelectedMap = m_vpMaps.size() - 1;
+		}
+		// bestclient
 		m_MapTabsRevealSelected = true;
 		UpdateMapDisplayNames();
 

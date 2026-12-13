@@ -388,6 +388,11 @@ int net_tcp_connect(NETSOCKET sock, const NETADDR *addr);
 int net_tcp_connect_non_blocking(NETSOCKET sock, NETADDR bindaddr);
 
 // bestclient
+int net_tcp_connect_poll(NETSOCKET sock);
+int net_tcp_set_nodelay(NETSOCKET sock);
+// bestclient
+
+// bestclient
 /**
  * Connects a TCP socket with a timeout.
  *
