@@ -41,8 +41,8 @@ namespace
 	constexpr int MAX_SOURCE_SIDE = 4096;
 	constexpr int MAX_SOURCE_PIXELS = 4096 * 1024;
 	constexpr int MIN_FRAME_MS = 34;
-	constexpr char SETTINGS_PATH[] = "animated_skins/placements.json";
-	constexpr char TEMP_SETTINGS_PATH[] = "animated_skins/placements.tmp";
+	constexpr char SETTINGS_PATH[] = "BestClient/animated_skins/placements.json";
+	constexpr char TEMP_SETTINGS_PATH[] = "BestClient/animated_skins/placements.tmp";
 
 	bool ValidFilename(const char *pName)
 	{
@@ -423,6 +423,7 @@ void CAnimatedSkin::Init(IGraphics *pGraphics, IStorage *pStorage)
 {
 	m_pGraphics = pGraphics;
 	m_pStorage = pStorage;
+	m_pStorage->CreateFolder("BestClient", IStorage::TYPE_SAVE);
 	LoadPlacements();
 }
 

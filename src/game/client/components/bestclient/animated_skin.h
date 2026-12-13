@@ -49,7 +49,7 @@ public:
 	};
 
 	static constexpr int MAX_OUTLINE_WIDTH = 8;
-	static constexpr char MEDIA_DIR[] = "animated_skins";
+	static constexpr char MEDIA_DIR[] = "BestClient/animated_skins";
 
 private:
 	enum class EWorkerState
