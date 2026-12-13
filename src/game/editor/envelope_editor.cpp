@@ -345,6 +345,8 @@ void CEnvelopeEditor::Render(CUIRect View)
 			m_NameInput.SetBuffer(pEnvelope->m_aName, sizeof(pEnvelope->m_aName));
 			if(Editor()->DoEditBox(&m_NameInput, &Button, 10.0f, IGraphics::CORNER_ALL, "The name of the selected envelope."))
 			{
+				if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+					Editor()->m_MultiMappingSession.m_EnvDirty = true; // bestclient
 				Map()->OnModify();
 			}
 		}

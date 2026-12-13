@@ -2083,7 +2083,6 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		else if(pEditor->m_PopupEventType == POPEVENT_PLACE_BORDER_TILES)
 		{
 			pEditor->Map()->PlaceBorderTiles();
-			pEditor->m_MultiMappingSession.NotifyFullSync(); // bestclient
 		}
 		else if(pEditor->m_PopupEventType == POPEVENT_TILE_ART_BIG_IMAGE)
 		{

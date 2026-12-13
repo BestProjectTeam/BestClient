@@ -539,17 +539,7 @@ void CLayerPropTracker::OnEnd(ELayerProp Prop, int Value)
 	if(Prop == ELayerProp::GROUP)
 	{
 		Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionEditLayersGroupAndOrder>(Map(), m_OriginalGroupIndex, std::vector<int>{m_OriginalLayerIndex}, m_CurrentGroupIndex, std::vector<int>{m_CurrentLayerIndex}));
-		// bestclient
-		// GROUP move sync: RecordAction doesn't call Redo, so sync here
-		if(m_CurrentGroupIndex >= 0 && m_CurrentGroupIndex < (int)Map()->m_vpGroups.size() &&
-			m_CurrentLayerIndex >= 0 && m_CurrentLayerIndex < (int)Map()->m_vpGroups[m_CurrentGroupIndex]->m_vpLayers.size())
-		{
-			auto pLayer = Map()->m_vpGroups[m_CurrentGroupIndex]->m_vpLayers[m_CurrentLayerIndex];
-			Editor()->m_MultiMappingSession.NotifyDelLayer(m_OriginalGroupIndex, m_OriginalLayerIndex);
-			Editor()->m_MultiMappingSession.NotifyAddLayer(m_CurrentGroupIndex, m_CurrentLayerIndex, pLayer->m_Type, pLayer->m_aName, GetLayerSubType(pLayer));
-			Editor()->m_MultiMappingSession.SyncLayerContents(m_CurrentGroupIndex, m_CurrentLayerIndex);
-		}
-		// bestclient
+		Editor()->m_MultiMappingSession.NotifyLayersMove(m_OriginalGroupIndex, {m_OriginalLayerIndex}, m_CurrentGroupIndex, {m_CurrentLayerIndex}); // bestclient
 	}
 	else
 	{
@@ -558,7 +548,7 @@ void CLayerPropTracker::OnEnd(ELayerProp Prop, int Value)
 		if(Prop == ELayerProp::HQ)
 			Editor()->m_MultiMappingSession.NotifyLayerFlags(m_CurrentGroupIndex, m_CurrentLayerIndex, m_pObject->m_Flags);
 		else if(Prop == ELayerProp::ORDER)
-			Editor()->m_MultiMappingSession.NotifyLayerProp(m_CurrentGroupIndex, m_OriginalValue, (int)ELayerProp::ORDER, Value);
+			Editor()->m_MultiMappingSession.NotifyLayerMove(m_CurrentGroupIndex, m_OriginalValue, Value);
 		// bestclient
 	}
 }
@@ -624,7 +614,7 @@ void CLayerTilesPropTracker::OnEnd(ETilesProp Prop, int Value)
 	else if(Prop == ETilesProp::HEIGHT)
 		Editor()->m_MultiMappingSession.NotifyLayerProp(m_OriginalGroupIndex, m_OriginalLayerIndex, (int)ETilesProp::HEIGHT, Value);
 	else if(Prop == ETilesProp::SHIFT)
-		Editor()->m_MultiMappingSession.NotifyFullSync();
+		Editor()->m_MultiMappingSession.NotifyShift(m_OriginalGroupIndex, m_OriginalLayerIndex, Value, Map()->m_ShiftBy);
 	else if(Prop == ETilesProp::IMAGE)
 		Editor()->m_MultiMappingSession.NotifySetImage(m_OriginalGroupIndex, m_OriginalLayerIndex, m_pObject->m_Image);
 	else if(Prop == ETilesProp::COLOR || Prop == ETilesProp::COLOR_ENV || Prop == ETilesProp::COLOR_ENV_OFFSET || Prop == ETilesProp::AUTOMAPPER || Prop == ETilesProp::SEED || Prop == ETilesProp::LIVE_GAMETILES)
@@ -676,6 +666,8 @@ void CLayerTilesCommonPropTracker::OnEnd(ETilesCommonProp Prop, int Value)
 	for(auto &pLayer : m_vpLayers)
 	{
 		int LayerIndex = m_vLayerIndices[j++];
+		if(Prop == ETilesCommonProp::SHIFT) // bestclient
+			Editor()->m_MultiMappingSession.NotifyShift(m_OriginalGroupIndex, LayerIndex, Value, Map()->m_ShiftBy); // bestclient
 		auto pAction = std::make_shared<CEditorActionEditLayerTilesProp>(Map(), m_OriginalGroupIndex, LayerIndex, s_PropMap[Prop], m_OriginalValue, Value);
 		pAction->SetSavedLayers(m_SavedLayers[pLayer]);
 		vpActions.push_back(pAction);

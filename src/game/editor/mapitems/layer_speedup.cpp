@@ -169,26 +169,14 @@ void CLayerSpeedup::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditSpeedup(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pSpeedupTile[TgtIndex].m_Force,
-						m_pSpeedupTile[TgtIndex].m_MaxSpeed,
-						m_pSpeedupTile[TgtIndex].m_Angle);
-			}
-			// bestclient
 		}
 	FlagModified(sx, sy, pSpeedupLayer->m_Width, pSpeedupLayer->m_Height);
 }
 
 void CLayerSpeedup::RecordStateChange(int x, int y, SSpeedupTileStateChange::SData Previous, SSpeedupTileStateChange::SData Current)
 {
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSpeedupTileStateChange{true, Previous, Current};
 	else
@@ -354,20 +342,6 @@ void CLayerSpeedup::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditSpeedup(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pSpeedupTile[TgtIndex].m_Force,
-						m_pSpeedupTile[TgtIndex].m_MaxSpeed,
-						m_pSpeedupTile[TgtIndex].m_Angle);
-			}
-			// bestclient
 		}
 	}
 	FlagModified(sx, sy, w, h);

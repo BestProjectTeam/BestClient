@@ -171,28 +171,14 @@ void CLayerSwitch::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditSwitch(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pTiles[TgtIndex].m_Flags,
-						m_pSwitchTile[TgtIndex].m_Number,
-						m_pSwitchTile[TgtIndex].m_Type,
-						m_pSwitchTile[TgtIndex].m_Flags,
-						m_pSwitchTile[TgtIndex].m_Delay);
-			}
-			// bestclient
 		}
 	FlagModified(sx, sy, pSwitchLayer->m_Width, pSwitchLayer->m_Height);
 }
 
 void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData Previous, SSwitchTileStateChange::SData Current)
 {
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSwitchTileStateChange{true, Previous, Current};
 	else
@@ -342,22 +328,6 @@ void CLayerSwitch::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditSwitch(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pTiles[TgtIndex].m_Flags,
-						m_pSwitchTile[TgtIndex].m_Number,
-						m_pSwitchTile[TgtIndex].m_Type,
-						m_pSwitchTile[TgtIndex].m_Flags,
-						m_pSwitchTile[TgtIndex].m_Delay);
-			}
-			// bestclient
 		}
 	}
 	FlagModified(sx, sy, w, h);

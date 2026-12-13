@@ -160,25 +160,14 @@ void CLayerTune::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditTune(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pTuneTile[TgtIndex].m_Number,
-						m_pTuneTile[TgtIndex].m_Type);
-			}
-			// bestclient
 		}
 	FlagModified(sx, sy, pTuneLayer->m_Width, pTuneLayer->m_Height);
 }
 
 void CLayerTune::RecordStateChange(int x, int y, STuneTileStateChange::SData Previous, STuneTileStateChange::SData Current)
 {
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = STuneTileStateChange{true, Previous, Current};
 	else
@@ -303,19 +292,6 @@ void CLayerTune::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 				m_pTiles[TgtIndex].m_Index};
 
 			RecordStateChange(fx, fy, Previous, Current);
-
-			// bestclient
-			if(Editor()->m_MultiMappingSession.IsLive())
-			{
-				int GroupIdx = -1, LayerIdx = -1;
-				Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-				if(GroupIdx >= 0)
-					Editor()->m_MultiMappingSession.NotifyTileEditTune(GroupIdx, LayerIdx, fx, fy,
-						m_pTiles[TgtIndex].m_Index,
-						m_pTuneTile[TgtIndex].m_Number,
-						m_pTuneTile[TgtIndex].m_Type);
-			}
-			// bestclient
 		}
 	}
 

@@ -639,7 +639,6 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		if(DoButton_FontIcon(&s_UndoButton, FontIcon::UNDO, Map()->m_EditorHistory.CanUndo() - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Z] Undo the last action.", IGraphics::CORNER_L))
 		{
 			Map()->m_EditorHistory.Undo();
-			m_MultiMappingSession.NotifyFullSync(); // bestclient
 		}
 
 		ToolbarTop.VSplitLeft(25.0f, &Button, &ToolbarTop);
@@ -647,7 +646,6 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		if(DoButton_FontIcon(&s_RedoButton, FontIcon::REDO, Map()->m_EditorHistory.CanRedo() - 1, &Button, BUTTONFLAG_LEFT, "[Ctrl+Y] Redo the last action.", IGraphics::CORNER_R))
 		{
 			Map()->m_EditorHistory.Redo();
-			m_MultiMappingSession.NotifyFullSync(); // bestclient
 		}
 
 		ToolbarTop.VSplitLeft(5.0f, nullptr, &ToolbarTop);
@@ -3080,23 +3078,10 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 		}
 		else if(State.m_PreviousOperation == ELayerOperation::LAYER_DRAG)
 		{
-			if(State.m_InitialGroupIndex != Map()->m_SelectedGroup)
+			if(State.m_InitialGroupIndex != Map()->m_SelectedGroup || m_MultiMappingSession.IsLive()) // bestclient
 			{
 				Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionEditLayersGroupAndOrder>(Map(), State.m_InitialGroupIndex, State.m_vInitialLayerIndices, Map()->m_SelectedGroup, Map()->m_vSelectedLayers));
-				// bestclient
-				// RecordAction doesn't call Redo(), so mirror its MultiMapping sync here:
-				// delete from the old group (descending) then re-add into the new
-				// group (ascending) so the receiver's indices stay valid each step.
-				for(int i = (int)State.m_vInitialLayerIndices.size() - 1; i >= 0; --i)
-					m_MultiMappingSession.NotifyDelLayer(State.m_InitialGroupIndex, State.m_vInitialLayerIndices[i]);
-				auto &vNewLayers = Map()->m_vpGroups[Map()->m_SelectedGroup]->m_vpLayers;
-				for(int NewLayerIndex : Map()->m_vSelectedLayers)
-				{
-					auto &pLayer = vNewLayers[NewLayerIndex];
-					m_MultiMappingSession.NotifyAddLayer(Map()->m_SelectedGroup, NewLayerIndex, pLayer->m_Type, pLayer->m_aName, GetLayerSubType(pLayer));
-					m_MultiMappingSession.SyncLayerContents(Map()->m_SelectedGroup, NewLayerIndex);
-				}
-				// bestclient
+				m_MultiMappingSession.NotifyLayersMove(State.m_InitialGroupIndex, State.m_vInitialLayerIndices, Map()->m_SelectedGroup, Map()->m_vSelectedLayers); // bestclient
 			}
 			else
 			{
@@ -3108,10 +3093,6 @@ void CEditor::RenderLayers(CUIRect LayersBox)
 				{
 					int LayerIndex = vLayerIndices[k];
 					vpActions.push_back(std::make_shared<CEditorActionEditLayerProp>(Map(), Map()->m_SelectedGroup, LayerIndex, ELayerProp::ORDER, State.m_vInitialLayerIndices[k], LayerIndex));
-					// bestclient
-					// RecordAction doesn't call Redo(), so mirror its MultiMapping sync here.
-					m_MultiMappingSession.NotifyLayerProp(Map()->m_SelectedGroup, State.m_vInitialLayerIndices[k], (int)ELayerProp::ORDER, LayerIndex);
-					// bestclient
 				}
 				Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionBulk>(Map(), vpActions, nullptr, true));
 			}
@@ -4038,12 +4019,10 @@ void CEditor::Render()
 			if(Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && !Input()->ShiftIsPressed())
 			{
 				ActiveHistory().Undo();
-				m_MultiMappingSession.NotifyFullSync(); // bestclient
 			}
 			if((Input()->KeyPress(KEY_Y) && Input()->ModifierIsPressed()) || (Input()->KeyPress(KEY_Z) && Input()->ModifierIsPressed() && Input()->ShiftIsPressed()))
 			{
 				ActiveHistory().Redo();
-				m_MultiMappingSession.NotifyFullSync(); // bestclient
 			}
 		}
 
@@ -5123,6 +5102,8 @@ void CEditor::UpdateMapDisplayNames()
 // bestclient
 void CEditor::OnBackgroundUpdate()
 {
+	if(!g_Config.m_ClEditor && m_MultiMappingSession.IsLive())
+		HandleWriterFinishJobs();
 	m_MultiMappingSession.OnBackgroundUpdate();
 }
 // bestclient
@@ -5170,6 +5151,11 @@ void CEditor::OnUpdate()
 
 void CEditor::OnInput(const IInput::CEvent &Event)
 {
+	if(m_MultiMappingSession.WaitingForMap()) // bestclient
+	{
+		Ui()->OnInput(Event);
+		return;
+	} // bestclient
 	// bestclient
 	if(m_Dialog == DIALOG_MAP_ASSET_CATALOG)
 	{
@@ -5227,7 +5213,18 @@ void CEditor::OnRender()
 	if(m_Dialog != DIALOG_MAP_ASSET_CATALOG) // bestclient
 		Ui()->DoBackButton();
 
-	Render();
+	if(m_MultiMappingSession.WaitingForMap()) // bestclient
+	{
+		Ui()->MapScreen();
+		Graphics()->Clear(0.0f, 0.0f, 0.0f);
+		Ui()->DoLabel(Ui()->Screen(), "Receiving map... (Esc to disconnect)", 12.0f, TEXTALIGN_MC);
+		Ui()->RenderPopupMenus();
+		RenderMousePointer();
+		if(Input()->KeyPress(KEY_ESCAPE))
+			m_MultiMappingSession.Disconnect();
+	}
+	else // bestclient
+		Render();
 
 	MapView()->ResetMouseDeltaWorld();
 

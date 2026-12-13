@@ -11,6 +11,7 @@
 #include <game/editor/mapitems/layer_quads.h>
 #include <game/editor/mapitems/layer_sounds.h>
 #include <game/editor/mapitems/image.h>
+#include <game/editor/mapitems/envelope.h>
 #include <game/editor/mapitems/sound.h>
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
@@ -95,6 +96,7 @@ void CMultiMappingSession::SanitizeMapName(const char *pIn, char *pOut, int OutS
 
 void CMultiMappingSession::OnReset()
 {
+	InvalidateLayerCache();
 	if(!m_ApplyingRemote && !m_OwnerLoadingMap)
 	{
 		if(m_State == STATE_LIVE && m_IsCreator)
@@ -128,81 +130,6 @@ void CMultiMappingSession::OnUpdate()
 		return;
 	}
 
-	// Apply pending MAP_NEW (deferred to avoid calling Reset mid-network-processing)
-	if(m_PendingMapNew)
-	{
-		m_PendingMapNew = false;
-		m_ApplyingRemote = true;
-		Editor()->Reset();
-		m_ApplyingRemote = false;
-	}
-
-	// Deferred map transfer: wait for the save job to finish AND for any transfer
-	// already being fed into the send queue to drain — starting a second one
-	// would overwrite m_vMapSendBuf mid-flight, so the receiver would get the
-	// tail of a different map than the size its MAP_START announced.
-	if(m_PendingMapTransfer && !m_MapSendActive && Editor()->m_WriterFinishJobs.empty())
-	{
-		m_PendingMapTransfer = false;
-		static const char *s_pTmpPath = "multimapping_transfer_tmp.map";
-		IOHANDLE File = Editor()->Storage()->OpenFile(s_pTmpPath, IOFLAG_READ, IStorage::TYPE_SAVE);
-		if(File)
-		{
-			std::vector<uint8_t> vData;
-			uint8_t aBuf[32768];
-			int Read;
-			while((Read = io_read(File, aBuf, sizeof(aBuf))) > 0)
-				vData.insert(vData.end(), aBuf, aBuf + Read);
-			io_close(File);
-			Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
-
-			if(!vData.empty())
-			{
-				const char *pFilename = Editor()->Map()->m_aFilename;
-				const char *pBaseName = pFilename[0] ? pFilename : "untitled.map";
-				for(const char *p = pBaseName; *p; p++)
-					if(*p == '/' || *p == '\\')
-						pBaseName = p + 1;
-				dbg_msg("multimapping", "MapTransfer: sending '%s' (%d bytes) target=%d", pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
-				SendMapStart(pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
-				// Hand the payload to the paced feeder in OnBackgroundUpdate
-				// instead of pushing every chunk into the send queue right here:
-				// a map larger than the 4MB queue limit used to overflow it and
-				// kill the session on the spot, and even a smaller one dumped at
-				// once buried heartbeats and got us dropped by the relay.
-				m_vMapSendBuf = std::move(vData);
-				m_MapSendOffset = 0;
-				m_MapSendActive = true;
-			}
-		}
-	}
-
-	// Envelope sync: detect changes and send map transfer when mouse released
-	if(m_State == STATE_LIVE && !m_ApplyingRemote)
-	{
-		int CurEnvUndoSize = (int)Editor()->Map()->m_EnvelopeEditorHistory.m_vpUndoActions.size();
-		if(CurEnvUndoSize != m_LastEnvUndoSize)
-		{
-			m_LastEnvUndoSize = CurEnvUndoSize;
-			m_EnvDirty = true;
-		}
-		if(m_EnvDirty && !Editor()->Input()->KeyIsPressed(KEY_MOUSE_1))
-		{
-			m_EnvDirty = false;
-			TriggerEnvelopeResync();
-		}
-	}
-
-	// Late-join map push (authority only): send queued new joiners their
-	// initial full map, one at a time, once any in-flight save/transfer is done.
-	if(m_State == STATE_LIVE && !m_ApplyingRemote && m_IsCreator && !m_PendingMapTransfer && !m_MapSendActive &&
-		!m_vPendingLateJoinTargets.empty() && Editor()->m_WriterFinishJobs.empty())
-	{
-		uint8_t TargetSlot = m_vPendingLateJoinTargets.front();
-		m_vPendingLateJoinTargets.erase(m_vPendingLateJoinTargets.begin());
-		StartMapTransfer(TargetSlot);
-	}
-
 	int64_t Now = time_get();
 	int64_t Freq = time_freq();
 
@@ -215,8 +142,11 @@ void CMultiMappingSession::OnUpdate()
 	}
 
 	// Flush batched tile edits
-	if(m_State == STATE_LIVE)
-		FlushTileEdits();
+	if(IsLive())
+	{
+		FlushEdits();
+		FeedEdits();
+	}
 
 	// Drain outbound TCP buffer non-blocking
 	DrainSendBuf();
@@ -229,10 +159,6 @@ static const ColorRGBA s_aMultiMappingSlotColors[MultiMappingProtocol::MAX_MULTI
 	ColorRGBA(1.00f, 0.55f, 0.10f, 0.85f), // 1: orange
 	ColorRGBA(1.00f, 0.25f, 0.75f, 0.85f), // 2: pink
 	ColorRGBA(0.35f, 0.90f, 0.25f, 0.85f), // 3: green
-	ColorRGBA(1.00f, 0.90f, 0.15f, 0.85f), // 4: yellow
-	ColorRGBA(0.65f, 0.35f, 1.00f, 0.85f), // 5: purple
-	ColorRGBA(1.00f, 0.25f, 0.25f, 0.85f), // 6: red
-	ColorRGBA(0.90f, 0.90f, 0.90f, 0.85f), // 7: white
 };
 
 void CMultiMappingSession::OnRender(CUIRect View)
@@ -304,6 +230,7 @@ void CMultiMappingSession::Connect(const char *pRoomCode, bool Create)
 {
 	Disconnect();
 	m_IsCreator = Create;
+	m_MapReady = Create;
 	m_ParticipantCount = 0;
 	m_aErrorMsg[0] = '\0';
 	m_vRecvBuf.clear();
@@ -366,8 +293,8 @@ void CMultiMappingSession::Disconnect()
 	m_ParticipantCount = 0;
 	m_RecvBufLen = 0;
 	m_vRecvBuf.clear();
-	m_vPendingTileEdits.clear();
-	m_DirtyLayers.clear();
+	m_TileBatches.clear();
+	m_vQuadBatch.clear();
 	m_vPendingLateJoinTargets.clear();
 	m_PendingMapTransferTarget = 0xFF;
 }
@@ -401,31 +328,118 @@ void CMultiMappingSession::CloseSocket()
 	m_vSendBuf.clear();
 	m_SendBufOffset = 0;
 	m_SendBufFrameEnd = 0;
-	m_vPendingSyncRequests.clear();
-	m_vPendingSyncResponses.clear();
+	m_Revision = m_LastRemoteRevision = 0;
+	m_PendingEdits.clear();
+	m_PendingBytes = m_SentEdits = m_StructuralEdits = 0;
+	m_RecvOffset = 0;
+	m_MapReady = m_Replaying = m_ResendMap = false;
+	m_vEnvelopes.clear();
+	m_vEnvelopeOrder.clear();
+	m_MapTransferActive = m_PendingMapTransfer = false;
+	m_EnvDirty = m_LocalTestingActive = false;
+	m_LastPingSentTime = m_LastPingTime = 0;
+	m_PingMs = -1;
+	m_TileBatches.clear();
+	m_vQuadBatch.clear();
+	m_vPendingLateJoinTargets.clear();
+	std::vector<uint8_t>().swap(m_vMapTransferBuf);
+	InvalidateLayerCache();
 	m_MapSendActive = false;
 	m_MapSendOffset = 0;
 	m_vMapSendBuf.clear();
 	m_vMapSendBuf.shrink_to_fit();
 }
 
+void CMultiMappingSession::Fail(const char *pReason)
+{
+	str_copy(m_aErrorMsg, pReason);
+	PushLog(m_aErrorMsg);
+	m_State = STATE_ERROR;
+	CloseSocket();
+}
+
 void CMultiMappingSession::SendFrame(const std::vector<uint8_t> &vPayload)
 {
-	if(m_Socket == nullptr)
-		return;
-	if((int)(m_vSendBuf.size() - m_SendBufOffset) + (int)(m_vSendBufPrio.size() - m_SendBufPrioOffset) > 4 * 1024 * 1024)
+	const uint8_t Type = vPayload[4];
+	if(Type >= PACKET_QUAD_ADD && Type <= PACKET_QUAD_POINT_PROP && !(Type == PACKET_QUAD_PROP && vPayload[18] == (int)EQuadProp::ORDER))
 	{
-		str_copy(m_aErrorMsg, "Send buffer overflow");
-		m_State = STATE_ERROR;
-		CloseSocket();
+		if(!IsLive() || m_ApplyingRemote)
+			return;
+		if(!m_TileBatches.empty() || m_vQuadBatch.size() + vPayload.size() + 2 > 16384 ||
+			(!m_vQuadBatch.empty() && m_vQuadBatch[12] != Type))
+			FlushEdits();
+		if(m_vQuadBatch.empty())
+			WriteHeader(m_vQuadBatch, PACKET_QUAD_BATCH);
+		WriteU16(m_vQuadBatch, (uint16_t)vPayload.size());
+		WriteBytes(m_vQuadBatch, vPayload.data(), (int)vPayload.size());
 		return;
 	}
+	FlushEdits();
+	QueueFrame(vPayload);
+}
+
+void CMultiMappingSession::QueueFrame(const std::vector<uint8_t> &vPayload)
+{
+	const uint8_t Type = vPayload[4];
+	if(!m_Socket)
+		return;
+	if(IsEdit(Type))
+	{
+		if(!IsLive() || m_ApplyingRemote)
+			return;
+		if(vPayload.size() > 32 * 1024 * 1024 || m_PendingBytes + vPayload.size() > 64 * 1024 * 1024 || m_PendingEdits.size() >= 65536)
+			return Fail("Unacknowledged edit limit reached");
+		m_PendingEdits.push_back({m_Revision, vPayload});
+		m_PendingBytes += vPayload.size();
+		m_StructuralEdits += ChangesIndices(vPayload.data());
+		return;
+	}
+	if(vPayload.size() > 32 * 1024 * 1024 || m_vSendBuf.size() - m_SendBufOffset + vPayload.size() + 4 > 64 * 1024 * 1024)
+		return Fail("Send buffer overflow");
 	uint32_t Size = (uint32_t)vPayload.size();
 	m_vSendBuf.push_back((Size >> 24) & 0xFF);
 	m_vSendBuf.push_back((Size >> 16) & 0xFF);
 	m_vSendBuf.push_back((Size >> 8) & 0xFF);
 	m_vSendBuf.push_back(Size & 0xFF);
 	m_vSendBuf.insert(m_vSendBuf.end(), vPayload.begin(), vPayload.end());
+}
+
+void CMultiMappingSession::FeedEdits()
+{
+	while(m_SentEdits < m_PendingEdits.size() && m_vSendBuf.size() - m_SendBufOffset < 512 * 1024)
+	{
+		const auto &vData = m_PendingEdits[m_SentEdits++].m_vPayload;
+		WriteU32(m_vSendBuf, (uint32_t)vData.size() + 8);
+		WriteBytes(m_vSendBuf, vData.data(), (int)vData.size());
+		WriteU64(m_vSendBuf, m_Revision);
+	}
+}
+
+void CMultiMappingSession::ReceiveEdit(const uint8_t *pData, int Size, bool Structural)
+{
+	m_LastRemoteRevision = m_Revision;
+	if(m_PendingEdits.empty() || (!Structural && !m_StructuralEdits))
+		return HandleMessage(pData, Size);
+	std::vector<uint8_t> vRemote(pData, pData + Size);
+	if(Structural)
+		m_SentEdits = 0;
+	for(auto It = m_PendingEdits.begin(); It != m_PendingEdits.end() && !vRemote.empty();)
+	{
+		auto &vLocal = It->m_vPayload;
+		const size_t OldSize = vLocal.size();
+		const bool LocalStructure = ChangesIndices(vLocal.data());
+		RebaseEdits(vLocal, vRemote);
+		m_PendingBytes -= OldSize - vLocal.size();
+		if(vLocal.empty())
+		{
+			m_StructuralEdits -= LocalStructure;
+			It = m_PendingEdits.erase(It);
+		}
+		else
+			++It;
+	}
+	if(!vRemote.empty())
+		HandleMessage(vRemote.data(), (int)vRemote.size());
 }
 
 void CMultiMappingSession::SendFramePrio(const std::vector<uint8_t> &vPayload)
@@ -437,7 +451,7 @@ void CMultiMappingSession::SendFramePrio(const std::vector<uint8_t> &vPayload)
 	// They're superseded by the next one anyway: once a backlog builds, drop
 	// the new sample rather than queueing it (ping/pong/heartbeat frames are
 	// tiny and rare enough that this cap never affects them in practice).
-	if((int)(m_vSendBufPrio.size() - m_SendBufPrioOffset) > 64 * 1024)
+	if(vPayload[4] == PACKET_CURSOR && m_vSendBufPrio.size() > (size_t)m_SendBufPrioOffset + 1024)
 		return;
 	uint32_t Size = (uint32_t)vPayload.size();
 	m_vSendBufPrio.push_back((Size >> 24) & 0xFF);
@@ -453,9 +467,12 @@ void CMultiMappingSession::SendFramePrio(const std::vector<uint8_t> &vPayload)
 // written (or the connection died — check m_Socket).
 bool CMultiMappingSession::DrainQueue(std::vector<uint8_t> &vBuf, int &Offset, int &FrameEnd)
 {
-	while(Offset < (int)vBuf.size())
+	const bool FinishFrame = Offset != FrameEnd && !m_vSendBufPrio.empty() && &vBuf == &m_vSendBuf;
+	const int End = FinishFrame ? FrameEnd : (int)vBuf.size();
+	const int Limit = minimum(End, Offset + 128 * 1024);
+	while(Offset < Limit)
 	{
-		int Sent = net_tcp_send(m_Socket, vBuf.data() + Offset, (int)vBuf.size() - Offset);
+		int Sent = net_tcp_send(m_Socket, vBuf.data() + Offset, Limit - Offset);
 		if(Sent > 0)
 		{
 			Offset += Sent;
@@ -483,6 +500,12 @@ bool CMultiMappingSession::DrainQueue(std::vector<uint8_t> &vBuf, int &Offset, i
 		Offset = 0;
 		FrameEnd = 0;
 		return true;
+	}
+	if(Offset >= 256 * 1024 && Offset >= (int)vBuf.size() / 2)
+	{
+		vBuf.erase(vBuf.begin(), vBuf.begin() + Offset);
+		FrameEnd -= Offset;
+		Offset = 0;
 	}
 	return Offset == FrameEnd;
 }
@@ -555,75 +578,19 @@ void CMultiMappingSession::SendCursor(float WorldX, float WorldY)
 	SendFramePrio(vPacket);
 }
 
-void CMultiMappingSession::SendTileEdit(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Flags)
+void CMultiMappingSession::FlushEdits()
 {
-	if(m_Socket == nullptr)
-		return;
-	std::vector<uint8_t> vPacket;
-	WriteHeader(vPacket, PACKET_TILE_EDIT);
-	WriteS32(vPacket, GroupIdx);
-	WriteS32(vPacket, LayerIdx);
-	WriteS32(vPacket, TileX);
-	WriteS32(vPacket, TileY);
-	WriteU8(vPacket, Index);
-	WriteU8(vPacket, Flags);
-	// ExtraType=0: plain tile, no extra bytes
-	WriteU8(vPacket, 0);
-	SendFrame(vPacket);
-}
-
-void CMultiMappingSession::SendTileEditExtra(const STileEditEntry &Entry)
-{
-	if(m_Socket == nullptr)
-		return;
-	std::vector<uint8_t> vPacket;
-	WriteHeader(vPacket, PACKET_TILE_EDIT);
-	WriteS32(vPacket, Entry.m_GroupIdx);
-	WriteS32(vPacket, Entry.m_LayerIdx);
-	WriteS32(vPacket, Entry.m_TileX);
-	WriteS32(vPacket, Entry.m_TileY);
-	WriteU8(vPacket, Entry.m_Index);
-	WriteU8(vPacket, Entry.m_Flags);
-	WriteU8(vPacket, Entry.m_ExtraType);
-	if(Entry.m_ExtraType == 1) // tele
+	auto Batches = std::move(m_TileBatches);
+	for(const auto &Entry : Batches)
 	{
-		WriteU8(vPacket, Entry.m_ExNumber);
-		WriteU8(vPacket, Entry.m_ExType);
+		if(!Entry.second.Data().empty())
+			QueueFrame(Entry.second.Data());
 	}
-	else if(Entry.m_ExtraType == 2) // speedup
+	if(!m_vQuadBatch.empty())
 	{
-		WriteU8(vPacket, Entry.m_ExForce);
-		WriteU8(vPacket, Entry.m_ExMaxSpeed);
-		WriteU8(vPacket, (uint8_t)(Entry.m_ExAngle & 0xFF));
-		WriteU8(vPacket, (uint8_t)((Entry.m_ExAngle >> 8) & 0xFF));
+		QueueFrame(m_vQuadBatch);
+		m_vQuadBatch.clear();
 	}
-	else if(Entry.m_ExtraType == 3) // switch
-	{
-		WriteU8(vPacket, Entry.m_ExNumber);
-		WriteU8(vPacket, Entry.m_ExType);
-		WriteU8(vPacket, Entry.m_ExSwitchFlags);
-		WriteU8(vPacket, Entry.m_ExDelay);
-	}
-	else if(Entry.m_ExtraType == 4) // tune
-	{
-		WriteU8(vPacket, Entry.m_ExNumber);
-		WriteU8(vPacket, Entry.m_ExType);
-	}
-	SendFrame(vPacket);
-}
-
-void CMultiMappingSession::FlushTileEdits()
-{
-	if(m_Socket == nullptr || m_vPendingTileEdits.empty())
-		return;
-	for(const auto &Edit : m_vPendingTileEdits)
-	{
-		if(Edit.m_ExtraType == 0)
-			SendTileEdit(Edit.m_GroupIdx, Edit.m_LayerIdx, Edit.m_TileX, Edit.m_TileY, Edit.m_Index, Edit.m_Flags);
-		else
-			SendTileEditExtra(Edit);
-	}
-	m_vPendingTileEdits.clear();
 }
 
 void CMultiMappingSession::SendGoodbye()
@@ -641,8 +608,9 @@ void CMultiMappingSession::SendPing()
 		return;
 	std::vector<uint8_t> vPacket;
 	WriteHeader(vPacket, PACKET_PING);
-	SendFramePrio(vPacket);
 	m_LastPingSentTime = time_get();
+	WriteU64(vPacket, m_LastPingSentTime);
+	SendFramePrio(vPacket);
 }
 
 void CMultiMappingSession::AppendAuth(std::vector<uint8_t> &vPacket) const
@@ -680,16 +648,22 @@ void CMultiMappingSession::ProcessNetwork()
 	if(m_Socket == nullptr)
 		return;
 
-	// Drain the socket until it's empty instead of taking a single small slice
-	// per frame: one 4KB read per tick capped the inbound rate at a few hundred
-	// KB/s, so a multi-megabyte map transfer or layer resync took tens of
-	// seconds to pull in. Meanwhile the relay kept queueing data we weren't
-	// reading, its per-recipient backlog limit tripped, and it dropped us —
-	// the "connection lost every 1-2 minutes" everyone with a slow link saw.
+	if(m_RecvOffset && m_RecvOffset >= m_RecvBufLen / 2)
+	{
+		m_RecvBufLen -= m_RecvOffset;
+		memmove(m_vRecvBuf.data(), m_vRecvBuf.data() + m_RecvOffset, m_RecvBufLen);
+		m_RecvOffset = 0;
+	}
 	const int ChunkSize = 64 * 1024;
-	const int MaxBytesPerTick = 8 * 1024 * 1024;
+	const int MaxBytesPerTick = 512 * 1024;
 	int TotalRead = 0;
-	while(TotalRead < MaxBytesPerTick)
+	bool NeedMore = m_RecvBufLen - m_RecvOffset < 4;
+	if(!NeedMore)
+	{
+		CPacketReader Prefix(m_vRecvBuf.data() + m_RecvOffset, 4);
+		NeedMore = Prefix.ReadU32() > (uint32_t)(m_RecvBufLen - m_RecvOffset - 4);
+	}
+	while(NeedMore && TotalRead < MaxBytesPerTick)
 	{
 		if((int)m_vRecvBuf.size() < m_RecvBufLen + ChunkSize)
 			m_vRecvBuf.resize(m_RecvBufLen + ChunkSize);
@@ -709,43 +683,38 @@ void CMultiMappingSession::ProcessNetwork()
 			CloseSocket();
 			return;
 		}
-		break; // Bytes < 0: WOULDBLOCK — normal for non-blocking
+		if(!net_would_block())
+			return Fail("Receive failed");
+		break;
 	}
 
-	int Offset = 0;
-	while(Offset + 4 <= m_RecvBufLen)
+	int Offset = m_RecvOffset;
+	const int64_t Deadline = time_get() + time_freq() / 500;
+	while(Offset + 4 <= m_RecvBufLen && (Offset == m_RecvOffset || time_get() < Deadline))
 	{
 		uint32_t MsgLen = (static_cast<uint32_t>(m_vRecvBuf[Offset]) << 24) |
 		                  (static_cast<uint32_t>(m_vRecvBuf[Offset + 1]) << 16) |
 		                  (static_cast<uint32_t>(m_vRecvBuf[Offset + 2]) << 8) |
 		                   static_cast<uint32_t>(m_vRecvBuf[Offset + 3]);
-		if(MsgLen == 0)
-		{
-			m_RecvBufLen = 0;
-			return;
-		}
-		if(MsgLen > 8 * 1024 * 1024)
-		{
-			str_copy(m_aErrorMsg, "Protocol error: oversized packet");
-			m_State = STATE_ERROR;
-			CloseSocket();
-			return;
-		}
+		if(MsgLen < MULTIMAPPING_HEADER_SIZE || MsgLen > 32 * 1024 * 1024 + 15)
+			return Fail("Invalid packet size");
 		if(Offset + 4 + (int)MsgLen > m_RecvBufLen)
 			break; // wait for more data
-		HandleMessage(m_vRecvBuf.data() + Offset + 4, (int)MsgLen);
-		Offset += 4 + (int)MsgLen;
-		if(m_Socket == nullptr)
+		const auto *pMessage = m_vRecvBuf.data() + Offset + 4;
+		if(IsLive() && Editor()->m_ActiveExtraEditor == CEditor::EXTRAEDITOR_ENVELOPES && Editor()->Input()->KeyIsPressed(KEY_MOUSE_1) &&
+			(pMessage[4] == PACKET_MAP_END || (pMessage[4] == PACKET_EVENT && MsgLen >= 21 && pMessage[19] == PACKET_ENVELOPE)))
+		{
+			m_LastServerPacketTime = time_get();
 			break;
+		}
+		HandleMessage(pMessage, (int)MsgLen);
+		Offset += 4 + (int)MsgLen;
+		if(!m_Socket)
+			return;
 	}
-
-	if(Offset > 0 && Offset < m_RecvBufLen)
-	{
-		memmove(m_vRecvBuf.data(), m_vRecvBuf.data() + Offset, m_RecvBufLen - Offset);
-		m_RecvBufLen -= Offset;
-	}
-	else if(Offset >= m_RecvBufLen)
-		m_RecvBufLen = 0;
+	m_RecvOffset = Offset;
+	if(Offset == m_RecvBufLen)
+		m_RecvOffset = m_RecvBufLen = 0;
 
 	// A burst (map transfer, layer resync) can grow the buffer to many MB and it
 	// would otherwise stay that big for the whole session.
@@ -814,9 +783,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	CPacketReader Reader(pData, Size);
 	EPacketType Type;
 	if(!Reader.ValidateHeader(&Type))
-		return;
+		return Fail("Incompatible MultiMapping protocol");
 
 	m_LastServerPacketTime = time_get();
+
+	if(Type >= PACKET_STRUCT_ADD_GROUP && Type <= PACKET_STRUCT_DEL_LAYER)
+		InvalidateLayerCache();
 
 	if(Type >= PACKET_QUAD_ADD && Type <= PACKET_LAYER_FLAGS)
 		m_DbgQuadRecv++;
@@ -849,10 +821,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	{
 		m_ParticipantCount = Reader.ReadU8();
 		uint8_t Live = Reader.ReadU8();
-		if(Live)
+		if(Live && m_State != STATE_LIVE)
 		{
 			m_State = STATE_LIVE;
-			m_LastEnvUndoSize = (int)Editor()->Map()->m_EnvelopeEditorHistory.m_vpUndoActions.size();
 			m_EnvDirty = false;
 		}
 		break;
@@ -877,20 +848,6 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 
 			aSeen[Slot] = true;
 			bool WasConnected = m_aPeers[Slot].m_Connected;
-			if(m_IsCreator && !WasConnected && Connected && Slot != m_LocalSlot)
-			{
-				bool AlreadyQueued = false;
-				for(uint8_t QueuedSlot : m_vPendingLateJoinTargets)
-				{
-					if(QueuedSlot == Slot)
-					{
-						AlreadyQueued = true;
-						break;
-					}
-				}
-				if(!AlreadyQueued)
-					m_vPendingLateJoinTargets.push_back(Slot);
-			}
 			if(Slot != m_LocalSlot && !WasConnected && Connected)
 			{
 				char aMsg[160];
@@ -926,7 +883,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			}
 		}
 		// "Alone in room" only means no OTHER peer is currently connected РІР‚вЂќ
-		// with up to 8 players, one person leaving must not blank the status
+		// with up to 4 players, one person leaving must not blank the status
 		// for everyone else who is still here and mapping fine.
 		bool AnyOtherConnected = false;
 		for(int Slot = 0; Slot < MAX_MULTIMAPPING_PLAYERS; Slot++)
@@ -943,11 +900,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	case PACKET_START:
 	{
 		m_State = STATE_LIVE;
-		m_LastEnvUndoSize = (int)Editor()->Map()->m_EnvelopeEditorHistory.m_vpUndoActions.size();
-		m_EnvDirty = false;
-		PushLog("Session started");
 		if(m_IsCreator)
-			StartMapTransfer();
+			RememberEnvelopes();
+		PushLog("Session started");
 		break;
 	}
 	case PACKET_CURSOR_RELAY:
@@ -964,102 +919,86 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		m_aPeers[Slot].m_HasCursor = (m_aPeers[Slot].m_Activity == ACTIVITY_MAPPING);
 		break;
 	}
-	case PACKET_TILE_RELAY:
+	case PACKET_SNAPSHOT_REQUEST:
 	{
-		int32_t GroupIdx = Reader.ReadS32();
-		int32_t LayerIdx = Reader.ReadS32();
-		int32_t TileX = Reader.ReadS32();
-		int32_t TileY = Reader.ReadS32();
-		uint8_t TileIndex = Reader.ReadU8();
-		uint8_t TileFlags = Reader.ReadU8();
-		uint8_t ExtraType = Reader.HasBytes(1) ? Reader.ReadU8() : 0;
-
-		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx >= 0 && GroupIdx < (int)vGroups.size())
+		const uint8_t Target = Reader.ReadU8();
+		if(Target == 0xff)
+			m_ResendMap = true;
+		else if(Target < MAX_MULTIMAPPING_PLAYERS && std::find(m_vPendingLateJoinTargets.begin(), m_vPendingLateJoinTargets.end(), Target) == m_vPendingLateJoinTargets.end())
+			m_vPendingLateJoinTargets.push_back(Target);
+		break;
+	}
+	case PACKET_EVENT:
+	case PACKET_ACK:
+	{
+		const uint64_t Revision = Reader.ReadU64();
+		if(Revision != m_Revision + 1)
+			return Fail("Edit sequence gap");
+		m_Revision = Revision;
+		if(Type == PACKET_EVENT)
 		{
-			auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-			if(LayerIdx >= 0 && LayerIdx < (int)vLayers.size())
-			{
-				if(vLayers[LayerIdx]->m_Type == LAYERTYPE_TILES)
-				{
-					auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[LayerIdx]);
-					if(TileX >= 0 && TileX < pTiles->m_Width && TileY >= 0 && TileY < pTiles->m_Height)
-					{
-						int TgtIndex = TileY * pTiles->m_Width + TileX;
-						CTile Tile;
-						Tile.m_Index = TileIndex;
-						Tile.m_Flags = TileFlags & 0x0F;
-						Tile.m_Skip = 0;
-						Tile.m_Reserved = 0;
-						m_ApplyingRemote = true;
-						if(ExtraType == 1) // tele
-						{
-							uint8_t Number = Reader.ReadU8();
-							uint8_t TileType = Reader.ReadU8();
-							auto pTele = std::dynamic_pointer_cast<CLayerTele>(pTiles);
-							if(pTele)
-							{
-								pTele->m_pTeleTile[TgtIndex].m_Number = Number;
-								pTele->m_pTeleTile[TgtIndex].m_Type = TileType;
-								pTele->m_pTiles[TgtIndex] = Tile;
-							}
-						}
-						else if(ExtraType == 2) // speedup
-						{
-							uint8_t Force = Reader.ReadU8();
-							uint8_t MaxSpeed = Reader.ReadU8();
-							uint8_t AngleLo = Reader.ReadU8();
-							uint8_t AngleHi = Reader.ReadU8();
-							int16_t Angle = (int16_t)(AngleLo | (AngleHi << 8));
-							auto pSpeedup = std::dynamic_pointer_cast<CLayerSpeedup>(pTiles);
-							if(pSpeedup)
-							{
-								pSpeedup->m_pSpeedupTile[TgtIndex].m_Force = Force;
-								pSpeedup->m_pSpeedupTile[TgtIndex].m_MaxSpeed = MaxSpeed;
-								pSpeedup->m_pSpeedupTile[TgtIndex].m_Angle = Angle;
-								pSpeedup->m_pSpeedupTile[TgtIndex].m_Type = TileIndex;
-								pSpeedup->m_pTiles[TgtIndex] = Tile;
-							}
-						}
-						else if(ExtraType == 3) // switch
-						{
-							uint8_t Number = Reader.ReadU8();
-							uint8_t TileType = Reader.ReadU8();
-							uint8_t SwitchFlags = Reader.ReadU8();
-							uint8_t Delay = Reader.ReadU8();
-							auto pSwitch = std::dynamic_pointer_cast<CLayerSwitch>(pTiles);
-							if(pSwitch)
-							{
-								pSwitch->m_pSwitchTile[TgtIndex].m_Number = Number;
-								pSwitch->m_pSwitchTile[TgtIndex].m_Type = TileType;
-								pSwitch->m_pSwitchTile[TgtIndex].m_Flags = SwitchFlags;
-								pSwitch->m_pSwitchTile[TgtIndex].m_Delay = Delay;
-								pSwitch->m_pTiles[TgtIndex] = Tile;
-							}
-						}
-						else if(ExtraType == 4) // tune
-						{
-							uint8_t Number = Reader.ReadU8();
-							uint8_t TileType = Reader.ReadU8();
-							auto pTune = std::dynamic_pointer_cast<CLayerTune>(pTiles);
-							if(pTune)
-							{
-								pTune->m_pTuneTile[TgtIndex].m_Number = Number;
-								pTune->m_pTuneTile[TgtIndex].m_Type = TileType;
-								pTune->m_pTiles[TgtIndex] = Tile;
-							}
-						}
-						else
-						{
-							pTiles->SetTileIgnoreHistory(TileX, TileY, Tile);
-						}
-						m_ApplyingRemote = false;
-					}
-				}
-			}
+			if(Size < 21 || !IsEdit(pData[19]))
+				return Fail("Invalid room edit");
+			ReceiveEdit(pData + 15, Size - 15, pData[14] != 0);
+		}
+		else
+		{
+			if(!m_SentEdits || m_PendingEdits.empty())
+				return Fail("Unexpected edit acknowledgement");
+			auto Edit = std::move(m_PendingEdits.front());
+			m_PendingEdits.pop_front();
+			--m_SentEdits;
+			m_StructuralEdits -= ChangesIndices(Edit.m_vPayload.data());
+			m_PendingBytes -= Edit.m_vPayload.size();
+			const uint8_t Kind = Edit.m_vPayload[4];
+			const bool Absolute = Kind == PACKET_TILE_EDIT || Kind == PACKET_ENVELOPE || Kind == PACKET_STRUCT_EDIT_SOUND_SOURCE ||
+				Kind == PACKET_STRUCT_RENAME_GROUP || Kind == PACKET_STRUCT_RENAME_LAYER || Kind == PACKET_STRUCT_SET_SOUND ||
+				Kind == PACKET_STRUCT_SET_IMAGE || Kind == PACKET_LAYER_FLAGS || Kind == PACKET_SETTING_EDIT || Kind == PACKET_EDITOR_SETTINGS ||
+				(Kind == PACKET_GROUP_PROP && Edit.m_vPayload[10] != (int)EGroupProp::ORDER) ||
+				(Kind == PACKET_STRUCT_LAYER_PROP && Edit.m_vPayload[14] > (int)ETilesProp::HEIGHT) ||
+				(Kind == PACKET_QUAD_BATCH && Edit.m_vPayload[12] >= PACKET_QUAD_POINTS);
+			if(Edit.m_Revision < m_LastRemoteRevision && Absolute)
+				HandleMessage(Edit.m_vPayload.data(), (int)Edit.m_vPayload.size());
 		}
 		break;
 	}
+	case PACKET_CAUGHT_UP:
+	{
+		if(!m_Replaying || !Reader.HasBytes(8))
+			return Fail("Unexpected snapshot completion");
+		m_Revision = Reader.ReadU64();
+		m_LastRemoteRevision = m_Revision;
+		m_Replaying = false;
+		m_MapReady = true;
+		RememberEnvelopes();
+		for(const auto &Edit : m_PendingEdits)
+		{
+			HandleMessage(Edit.m_vPayload.data(), (int)Edit.m_vPayload.size());
+			if(!m_Socket)
+				return;
+		}
+		break;
+	}
+	case PACKET_QUAD_BATCH:
+	{
+		while(Reader.HasBytes(2))
+		{
+			const int Length = Reader.ReadU16();
+			if(Length < 6 || !Reader.HasBytes(Length))
+				return Fail("Malformed quad batch");
+			const auto *pQuad = pData + Size - Reader.Remaining();
+			if(pQuad[4] < PACKET_QUAD_ADD || pQuad[4] > PACKET_QUAD_POINT_PROP)
+				return Fail("Invalid quad operation");
+			HandleMessage(pQuad, Length);
+			if(!m_Socket)
+				return;
+			Reader.Skip(Length);
+		}
+		break;
+	}
+	case PACKET_TILE_EDIT:
+		ApplyTiles(Reader);
+		break;
 	case PACKET_ERROR:
 	{
 		uint8_t Code = Reader.ReadU8();
@@ -1083,150 +1022,108 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		CloseSocket();
 		break;
 	}
-	case PACKET_SYNC_CHECK:
+	case PACKET_ENVELOPE:
 	{
-		// partner finished a stroke РІР‚вЂќ check if our layer matches their CRC
-		int32_t GroupIdx = Reader.ReadS32();
-		int32_t LayerIdx = Reader.ReadS32();
-		uint32_t TheirCrc = Reader.ReadU32();
-
-		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+		const int Index = Reader.ReadS32();
+		const int Channels = Reader.ReadU8();
+		const bool Synchronized = Reader.ReadU8() != 0;
+		const int Count = Reader.ReadS32();
+		const int NameLength = Reader.ReadU16();
+		auto &vpEnvelopes = Editor()->Map()->m_vpEnvelopes;
+		char aName[32] = {};
+		if(Index < 0 || Index > (int)vpEnvelopes.size() || (Channels != 1 && Channels != 3 && Channels != 4) ||
+			NameLength >= (int)sizeof(aName) || !Reader.ReadBytes((uint8_t *)aName, NameLength) || Count < 0 || (int64_t)Count * 88 != Reader.Remaining())
 			break;
-		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+		if(Index == (int)vpEnvelopes.size())
+			vpEnvelopes.push_back(std::make_shared<CEnvelope>(Channels));
+		auto &Envelope = *vpEnvelopes[Index];
+		if(Envelope.GetChannels() != Channels)
 			break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_TILES)
-			break;
-		auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[LayerIdx]);
-		int Count = pTiles->m_Width * pTiles->m_Height * (int)sizeof(CTile);
-		uint32_t OurCrc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTiles->m_pTiles), Count);
-
-		if(auto pTele = std::dynamic_pointer_cast<CLayerTele>(pTiles))
+		str_copy(Envelope.m_aName, aName);
+		Envelope.m_Synchronized = Synchronized;
+		Envelope.m_vPoints.resize(Count);
+		for(auto &Point : Envelope.m_vPoints)
 		{
-			int ExCount = pTele->m_Width * pTele->m_Height * (int)sizeof(CTeleTile);
-			OurCrc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTele->m_pTeleTile), ExCount, OurCrc);
-		}
-		else if(auto pSpeedup = std::dynamic_pointer_cast<CLayerSpeedup>(pTiles))
-		{
-			int ExCount = pSpeedup->m_Width * pSpeedup->m_Height * (int)sizeof(CSpeedupTile);
-			OurCrc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pSpeedup->m_pSpeedupTile), ExCount, OurCrc);
-		}
-		else if(auto pSwitch = std::dynamic_pointer_cast<CLayerSwitch>(pTiles))
-		{
-			int ExCount = pSwitch->m_Width * pSwitch->m_Height * (int)sizeof(CSwitchTile);
-			OurCrc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pSwitch->m_pSwitchTile), ExCount, OurCrc);
-		}
-		else if(auto pTune = std::dynamic_pointer_cast<CLayerTune>(pTiles))
-		{
-			int ExCount = pTune->m_Width * pTune->m_Height * (int)sizeof(CTuneTile);
-			OurCrc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTune->m_pTuneTile), ExCount, OurCrc);
-		}
-
-		if(OurCrc != TheirCrc)
-		{
-			// defer by 500ms РІР‚вЂќ TILE_RELAY packets for this stroke may still be in flight
-			int64_t RequestAfter = time_get() + time_freq() / 2;
-			bool Found = false;
-			for(auto &Req : m_vPendingSyncRequests)
+			Point.m_Time = CFixedTime(Reader.ReadS32());
+			Point.m_Curvetype = Reader.ReadS32();
+			for(int i = 0; i < CEnvPoint::MAX_CHANNELS; ++i)
 			{
-				if(Req.m_GroupIdx == GroupIdx && Req.m_LayerIdx == LayerIdx)
-				{
-					Req.m_RequestAfter = RequestAfter;
-					Found = true;
-					break;
-				}
+				Point.m_aValues[i] = Reader.ReadS32();
+				Point.m_Bezier.m_aInTangentDeltaX[i] = CFixedTime(Reader.ReadS32());
+				Point.m_Bezier.m_aInTangentDeltaY[i] = Reader.ReadS32();
+				Point.m_Bezier.m_aOutTangentDeltaX[i] = CFixedTime(Reader.ReadS32());
+				Point.m_Bezier.m_aOutTangentDeltaY[i] = Reader.ReadS32();
 			}
-			if(!Found)
-				m_vPendingSyncRequests.push_back({GroupIdx, LayerIdx, RequestAfter});
+		}
+		if(Index == Editor()->Map()->m_SelectedEnvelope)
+			Editor()->Map()->DeselectEnvPoints();
+		Editor()->Map()->m_EnvelopeEditorHistory.Clear();
+		Editor()->Map()->OnModify();
+		if(!m_Replaying)
+		{
+			m_vEnvelopeOrder.resize(vpEnvelopes.size());
+			m_vEnvelopes.resize(vpEnvelopes.size());
+			m_vEnvelopeOrder[Index] = &Envelope;
+			m_vEnvelopes[Index].assign(pData, pData + Size);
 		}
 		break;
 	}
-	case PACKET_SYNC_REQUEST:
+	case PACKET_SHIFT:
 	{
-		// partner detected desync РІР‚вЂќ queue for OnBackgroundUpdate() to avoid large sends in recv path
-		int32_t GroupIdx = Reader.ReadS32();
-		int32_t LayerIdx = Reader.ReadS32();
-		bool Found = false;
-		for(auto &Resp : m_vPendingSyncResponses)
-		{
-			if(Resp.m_GroupIdx == GroupIdx && Resp.m_LayerIdx == LayerIdx)
-			{
-				Found = true;
-				break;
-			}
-		}
-		if(!Found)
-			m_vPendingSyncResponses.push_back({GroupIdx, LayerIdx});
+		const int Group = Reader.ReadS32();
+		const int Layer = Reader.ReadS32();
+		const int Direction = Reader.ReadU8();
+		const int Amount = Reader.ReadS32();
+		auto &vGroups = Editor()->Map()->m_vpGroups;
+		if(Group < 0 || Group >= (int)vGroups.size() || Layer < 0 || Layer >= (int)vGroups[Group]->m_vpLayers.size())
+			break;
+		auto *pLayer = dynamic_cast<CLayerTiles *>(vGroups[Group]->m_vpLayers[Layer].get());
+		if(!pLayer || Direction > 3 || Amount < 1 || Amount > 100000)
+			break;
+		const int OldAmount = Editor()->Map()->m_ShiftBy;
+		Editor()->Map()->m_ShiftBy = Amount;
+		pLayer->Shift((EShiftDirection)Direction);
+		Editor()->Map()->m_ShiftBy = OldAmount;
+		Editor()->Map()->OnModify();
 		break;
 	}
-	case PACKET_SYNC_DATA:
+	case PACKET_LAYER_MOVE:
 	{
-		// one row of full layer dump from partner РІР‚вЂќ apply it
-		int32_t GroupIdx = Reader.ReadS32();
-		int32_t LayerIdx = Reader.ReadS32();
-		int32_t Width    = Reader.ReadS32();
-		int32_t Height   = Reader.ReadS32();
-		int32_t Row      = Reader.ReadS32();
-		// Validate wire-supplied dimensions BEFORE deriving any byte count from
-		// them РІР‚вЂќ Width * sizeof(CTile) would overflow int for a hostile Width.
-		if(Width <= 0 || Width > 10000 || Height <= 0 || Height > 10000 || Row < 0 || Row >= Height)
-			break;
-
-		// ExtraType byte: 0=CTile row, 1=tele, 2=speedup, 3=switch, 4=tune
-		uint8_t ExtraType = Reader.HasBytes(1) ? Reader.ReadU8() : 0;
-
+		const int From = Reader.ReadS32();
+		const int To = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+		if(From < 0 || From >= (int)vGroups.size() || To < 0 || To >= (int)vGroups.size())
 			break;
-		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+		auto &vSource = vGroups[From]->m_vpLayers;
+		auto &vDestination = vGroups[To]->m_vpLayers;
+		const int Count = Reader.Remaining() / 8;
+		if(!Count || Count > (int)vSource.size())
 			break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_TILES)
-			break;
-		auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[LayerIdx]);
-		if(pTiles->m_Width != Width || pTiles->m_Height != Height)
-			break;
-
-		if(ExtraType == 0) // CTile row
+		std::vector<int> vIndices, vTargets;
+		std::vector<std::shared_ptr<CLayer>> vpMoved;
+		const int Base = (int)vDestination.size() - (From == To ? Count : 0);
+		for(int i = 0; i < Count; ++i)
 		{
-			int RowBytes = Width * (int)sizeof(CTile);
-			if(!Reader.HasBytes(RowBytes))
-				break;
-			Reader.ReadBytes(reinterpret_cast<uint8_t *>(pTiles->m_pTiles + Row * Width), RowBytes);
+			const int Layer = Reader.ReadS32();
+			const int Target = Reader.ReadS32();
+			if(Layer < 0 || Layer >= (int)vSource.size() || Target < 0 || Target > Base + i ||
+				(i && (Layer <= vIndices.back() || Target <= vTargets.back())))
+				return;
+			vIndices.push_back(Layer);
+			vTargets.push_back(Target);
+			vpMoved.push_back(vSource[Layer]);
 		}
-		else if(ExtraType == 1) // tele
-		{
-			auto pTele = std::dynamic_pointer_cast<CLayerTele>(pTiles);
-			if(!pTele) break;
-			int RowBytes = Width * (int)sizeof(CTeleTile);
-			if(!Reader.HasBytes(RowBytes)) break;
-			Reader.ReadBytes(reinterpret_cast<uint8_t *>(pTele->m_pTeleTile + Row * Width), RowBytes);
-		}
-		else if(ExtraType == 2) // speedup
-		{
-			auto pSpeedup = std::dynamic_pointer_cast<CLayerSpeedup>(pTiles);
-			if(!pSpeedup) break;
-			int RowBytes = Width * (int)sizeof(CSpeedupTile);
-			if(!Reader.HasBytes(RowBytes)) break;
-			Reader.ReadBytes(reinterpret_cast<uint8_t *>(pSpeedup->m_pSpeedupTile + Row * Width), RowBytes);
-		}
-		else if(ExtraType == 3) // switch
-		{
-			auto pSwitch = std::dynamic_pointer_cast<CLayerSwitch>(pTiles);
-			if(!pSwitch) break;
-			int RowBytes = Width * (int)sizeof(CSwitchTile);
-			if(!Reader.HasBytes(RowBytes)) break;
-			Reader.ReadBytes(reinterpret_cast<uint8_t *>(pSwitch->m_pSwitchTile + Row * Width), RowBytes);
-		}
-		else if(ExtraType == 4) // tune
-		{
-			auto pTune = std::dynamic_pointer_cast<CLayerTune>(pTiles);
-			if(!pTune) break;
-			int RowBytes = Width * (int)sizeof(CTuneTile);
-			if(!Reader.HasBytes(RowBytes)) break;
-			Reader.ReadBytes(reinterpret_cast<uint8_t *>(pTune->m_pTuneTile + Row * Width), RowBytes);
-		}
+		auto pSelected = Editor()->Map()->SelectedLayer(0);
+		for(int i = Count - 1; i >= 0; --i)
+			vSource.erase(vSource.begin() + vIndices[i]);
+		for(int i = 0; i < Count; ++i)
+			vDestination.insert(vDestination.begin() + vTargets[i], vpMoved[i]);
+		InvalidateLayerCache();
+		int Group, Layer;
+		if(pSelected && FindGroupAndLayer(pSelected.get(), Group, Layer))
+			Editor()->Map()->SelectLayer(Layer, Group);
+		Editor()->Map()->m_EditorHistory.Clear();
+		Editor()->Map()->OnModify();
 		break;
 	}
 	case PACKET_STRUCT_ADD_GROUP:
@@ -1238,10 +1135,13 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		Editor()->Map()->NewGroup();
 		int NewIdx = (int)Editor()->Map()->m_vpGroups.size() - 1;
 		if(InsertIdx >= 0 && InsertIdx < NewIdx)
+		{
+			Editor()->Map()->m_EditorHistory.Clear();
 			Editor()->Map()->MoveGroup(NewIdx, InsertIdx);
+		}
 		else if(InsertIdx > NewIdx)
 			PushLog("MultiMapping: group index mismatch (map drifted out of sync)");
-		Editor()->Map()->m_SelectedGroup = InsertIdx >= 0 ? InsertIdx : NewIdx;
+		Editor()->Map()->m_SelectedGroup = InsertIdx >= 0 && InsertIdx <= NewIdx ? InsertIdx : NewIdx;
 		m_ApplyingRemote = false;
 		break;
 	}
@@ -1272,21 +1172,26 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		}
 		// NOTE: do NOT record into the undo history (see DEL_LAYER above) РІР‚вЂќ
 		// a joiner-side undo of a remote delete would echo back to the owner.
+		Editor()->Map()->m_EditorHistory.Clear();
 		Editor()->Map()->DeleteGroup(GroupIdx);
-		Editor()->Map()->m_SelectedGroup = maximum(0, GroupIdx - 1);
+		Editor()->Map()->SelectGameLayer();
 		m_ApplyingRemote = false;
 		break;
 	}
 	case PACKET_STRUCT_ADD_LAYER:
 	{
-		if(!Reader.HasBytes(10))
+		if(!Reader.HasBytes(12))
 			break;
 		int GroupIdx  = Reader.ReadS32();
 		int LayerIdx  = Reader.ReadS32();
 		int LayerType = Reader.ReadU8();
 		int SubType   = Reader.ReadU8();
+		const int NameLen = Reader.ReadU16();
+		char aName[128] = {};
+		if(NameLen >= (int)sizeof(aName) || !Reader.ReadBytes((uint8_t *)aName, NameLen))
+			break;
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size() || (LayerType != LAYERTYPE_TILES && LayerType != LAYERTYPE_QUADS && LayerType != LAYERTYPE_SOUNDS))
 			break;
 		m_ApplyingRemote = true;
 		Editor()->Map()->m_SelectedGroup = GroupIdx;
@@ -1311,8 +1216,13 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		// subsequent index-addressed packet hits the wrong layer on the receiver.
 		{
 			int NewIdx = (int)vGroups[GroupIdx]->m_vpLayers.size() - 1;
+			if(NewIdx >= 0)
+				str_copy(vGroups[GroupIdx]->m_vpLayers[NewIdx]->m_aName, aName);
 			if(LayerIdx >= 0 && LayerIdx < NewIdx)
+			{
+				Editor()->Map()->m_EditorHistory.Clear();
 				vGroups[GroupIdx]->MoveLayer(NewIdx, LayerIdx);
+			}
 		}
 		m_ApplyingRemote = false;
 		break;
@@ -1328,6 +1238,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
 		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+			break;
+		if(vLayers[LayerIdx] == Editor()->Map()->m_pGameLayer)
 			break;
 		m_ApplyingRemote = true;
 		Editor()->Map()->m_SelectedGroup = GroupIdx;
@@ -1348,8 +1260,11 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		// action's Undo()/Redo() would fire NotifyAddLayer/NotifyDelLayer back
 		// to the owner (m_ApplyingRemote is false at undo time), creating a
 		// duplicate layer and then an out-of-bounds delete on the owner РІР‚вЂќ a crash.
+		Editor()->Map()->m_EditorHistory.Clear();
 		vGroups[GroupIdx]->DeleteLayer(LayerIdx);
 		Editor()->Map()->SelectPreviousLayer();
+		if(!Editor()->Map()->SelectedLayer(0))
+			Editor()->Map()->SelectGameLayer();
 		m_ApplyingRemote = false;
 		break;
 	}
@@ -1435,60 +1350,46 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
 		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
 			break;
-		// Handle generic layer props (ORDER, HQ) before the tiles-only path
-		// These props are only sent for non-tiles layers; tiles use ETilesProp values.
 		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_TILES)
-		{
-			if(PropId == (int)ELayerProp::ORDER)
-			{
-				m_ApplyingRemote = true;
-				int NewIdx = Value;
-				if(NewIdx >= 0 && NewIdx < (int)vLayers.size())
-					vGroups[GroupIdx]->MoveLayer(LayerIdx, NewIdx);
-				Editor()->Map()->OnModify();
-				m_ApplyingRemote = false;
-				break;
-			}
-			if(PropId == (int)ELayerProp::HQ)
-			{
-				m_ApplyingRemote = true;
-				vLayers[LayerIdx]->m_Flags = Value;
-				Editor()->Map()->OnModify();
-				m_ApplyingRemote = false;
-				break;
-			}
-			break; // unknown prop for non-tiles layer
-		}
+			break;
 		auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[LayerIdx]);
 		m_ApplyingRemote = true;
 		ETilesProp Prop = static_cast<ETilesProp>(PropId);
 		if(Prop == ETilesProp::WIDTH)
 		{
-			if(Value <= 0 || Value > 10000)
+			if(Value <= 0 || Value > 100000 || (int64_t)Value * pTiles->m_Height > 100000000)
 			{
 				m_ApplyingRemote = false;
 				break;
 			}
-			pTiles->Resize(Value, pTiles->m_Height);
+			if(Value != pTiles->m_Width)
+			{
+				Editor()->Map()->m_EditorHistory.Clear();
+				pTiles->Resize(Value, pTiles->m_Height);
+			}
 		}
 		else if(Prop == ETilesProp::HEIGHT)
 		{
-			if(Value <= 0 || Value > 10000)
+			if(Value <= 0 || Value > 100000 || (int64_t)Value * pTiles->m_Width > 100000000)
 			{
 				m_ApplyingRemote = false;
 				break;
 			}
-			pTiles->Resize(pTiles->m_Width, Value);
+			if(Value != pTiles->m_Height)
+			{
+				Editor()->Map()->m_EditorHistory.Clear();
+				pTiles->Resize(pTiles->m_Width, Value);
+			}
 		}
 		else if(Prop == ETilesProp::COLOR)
 			pTiles->m_Color = UnpackColor(Value);
 		else if(Prop == ETilesProp::AUTOMAPPER)
 		{
 			if(pTiles->m_Image >= 0 && (int)Editor()->Map()->m_vpImages.size() > pTiles->m_Image &&
-				Editor()->Map()->m_vpImages[pTiles->m_Image]->m_AutoMapper.ConfigNamesNum() > 0 && Value >= 0)
-				pTiles->m_AutoMapperConfig = Value % Editor()->Map()->m_vpImages[pTiles->m_Image]->m_AutoMapper.ConfigNamesNum();
+				Editor()->Map()->m_vpImages[pTiles->m_Image]->m_Automapper.ConfigNamesNum() > 0 && Value >= 0)
+				pTiles->m_AutomapperConfig = Value % Editor()->Map()->m_vpImages[pTiles->m_Image]->m_Automapper.ConfigNamesNum();
 			else
-				pTiles->m_AutoMapperConfig = -1;
+				pTiles->m_AutomapperConfig = -1;
 		}
 		else if(Prop == ETilesProp::SEED)
 			pTiles->m_Seed = Value;
@@ -1550,7 +1451,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 					TexFlag = 0;
 				pImg->m_Texture = Editor()->Graphics()->LoadTextureRaw(*pImg, TexFlag, aBuf);
 			}
-			pImg->m_AutoMapper.Load(pImg->m_aName);
+			pImg->m_Automapper.Load(pImg->m_aName);
 			m_ApplyingRemote = true;
 			Editor()->Map()->m_vpImages.push_back(pImg);
 			Editor()->Map()->SortImages();
@@ -1577,7 +1478,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 				if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
 					TexFlag = 0;
 				pImg->m_Texture = Editor()->Graphics()->LoadTextureRaw(*pImg, TexFlag, aName);
-				pImg->m_AutoMapper.Load(pImg->m_aName);
+				pImg->m_Automapper.Load(pImg->m_aName);
 				m_ApplyingRemote = true;
 				Editor()->Map()->m_vpImages.push_back(pImg);
 				Editor()->Map()->SortImages();
@@ -1595,6 +1496,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(ImageIdx < 0 || ImageIdx >= (int)Editor()->Map()->m_vpImages.size())
 			break;
 		m_ApplyingRemote = true;
+		Editor()->Map()->m_EditorHistory.Clear();
+		Editor()->Map()->m_SelectedImage = -1;
 		Editor()->Map()->m_vpImages.erase(Editor()->Map()->m_vpImages.begin() + ImageIdx);
 		Editor()->Map()->ModifyImageIndex([ImageIdx](int *pIndex) {
 			if(*pIndex == ImageIdx) *pIndex = -1;
@@ -1709,6 +1612,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(SoundIdx < 0 || SoundIdx >= (int)Editor()->Map()->m_vpSounds.size())
 			break;
 		m_ApplyingRemote = true;
+		Editor()->Map()->m_EditorHistory.Clear();
+		Editor()->Map()->m_SelectedSound = -1;
 		Editor()->Map()->m_vpSounds.erase(Editor()->Map()->m_vpSounds.begin() + SoundIdx);
 		Editor()->Map()->ModifySoundIndex([SoundIdx](int *pIndex) {
 			if(*pIndex == SoundIdx) *pIndex = -1;
@@ -1741,7 +1646,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(!Reader.HasBytes(12)) break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		Reader.ReadS32(); // SourceIdx hint РІР‚вЂќ not needed, we always append
+		const int SourceIdx = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
 		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
@@ -1750,7 +1655,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		CSoundSource Src = {};
 		if(!ReadSoundSource(Reader, Src)) break;
 		m_ApplyingRemote = true;
-		std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx])->m_vSources.push_back(Src);
+		Editor()->Map()->m_EditorHistory.Clear();
+		auto &vSources = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx])->m_vSources;
+		if(SourceIdx >= 0 && SourceIdx <= (int)vSources.size())
+			vSources.insert(vSources.begin() + SourceIdx, Src);
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
@@ -1769,6 +1677,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		auto pSounds = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx]);
 		if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size()) break;
 		m_ApplyingRemote = true;
+		Editor()->Map()->m_EditorHistory.Clear();
+		Editor()->Map()->m_SelectedSoundSource = -1;
 		pSounds->m_vSources.erase(pSounds->m_vSources.begin() + SourceIdx);
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -1811,7 +1721,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_QUAD_ADD:
 	{
-		if(!Reader.HasBytes(12))
+		if(!Reader.HasBytes(164))
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
@@ -1829,6 +1739,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		int InsertIdx = maximum(0, minimum(QuadIdx, (int)pLayerQuads->m_vQuads.size()));
 		if(InsertIdx != QuadIdx)
 			PushLog("MultiMapping: quad index mismatch (map drifted out of sync)");
+		Editor()->Map()->m_EditorHistory.Clear();
 		pLayerQuads->m_vQuads.insert(pLayerQuads->m_vQuads.begin() + InsertIdx, Quad);
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -1850,6 +1761,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(QuadIdx < 0 || QuadIdx >= (int)pLayerQuads->m_vQuads.size())
 			break;
 		m_ApplyingRemote = true;
+		Editor()->Map()->m_EditorHistory.Clear();
+		Editor()->Map()->DeselectQuads();
+		Editor()->Map()->DeselectQuadPoints();
 		pLayerQuads->m_vQuads.erase(pLayerQuads->m_vQuads.begin() + QuadIdx);
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -1921,6 +1835,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		m_ApplyingRemote = true;
 		if(Prop == (int)EQuadProp::ORDER)
 		{
+			Editor()->Map()->m_EditorHistory.Clear();
 			pLayerQuads->SwapQuads(QuadIdx, Value);
 		}
 		else
@@ -2010,7 +1925,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		EGroupProp Prop = static_cast<EGroupProp>(PropId);
 		if(Prop == EGroupProp::ORDER)
 		{
-			Editor()->Map()->m_SelectedGroup = Editor()->Map()->MoveGroup(GroupIdx, Value);
+			Editor()->Map()->m_EditorHistory.Clear();
+			if(Value >= 0 && Value < (int)vGroups.size())
+				Editor()->Map()->m_SelectedGroup = Editor()->Map()->MoveGroup(GroupIdx, Value);
+			InvalidateLayerCache();
 		}
 		else if(Prop == EGroupProp::POS_X)           pGroup->m_OffsetX = Value;
 		else if(Prop == EGroupProp::POS_Y)      pGroup->m_OffsetY = Value;
@@ -2046,6 +1964,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		auto &vSettings = Editor()->Map()->m_vSettings;
 		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
 		m_ApplyingRemote = true;
+		Editor()->Map()->m_ServerSettingsHistory.Clear();
 		vSettings.erase(vSettings.begin() + CmdIdx);
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -2074,8 +1993,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		int CmdIdx = Reader.ReadS32();
 		int Direction = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
-		int Other = CmdIdx + Direction;
+		if(Direction != -1 && Direction != 1) break;
 		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
+		int Other = CmdIdx + Direction;
 		if(Other < 0 || Other >= (int)vSettings.size()) break;
 		m_ApplyingRemote = true;
 		std::swap(vSettings[CmdIdx], vSettings[Other]);
@@ -2110,7 +2030,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		int Offset = Reader.ReadS32();
 		int DataLen = Reader.ReadU16();
 		if(!Reader.HasBytes(DataLen)) break;
-		if(Offset < 0 || (size_t)Offset + (size_t)DataLen > m_vMapTransferBuf.size()) break;
+		if(Offset != m_MapTransferReceived || (size_t)Offset + (size_t)DataLen > m_vMapTransferBuf.size()) break;
 		Reader.ReadBytes(m_vMapTransferBuf.data() + Offset, DataLen);
 		m_MapTransferReceived = minimum(m_MapTransferReceived + DataLen, m_MapTransferTotal);
 		break;
@@ -2120,37 +2040,29 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(!m_MapTransferActive) break;
 		m_MapTransferActive = false;
 		dbg_msg("multimapping", "MAP_END: received %d / %d bytes", m_MapTransferReceived, m_MapTransferTotal);
-		if(m_MapTransferReceived < m_MapTransferTotal) break;
-
-		// If we have our own local envelope edit that hasn't been sent yet,
-		// applying the incoming transfer now would silently discard it.
-		// Push ours instead so both sides converge on the local edit rather
-		// than on whichever MAP_END happened to arrive first.
-		// m_MapSendActive counts too: our own transfer is still being fed into
-		// the send queue, so loading theirs now would leave us shipping chunks
-		// of a map we no longer have.
-		if(m_EnvDirty || m_PendingMapTransfer || m_MapSendActive)
-		{
-			m_vMapTransferBuf.clear();
-			PushLog("MultiMapping: incoming map skipped, local edit pending");
-			TriggerEnvelopeResync();
-			break;
-		}
+		if(m_MapTransferReceived != m_MapTransferTotal)
+			return Fail("Incomplete map");
 
 		// Save to temp file and load
 		char aTmpPath[512];
 		str_format(aTmpPath, sizeof(aTmpPath), "maps/multimapping_recv_%s", m_aMapTransferName);
 		IOHANDLE File = Editor()->Storage()->OpenFile(aTmpPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
-		if(!File) break;
-		io_write(File, m_vMapTransferBuf.data(), m_vMapTransferBuf.size());
-		io_close(File);
-		m_vMapTransferBuf.clear();
-
+		if(!File)
+			return Fail("Map write failed");
+		const auto Written = io_write(File, m_vMapTransferBuf.data(), (unsigned)m_vMapTransferBuf.size());
+		const int CloseResult = io_close(File);
+		std::vector<uint8_t>().swap(m_vMapTransferBuf);
+		if(Written != (unsigned)m_MapTransferTotal || CloseResult != 0)
+			return Fail("Map write failed");
 		m_ApplyingRemote = true;
-		Editor()->Load(aTmpPath, IStorage::TYPE_SAVE);
+		const bool Loaded = Editor()->Load(aTmpPath, IStorage::TYPE_SAVE);
 		m_ApplyingRemote = false;
+		if(!Loaded)
+			return Fail("Map load failed");
+		InvalidateLayerCache();
+		m_Replaying = true;
+		m_MapReady = false;
 		m_State = STATE_LIVE;
-		m_LastEnvUndoSize = (int)Editor()->Map()->m_EnvelopeEditorHistory.m_vpUndoActions.size();
 		m_EnvDirty = false;
 		{
 			char aBuf[64];
@@ -2158,18 +2070,14 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			PushLog(aBuf);
 		}
 		dbg_msg("multimapping", "MAP_END: loaded '%s'", aTmpPath);
-		// Hub redistribution: with 3+ players only the authority pushes full
-		// map state to everyone. If we (the authority) just received this
-		// transfer, it came from a non-authority peer's local edit РІР‚вЂќ become
-		// the canonical source again and fan it out to everyone else.
-		if(m_IsCreator)
-			StartMapTransfer();
 		break;
 	}
 	case PACKET_MAP_NEW:
 	{
-		if(m_IsCreator) break;
-		m_PendingMapNew = true;
+		m_ApplyingRemote = true;
+		Editor()->Reset();
+		m_ApplyingRemote = false;
+		InvalidateLayerCache();
 		break;
 	}
 	case PACKET_EDITOR_SETTINGS:
@@ -2237,19 +2145,19 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_PING:
 	{
-		// partner sent ping РІР‚вЂќ reply with pong so they can measure RTT
+		if(!Reader.HasBytes(9))
+			break;
 		std::vector<uint8_t> vPong;
 		WriteHeader(vPong, PACKET_PONG);
+		WriteBytes(vPong, pData + MULTIMAPPING_HEADER_SIZE, 9);
 		SendFramePrio(vPong);
 		break;
 	}
 	case PACKET_PONG:
 	{
-		// our ping came back РІР‚вЂќ measure RTT
-		if(m_LastPingSentTime != 0)
+		if(m_LastPingSentTime && Reader.ReadU64() == (uint64_t)m_LastPingSentTime)
 		{
-			int64_t Elapsed = time_get() - m_LastPingSentTime;
-			m_PingMs = (int)(Elapsed * 1000 / time_freq());
+			m_PingMs = (int)((time_get() - m_LastPingSentTime) * 1000 / time_freq());
 			m_LastPingSentTime = 0;
 		}
 		break;
@@ -2261,27 +2169,18 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 
 bool CMultiMappingSession::FindGroupAndLayer(const void *pLayerPtr, int &GroupIdx, int &LayerIdx) const
 {
-	// Check cache first
-	if(m_LayerCacheValid)
+	if(!m_LayerCacheValid)
 	{
-		auto It = m_LayerIndexCache.find(pLayerPtr);
-		if(It != m_LayerIndexCache.end())
+		m_LayerIndexCache.clear();
+		auto &vGroups = Editor()->Map()->m_vpGroups;
+		for(int g = 0; g < (int)vGroups.size(); g++)
 		{
-			GroupIdx = It->second.first;
-			LayerIdx = It->second.second;
-			return true;
+			auto &vLayers = vGroups[g]->m_vpLayers;
+			for(int l = 0; l < (int)vLayers.size(); l++)
+				m_LayerIndexCache[vLayers[l].get()] = {g, l};
 		}
+		m_LayerCacheValid = true;
 	}
-	// Rebuild cache on miss
-	m_LayerIndexCache.clear();
-	auto &vGroups = Editor()->Map()->m_vpGroups;
-	for(int g = 0; g < (int)vGroups.size(); g++)
-	{
-		auto &vLayers = vGroups[g]->m_vpLayers;
-		for(int l = 0; l < (int)vLayers.size(); l++)
-			m_LayerIndexCache[vLayers[l].get()] = {g, l};
-	}
-	m_LayerCacheValid = true;
 	auto It = m_LayerIndexCache.find(pLayerPtr);
 	if(It != m_LayerIndexCache.end())
 	{
@@ -2294,114 +2193,181 @@ bool CMultiMappingSession::FindGroupAndLayer(const void *pLayerPtr, int &GroupId
 	return false;
 }
 
-void CMultiMappingSession::NotifyTileEdit(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Flags)
+static int TileKind(const CLayerTiles *pLayer)
 {
-	if(m_State != STATE_LIVE)
-		return;
-	m_vPendingTileEdits.push_back({GroupIdx, LayerIdx, TileX, TileY, Index, Flags});
-	m_DirtyLayers.emplace(GroupIdx, LayerIdx);
+	return pLayer->m_HasTele ? 1 : pLayer->m_HasSpeedup ? 2 : pLayer->m_HasSwitch ? 3 : pLayer->m_HasTune ? 4 : 0;
 }
 
-void CMultiMappingSession::NotifyTileEditTele(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Number, uint8_t Type)
-{
-	if(m_State != STATE_LIVE)
-		return;
-	STileEditEntry Entry{GroupIdx, LayerIdx, TileX, TileY, Index, 0};
-	Entry.m_ExtraType = 1;
-	Entry.m_ExNumber = Number;
-	Entry.m_ExType = Type;
-	m_vPendingTileEdits.push_back(Entry);
-	m_DirtyLayers.emplace(GroupIdx, LayerIdx);
-}
+static constexpr int s_aTileStride[] = {2, 4, 7, 6, 4};
 
-void CMultiMappingSession::NotifyTileEditSpeedup(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Force, uint8_t MaxSpeed, int16_t Angle)
+void CMultiMappingSession::NotifyTileChange(const CLayerTiles *pLayer, int X, int Y)
 {
-	if(m_State != STATE_LIVE)
+	if(!IsLive() || m_ApplyingRemote || X < 0 || Y < 0 || X >= pLayer->m_Width || Y >= pLayer->m_Height)
 		return;
-	STileEditEntry Entry{GroupIdx, LayerIdx, TileX, TileY, Index, 0};
-	Entry.m_ExtraType = 2;
-	Entry.m_ExForce = Force;
-	Entry.m_ExMaxSpeed = MaxSpeed;
-	Entry.m_ExAngle = Angle;
-	m_vPendingTileEdits.push_back(Entry);
-	m_DirtyLayers.emplace(GroupIdx, LayerIdx);
-}
-
-void CMultiMappingSession::NotifyTileEditSwitch(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Flags, uint8_t Number, uint8_t SwitchType, uint8_t SwitchFlags, uint8_t Delay)
-{
-	if(m_State != STATE_LIVE)
+	int Group, Layer;
+	if(!FindGroupAndLayer(pLayer, Group, Layer))
 		return;
-	STileEditEntry Entry{GroupIdx, LayerIdx, TileX, TileY, Index, Flags};
-	Entry.m_ExtraType = 3;
-	Entry.m_ExNumber = Number;
-	Entry.m_ExType = SwitchType;
-	Entry.m_ExSwitchFlags = SwitchFlags;
-	Entry.m_ExDelay = Delay;
-	m_vPendingTileEdits.push_back(Entry);
-	m_DirtyLayers.emplace(GroupIdx, LayerIdx);
-}
-
-void CMultiMappingSession::NotifyTileEditTune(int GroupIdx, int LayerIdx, int TileX, int TileY, uint8_t Index, uint8_t Number, uint8_t Type)
-{
-	if(m_State != STATE_LIVE)
-		return;
-	STileEditEntry Entry{GroupIdx, LayerIdx, TileX, TileY, Index, 0};
-	Entry.m_ExtraType = 4;
-	Entry.m_ExNumber = Number;
-	Entry.m_ExType = Type;
-	m_vPendingTileEdits.push_back(Entry);
-	m_DirtyLayers.emplace(GroupIdx, LayerIdx);
-}
-
-uint32_t CMultiMappingSession::CalcLayerCRC(const uint8_t *pTiles, int Count, uint32_t InitCrc)
-{
-	// CRC-32 (ISO 3309)
-	static uint32_t s_aTable[256] = {};
-	static bool s_Init = false;
-	if(!s_Init)
+	const int Kind = TileKind(pLayer);
+	if(!m_vQuadBatch.empty())
+		FlushEdits();
+	auto &Batch = m_TileBatches[{Group, Layer}];
+	if(!Batch.Accepts(Group, Layer, Kind))
 	{
-		for(uint32_t i = 0; i < 256; i++)
-		{
-			uint32_t c = i;
-			for(int j = 0; j < 8; j++)
-				c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-			s_aTable[i] = c;
-		}
-		s_Init = true;
+		QueueFrame(Batch.Data());
+		if(!m_Socket)
+			return;
+		Batch.Clear();
 	}
-	uint32_t crc = InitCrc ^ 0xFFFFFFFFu;
-	for(int i = 0; i < Count; i++)
-		crc = s_aTable[(crc ^ pTiles[i]) & 0xFF] ^ (crc >> 8);
-	return crc ^ 0xFFFFFFFFu;
+	const int I = Y * pLayer->m_Width + X;
+	const auto &Tile = pLayer->m_pTiles[I];
+	uint8_t aData[7] = {Tile.m_Index, Tile.m_Flags};
+	if(Kind == 1)
+	{
+		const auto &Extra = static_cast<const CLayerTele *>(pLayer)->m_pTeleTile[I];
+		aData[2] = Extra.m_Number;
+		aData[3] = Extra.m_Type;
+	}
+	else if(Kind == 2)
+	{
+		const auto &Extra = static_cast<const CLayerSpeedup *>(pLayer)->m_pSpeedupTile[I];
+		aData[2] = Extra.m_Force;
+		aData[3] = Extra.m_MaxSpeed;
+		aData[4] = Extra.m_Type;
+		aData[5] = (uint16_t)Extra.m_Angle >> 8;
+		aData[6] = Extra.m_Angle & 255;
+	}
+	else if(Kind == 3)
+	{
+		const auto &Extra = static_cast<const CLayerSwitch *>(pLayer)->m_pSwitchTile[I];
+		aData[2] = Extra.m_Number;
+		aData[3] = Extra.m_Type;
+		aData[4] = Extra.m_Flags;
+		aData[5] = Extra.m_Delay;
+	}
+	else if(Kind == 4)
+	{
+		const auto &Extra = static_cast<const CLayerTune *>(pLayer)->m_pTuneTile[I];
+		aData[2] = Extra.m_Number;
+		aData[3] = Extra.m_Type;
+	}
+	Batch.Append(Group, Layer, X, Y, Kind, aData, s_aTileStride[Kind]);
 }
 
-void CMultiMappingSession::NotifyStrokeEnd()
+void CMultiMappingSession::ApplyTiles(CPacketReader &Reader)
 {
-	if(m_State != STATE_LIVE || m_DirtyLayers.empty())
-		return;
-	for(const auto &[g, l] : m_DirtyLayers)
-		SendSyncCheck(g, l);
-	m_DirtyLayers.clear();
-}
-
-void CMultiMappingSession::NotifyFullSync()
-{
-	if(m_State != STATE_LIVE)
-		return;
-	int64_t Now = time_get();
-	if(Now - m_LastFullSyncTime < time_freq())
-		return;
-	m_LastFullSyncTime = Now;
+	const int Group = Reader.ReadS32();
+	const int Layer = Reader.ReadS32();
+	const int Kind = Reader.ReadU8();
 	auto &vGroups = Editor()->Map()->m_vpGroups;
-	for(int g = 0; g < (int)vGroups.size(); g++)
+	if(Group < 0 || Group >= (int)vGroups.size())
+		return;
+	auto &vLayers = vGroups[Group]->m_vpLayers;
+	if(Layer < 0 || Layer >= (int)vLayers.size())
+		return;
+	auto *pLayer = dynamic_cast<CLayerTiles *>(vLayers[Layer].get());
+	if(!pLayer || Kind != TileKind(pLayer))
+		return;
+	auto *pTele = dynamic_cast<CLayerTele *>(pLayer);
+	auto *pSpeedup = dynamic_cast<CLayerSpeedup *>(pLayer);
+	auto *pSwitch = dynamic_cast<CLayerSwitch *>(pLayer);
+	auto *pTune = dynamic_cast<CLayerTune *>(pLayer);
+	int Total = 0;
+	while(Reader.HasBytes(10))
 	{
-		auto &vLayers = vGroups[g]->m_vpLayers;
-		for(int l = 0; l < (int)vLayers.size(); l++)
+		const int X = Reader.ReadS32();
+		const int Y = Reader.ReadS32();
+		const int Length = Reader.ReadU16();
+		const int Count = Length & 32767;
+		const bool Repeat = Length & 32768;
+		Total += Count;
+		if(!Count || Total > 4096 || X < 0 || Y < 0 || X > pLayer->m_Width - Count || Y >= pLayer->m_Height || !Reader.HasBytes((Repeat ? 1 : Count) * s_aTileStride[Kind]))
+			return;
+		uint8_t aData[7] = {};
+		for(int j = 0; j < Count; ++j)
 		{
-			if(vLayers[l]->m_Type == LAYERTYPE_TILES)
-				SendSyncCheck(g, l);
+			if(!Repeat || !j)
+				Reader.ReadBytes(aData, s_aTileStride[Kind]);
+			const int I = Y * pLayer->m_Width + X + j;
+			pLayer->m_pTiles[I] = CTile{aData[0], (uint8_t)(aData[1] & 15)};
+			if(pTele)
+				pTele->m_pTeleTile[I] = {aData[2], aData[3]};
+			else if(pSpeedup)
+			{
+				auto &Extra = pSpeedup->m_pSpeedupTile[I];
+				Extra.m_Force = aData[2];
+				Extra.m_MaxSpeed = aData[3];
+				Extra.m_Type = aData[4];
+				Extra.m_Angle = (int16_t)((aData[5] << 8) | aData[6]);
+			}
+			else if(pSwitch)
+				pSwitch->m_pSwitchTile[I] = {aData[2], aData[3], aData[4], aData[5]};
+			else if(pTune)
+				pTune->m_pTuneTile[I] = {aData[2], aData[3]};
 		}
 	}
+	Editor()->Map()->OnModify();
+}
+
+void CMultiMappingSession::SyncTiles(int Group, int Layer, int X, int Y, int Width, int Height)
+{
+	if(!IsLive() || m_ApplyingRemote)
+		return;
+	const auto &vGroups = Editor()->Map()->m_vpGroups;
+	if(Group < 0 || Group >= (int)vGroups.size() || Layer < 0 || Layer >= (int)vGroups[Group]->m_vpLayers.size())
+		return;
+	auto *pTiles = dynamic_cast<CLayerTiles *>(vGroups[Group]->m_vpLayers[Layer].get());
+	if(!pTiles)
+		return;
+	const int EndX = Width < 0 ? pTiles->m_Width : minimum(X + Width, pTiles->m_Width);
+	const int EndY = Height < 0 ? pTiles->m_Height : minimum(Y + Height, pTiles->m_Height);
+	for(int y = maximum(0, Y); y < EndY && m_Socket; ++y)
+		for(int x = maximum(0, X); x < EndX; ++x)
+			NotifyTileChange(pTiles, x, y);
+	FlushEdits();
+}
+
+void CMultiMappingSession::NotifyShift(int Group, int Layer, int Direction, int Amount, bool Undo)
+{
+	if(!IsLive() || m_ApplyingRemote)
+		return;
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_SHIFT);
+	WriteS32(v, Group);
+	WriteS32(v, Layer);
+	WriteU8(v, Undo ? Direction ^ 1 : Direction);
+	WriteS32(v, Amount);
+	SendFrame(v);
+	if(!Undo)
+		return;
+	auto pTiles = std::static_pointer_cast<CLayerTiles>(Editor()->Map()->m_vpGroups[Group]->m_vpLayers[Layer]);
+	const int StartX = Direction == 1 ? pTiles->m_Width - Amount : 0;
+	const int StartY = Direction == 3 ? pTiles->m_Height - Amount : 0;
+	SyncTiles(Group, Layer, StartX, StartY, Direction <= 1 ? Amount : -1, Direction >= 2 ? Amount : -1);
+}
+
+void CMultiMappingSession::NotifyLayerMove(int Group, int Layer, int Target)
+{
+	if(IsLive())
+		NotifyLayersMove(Group, {Layer}, Group, {Target});
+}
+
+void CMultiMappingSession::NotifyLayersMove(int From, std::vector<int> vLayers, int To, std::vector<int> vTargets)
+{
+	if(!IsLive() || m_ApplyingRemote || vLayers.empty() || vLayers.size() != vTargets.size())
+		return;
+	InvalidateLayerCache();
+	std::sort(vLayers.begin(), vLayers.end());
+	std::sort(vTargets.begin(), vTargets.end());
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_LAYER_MOVE);
+	WriteS32(v, From);
+	WriteS32(v, To);
+	for(size_t i = 0; i < vLayers.size(); ++i)
+	{
+		WriteS32(v, vLayers[i]);
+		WriteS32(v, vTargets[i]);
+	}
+	SendFrame(v);
 }
 
 void CMultiMappingSession::NotifyAddGroup(int InsertIdx)
@@ -2409,7 +2375,7 @@ void CMultiMappingSession::NotifyAddGroup(int InsertIdx)
 	if(m_State != STATE_LIVE || m_ApplyingRemote)
 		return;
 	InvalidateLayerCache();
-	SendStructAddGroup(InsertIdx);
+	SendStructAddGroup(InsertIdx < 0 ? (int)Editor()->Map()->m_vpGroups.size() - 1 : InsertIdx);
 }
 
 void CMultiMappingSession::NotifyDelGroup(int GroupIdx)
@@ -2463,9 +2429,8 @@ void CMultiMappingSession::SyncLayerContents(int GroupIdx, int LayerIdx)
 		SendStructLayerProp(GroupIdx, LayerIdx, (int)ETilesProp::LIVE_GAMETILES, pTiles->m_LiveGameTiles ? 1 : 0);
 		if(pTiles->m_Image >= 0)
 			SendStructSetImage(GroupIdx, LayerIdx, pTiles->m_Image);
-		SendStructLayerProp(GroupIdx, LayerIdx, (int)ETilesProp::AUTOMAPPER, pTiles->m_AutoMapperConfig);
-		// tile contents will be synced by NotifyFullSync CRC check
-		SendSyncCheck(GroupIdx, LayerIdx);
+		SendStructLayerProp(GroupIdx, LayerIdx, (int)ETilesProp::AUTOMAPPER, pTiles->m_AutomapperConfig);
+		SyncTiles(GroupIdx, LayerIdx);
 	}
 	else if(pLayer->m_Type == LAYERTYPE_QUADS)
 	{
@@ -2504,136 +2469,6 @@ void CMultiMappingSession::NotifyRenameLayer(int GroupIdx, int LayerIdx, const c
 	if(m_State != STATE_LIVE || m_ApplyingRemote)
 		return;
 	SendStructRenameLayer(GroupIdx, LayerIdx, pName);
-}
-
-void CMultiMappingSession::SendSyncCheck(int GroupIdx, int LayerIdx)
-{
-	if(m_Socket == nullptr)
-		return;
-	auto &vGroups = Editor()->Map()->m_vpGroups;
-	if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
-		return;
-	auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-	if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
-		return;
-	if(vLayers[LayerIdx]->m_Type != LAYERTYPE_TILES)
-		return;
-	auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[LayerIdx]);
-	int Count = pTiles->m_Width * pTiles->m_Height * (int)sizeof(CTile);
-	uint32_t Crc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTiles->m_pTiles), Count);
-
-	// include special tile arrays in CRC
-	if(auto pTele = std::dynamic_pointer_cast<CLayerTele>(pTiles))
-	{
-		int ExCount = pTele->m_Width * pTele->m_Height * (int)sizeof(CTeleTile);
-		Crc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTele->m_pTeleTile), ExCount, Crc);
-	}
-	else if(auto pSpeedup = std::dynamic_pointer_cast<CLayerSpeedup>(pTiles))
-	{
-		int ExCount = pSpeedup->m_Width * pSpeedup->m_Height * (int)sizeof(CSpeedupTile);
-		Crc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pSpeedup->m_pSpeedupTile), ExCount, Crc);
-	}
-	else if(auto pSwitch = std::dynamic_pointer_cast<CLayerSwitch>(pTiles))
-	{
-		int ExCount = pSwitch->m_Width * pSwitch->m_Height * (int)sizeof(CSwitchTile);
-		Crc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pSwitch->m_pSwitchTile), ExCount, Crc);
-	}
-	else if(auto pTune = std::dynamic_pointer_cast<CLayerTune>(pTiles))
-	{
-		int ExCount = pTune->m_Width * pTune->m_Height * (int)sizeof(CTuneTile);
-		Crc = CalcLayerCRC(reinterpret_cast<const uint8_t *>(pTune->m_pTuneTile), ExCount, Crc);
-	}
-
-	std::vector<uint8_t> vPacket;
-	WriteHeader(vPacket, PACKET_SYNC_CHECK);
-	WriteS32(vPacket, GroupIdx);
-	WriteS32(vPacket, LayerIdx);
-	WriteU32(vPacket, Crc);
-	SendFrame(vPacket);
-}
-
-void CMultiMappingSession::SendSyncRequest(int GroupIdx, int LayerIdx)
-{
-	if(m_Socket == nullptr)
-		return;
-	std::vector<uint8_t> vPacket;
-	WriteHeader(vPacket, PACKET_SYNC_REQUEST);
-	WriteS32(vPacket, GroupIdx);
-	WriteS32(vPacket, LayerIdx);
-	SendFrame(vPacket);
-}
-
-// Sends up to MaxRows rows of the layer dump described by Resp, advancing its
-// cursor. Returns true when the whole layer (tiles + any special array) is
-// done, so the caller can drop it from the queue.
-bool CMultiMappingSession::SendSyncDataRows(SPendingSyncResponse &Resp)
-{
-	if(m_Socket == nullptr)
-		return true;
-	auto &vGroups = Editor()->Map()->m_vpGroups;
-	if(Resp.m_GroupIdx < 0 || Resp.m_GroupIdx >= (int)vGroups.size())
-		return true;
-	auto &vLayers = vGroups[Resp.m_GroupIdx]->m_vpLayers;
-	if(Resp.m_LayerIdx < 0 || Resp.m_LayerIdx >= (int)vLayers.size())
-		return true;
-	if(vLayers[Resp.m_LayerIdx]->m_Type != LAYERTYPE_TILES)
-		return true;
-	auto pTiles = std::static_pointer_cast<CLayerTiles>(vLayers[Resp.m_LayerIdx]);
-	int W = pTiles->m_Width;
-	int H = pTiles->m_Height;
-
-	auto pTele = std::dynamic_pointer_cast<CLayerTele>(pTiles);
-	auto pSpeedup = std::dynamic_pointer_cast<CLayerSpeedup>(pTiles);
-	auto pSwitch = std::dynamic_pointer_cast<CLayerSwitch>(pTiles);
-	auto pTune = std::dynamic_pointer_cast<CLayerTune>(pTiles);
-	const uint8_t ExtraType = pTele ? 1 : pSpeedup ? 2 : pSwitch ? 3 : pTune ? 4 : 0;
-
-	const uint8_t *pExData = nullptr;
-	int ExItemSize = 0;
-	if(pTele) { pExData = reinterpret_cast<const uint8_t *>(pTele->m_pTeleTile); ExItemSize = (int)sizeof(CTeleTile); }
-	else if(pSpeedup) { pExData = reinterpret_cast<const uint8_t *>(pSpeedup->m_pSpeedupTile); ExItemSize = (int)sizeof(CSpeedupTile); }
-	else if(pSwitch) { pExData = reinterpret_cast<const uint8_t *>(pSwitch->m_pSwitchTile); ExItemSize = (int)sizeof(CSwitchTile); }
-	else if(pTune) { pExData = reinterpret_cast<const uint8_t *>(pTune->m_pTuneTile); ExItemSize = (int)sizeof(CTuneTile); }
-
-	// Bound the bytes queued per call rather than the row count, so a wide layer
-	// doesn't queue proportionally more than a narrow one.
-	const int ByteBudget = 128 * 1024;
-	int Queued = 0;
-	while(Queued < ByteBudget)
-	{
-		if(Resp.m_Phase == 0 && Resp.m_Row >= H)
-		{
-			if(ExtraType == 0)
-				return true;
-			Resp.m_Phase = 1;
-			Resp.m_Row = 0;
-		}
-		if(Resp.m_Phase == 1 && Resp.m_Row >= H)
-			return true;
-
-		const int ItemSize = Resp.m_Phase == 0 ? (int)sizeof(CTile) : ExItemSize;
-		const int RowBytes = W * ItemSize;
-		const uint8_t *pSrc = Resp.m_Phase == 0 ?
-			reinterpret_cast<const uint8_t *>(pTiles->m_pTiles + Resp.m_Row * W) :
-			pExData + Resp.m_Row * RowBytes;
-
-		std::vector<uint8_t> vPacket;
-		WriteHeader(vPacket, PACKET_SYNC_DATA);
-		WriteS32(vPacket, Resp.m_GroupIdx);
-		WriteS32(vPacket, Resp.m_LayerIdx);
-		WriteS32(vPacket, W);
-		WriteS32(vPacket, H);
-		WriteS32(vPacket, Resp.m_Row);
-		WriteU8(vPacket, Resp.m_Phase == 0 ? 0 : ExtraType);
-		WriteBytes(vPacket, pSrc, RowBytes);
-		SendFrame(vPacket);
-		if(m_Socket == nullptr)
-			return true;
-
-		Resp.m_Row++;
-		Queued += RowBytes;
-	}
-	return false;
 }
 
 void CMultiMappingSession::SendStructAddGroup(int InsertIdx)
@@ -3062,6 +2897,8 @@ void CMultiMappingSession::SendGroupProp(int GroupIdx, int PropId, int Value)
 void CMultiMappingSession::NotifyGroupProp(int GroupIdx, int PropId, int Value)
 {
 	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(PropId == (int)EGroupProp::ORDER)
+		InvalidateLayerCache();
 	SendGroupProp(GroupIdx, PropId, Value);
 }
 
@@ -3198,6 +3035,61 @@ void CMultiMappingSession::SendActivity(EActivity Activity)
 	SendFrame(v);
 }
 
+void CMultiMappingSession::UpdateTransfers()
+{
+	// Deferred map transfer: wait for the save job to finish AND for any transfer
+	// already being fed into the send queue to drain — starting a second one
+	// would overwrite m_vMapSendBuf mid-flight, so the receiver would get the
+	// tail of a different map than the size its MAP_START announced.
+	if(m_PendingMapTransfer && !m_MapSendActive && Editor()->m_WriterFinishJobs.empty())
+	{
+		m_PendingMapTransfer = false;
+		static const char *s_pTmpPath = "multimapping_transfer_tmp.map";
+		IOHANDLE File = Editor()->Storage()->OpenFile(s_pTmpPath, IOFLAG_READ, IStorage::TYPE_SAVE);
+		if(!File)
+			return Fail("Map save failed");
+		const int64_t Size = io_length(File);
+		if(Size < 8 || Size > 50 * 1024 * 1024)
+		{
+			io_close(File);
+			Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
+			return Fail("Invalid map size");
+		}
+		std::vector<uint8_t> vData(Size);
+		const auto Read = io_read(File, vData.data(), (unsigned)Size);
+		io_close(File);
+		Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
+		if(Read != Size)
+			return Fail("Map read failed");
+		const char *pFilename = Editor()->Map()->m_aFilename;
+		const char *pBaseName = pFilename[0] ? pFilename : "untitled.map";
+		for(const char *p = pBaseName; *p; p++)
+			if(*p == '/' || *p == '\\')
+				pBaseName = p + 1;
+		dbg_msg("multimapping", "MapTransfer: sending '%s' (%d bytes) target=%d", pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
+		SendMapStart(pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
+		m_vMapSendBuf = std::move(vData);
+		m_MapSendOffset = 0;
+		m_MapSendActive = true;
+	}
+
+	if(m_ResendMap && m_PendingEdits.empty() && !m_MapSendActive && !m_PendingMapTransfer && Editor()->m_WriterFinishJobs.empty())
+	{
+		m_ResendMap = false;
+		StartMapTransfer();
+	}
+
+	// Late-join map push (authority only): send queued new joiners their
+	// initial full map, one at a time, once any in-flight save/transfer is done.
+	if(m_State == STATE_LIVE && !m_ApplyingRemote && m_IsCreator && !m_PendingMapTransfer && !m_MapSendActive &&
+		m_PendingEdits.empty() && !m_vPendingLateJoinTargets.empty() && Editor()->m_WriterFinishJobs.empty())
+	{
+		uint8_t TargetSlot = m_vPendingLateJoinTargets.front();
+		m_vPendingLateJoinTargets.erase(m_vPendingLateJoinTargets.begin());
+		StartMapTransfer(TargetSlot);
+	}
+}
+
 void CMultiMappingSession::OnBackgroundUpdate()
 {
 	if(m_State < STATE_CONNECTING || m_Socket == nullptr)
@@ -3205,7 +3097,20 @@ void CMultiMappingSession::OnBackgroundUpdate()
 	if(m_State == STATE_CONNECTING && m_ConnectStartTime != 0)
 		return;
 
+	if(IsLive() && m_EnvDirty && !Editor()->Input()->KeyIsPressed(KEY_MOUSE_1))
+	{
+		m_EnvDirty = false;
+		TriggerEnvelopeResync();
+	}
+	FlushEdits();
+	if(!m_Socket)
+		return;
 	ProcessNetwork();
+	if(m_Socket && IsLive())
+	{
+		FeedEdits();
+		UpdateTransfers();
+	}
 	if(m_Socket == nullptr)
 		return;
 
@@ -3230,7 +3135,7 @@ void CMultiMappingSession::OnBackgroundUpdate()
 	}
 
 	// Ping every 2 seconds to measure RTT
-	if(m_State == STATE_LIVE && m_LastPingSentTime == 0 && Now - m_LastPingTime > Freq * 2)
+	if(m_State == STATE_LIVE && Now - m_LastPingTime > Freq * (m_LastPingSentTime ? 10 : 2))
 	{
 		SendPing();
 		m_LastPingTime = Now;
@@ -3269,7 +3174,7 @@ void CMultiMappingSession::OnBackgroundUpdate()
 	{
 		const int QueueSoftLimit = 512 * 1024;
 		const int ChunkSize = 32768;
-		int Budget = 16; // ~512KB per tick
+		int Budget = 4;
 		while(m_MapSendActive && Budget-- > 0 &&
 			(int)(m_vSendBuf.size() - m_SendBufOffset) < QueueSoftLimit)
 		{
@@ -3289,43 +3194,6 @@ void CMultiMappingSession::OnBackgroundUpdate()
 		}
 	}
 
-	// process deferred SYNC_DATA responses РІР‚вЂќ a few rows per tick, only if send buffer has room
-	if(!m_vPendingSyncResponses.empty() && (int)(m_vSendBuf.size() - m_SendBufOffset) < 512 * 1024)
-	{
-		auto &Resp = m_vPendingSyncResponses.front();
-		if(SendSyncDataRows(Resp))
-			m_vPendingSyncResponses.erase(m_vPendingSyncResponses.begin());
-	}
-
-	// process deferred SYNC_REQUESTs РІР‚вЂќ send only if CRC still mismatches after the delay
-	if(!m_vPendingSyncRequests.empty())
-	{
-		int64_t Now2 = time_get();
-		for(int i = (int)m_vPendingSyncRequests.size() - 1; i >= 0; --i)
-		{
-			auto &Req = m_vPendingSyncRequests[i];
-			if(Now2 < Req.m_RequestAfter)
-				continue;
-			// re-check CRC: if TILE_RELAY packets arrived in the meantime, no need to request
-			auto &vGroups2 = Editor()->Map()->m_vpGroups;
-			bool Stale = Req.m_GroupIdx < 0 || Req.m_GroupIdx >= (int)vGroups2.size();
-			if(!Stale)
-			{
-				auto &vLayers2 = vGroups2[Req.m_GroupIdx]->m_vpLayers;
-				Stale = Req.m_LayerIdx < 0 || Req.m_LayerIdx >= (int)vLayers2.size();
-				if(!Stale && vLayers2[Req.m_LayerIdx]->m_Type == LAYERTYPE_TILES)
-				{
-					// we don't have TheirCrc here anymore, so just send the request РІР‚вЂќ
-					// the extra round-trip (check РІвЂ вЂ™ request РІвЂ вЂ™ data) only happens after 500ms
-					SendSyncRequest(Req.m_GroupIdx, Req.m_LayerIdx);
-				}
-			}
-			m_vPendingSyncRequests.erase(m_vPendingSyncRequests.begin() + i);
-			if(m_Socket == nullptr)
-				break;
-		}
-	}
-
 	// Drain outbound TCP buffer even while the editor isn't the active view
 	// (e.g. while test-playing the map) РІР‚вЂќ otherwise queued heartbeats/pings/
 	// sync data just pile up until the editor regains focus.
@@ -3334,37 +3202,93 @@ void CMultiMappingSession::OnBackgroundUpdate()
 
 void CMultiMappingSession::StartMapTransfer(uint8_t TargetSlot)
 {
-	if(m_State != STATE_LIVE)
+	if(!IsLive() || m_ApplyingRemote)
 		return;
-
+	InvalidateLayerCache();
+	FlushEdits();
+	if(!m_PendingEdits.empty() || m_PendingMapTransfer || m_MapSendActive || !Editor()->m_WriterFinishJobs.empty())
+	{
+		if(TargetSlot == 0xff)
+			m_ResendMap = true;
+		else
+			m_vPendingLateJoinTargets.push_back(TargetSlot);
+		return;
+	}
 	static const char *s_pTmpPath = "multimapping_transfer_tmp.map";
-	Editor()->Save(s_pTmpPath);
+	Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
+	if(!Editor()->Save(s_pTmpPath))
+		return Fail("Map save failed");
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_SNAPSHOT);
+	WriteU8(v, TargetSlot);
+	WriteU64(v, m_Revision);
+	SendFrame(v);
 	m_PendingMapTransfer = true;
 	m_PendingMapTransferTarget = TargetSlot;
 }
 
-uint8_t CMultiMappingSession::FindAuthoritySlot() const
+static std::vector<uint8_t> EncodeEnvelope(const CEnvelope &Envelope, int Index)
 {
-	if(m_IsCreator)
-		return m_LocalSlot;
-	for(int Slot = 0; Slot < MultiMappingProtocol::MAX_MULTIMAPPING_PLAYERS; Slot++)
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_ENVELOPE);
+	WriteS32(v, Index);
+	WriteU8(v, Envelope.GetChannels());
+	WriteU8(v, Envelope.m_Synchronized);
+	WriteU32(v, (uint32_t)Envelope.m_vPoints.size());
+	WriteString(v, Envelope.m_aName, str_length(Envelope.m_aName));
+	for(const auto &Point : Envelope.m_vPoints)
 	{
-		if(m_aPeers[Slot].m_Connected && m_aPeers[Slot].m_IsCreator)
-			return static_cast<uint8_t>(Slot);
+		WriteS32(v, Point.m_Time.GetInternal());
+		WriteS32(v, Point.m_Curvetype);
+		for(int i = 0; i < CEnvPoint::MAX_CHANNELS; ++i)
+		{
+			WriteS32(v, Point.m_aValues[i]);
+			WriteS32(v, Point.m_Bezier.m_aInTangentDeltaX[i].GetInternal());
+			WriteS32(v, Point.m_Bezier.m_aInTangentDeltaY[i]);
+			WriteS32(v, Point.m_Bezier.m_aOutTangentDeltaX[i].GetInternal());
+			WriteS32(v, Point.m_Bezier.m_aOutTangentDeltaY[i]);
+		}
 	}
-	return 0xFF;
+	return v;
+}
+
+void CMultiMappingSession::RememberEnvelopes()
+{
+	m_vEnvelopeOrder.clear();
+	m_vEnvelopes.clear();
+	for(const auto &pEnvelope : Editor()->Map()->m_vpEnvelopes)
+	{
+		m_vEnvelopeOrder.push_back(pEnvelope.get());
+		m_vEnvelopes.push_back(EncodeEnvelope(*pEnvelope, (int)m_vEnvelopes.size()));
+	}
 }
 
 void CMultiMappingSession::TriggerEnvelopeResync()
 {
-	if(m_IsCreator)
+	const auto &vpEnvelopes = Editor()->Map()->m_vpEnvelopes;
+	if(vpEnvelopes.size() < m_vEnvelopeOrder.size() ||
+		!std::equal(m_vEnvelopeOrder.begin(), m_vEnvelopeOrder.end(), vpEnvelopes.begin(), [](const void *pOld, const auto &pNew) { return pOld == pNew.get(); }))
 	{
+		RememberEnvelopes();
 		StartMapTransfer();
 		return;
 	}
-	uint8_t AuthoritySlot = FindAuthoritySlot();
-	if(AuthoritySlot != 0xFF)
-		StartMapTransfer(AuthoritySlot);
+	for(size_t i = 0; i < vpEnvelopes.size(); ++i)
+	{
+		auto vData = EncodeEnvelope(*vpEnvelopes[i], (int)i);
+		if(i == m_vEnvelopes.size())
+		{
+			m_vEnvelopes.emplace_back();
+			m_vEnvelopeOrder.push_back(vpEnvelopes[i].get());
+		}
+		if(vData != m_vEnvelopes[i])
+		{
+			m_vEnvelopes[i] = std::move(vData);
+			SendFrame(m_vEnvelopes[i]);
+			if(!m_Socket)
+				return;
+		}
+	}
 }
 
 CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingMain(void *pContext, CUIRect View, bool Active)
@@ -3411,7 +3335,7 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingMain(void *
 		pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_ML);
 
 		View.HSplitTop(12.0f, &Slot, &View);
-		str_format(aBuf, sizeof(aBuf), "Players: %d / 8", pSession->m_ParticipantCount);
+		str_format(aBuf, sizeof(aBuf), "Players: %d / %d", pSession->m_ParticipantCount, MAX_MULTIMAPPING_PLAYERS);
 		pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_ML);
 
 		if(pSession->m_State == STATE_LIVE)
@@ -3452,7 +3376,7 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingCreate(void
 	pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_MC);
 
 	View.HSplitTop(14.0f, &Slot, &View);
-	str_format(aBuf, sizeof(aBuf), "Players: %d / 8", pSession->m_ParticipantCount);
+	str_format(aBuf, sizeof(aBuf), "Players: %d / %d", pSession->m_ParticipantCount, MAX_MULTIMAPPING_PLAYERS);
 	pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_MC);
 
 	if(pSession->m_aRoomCode[0])
@@ -3502,11 +3426,11 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingJoin(void *
 		pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_MC);
 
 		View.HSplitTop(14.0f, &Slot, &View);
-		str_format(aBuf, sizeof(aBuf), "Players: %d / 8", pSession->m_ParticipantCount);
+		str_format(aBuf, sizeof(aBuf), "Players: %d / %d", pSession->m_ParticipantCount, MAX_MULTIMAPPING_PLAYERS);
 		pEditor->Ui()->DoLabel(&Slot, aBuf, 10.0f, TEXTALIGN_MC);
 
 		View.HSplitTop(14.0f, &Slot, &View);
-		const char *pStatus = pSession->m_State == STATE_LIVE ? "Connected!" : "Waiting for host...";
+		const char *pStatus = pSession->IsLive() ? "Connected!" : "Waiting for host...";
 		pEditor->Ui()->DoLabel(&Slot, pStatus, 9.0f, TEXTALIGN_MC);
 
 		View.HSplitTop(4.0f, nullptr, &View);
@@ -3665,7 +3589,7 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 
 		View.HSplitTop(4.0f, nullptr, &View);
 		char aPlayers[32];
-		str_format(aPlayers, sizeof(aPlayers), "Players: %d/8", pSession->m_ParticipantCount);
+		str_format(aPlayers, sizeof(aPlayers), "Players: %d/%d", pSession->m_ParticipantCount, MAX_MULTIMAPPING_PLAYERS);
 		View.HSplitTop(13.0f, &Slot, &View);
 		pEditor->Ui()->DoLabel(&Slot, aPlayers, 10.0f, TEXTALIGN_ML);
 
@@ -3705,7 +3629,7 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 
 		View.HSplitTop(4.0f, nullptr, &View);
 		View.HSplitTop(13.0f, &Slot, &View);
-		pEditor->Ui()->DoLabel(&Slot, pSession->m_State == STATE_WAITING ? "Waiting for partner..." : "Connected!", 10.0f, TEXTALIGN_MC);
+		pEditor->Ui()->DoLabel(&Slot, pSession->WaitingForMap() ? "Receiving map..." : pSession->m_State == STATE_WAITING ? "Waiting for partner..." : "Connected!", 10.0f, TEXTALIGN_MC);
 
 		if(pSession->m_MapTransferActive && pSession->m_MapTransferTotal > 0)
 		{

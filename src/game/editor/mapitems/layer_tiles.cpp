@@ -87,16 +87,6 @@ void CLayerTiles::SetTile(int x, int y, CTile Tile)
 	SetTileIgnoreHistory(x, y, Tile);
 	RecordStateChange(x, y, CurrentTile, Tile);
 
-	// bestclient
-	if(Editor()->m_MultiMappingSession.IsLive())
-	{
-		int GroupIdx = -1, LayerIdx = -1;
-		Editor()->m_MultiMappingSession.FindGroupAndLayer(this, GroupIdx, LayerIdx);
-		if(GroupIdx >= 0 && LayerIdx >= 0)
-			Editor()->m_MultiMappingSession.NotifyTileEdit(GroupIdx, LayerIdx, x, y, Tile.m_Index, Tile.m_Flags);
-	}
-	// bestclient
-
 	if(m_FillGameTile != -1 && m_LiveGameTiles)
 	{
 		std::shared_ptr<CLayerTiles> pLayer = Map()->m_pGameLayer;
@@ -110,6 +100,7 @@ void CLayerTiles::SetTile(int x, int y, CTile Tile)
 				int GameGroupIndex = std::find(Map()->m_vpGroups.begin(), Map()->m_vpGroups.end(), Map()->m_pGameGroup) - Map()->m_vpGroups.begin();
 				int LayerIndex = Map()->m_vpGroups[GameGroupIndex]->m_vpLayers.size() - 1;
 				Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionAddLayer>(Map(), GameGroupIndex, LayerIndex));
+				Editor()->m_MultiMappingSession.NotifyAddLayer(GameGroupIndex, LayerIndex, LAYERTYPE_TILES, pLayerTele->m_aName, 2); // bestclient
 			}
 
 			pLayer = Map()->m_pTeleLayer;
@@ -127,6 +118,8 @@ void CLayerTiles::SetTileIgnoreHistory(int x, int y, CTile Tile) const
 
 void CLayerTiles::RecordStateChange(int x, int y, CTile Previous, CTile Tile)
 {
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
 	if(!m_TilesHistory[y][x].m_Changed)
 		m_TilesHistory[y][x] = STileStateChange{true, Previous, Tile};
 	else

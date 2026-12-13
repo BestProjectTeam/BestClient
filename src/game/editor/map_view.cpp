@@ -672,7 +672,6 @@ void CMapView::Render(CUIRect View)
 
 				if(!pAction->IsEmpty()) // Avoid recording tile draw action when placing quads only
 					Map()->m_EditorHistory.RecordAction(pAction);
-				Editor()->m_MultiMappingSession.NotifyStrokeEnd(); // bestclient
 			}
 
 			Map()->m_MapViewState.m_ActiveOp = EActiveOp::NONE;

@@ -136,6 +136,12 @@ void CLayerQuads::BrushPlace(CLayer *pBrush, vec2 WorldPos)
 
 		m_vQuads.push_back(NewQuad);
 		vAddedQuads.push_back(NewQuad);
+		if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		{
+			int Group, Layer;
+			if(Editor()->m_MultiMappingSession.FindGroupAndLayer(this, Group, Layer))
+				Editor()->m_MultiMappingSession.NotifyAddQuad(Group, Layer, (int)m_vQuads.size() - 1, NewQuad);
+		} // bestclient
 	}
 	Map()->m_EditorHistory.RecordAction(std::make_shared<CEditorActionQuadPlace>(Map(), Map()->m_SelectedGroup, Map()->m_vSelectedLayers[0], vAddedQuads));
 	Map()->OnModify();
