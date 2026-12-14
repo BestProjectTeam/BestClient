@@ -3345,8 +3345,8 @@ void CServer::WritePortFile()
 		// bestclient
 		char aPort[128];
 		const int Length = TrainingServer().Active() ?
-			str_format(aPort, sizeof(aPort), "BC1 %d %s", m_NetServer.Address().port, g_Config.m_Password) :
-			str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
+					   str_format(aPort, sizeof(aPort), "BC2 %d %s %s", m_NetServer.Address().port, g_Config.m_Password, g_Config.m_SvRconPassword) :
+					   str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
 		// bestclient
 		const bool Written = io_write(PortFile, aPort, Length) == (unsigned)Length;
 		if(io_close(PortFile) == 0 && Written &&
@@ -3364,6 +3364,8 @@ int CServer::Run()
 	if(m_RunServer == UNINITIALIZED)
 		m_RunServer = RUNNING;
 
+	if(TrainingServer().Active()) // bestclient
+		m_AuthManager.AddDefaultKey(RoleName::ADMIN, Config()->m_SvRconPassword); // bestclient
 	m_AuthManager.Init();
 
 	if(Config()->m_Debug)

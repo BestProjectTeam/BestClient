@@ -3210,6 +3210,10 @@ Select an object
 == Выберите объект
 
 [BestClient]
+Selected objects
+== Выбранные объекты
+
+[BestClient]
 Dummy timer
 == Таймер dummy
 

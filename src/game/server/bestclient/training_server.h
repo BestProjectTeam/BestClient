@@ -25,6 +25,7 @@ class CTrainingServer
 	bool m_Spawning = false;
 	bool m_Timeout = false;
 	std::string m_LastState;
+	std::string m_MapPath;
 
 	bool LoadScene(IStorage *pStorage, const char *pMap);
 	void UpdateDoors(CGameContext &Game);
@@ -40,7 +41,11 @@ public:
 	void Drop(CGameContext &Game, int Id);
 	void Retry(const CGameContext &Game, int Id);
 	void SetTeam(CGameContext &Game, int Id, int Team);
-	void HandleChat(CGameContext &Game, int Id, const char *pMessage);
+	bool OwnsPlayer(int Id) const { return m_Active && (Id == m_Player || Id == m_Dummy); }
+	bool MovementLocked(const CGameContext &Game, int Id) const;
+	bool AllowsMap(const char *pPath) const;
+	void ResetPlayers();
+	bool HandleChat(CGameContext &Game, int Id, const char *pMessage);
 	void StartMoving(CGameContext &Game, int Id);
 	void Freeze(int Id, int Tick);
 	void BeforeTick(CGameContext &Game);

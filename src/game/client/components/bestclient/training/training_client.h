@@ -29,6 +29,7 @@ class CTrainingClient : public CComponent
 	std::vector<int> m_vNumbers;
 	std::string m_PortFile;
 	std::string m_ConnectAddress;
+	std::string m_RconPassword;
 	std::string m_Error;
 	bool m_Starting = false;
 	bool m_Connecting = false;
@@ -72,6 +73,7 @@ public:
 	void OnShutdown() override;
 	bool OnInput(const IInput::CEvent &Event) override;
 	bool Active() const;
+	bool MovementLocked() const { return Active() && (m_Start < 0 || m_End >= 0 || m_Reloading); }
 	bool Waiting() const { return m_Starting || m_Connecting || m_Reloading || (m_Online && !m_Attempt); }
 	bool Busy() const { return m_Starting || m_Connecting || m_Online; }
 	bool Receive(const char *pText);

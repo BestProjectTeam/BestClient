@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <compare>
+#include <set>
 
 class CTrainingEditor
 {
@@ -25,7 +27,7 @@ public:
 	{
 		ETool m_Type = NONE;
 		int m_Id = 0;
-		bool operator==(const SObject &) const = default;
+		auto operator<=>(const SObject &) const = default;
 	};
 
 	struct SGesture
@@ -37,13 +39,53 @@ public:
 		bool m_Line = false;
 	};
 
+private:
+	std::set<SObject> m_Selected;
+	SObject m_SelectionAnchor;
+
+public:
 	ETool m_Tool = PLAYER;
-	SObject m_Selected;
 	SGesture m_Drag;
 	std::optional<STrainingDoor> m_Pending;
 	std::vector<STrainingScene> m_vUndo;
 	std::vector<STrainingScene> m_vRedo;
 	std::optional<STrainingScene> m_Saved;
+
+	size_t SelectionCount() const { return m_Selected.size(); }
+	SObject SingleSelection() const { return m_Selected.size() == 1 ? *m_Selected.begin() : SObject{}; }
+	bool IsSelected(SObject Obj) const { return m_Selected.contains(Obj); }
+
+	void Select(SObject Obj)
+	{
+		m_Selected.clear();
+		if(Obj.m_Type != NONE)
+			m_Selected.insert(Obj);
+		m_SelectionAnchor = Obj;
+	}
+
+	void SelectFromList(SObject Obj, const std::vector<SObject> &vOrder, bool Range, bool Toggle)
+	{
+		if(Range)
+		{
+			const auto Anchor = std::find(vOrder.begin(), vOrder.end(), m_SelectionAnchor);
+			const auto End = std::find(vOrder.begin(), vOrder.end(), Obj);
+			if(Anchor != vOrder.end() && End != vOrder.end())
+			{
+				if(!Toggle)
+					m_Selected.clear();
+				m_Selected.insert(std::min(Anchor, End), std::max(Anchor, End) + 1);
+				return;
+			}
+		}
+		if(Toggle)
+		{
+			if(!m_Selected.erase(Obj))
+				m_Selected.insert(Obj);
+			m_SelectionAnchor = Obj;
+		}
+		else
+			Select(Obj);
+	}
 
 	static vec2 Center(STrainingPoint P) { return vec2(P.m_X + 0.5f, P.m_Y + 0.5f); }
 
@@ -81,11 +123,12 @@ public:
 		}
 		if(m_Pending)
 			return;
+		const auto Selected = SingleSelection();
 		auto Hit = [&](SObject Object, STrainingRect Rect, bool Handles) {
 			if(!Rect.m_Width)
 				return false;
 			const int Sides = Edges(Pos, Rect, Radius);
-			if(Handles ? Object != m_Selected || !Sides : !Rect.Contains(P))
+			if(Handles ? Object != Selected || !Sides : !Rect.Contains(P))
 				return false;
 			m_Drag.m_Hit = Object;
 			m_Drag.m_Edges = Sides;
@@ -109,7 +152,7 @@ public:
 			for(const auto &Door : Scene.m_vDoors)
 			{
 				const SObject Pair{DOOR, Door.m_Id};
-				if(Handles && Pair != m_Selected)
+				if(Handles && Pair != Selected)
 					continue;
 				const vec2 A = Center(Door.m_Start), B = End(Door);
 				const float T = std::clamp(dot(Pos - A, B - A) / dot(B - A, B - A), 0.0f, 1.0f);
@@ -246,17 +289,15 @@ public:
 
 	void Remove(STrainingScene &Scene)
 	{
-		if(m_Selected.m_Type == PLAYER)
+		if(IsSelected({PLAYER}))
 			Scene.m_Player = {};
-		if(m_Selected.m_Type == DUMMY)
+		if(IsSelected({DUMMY}))
 			Scene.m_Dummy.reset();
-		if(m_Selected.m_Type == FINISH)
+		if(IsSelected({FINISH}))
 			Scene.m_Finish = {};
-		if(m_Selected.m_Type == PLATFORM)
-			std::erase_if(Scene.m_vPlatforms, [&](const auto &P) { return P.m_Id == m_Selected.m_Id; });
-		if(m_Selected.m_Type == DOOR)
-			std::erase_if(Scene.m_vDoors, [&](const auto &D) { return D.m_Id == m_Selected.m_Id; });
-		m_Selected = {};
+		std::erase_if(Scene.m_vPlatforms, [&](const auto &P) { return IsSelected({PLATFORM, P.m_Id}); });
+		std::erase_if(Scene.m_vDoors, [&](const auto &D) { return IsSelected({DOOR, D.m_Id}); });
+		Select({});
 	}
 
 	void Commit(STrainingScene &Scene, STrainingScene Next)
@@ -278,7 +319,7 @@ public:
 		(Redo ? m_vUndo : m_vRedo).push_back(std::move(Scene));
 		Scene = std::move(vFrom.back());
 		vFrom.pop_back();
-		m_Selected = {};
+		Select({});
 	}
 };
 

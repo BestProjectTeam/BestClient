@@ -13,6 +13,12 @@
 #include <limits>
 #include <memory>
 
+#if defined(CONF_FAMILY_WINDOWS)
+#include <base/windows.h>
+
+#include <windows.h>
+#endif
+
 namespace
 {
 	constexpr int VERSION = 1;
@@ -263,7 +269,8 @@ const char *CTrainingMap::Open(IStorage *pStorage, const char *pPath, int Storag
 	const bool Container = str_endswith_nocase(pPath, ".tmap");
 	if(!Container && !str_endswith_nocase(pPath, ".map"))
 		return "Expected a .map or .tmap file";
-	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, StorageType);
+	char aResolvedPath[IO_MAX_PATH_LENGTH];
+	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, StorageType, aResolvedPath, sizeof(aResolvedPath));
 	if(!File)
 		return "Could not open map";
 	const int64_t Size = io_length(File);
@@ -309,6 +316,7 @@ const char *CTrainingMap::Open(IStorage *pStorage, const char *pPath, int Storag
 			return "Training map dimensions do not match";
 		if(const char *pError = Next.Validate(Draft))
 			return pError;
+		Next.m_SavePath = aResolvedPath;
 	}
 	else
 		Draft.m_Area = {0, 0, Next.Width(), Next.Height()};
@@ -462,7 +470,16 @@ const char *CTrainingMap::ReadSource(IStorage *pStorage)
 	return nullptr;
 }
 
-const char *CTrainingMap::Save(IStorage *pStorage, const char *pName, const STrainingScene &Scene, bool Replace) const
+const char *CTrainingMap::SaveCurrent(IStorage *pStorage, const STrainingScene &Scene) const
+{
+	if(!HasSavePath())
+		return "Invalid training name";
+	if(const char *pError = Validate(Scene))
+		return pError;
+	return SaveTo(pStorage, m_SavePath, Scene, true);
+}
+
+const char *CTrainingMap::Save(IStorage *pStorage, const char *pName, const STrainingScene &Scene, bool Replace)
 {
 	if(const char *pError = Validate(Scene))
 		return pError;
@@ -471,21 +488,28 @@ const char *CTrainingMap::Save(IStorage *pStorage, const char *pName, const STra
 		Base.resize(Base.size() - 5);
 	if(!ValidName(Base) || str_endswith_nocase(Base.c_str(), ".tmap"))
 		return "Invalid training name";
-	return SaveTo(pStorage, "maps/traning/" + Base + ".tmap", Scene, Replace);
+	char aPath[IO_MAX_PATH_LENGTH];
+	pStorage->GetCompletePath(IStorage::TYPE_SAVE, ("maps/traning/" + Base + ".tmap").c_str(), aPath, sizeof(aPath));
+	if(const char *pError = SaveTo(pStorage, aPath, Scene, Replace))
+		return pError;
+	m_SavePath = aPath;
+	return nullptr;
 }
 
 const char *CTrainingMap::SaveTo(IStorage *pStorage, const std::string &Path, const STrainingScene &Scene, bool Replace) const
 {
-	if(!Replace && pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE))
+	if(!Replace && pStorage->FileExists(Path.c_str(), IStorage::TYPE_ABSOLUTE))
 		return "Training already exists";
 	const std::string Json = Serialize(Scene);
 	if(Json.size() > MAX_JSON_BYTES)
 		return "Training description is too large";
 	char aUuid[UUID_MAXSTRSIZE];
 	FormatUuid(RandomUuid(), aUuid, sizeof(aUuid));
-	const std::string Temp = std::string("maps/traning/") + aUuid + ".tmp";
+	const std::string Temp = Path.substr(0, fs_filename(Path.c_str()) - Path.c_str()) + aUuid + ".tmp";
+	if(Temp.size() >= IO_MAX_PATH_LENGTH)
+		return "Could not write training file";
 	CDataFileWriter Writer;
-	if(!Writer.Open(pStorage, Temp.c_str()))
+	if(!Writer.Open(pStorage, Temp.c_str(), IStorage::TYPE_ABSOLUTE))
 		return "Could not write training file";
 	const SHeader Header{MAGIC, VERSION, 0, (int)m_vSource.size(), 1, (int)Json.size()};
 	Writer.AddItem(0, 0, sizeof(Header), &Header);
@@ -494,14 +518,18 @@ const char *CTrainingMap::SaveTo(IStorage *pStorage, const std::string &Path, co
 	Writer.Finish();
 	std::vector<unsigned char> vSource;
 	std::string Description;
-	if(ReadContainer(pStorage, Temp.c_str(), IStorage::TYPE_SAVE, vSource, Description) || Description != Json || vSource != m_vSource ||
-		(!Replace && pStorage->FileExists(Path.c_str(), IStorage::TYPE_SAVE)) ||
-		!pStorage->RenameFile(Temp.c_str(), Path.c_str(), IStorage::TYPE_SAVE))
+	if(!ReadContainer(pStorage, Temp.c_str(), IStorage::TYPE_ABSOLUTE, vSource, Description) && Description == Json && vSource == m_vSource &&
+		(Replace || !pStorage->FileExists(Path.c_str(), IStorage::TYPE_ABSOLUTE)))
 	{
-		pStorage->RemoveFile(Temp.c_str(), IStorage::TYPE_SAVE);
-		return "Could not verify or replace training file";
+#if defined(CONF_FAMILY_WINDOWS)
+		if(MoveFileExW(windows_utf8_to_wide(Temp.c_str()).c_str(), windows_utf8_to_wide(Path.c_str()).c_str(), Replace ? MOVEFILE_REPLACE_EXISTING : 0))
+#else
+		if(fs_rename(Temp.c_str(), Path.c_str()) == 0)
+#endif
+			return nullptr;
 	}
-	return nullptr;
+	pStorage->RemoveFile(Temp.c_str(), IStorage::TYPE_ABSOLUTE);
+	return "Could not verify or replace training file";
 }
 
 const char *CTrainingMap::Prepare(IStorage *pStorage, const STrainingScene &Scene, CTrainingFile &File, std::vector<int> &vNumbers) const
@@ -520,7 +548,9 @@ const char *CTrainingMap::Prepare(IStorage *pStorage, const STrainingScene &Scen
 	if(!pMap->Load(pStorage, Output.Path(), IStorage::TYPE_SAVE))
 		return "Could not verify working map";
 	const std::string Part = Output.m_Path.substr(0, Output.m_Path.size() - 4) + ".tmap";
-	if(const char *pError = SaveTo(pStorage, Part, Scene, false))
+	char aPartPath[IO_MAX_PATH_LENGTH];
+	pStorage->GetCompletePath(IStorage::TYPE_SAVE, Part.c_str(), aPartPath, sizeof(aPartPath));
+	if(const char *pError = SaveTo(pStorage, aPartPath, Scene, false))
 		return pError;
 	Output.m_Part = Part;
 	File.Swap(Output);

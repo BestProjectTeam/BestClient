@@ -111,6 +111,7 @@ class CTrainingMap
 	};
 
 	std::string m_Name;
+	std::string m_SavePath;
 	std::string m_Author;
 	std::string m_Version;
 	SHA256_DIGEST m_Hash{};
@@ -150,7 +151,9 @@ public:
 
 	const char *Open(IStorage *pStorage, const char *pPath, int StorageType, STrainingScene &Scene);
 	const char *Validate(const STrainingScene &Scene, std::vector<int> *pvNumbers = nullptr, bool Complete = true) const;
-	const char *Save(IStorage *pStorage, const char *pName, const STrainingScene &Scene, bool Replace) const;
+	bool HasSavePath() const { return !m_SavePath.empty(); }
+	const char *SaveCurrent(IStorage *pStorage, const STrainingScene &Scene) const;
+	const char *Save(IStorage *pStorage, const char *pName, const STrainingScene &Scene, bool Replace);
 	const char *Prepare(IStorage *pStorage, const STrainingScene &Scene, CTrainingFile &File, std::vector<int> &vNumbers) const;
 };
 

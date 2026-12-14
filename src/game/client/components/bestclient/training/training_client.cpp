@@ -148,6 +148,7 @@ void CTrainingClient::Stop()
 		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
 	m_PortFile.clear();
 	m_ConnectAddress.clear();
+	m_RconPassword.clear();
 	Client()->SetReconnectTime(0);
 	GameClient()->m_Menus.ForceRefreshLanPage();
 }
@@ -229,7 +230,7 @@ void CTrainingClient::OnUpdate()
 		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
 		std::string Version, Password;
 		int Port;
-		if(!(Input >> Version >> Port >> Password) || Version != "BC1" || Port < 20000 || Port > 60010 || Password.size() != 24)
+		if(!(Input >> Version >> Port >> Password >> m_RconPassword) || Version != "BC2" || Port < 20000 || Port > 60010 || Password.size() != 24 || m_RconPassword.size() != 24)
 		{
 			Fail(BcLocalize("Incompatible training server"));
 			return;
@@ -266,7 +267,11 @@ void CTrainingClient::OnUpdate()
 	if(m_Reloading || Client()->State() != IClient::STATE_ONLINE)
 		return;
 	if(!m_Online)
+	{
 		m_Deadline = time_get() + time_freq() * 25;
+		Client()->RconAuth("", m_RconPassword.c_str(), false);
+		m_RconPassword.clear();
+	}
 	m_Online = true;
 	m_Connecting = false;
 	g_Config.m_ClDummy = g_Config.m_ClDummyHammer = g_Config.m_ClDummyCopyMoves = 0;

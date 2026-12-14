@@ -127,7 +127,10 @@ namespace
 	{
 		CreateSource(false);
 		AddObjects();
+		EXPECT_FALSE(m_Map.HasSavePath()); // bestclient
 		ASSERT_EQ(m_Map.Save(m_pStorage.get(), "Bridge.tmap", m_Scene, false), nullptr);
+		m_Scene.m_RetrySeconds = 0;
+		ASSERT_EQ(m_Map.SaveCurrent(m_pStorage.get(), m_Scene), nullptr); // bestclient
 		EXPECT_NE(m_Map.Save(m_pStorage.get(), "Bridge", m_Scene, false), nullptr);
 		EXPECT_NE(m_Map.Save(m_pStorage.get(), "../Bridge", m_Scene, true), nullptr);
 		ASSERT_TRUE(m_pStorage->RemoveFile(SOURCE, IStorage::TYPE_SAVE));
@@ -144,6 +147,33 @@ namespace
 		ASSERT_EQ(m_Map.Open(m_pStorage.get(), SAVED, IStorage::TYPE_SAVE, m_Scene), nullptr);
 		EXPECT_EQ(Scene, m_Scene);
 	}
+
+	TEST_F(CTrainingMapTest, ResaveOpenedFileInPlace) // bestclient
+	{
+		CreateSource(false);
+		ASSERT_EQ(m_Map.Save(m_pStorage.get(), "Bridge", m_Scene, false), nullptr);
+		ASSERT_TRUE(m_pStorage->CreateFolder("external", IStorage::TYPE_SAVE));
+		const char *pExternal = "external/Bridge.TMAP";
+		ASSERT_TRUE(m_pStorage->RenameFile(SAVED, pExternal, IStorage::TYPE_SAVE));
+		char aPath[IO_MAX_PATH_LENGTH];
+		m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, pExternal, aPath, sizeof(aPath));
+
+		CTrainingMap Opened;
+		STrainingScene Scene;
+		ASSERT_EQ(Opened.Open(m_pStorage.get(), aPath, IStorage::TYPE_ABSOLUTE, Scene), nullptr);
+		EXPECT_TRUE(Opened.HasSavePath());
+		Scene.m_RetrySeconds = 1;
+		ASSERT_EQ(Opened.SaveCurrent(m_pStorage.get(), Scene), nullptr);
+		EXPECT_FALSE(m_pStorage->FileExists(SAVED, IStorage::TYPE_SAVE));
+
+		const STrainingScene Updated = Scene;
+		Scene.m_Finish = {};
+		EXPECT_NE(Opened.SaveCurrent(m_pStorage.get(), Scene), nullptr);
+		ASSERT_EQ(Opened.Open(m_pStorage.get(), pExternal, IStorage::TYPE_SAVE, Scene), nullptr);
+		EXPECT_EQ(Scene, Updated);
+		ASSERT_EQ(Opened.Open(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE, Scene), nullptr);
+		EXPECT_FALSE(Opened.HasSavePath());
+	} // bestclient
 
 	TEST_F(CTrainingMapTest, WorkingMapAndRebuild)
 	{
@@ -330,6 +360,52 @@ namespace
 			}
 	}
 
+	TEST_F(CTrainingMapTest, ObjectMultiselection) // bestclient
+	{
+		CreateSource(false);
+		AddObjects();
+		const auto Original = m_Scene;
+		using TEditor = CTrainingEditor;
+		const TEditor::SObject Player{TEditor::PLAYER}, Dummy{TEditor::DUMMY};
+		const TEditor::SObject FirstDoor{TEditor::DOOR, 11}, SecondDoor{TEditor::DOOR, 27}, Platform{TEditor::PLATFORM, 5};
+		const std::vector<TEditor::SObject> vOrder{Player, Dummy, FirstDoor, SecondDoor, Platform, {TEditor::FINISH}};
+
+		TEditor Editor;
+		Editor.SelectFromList(Platform, vOrder, false, false);
+		Editor.SelectFromList(FirstDoor, vOrder, true, false);
+		EXPECT_EQ(Editor.SelectionCount(), 3u);
+		EXPECT_TRUE(Editor.IsSelected(FirstDoor));
+		EXPECT_TRUE(Editor.IsSelected(SecondDoor));
+		EXPECT_TRUE(Editor.IsSelected(Platform));
+		EXPECT_FALSE(Editor.IsSelected(Dummy));
+
+		Editor.SelectFromList(SecondDoor, vOrder, false, true);
+		EXPECT_FALSE(Editor.IsSelected(SecondDoor));
+		Editor.SelectFromList(Player, vOrder, false, true);
+		EXPECT_TRUE(Editor.IsSelected(Player));
+		EXPECT_EQ(Editor.SelectionCount(), 3u);
+		EXPECT_EQ(Editor.SingleSelection().m_Type, TEditor::NONE);
+
+		auto Next = m_Scene;
+		Editor.Remove(Next);
+		Editor.Commit(m_Scene, std::move(Next));
+		EXPECT_EQ(Editor.SelectionCount(), 0u);
+		EXPECT_EQ(m_Scene.m_Player, STrainingPoint{});
+		EXPECT_TRUE(m_Scene.m_vPlatforms.empty());
+		ASSERT_EQ(m_Scene.m_vDoors.size(), 1u);
+		EXPECT_EQ(m_Scene.m_vDoors.front().m_Id, 27);
+		Editor.History(m_Scene, false);
+		EXPECT_EQ(m_Scene, Original);
+
+		Editor.SelectFromList(Platform, vOrder, false, false);
+		Editor.SelectFromList(Player, vOrder, false, true);
+		Editor.SelectFromList(FirstDoor, vOrder, true, true);
+		EXPECT_EQ(Editor.SelectionCount(), 4u);
+		EXPECT_TRUE(Editor.IsSelected(Dummy));
+		EXPECT_TRUE(Editor.IsSelected(Platform));
+		EXPECT_FALSE(Editor.IsSelected(SecondDoor));
+	} // bestclient
+
 	TEST_F(CTrainingMapTest, DraftDeletionAndStableIds)
 	{
 		CreateSource(false);
@@ -338,7 +414,7 @@ namespace
 		CTrainingEditor Editor;
 		auto Remove = [&](CTrainingEditor::SObject Object) {
 			auto Next = m_Scene;
-			Editor.m_Selected = Object;
+			Editor.Select(Object); // bestclient
 			Editor.Remove(Next);
 			Editor.Commit(m_Scene, std::move(Next));
 		};

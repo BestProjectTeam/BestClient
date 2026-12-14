@@ -25,6 +25,10 @@
 #include <game/server/bestclient/training_server.h>
 // bestclient
 
+#if defined(CONF_FAMILY_UNIX)
+#include <sys/stat.h>
+#endif
+
 #include <mutex>
 #include <vector>
 
@@ -178,6 +182,9 @@ int main(int argc, const char **argv)
 	const bool Training = argc > 1 && str_comp(argv[1], "--bc-training-v1") == 0;
 	if(Training)
 	{
+#if defined(CONF_FAMILY_UNIX)
+		umask(S_IRWXG | S_IRWXO);
+#endif
 		if(argc != 4 || !TrainingServer().Configure(pStorage, argv[2], argv[3]))
 			return -1;
 	}

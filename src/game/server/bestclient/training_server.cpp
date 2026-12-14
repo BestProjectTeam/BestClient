@@ -47,6 +47,7 @@ bool CTrainingServer::LoadScene(IStorage *pStorage, const char *pMap)
 		return false;
 	}
 	m_Bugs = Source.OriginalBugs();
+	m_MapPath = aPath;
 	str_format(g_Config.m_SvName, sizeof(g_Config.m_SvName), "BestClient Training · %s", Source.Name());
 	m_Active = true;
 	return true;
@@ -64,6 +65,7 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	str_copy(g_Config.m_Bindaddr, "127.0.0.1");
 	str_copy(g_Config.m_SvRegister, "0");
 	secure_random_password(g_Config.m_Password, sizeof(g_Config.m_Password), 24);
+	secure_random_password(g_Config.m_SvRconPassword, sizeof(g_Config.m_SvRconPassword), 24);
 	g_Config.m_SvPort = 20000 + secure_rand_below(40000);
 	g_Config.m_SvSqliteFile[0] = 0;
 	g_Config.m_SvIpv4Only = 1;
@@ -73,25 +75,25 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	return true;
 }
 
-void CTrainingServer::HandleChat(CGameContext &Game, int Id, const char *pMessage)
+bool CTrainingServer::HandleChat(CGameContext &Game, int Id, const char *pMessage)
 {
 	if(Id != m_Player)
-		return;
-	if(str_comp(pMessage, "/spec") == 0)
+		return false;
+	if(str_comp_nocase(pMessage, "/spec") == 0 || str_comp_nocase(pMessage, "/pause") == 0)
 	{
 		SetTeam(Game, Id, Game.m_apPlayers[Id]->GetTeam() == TEAM_SPECTATORS ? int(TEAM_GAME) : int(TEAM_SPECTATORS));
-		return;
+		return true;
 	}
 	const char *pMap = str_startswith(pMessage, "BCR1 ");
-	if(!pMap || str_length(pMap) != UUID_MAXSTRSIZE - 1)
-		return;
+	if(!pMap)
+		return false;
 	CTrainingServer Next;
-	if(!Next.LoadScene(Game.Storage(), pMap))
+	if(str_length(pMap) != UUID_MAXSTRSIZE - 1 || !Next.LoadScene(Game.Storage(), pMap))
 	{
 		CNetMsg_Sv_Broadcast Msg;
 		Msg.m_pMessage = "BCR1 failed";
 		Game.Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, Id);
-		return;
+		return true;
 	}
 	char aPath[128];
 	str_format(aPath, sizeof(aPath), "traning/tmp/%s", pMap);
@@ -99,16 +101,30 @@ void CTrainingServer::HandleChat(CGameContext &Game, int Id, const char *pMessag
 		Game.m_apPlayers[Id]->SetTeam(TEAM_GAME, false);
 	Next.m_Attempt = m_Attempt;
 	*this = std::move(Next);
-	Game.m_World.m_Paused = true;
 	Game.Server()->ChangeMap(aPath);
+	return true;
+}
+
+bool CTrainingServer::AllowsMap(const char *pPath) const
+{
+	return m_MapPath == pPath;
+}
+
+void CTrainingServer::ResetPlayers()
+{
+	m_Player = m_Dummy = -1;
+	m_Reset = m_Spawning = false;
+}
+
+bool CTrainingServer::MovementLocked(const CGameContext &Game, int Id) const
+{
+	return OwnsPlayer(Id) && (m_Start < 0 || m_End >= 0 || m_Reset || m_Spawning || !Ready(Game));
 }
 
 void CTrainingServer::StartMoving(CGameContext &Game, int Id)
 {
-	if(Id != m_Player || !Ready(Game) || !m_Attempt || m_Reset || m_Spawning || m_Start >= 0 || !Game.m_World.m_Paused)
-		return;
-	m_Start = Game.Server()->Tick() + 1;
-	Game.m_World.m_Paused = false;
+	if(Id == m_Player && Ready(Game) && m_Attempt && !m_Reset && !m_Spawning && m_Start < 0 && !Game.m_World.m_Paused)
+		m_Start = Game.Server()->Tick() + 1;
 }
 
 void CTrainingServer::Enter(CGameContext &Game, int Id)
@@ -117,7 +133,6 @@ void CTrainingServer::Enter(CGameContext &Game, int Id)
 		m_Player = Id;
 	else if(m_Scene.m_Dummy && Id != m_Player)
 		m_Dummy = Id;
-	Game.m_World.m_Paused = true;
 	m_Reset = Ready(Game);
 }
 
@@ -129,13 +144,13 @@ void CTrainingServer::Drop(CGameContext &Game, int Id)
 		m_Player = -1;
 	else
 		m_Dummy = -1;
-	Game.m_World.m_Paused = true;
 	g_Config.m_SvShutdownWhenEmpty = 1;
 }
 
 bool CTrainingServer::Ready(const CGameContext &Game) const
 {
-	return m_Player >= 0 && Game.m_apPlayers[m_Player]->GetTeam() != TEAM_SPECTATORS && (!m_Scene.m_Dummy || m_Dummy >= 0);
+	return m_Player >= 0 && Game.m_apPlayers[m_Player] && Game.m_apPlayers[m_Player]->GetTeam() != TEAM_SPECTATORS &&
+	       (!m_Scene.m_Dummy || (m_Dummy >= 0 && Game.m_apPlayers[m_Dummy]));
 }
 
 void CTrainingServer::Retry(const CGameContext &Game, int Id)
@@ -151,7 +166,6 @@ void CTrainingServer::SetTeam(CGameContext &Game, int Id, int Team)
 	CPlayer *pPlayer = Game.m_apPlayers[Id];
 	if(Team == pPlayer->GetTeam())
 		return;
-	Game.m_World.m_Paused = true;
 	if(const CCharacter *pCharacter = pPlayer->GetCharacter())
 		pPlayer->m_ViewPos = pCharacter->GetPos();
 	pPlayer->KillCharacter(WEAPON_GAME, false);
@@ -234,11 +248,10 @@ void CTrainingServer::SendState(CGameContext &Game)
 
 void CTrainingServer::BeforeTick(CGameContext &Game)
 {
-	if(!Ready(Game) || !m_Reset)
+	if(!Ready(Game) || !m_Reset || Game.m_World.m_Paused)
 		return;
 	m_Reset = false;
 	m_Spawning = true;
-	Game.m_World.m_Paused = false;
 	for(int Id : {m_Player, m_Dummy})
 		if(Id >= 0)
 			Game.m_apPlayers[Id]->KillCharacter(WEAPON_GAME, false);
@@ -290,7 +303,6 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 			new CDoor(&Game.m_World, Pos, pi / 4 * Door.m_Direction, Door.m_Length * 32, m_vNumbers[Index]);
 		}
 		UpdateDoors(Game);
-		Game.m_World.m_Paused = true;
 		SendState(Game);
 		m_Timeout = false;
 		return;
@@ -303,6 +315,8 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 		m_Reset = true;
 		return;
 	}
+	if(m_Start < 0 || m_End >= 0)
+		return;
 	const auto &Core = *pPlayer->Core();
 	if(pPlayer->m_FreezeTime || Core.m_DeepFrozen || Core.m_LiveFrozen)
 		Freeze(m_Player, Tick);
@@ -323,7 +337,6 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 	if(!m_Reset && m_Start >= 0 && m_Freeze < 0 && !NeedsContact && (m_Finish & 1) && (!m_Scene.m_FinishBoth || (m_Finish & 2)))
 	{
 		m_End = Tick;
-		Game.m_World.m_Paused = true;
 	}
 	SendState(Game);
 }

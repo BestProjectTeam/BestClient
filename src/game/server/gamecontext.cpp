@@ -1589,7 +1589,7 @@ void CGameContext::OnClientDirectInput(int ClientId, const void *pInput)
 	// bestclient
 	const CNetObj_PlayerInput *pPlayerInput = static_cast<const CNetObj_PlayerInput *>(pInput);
 
-	if(!m_pController->IsGamePaused() || (TrainingServer().Active() && m_apPlayers[ClientId]->GetTeam() == TEAM_SPECTATORS)) // bestclient
+	if(!m_pController->IsGamePaused())
 		m_apPlayers[ClientId]->OnDirectInput(pPlayerInput);
 
 	int Flags = pPlayerInput->m_PlayerFlags;
@@ -1651,7 +1651,7 @@ void CGameContext::OnClientPredictedEarlyInput(int ClientId, const void *pInput)
 	}
 
 	// bestclient
-	if(TrainingServer().Active() && pInput && !(pApplyInput->m_PlayerFlags & (PLAYERFLAG_IN_MENU | PLAYERFLAG_CHATTING)) &&
+	if(TrainingServer().Active() && pInput && !(pApplyInput->m_PlayerFlags & (PLAYERFLAG_IN_MENU | PLAYERFLAG_CHATTING | PLAYERFLAG_SPEC_CAM)) &&
 		(pApplyInput->m_Direction || pApplyInput->m_Jump || pApplyInput->m_Hook))
 		TrainingServer().StartMoving(*this, ClientId);
 	// bestclient
@@ -2252,14 +2252,19 @@ void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 		// bestclient
 		if(TrainingServer().Active())
 		{
-			if(MsgId == NETMSGTYPE_CL_KILL)
+			if(MsgId == NETMSGTYPE_CL_KILL && TrainingServer().OwnsPlayer(ClientId))
+			{
 				TrainingServer().Retry(*this, ClientId);
-			else if(MsgId == NETMSGTYPE_CL_SAY)
-				TrainingServer().HandleChat(*this, ClientId, static_cast<CNetMsg_Cl_Say *>(pRawMsg)->m_pMessage);
-			else if(MsgId == NETMSGTYPE_CL_SETTEAM)
-				TrainingServer().SetTeam(*this, ClientId, static_cast<CNetMsg_Cl_SetTeam *>(pRawMsg)->m_Team);
-			if(MsgId != NETMSGTYPE_CL_SHOWDISTANCE && MsgId != NETMSGTYPE_CL_SHOWOTHERS && MsgId != NETMSGTYPE_CL_SETSPECTATORMODE)
 				return;
+			}
+			if(MsgId == NETMSGTYPE_CL_SAY &&
+				TrainingServer().HandleChat(*this, ClientId, static_cast<CNetMsg_Cl_Say *>(pRawMsg)->m_pMessage))
+				return;
+			if(MsgId == NETMSGTYPE_CL_SETTEAM && TrainingServer().OwnsPlayer(ClientId))
+			{
+				TrainingServer().SetTeam(*this, ClientId, static_cast<CNetMsg_Cl_SetTeam *>(pRawMsg)->m_Team);
+				return;
+			}
 		}
 		// bestclient
 		switch(MsgId)
@@ -2857,11 +2862,8 @@ void CGameContext::OnPracticeTeleportNetMessage(const CNetMsg_Cl_PracticeTelepor
 
 void CGameContext::OnSetSpectatorModeNetMessage(const CNetMsg_Cl_SetSpectatorMode *pMsg, int ClientId)
 {
-	// bestclient
-	const bool Training = TrainingServer().Active();
-	if(Training ? TrainingServer().Passive(ClientId) || m_apPlayers[ClientId]->GetTeam() != TEAM_SPECTATORS : m_pController->IsGamePaused())
+	if(m_pController->IsGamePaused())
 		return;
-	// bestclient
 
 	CPlayer *pPlayer = m_apPlayers[ClientId];
 	if((g_Config.m_SvSpamprotection && pPlayer->m_LastSetSpectatorMode && pPlayer->m_LastSetSpectatorMode + Server()->TickSpeed() / 4 > Server()->Tick()))
@@ -4274,7 +4276,10 @@ void CGameContext::OnInit(const void *pPersistentData)
 
 	// bestclient
 	if(TrainingServer().Active())
+	{
 		m_pController->m_pGameType = "Training";
+		TrainingServer().ResetPlayers();
+	}
 	// bestclient
 
 	for(const char *pReservedGameType : {"DM", "TDM", "CTF", "LMS", "LTS"})
@@ -4482,7 +4487,7 @@ bool CGameContext::OnMapChange(char *pNewMapName, int MapNameSize)
 {
 	// bestclient
 	if(TrainingServer().Active())
-		return true;
+		return TrainingServer().AllowsMap(pNewMapName);
 	// bestclient
 	char aConfig[IO_MAX_PATH_LENGTH];
 	str_format(aConfig, sizeof(aConfig), "maps/%s.cfg", g_Config.m_SvMap);

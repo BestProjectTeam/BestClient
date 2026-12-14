@@ -2,6 +2,7 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "player.h"
 
+#include "bestclient/training_server.h" // bestclient
 #include "entities/character.h"
 #include "gamecontext.h"
 #include "gamecontroller.h"
@@ -815,6 +816,9 @@ bool CPlayer::SetTimerType(int TimerType)
 
 void CPlayer::TryRespawn()
 {
+	if(TrainingServer().OwnsPlayer(m_ClientId)) // bestclient
+		return; // bestclient
+
 	vec2 SpawnPos;
 
 	if(!GameServer()->m_pController->CanSpawn(m_Team, &SpawnPos, m_ClientId))

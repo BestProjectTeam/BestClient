@@ -776,11 +776,15 @@ void CCharacter::OnDirectInput(const CNetObj_PlayerInput *pNewInput)
 
 	Antibot()->OnDirectInput(m_pPlayer->GetCid());
 
-	if(m_NumInputs > 1 && m_pPlayer->GetTeam() != TEAM_SPECTATORS)
+	const bool Training = TrainingServer().Active(); // bestclient
+	if(Training)
+		m_Input.m_WantedWeapon = m_LatestInput.m_WantedWeapon;
+	if((m_NumInputs > 1 || Training) && m_pPlayer->GetTeam() != TEAM_SPECTATORS)
 	{
 		HandleWeaponSwitch();
-		FireWeapon();
-	}
+		if(!TrainingServer().MovementLocked(*GameServer(), m_pPlayer->GetCid()))
+			FireWeapon();
+	} // bestclient
 
 	mem_copy(&m_LatestPrevPrevInput, &m_LatestPrevInput, sizeof(m_LatestInput));
 	mem_copy(&m_LatestPrevInput, &m_LatestInput, sizeof(m_LatestInput));
@@ -830,6 +834,9 @@ void CCharacter::PreTick()
 		SetEmote(m_pPlayer->GetDefaultEmote(), -1);
 	}
 
+	if(TrainingServer().MovementLocked(*GameServer(), m_pPlayer->GetCid())) // bestclient
+		return; // bestclient
+
 	DDRaceTick();
 
 	Antibot()->OnCharacterTick(m_pPlayer->GetCid());
@@ -840,17 +847,18 @@ void CCharacter::PreTick()
 
 void CCharacter::Tick()
 {
+	// bestclient
+	if(!g_Config.m_SvNoWeakHook)
+		PreTick();
+	if(TrainingServer().MovementLocked(*GameServer(), m_pPlayer->GetCid()))
+		return;
 	if(g_Config.m_SvNoWeakHook)
 	{
 		if(m_Paused)
 			return;
-
 		m_Core.TickDeferred();
 	}
-	else
-	{
-		PreTick();
-	}
+	// bestclient
 
 	if(!m_PrevInput.m_Hook && m_Input.m_Hook && !(m_Core.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER))
 	{
@@ -879,6 +887,12 @@ void CCharacter::Tick()
 
 void CCharacter::TickDeferred()
 {
+	if(TrainingServer().MovementLocked(*GameServer(), m_pPlayer->GetCid())) // bestclient
+	{
+		m_Core.m_Vel = vec2(0, 0);
+		return;
+	} // bestclient
+
 	// advance the dummy
 	{
 		CWorldCore TempWorld;
@@ -1115,7 +1129,7 @@ void CCharacter::SnapCharacter(int SnappingClient, int MapId)
 	    Health = 0, Armor = 0;
 	int Emote = DetermineEyeEmote();
 	int Tick;
-	if(!m_ReckoningTick || m_Core.m_TrainingHeld || GameServer()->m_pController->IsGamePaused()) // bestclient
+	if(!m_ReckoningTick || m_Core.m_TrainingHeld || TrainingServer().MovementLocked(*GameServer(), m_pPlayer->GetCid()) || GameServer()->m_pController->IsGamePaused()) // bestclient
 	{
 		Tick = 0;
 		pCore = &m_Core;

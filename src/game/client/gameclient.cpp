@@ -1307,6 +1307,7 @@ bool CGameClient::Predict() const
 	// bestclient
 	return g_Config.m_ClPredict &&
 	       !IsWorldPaused() &&
+	       !m_Training.MovementLocked() && // bestclient
 	       Client()->State() != IClient::STATE_DEMOPLAYBACK &&
 	       !m_Snap.m_SpecInfo.m_Active &&
 	       m_Snap.m_pLocalCharacter;
@@ -3118,7 +3119,7 @@ void CGameClient::OnPredict()
 	}
 
 	// don't predict anything if we are paused
-	if(m_Snap.m_pGameInfoObj && m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)
+	if(m_Training.MovementLocked() || (m_Snap.m_pGameInfoObj && m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)) // bestclient
 	{
 		if(m_Snap.m_pLocalCharacter)
 		{
