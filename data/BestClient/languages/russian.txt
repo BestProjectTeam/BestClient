@@ -3264,3 +3264,39 @@ Map dimensions
 [BestClient]
 File type
 == Тип файла
+
+[BestClient]
+Reset Training Hub?
+== Сбросить раздел тренировок?
+
+[BestClient]
+The map selection and unsaved changes will be cleared.
+== Выбор карты и несохранённые изменения будут сброшены.
+
+[BestClient]
+Discard the entire training draft?
+== Сбросить черновик целиком?
+
+[BestClient]
+Saved files will not be changed.
+== Сохранённые файлы не изменятся.
+
+[BestClient]
+Reset everything
+== Сбросить всё
+
+[BestClient]
+Continue
+== Продолжить
+
+[BestClient]
+Select a training area
+== Выделите зону тренировки
+
+[BestClient]
+Adjust the area or click Next
+== Уточните зону или нажмите «Далее»
+
+[BestClient]
+Add a player start and a finish
+== Добавьте старт игрока и финиш

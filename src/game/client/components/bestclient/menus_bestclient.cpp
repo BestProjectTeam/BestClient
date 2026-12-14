@@ -6035,7 +6035,9 @@ namespace
 			SAVE,
 			REPLACE,
 			DISCARD,
-			SWITCH
+			SWITCH,
+			RESET,
+			RESET_CONFIRM
 		};
 		EDialog m_Dialog = CLOSED;
 		CTrainingCatalog m_Catalog;
@@ -6091,9 +6093,12 @@ void CMenus::ReturnToTraining()
 
 void CMenus::RenderTraining(CUIRect MainView)
 {
-	static STrainingMenu s_Menu;
+	MainView.HSplitTop(6.0f, nullptr, &MainView);
+	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
+	MainView.h += NeedRestart ? 5.0f : 15.0f;
+	static std::optional<STrainingMenu> s_Menu(std::in_place);
 	auto &Hub = GameClient()->m_Training;
-	auto &Menu = s_Menu;
+	auto &Menu = *s_Menu;
 	auto &Catalog = Menu.m_Catalog;
 	auto &Edit = Menu.m_Edit;
 	auto &Scene = Hub.m_Scene;
@@ -6105,6 +6110,8 @@ void CMenus::RenderTraining(CUIRect MainView)
 	const bool Compact = MainView.w < 700.0f;
 	const float Font = Compact ? 11.0f : 12.0f;
 	const float Height = Font + 12;
+	constexpr float STEP_HEIGHT = 22.0f;
+	const float PrimaryWidth = Compact ? 116.0f : 126.0f;
 	const ColorRGBA Background(0.01f, 0.04f, 0.08f, 0.26f);
 	const ColorRGBA PreviewSurface(0.0f, 0.0f, 0.0f, 0.5f);
 	const ColorRGBA Accent(0x72ffed);
@@ -6137,23 +6144,30 @@ void CMenus::RenderTraining(CUIRect MainView)
 	auto Button = [&](int Id, CUIRect Rect, const char *pText, bool Checked = false, const char *pIcon = nullptr, ColorRGBA Tint = ColorRGBA(0xffffff), bool Enabled = true) {
 		auto *pButton = &Menu.m_aButtons[Id];
 		const bool Hot = Enabled && Ui()->MouseHovered(&Rect);
-		const bool Primary = Id == 17 || Id == 38 || Id == 40;
+		const bool Primary = Id == 5 || (Id == 6 && Dialog == D::OPEN) || Id == 17 || Id == 38 || Id == 40;
+		const bool Reset = Id >= 44 && Id <= 46;
 		const bool Tool = Id >= 23 && Id <= 27;
-		ColorRGBA Fill = Primary ? ColorRGBA(0x268753).WithAlpha(0.84f) :
-			Id == 36 ? ColorRGBA(0xc74349).WithAlpha(0.36f) :
-			White.WithAlpha(Checked ? 0.31f : Tool ? 0.11f : 0.17f);
+		ColorRGBA Fill = White.WithAlpha(Checked ? 0.31f : Tool ? 0.11f :
+									  0.17f);
+		if(Primary)
+			Fill = ColorRGBA(0x268753).WithAlpha(0.84f);
+		else if(Reset)
+			Fill = ColorRGBA(0xa72f36).WithAlpha(0.9f);
+		else if(Id == 36)
+			Fill = ColorRGBA(0xc74349).WithAlpha(0.36f);
 		Rect.Draw(Enabled ? Fill : White.WithAlpha(0.08f), IGraphics::CORNER_ALL, 5);
 		if(Hot)
 			Rect.Draw(White.WithAlpha(Ui()->ActiveItem() == pButton ? 0.23f : 0.13f), IGraphics::CORNER_ALL, 5);
 		CUIRect Content = Rect;
 		Content.VMargin(2, &Content);
-		const float Size = Font + (Id >= 37 && Id <= 40 ? 1 : 0);
+		const float Size = Font + (Primary ? 1 : 0);
+		const float IconSize = Primary ? Font + 3 : Size - 1;
 		const ColorRGBA Ink = Enabled ? White : White.WithAlpha(0.4f);
 		if(pIcon && pText[0])
 		{
-			const float Width = std::min(Content.w, TextRender()->TextWidth(Size, pText) + Size + 5);
+			const float Width = std::min(Content.w, TextRender()->TextWidth(Size, pText) + IconSize + 5);
 			Content.VMargin((Content.w - Width) / 2, &Content);
-			Icon(TrainingColumn(Content, Size + 4), pIcon, Size - 1, Enabled ? Tint : Ink);
+			Icon(TrainingColumn(Content, IconSize + 4), pIcon, IconSize, Enabled ? Tint : Ink);
 		}
 		if(pText[0])
 			Text(Content, pText, Size, Ink, TEXTALIGN_MC);
@@ -6256,7 +6270,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 	};
 	if(Hub.m_Step == 2 && !HasArea())
 		Hub.m_Step = 1;
-	CUIRect Top = TrainingRow(MainView, 26);
+	CUIRect Top = TrainingRow(MainView, STEP_HEIGHT + 4);
 	CUIRect Steps;
 	Top.VSplitRight(std::min(320.0f, Top.w * 0.57f), &Top, &Steps);
 	Steps.HMargin(2, &Steps);
@@ -6311,6 +6325,44 @@ void CMenus::RenderTraining(CUIRect MainView)
 	if(Dialog != D::CLOSED)
 	{
 		MainView.Draw(ColorRGBA(0, 0, 0, 0.56f), IGraphics::CORNER_NONE, 0);
+		if(Dialog == D::RESET || Dialog == D::RESET_CONFIRM)
+		{
+			const bool Final = Dialog == D::RESET_CONFIRM;
+			const float Width = std::min(410.0f, MainView.w - 20);
+			const float BoxHeight = 72 + STEP_HEIGHT;
+			CUIRect Box{MainView.x + (MainView.w - Width) * 0.5f, MainView.y + (MainView.h - BoxHeight) * 0.5f, Width, BoxHeight};
+			Box.Draw(ColorRGBA(0x191b1f), IGraphics::CORNER_ALL, 8);
+			Box.Margin(12, &Box);
+			Text(TrainingRow(Box, Height), Final ? BcLocalize("Discard the entire training draft?") : BcLocalize("Reset Training Hub?"), Font + 3, White);
+			Text(TrainingRow(Box, Height), Final ? BcLocalize("Saved files will not be changed.") : BcLocalize("The map selection and unsaved changes will be cleared."), Font, Muted);
+			CUIRect Actions, Left, Right;
+			Box.HSplitBottom(STEP_HEIGHT, nullptr, &Actions);
+			Actions.VSplitMid(&Left, &Right, 6);
+			if(Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || Button(8, Final ? Left : Right, BcLocalize("Cancel")))
+				Cancel();
+			else if(Button(Final ? 46 : 45, Final ? Right : Left, Final ? BcLocalize("Reset everything") : BcLocalize("Continue")))
+			{
+				if(!Final)
+					Dialog = D::RESET_CONFIRM;
+				else
+				{
+					Menu.m_Search.Deactivate();
+					Menu.m_Input.Deactivate();
+					Ui()->SetActiveItem(nullptr);
+					if(Hub.Busy())
+						Hub.Leave();
+					Hub.ClearMap();
+					Hub.m_Map = {};
+					Hub.m_Scene = {};
+					Hub.m_Step = 0;
+					Hub.m_Dirty = Hub.m_Saved = false;
+					Hub.m_Title.clear();
+					Hub.m_Error.clear();
+					s_Menu.emplace();
+				}
+			}
+			return;
+		}
 		const bool InputField = Dialog == D::SAVE || Dialog == D::OPEN;
 		const bool ThreeChoices = Dialog == D::DISCARD || Dialog == D::REPLACE;
 		const bool HasError = !Hub.m_Error.empty();
@@ -6331,9 +6383,13 @@ void CMenus::RenderTraining(CUIRect MainView)
 		if(HasError)
 			Text(TrainingRow(Box, Height), BcLocalize(Hub.m_Error.c_str()), Font, ColorRGBA(0xffb7b7));
 		CUIRect Buttons;
-		Box.HSplitBottom(Height + 2, nullptr, &Buttons);
-		const float ActionWidth = (Buttons.w - (ThreeChoices ? 12 : 6)) / (ThreeChoices ? 3 : 2);
-		const auto MainAction = TrainingColumn(Buttons, ActionWidth);
+		Box.HSplitBottom(STEP_HEIGHT, nullptr, &Buttons);
+		const bool PrimaryDialog = Dialog == D::OPEN || Dialog == D::SWITCH;
+		const float ActionWidth = PrimaryDialog ? PrimaryWidth : (Buttons.w - (ThreeChoices ? 12 : 6)) / (ThreeChoices ? 3 : 2);
+		if(PrimaryDialog)
+			Buttons.VMargin(std::max(0.0f, (Buttons.w - 2 * PrimaryWidth - 6) * 0.5f), &Buttons);
+		CUIRect MainAction;
+		Buttons.VSplitLeft(ActionWidth, &MainAction, &Buttons);
 		Buttons.VSplitLeft(6, nullptr, &Buttons);
 		CUIRect OtherAction;
 		if(ThreeChoices)
@@ -6355,7 +6411,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		}
 		else if(Dialog == D::SWITCH)
 		{
-			if(Button(5, MainAction, BcLocalize("Play")))
+			if(Button(5, MainAction, BcLocalize("Play"), false, FontIcon::PLAY))
 			{
 				Dialog = D::CLOSED;
 				Hub.Start();
@@ -6364,9 +6420,10 @@ void CMenus::RenderTraining(CUIRect MainView)
 		else
 		{
 			const char *pName = Menu.m_Input.GetString();
-			if(Button(6, MainAction, Dialog == D::OPEN ? BcLocalize("Open") : Dialog == D::REPLACE ? BcLocalize("Replace") :
-														 BcLocalize("Save")) ||
-				(InputField && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+			const char *pAction = Dialog == D::OPEN ? BcLocalize("Open") : Dialog == D::REPLACE ? BcLocalize("Replace") :
+													      BcLocalize("Save");
+			const char *pIcon = Dialog == D::OPEN ? FontIcon::FOLDER_OPEN : nullptr;
+			if(Button(6, MainAction, pAction, false, pIcon) || (InputField && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
 			{
 				if(Dialog == D::OPEN)
 				{
@@ -6436,15 +6493,28 @@ void CMenus::RenderTraining(CUIRect MainView)
 		if(Show.m_Dummy)
 			Marker(Show.m_Dummy->m_Position, true);
 	};
-	CUIRect Footer;
-	MainView.HSplitBottom(30, &MainView, &Footer);
+	CUIRect Footer, FooterStatus;
+	MainView.HSplitBottom(STEP_HEIGHT + 15, &MainView, &Footer);
+	Footer.HSplitTop(STEP_HEIGHT, &Footer, &FooterStatus);
+	const float FooterCenter = Footer.x + Footer.w * 0.5f;
+	auto Hint = [&](CUIRect Rect, const char *pText, ColorRGBA Color) {
+		if(Rect.w <= 1)
+			return;
+		const char *pLabel = BcLocalize(pText);
+		const float Size = Font + 3;
+		const float Width = std::min(Rect.w, TextRender()->TextWidth(Size, pLabel) + 4);
+		Rect.x = std::clamp(FooterCenter - Width * 0.5f, Rect.x, Rect.x + (Rect.w - Width));
+		Rect.w = Width;
+		Text(Rect, pLabel, Size, Color, TEXTALIGN_MC);
+	};
 	MainView.HSplitBottom(8, &MainView, nullptr);
 	if(Hub.m_Step == 0)
 	{
 		CUIRect Detail;
 		auto PathBar = TrainingRow(MainView, Height + 2);
 		CUIRect OpenFile;
-		PathBar.VSplitRight(Compact ? 121 : 142, &PathBar, &OpenFile);
+		PathBar.VSplitRight(PrimaryWidth, &PathBar, &OpenFile);
+		OpenFile.HMargin((OpenFile.h - STEP_HEIGHT) * 0.5f, &OpenFile);
 		MainView.HSplitTop(5, nullptr, &MainView);
 		MainView.VSplitLeft(std::max(202.0f, MainView.w * 0.35f), &MainView, &Detail);
 		Detail.VSplitLeft(8, nullptr, &Detail);
@@ -6464,8 +6534,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		PathBar.VSplitRight(100, &PathBar, &Total);
 		Total.VSplitRight(8, &Total, nullptr);
 		Label(PathBar, Catalog.m_Folder.c_str());
-		auto Search = TrainingColumn(Footer, std::min(260.0f, Footer.w * 0.43f));
-		Search.HMargin(3, &Search);
+		auto Search = TrainingColumn(Footer, std::min(156.0f, Footer.w * 0.29f));
 		bool Filter = Ui()->DoEditBox_Search(&Menu.m_Search, &Search, Font, true);
 		if(Input()->KeyPress(KEY_F5))
 			Catalog.m_Refresh = true;
@@ -6537,9 +6606,11 @@ void CMenus::RenderTraining(CUIRect MainView)
 			Catalog.Select(Selected);
 		const auto *pEntry = Catalog.Selected();
 		CUIRect Action, Draft;
-		Footer.VSplitRight(std::min(Footer.w, Compact ? 117.0f : 140.0f), &Footer, &Action);
+		Footer.VSplitRight(PrimaryWidth, &Footer, &Action);
 		Footer.VSplitRight(5, &Footer, nullptr);
-		Footer.VSplitRight(92, nullptr, &Draft);
+		if(Map.Width())
+			Footer.VSplitRight(92, &Footer, &Draft);
+		Hint(Footer, "Select a map", Gold);
 		if(Map.Width() && Button(16, Draft, BcLocalize("Draft"), false, FontIcon::CHEVRON_LEFT))
 		{
 			Hub.m_Step = HasArea() ? 2 : 1;
@@ -7273,35 +7344,32 @@ void CMenus::RenderTraining(CUIRect MainView)
 	}
 	if(!Area)
 	{
-		STrainingScene ResetScene;
-		ResetScene.m_Area = Scene.m_Area;
 		Footer.VSplitLeft(4, nullptr, &Footer);
-		if(Button(44, TrainingColumn(Footer, 80), Localize("Reset"), false, nullptr, White,
-			   !Edit.m_Pending && !Edit.m_Drag.m_Active && Scene != ResetScene) &&
-			Commit(std::move(ResetScene)))
+		if(Button(44, TrainingColumn(Footer, 80), Localize("Reset"), false, nullptr, White, !Edit.m_Pending && !Edit.m_Drag.m_Active))
 		{
-			Edit.Select({});
-			Menu.m_SliderStart.reset();
+			Dialog = D::RESET;
 			return;
 		}
 	}
-	CUIRect Actions;
-	Footer.VSplitRight(Area ? 108 : PanelWidth, &Footer, &Actions);
-	Footer.VMargin(5, &Footer);
-	if(!Area && !Edit.m_Pending && pDraftStatus[0])
-	{
-		CUIRect Status;
-		const float StatusWidth = std::min(Footer.w * 0.5f, TextRender()->TextWidth(Font - 1, pDraftStatus) + 12);
-		Footer.VSplitRight(StatusWidth, &Footer, &Status);
-		Text(Status, pDraftStatus, Font - 1, StatusColor, TEXTALIGN_MR);
-	}
+	CUIRect Actions, SaveButton;
+	Footer.VSplitRight(Area ? PrimaryWidth : PanelWidth, &Footer, &Actions);
+	Footer.VSplitRight(8, &Footer, nullptr);
+	if(!Area)
+		Actions.VSplitMid(&SaveButton, &Actions, 4);
 	const char *pReason = Area ? nullptr : Menu.m_pReason;
 	if(pInvalid)
-		Label(Footer, BcLocalize(pInvalid));
+		Hint(Footer, pInvalid, Gold);
 	else if(!Hub.m_Error.empty())
-		Text(Footer, BcLocalize(Hub.m_Error.c_str()), Font, ColorRGBA(0xffb7b7));
+		Hint(Footer, Hub.m_Error.c_str(), ColorRGBA(0xffb7b7));
+	else if(Area)
+		Hint(Footer, HasArea() ? "Adjust the area or click Next" : "Select a training area", Gold);
+	else if(Edit.m_Pending)
+		Hint(Footer, "Select the door zone", Gold);
 	else if(pReason)
-		Label(Footer, BcLocalize(pReason));
+	{
+		const bool MissingStartAndFinish = Scene.m_Player.m_X < 0 && !Scene.m_Finish.m_Width;
+		Hint(Footer, MissingStartAndFinish ? "Add a player start and a finish" : pReason, Gold);
+	}
 	if(Area)
 	{
 		if(Button(38, Actions, BcLocalize("Next"), false, FontIcon::CHEVRON_RIGHT, White, HasArea() && !Edit.m_Drag.m_Active))
@@ -7312,9 +7380,8 @@ void CMenus::RenderTraining(CUIRect MainView)
 	}
 	else if(!Edit.m_Pending)
 	{
-		CUIRect SaveButton;
-		Actions.VSplitLeft((Actions.w - 4) * 0.5f, &SaveButton, &Actions);
-		Actions.VSplitLeft(4, nullptr, &Actions);
+		CUIRect Status{SaveButton.x, FooterStatus.y, SaveButton.w, FooterStatus.h};
+		Text(Status, pDraftStatus, Font - 1, StatusColor, TEXTALIGN_MC);
 		if(Button(39, SaveButton, BcLocalize("Save"), false, FontIcon::FLOPPY_DISK, White, !pReason))
 			Save();
 		if(Button(40, Actions, BcLocalize("Play"), false, FontIcon::PLAY, White, !pReason))
