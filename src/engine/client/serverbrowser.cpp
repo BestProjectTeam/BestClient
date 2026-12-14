@@ -1114,6 +1114,14 @@ void CServerBrowser::Refresh(int Type, bool Force)
 			Packet7.m_Address.port = Port;
 			m_pNetClient->Send(&Packet7);
 		}
+		// bestclient
+		if(m_TrainingPort)
+		{
+			net_addr_from_str(&Packet.m_Address, "127.0.0.1");
+			Packet.m_Address.port = m_TrainingPort;
+			m_pNetClient->Send(&Packet);
+		}
+		// bestclient
 
 		if(g_Config.m_Debug)
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_DEBUG, "serverbrowser", "broadcasting for servers");

@@ -1,6 +1,9 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "gamecontext.h"
+// bestclient
+#include <game/server/bestclient/training_server.h>
+// bestclient
 
 #include "entities/character.h"
 #include "gamemodes/ddnet.h"
@@ -1221,7 +1224,15 @@ void CGameContext::OnTick()
 
 	// copy tuning
 	*m_World.GetTuning(0) = m_aTuningList[0];
+	// bestclient
+	if(TrainingServer().Active())
+		TrainingServer().BeforeTick(*this);
+	// bestclient
 	m_World.Tick();
+	// bestclient
+	if(TrainingServer().Active())
+		TrainingServer().AfterTick(*this);
+	// bestclient
 	m_PlayerMapping.Tick();
 
 	m_pController->Tick();
@@ -1572,6 +1583,10 @@ void CGameContext::OnClientPrepareInput(int ClientId, void *pInput)
 
 void CGameContext::OnClientDirectInput(int ClientId, const void *pInput)
 {
+	// bestclient
+	if(TrainingServer().Passive(ClientId))
+		return;
+	// bestclient
 	const CNetObj_PlayerInput *pPlayerInput = static_cast<const CNetObj_PlayerInput *>(pInput);
 
 	if(!m_pController->IsGamePaused())
@@ -1586,6 +1601,10 @@ void CGameContext::OnClientDirectInput(int ClientId, const void *pInput)
 
 void CGameContext::OnClientPredictedInput(int ClientId, const void *pInput)
 {
+	// bestclient
+	if(TrainingServer().Passive(ClientId))
+		return;
+	// bestclient
 	const CNetObj_PlayerInput *pApplyInput = static_cast<const CNetObj_PlayerInput *>(pInput);
 
 	if(pApplyInput == nullptr)
@@ -1605,6 +1624,10 @@ void CGameContext::OnClientPredictedInput(int ClientId, const void *pInput)
 
 void CGameContext::OnClientPredictedEarlyInput(int ClientId, const void *pInput)
 {
+	// bestclient
+	if(TrainingServer().Passive(ClientId))
+		return;
+	// bestclient
 	const CNetObj_PlayerInput *pApplyInput = static_cast<const CNetObj_PlayerInput *>(pInput);
 
 	if(pApplyInput == nullptr)
@@ -1728,6 +1751,10 @@ void CGameContext::ProgressVoteOptions(int ClientId)
 
 void CGameContext::OnClientEnter(int ClientId)
 {
+	// bestclient
+	if(TrainingServer().Active())
+		TrainingServer().Enter(*this, ClientId);
+	// bestclient
 	if(m_TeeHistorianActive)
 	{
 		m_TeeHistorian.RecordPlayerReady(ClientId);
@@ -1863,6 +1890,10 @@ void CGameContext::OnClientInfoChange(int ClientId)
 
 void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 {
+	// bestclient
+	if(TrainingServer().Active())
+		TrainingServer().Drop(*this, ClientId);
+	// bestclient
 	LogEvent("Disconnect", ClientId);
 
 	AbortVoteKickOnDisconnect(ClientId);
@@ -2213,6 +2244,15 @@ void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 
 	if(Server()->ClientIngame(ClientId))
 	{
+		// bestclient
+		if(TrainingServer().Active())
+		{
+			if(MsgId == NETMSGTYPE_CL_KILL)
+				TrainingServer().Retry(ClientId);
+			if(MsgId != NETMSGTYPE_CL_SHOWDISTANCE && MsgId != NETMSGTYPE_CL_SHOWOTHERS)
+				return;
+		}
+		// bestclient
 		switch(MsgId)
 		{
 		case NETMSGTYPE_CL_SAY:
@@ -4140,7 +4180,9 @@ void CGameContext::OnInit(const void *pPersistentData)
 	m_Layers.Init(Map(), false, false);
 	m_Collision.Init(&m_Layers);
 	m_World.Init(&m_Collision, m_aTuningList);
-	m_MapBugs = CMapBugs::Create(Map()->BaseName(), Map()->Size(), Map()->Sha256());
+	// bestclient
+	m_MapBugs = TrainingServer().Active() ? TrainingServer().OriginalBugs() : CMapBugs::Create(Map()->BaseName(), Map()->Size(), Map()->Sha256());
+	// bestclient
 
 	// Reset Tunezones
 	for(int i = 0; i < TuneZone::NUM; i++)
@@ -4421,6 +4463,10 @@ void CGameContext::DeleteTempfile()
 
 bool CGameContext::OnMapChange(char *pNewMapName, int MapNameSize)
 {
+	// bestclient
+	if(TrainingServer().Active())
+		return true;
+	// bestclient
 	char aConfig[IO_MAX_PATH_LENGTH];
 	str_format(aConfig, sizeof(aConfig), "maps/%s.cfg", g_Config.m_SvMap);
 
@@ -4616,6 +4662,10 @@ void CGameContext::LoadMapSettings()
 	}
 
 	char aBuf[IO_MAX_PATH_LENGTH];
+	// bestclient
+	if(TrainingServer().Active())
+		return;
+	// bestclient
 	str_format(aBuf, sizeof(aBuf), "maps/%s.map.cfg", g_Config.m_SvMap);
 	Console()->ExecuteFile(aBuf, IConsole::CLIENT_ID_NO_GAME);
 }

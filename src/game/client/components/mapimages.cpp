@@ -354,8 +354,13 @@ static bool IsValidTile(int LayerType, bool EntitiesAreMasked, EMapImageModType 
 
 IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType EntityLayerType)
 {
-	const bool EntitiesAreMasked = !GameClient()->m_GameInfo.m_DontMaskEntities;
-	const EMapImageModType EntitiesModType = GetEntitiesModType(GameClient()->m_GameInfo);
+	// bestclient
+	return EntitiesForMod(EntityLayerType, GetEntitiesModType(GameClient()->m_GameInfo), !GameClient()->m_GameInfo.m_DontMaskEntities);
+}
+
+IGraphics::CTextureHandle CMapImages::EntitiesForMod(EMapImageEntityLayerType EntityLayerType, EMapImageModType EntitiesModType, bool EntitiesAreMasked)
+{
+	// bestclient
 
 	if(!m_aEntitiesIsLoaded[(EntitiesModType * 2) + (int)EntitiesAreMasked])
 	{

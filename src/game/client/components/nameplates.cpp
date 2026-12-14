@@ -35,7 +35,7 @@ public:
 	bool m_InGame;
 	ColorRGBA m_Color;
 	bool m_ShowName;
-	char m_aName[std::max((size_t)MAX_NAME_LENGTH, (size_t)protocol7::MAX_NAME_ARRAY_SIZE)];
+	char m_aName[std::max((size_t)MAX_NAME_LENGTH, (size_t)protocol7::MAX_NAME_ARRAY_SIZE) + 12]; // bestclient
 	bool m_ShowFriendMark;
 	bool m_ShowClientId;
 	int m_ClientId;
@@ -1306,6 +1306,14 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_ShowName = pPlayerInfo->m_Local ? g_Config.m_ClNamePlatesOwn : g_Config.m_ClNamePlates;
 	str_copy(Data.m_aName, ClientData.m_aName);
 	// bestclient
+	const int Countdown = GameClient()->m_Training.SecondsLeft(pPlayerInfo->m_ClientId);
+	if(Countdown >= 0)
+	{
+		str_format(Data.m_aName, sizeof(Data.m_aName), "%s%s%d", Data.m_ShowName ? ClientData.m_aName : "", Data.m_ShowName ? "  " : "", Countdown);
+		Data.m_ShowName = true;
+	}
+	// bestclient
+	// bestclient
 	bool DemoTeeClanOverride = false;
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
@@ -1662,7 +1670,7 @@ void CNamePlates::OnRender()
 	if(IVideo::Current())
 		ShowDirection = g_Config.m_ClVideoShowDirection;
 #endif
-	if(!g_Config.m_ClNamePlates && !g_Config.m_ClNamePlatesOwn && ShowDirection == 0)
+	if(!g_Config.m_ClNamePlates && !g_Config.m_ClNamePlatesOwn && ShowDirection == 0 && !GameClient()->m_Training.Active()) // bestclient
 		return;
 
 	for(int i = 0; i < MAX_CLIENTS; i++)

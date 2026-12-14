@@ -1,0 +1,252 @@
+#include "training_server.h"
+
+#include <base/log.h>
+#include <base/secure.h>
+#include <base/str.h>
+
+#include <engine/shared/config.h>
+#include <engine/shared/uuid_manager.h>
+#include <engine/storage.h>
+
+#include <game/server/entities/character.h>
+#include <game/server/gamecontext.h>
+#include <game/server/player.h>
+
+#include <algorithm>
+#include <cmath>
+
+CTrainingServer &TrainingServer()
+{
+	static CTrainingServer s_Training;
+	return s_Training;
+}
+
+bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char *pSession)
+{
+	CUuid MapUuid, SessionUuid;
+	if(ParseUuid(&MapUuid, pMap) || ParseUuid(&SessionUuid, pSession))
+		return false;
+	char aMap[UUID_MAXSTRSIZE], aSession[UUID_MAXSTRSIZE];
+	FormatUuid(MapUuid, aMap, sizeof(aMap));
+	FormatUuid(SessionUuid, aSession, sizeof(aSession));
+	char aPart[128];
+	str_format(aPart, sizeof(aPart), "maps/traning/tmp/%s.tmap", aMap);
+	CTrainingMap Source;
+	const char *pError = Source.Open(pStorage, aPart, IStorage::TYPE_SAVE, m_Scene);
+	if(!pError)
+		pError = Source.Validate(m_Scene, &m_vNumbers);
+	if(pError)
+	{
+		log_error("training", "%s", pError);
+		return false;
+	}
+	m_Bugs = Source.OriginalBugs();
+	str_format(g_Config.m_SvName, sizeof(g_Config.m_SvName), "BestClient Training · %s", Source.Name());
+	str_format(g_Config.m_SvMap, sizeof(g_Config.m_SvMap), "traning/tmp/%s", aMap);
+	str_format(g_Config.m_SvPortFile, sizeof(g_Config.m_SvPortFile), "maps/traning/tmp/%s.port", aSession);
+	str_copy(g_Config.m_Bindaddr, "127.0.0.1");
+	str_copy(g_Config.m_SvRegister, "0");
+	secure_random_password(g_Config.m_Password, sizeof(g_Config.m_Password), 24);
+	g_Config.m_SvPort = 20000 + secure_rand_below(40000);
+	g_Config.m_SvSqliteFile[0] = 0;
+	g_Config.m_SvIpv4Only = 1;
+	g_Config.m_SvSixup = 0;
+	g_Config.m_SvMaxClients = m_Scene.m_Dummy ? 2 : 1;
+	g_Config.m_SvMaxClientsPerIp = 2;
+	m_Active = true;
+	return true;
+}
+
+void CTrainingServer::Enter(CGameContext &Game, int Id)
+{
+	if(m_Player < 0)
+		m_Player = Id;
+	else if(m_Scene.m_Dummy && Id != m_Player)
+		m_Dummy = Id;
+	Game.m_World.m_Paused = true;
+	m_Reset = Ready();
+}
+
+void CTrainingServer::Drop(CGameContext &Game, int Id)
+{
+	if(Id != m_Player && Id != m_Dummy)
+		return;
+	if(Id == m_Player)
+		m_Player = -1;
+	else
+		m_Dummy = -1;
+	Game.m_World.m_Paused = true;
+	g_Config.m_SvShutdownWhenEmpty = 1;
+}
+
+void CTrainingServer::Retry(int Id)
+{
+	if(Id == m_Player && Ready())
+		m_Reset = true;
+}
+
+void CTrainingServer::Freeze(int Id, int Tick)
+{
+	if(Id == m_Player && m_Attempt && m_End < 0 && m_Scene.m_RetryOnFreeze && m_Freeze < 0)
+		m_Freeze = Tick;
+}
+
+static bool Touches(STrainingRect Area, vec2 From, vec2 To)
+{
+	const float Radius = CCharacterCore::PhysicalSize() / 3.0f;
+	float First = 0, Last = 1;
+	auto Axis = [&](float Start, float End, int Min, int Size) {
+		const float Low = Min * 32.0f - Radius;
+		const float High = (Min + Size) * 32.0f + Radius;
+		if(Start == End)
+			return Start >= Low && Start < High;
+		const float A = (Low - Start) / (End - Start);
+		const float B = (High - Start) / (End - Start);
+		First = std::max(First, std::min(A, B));
+		Last = std::min(Last, std::max(A, B));
+		return First <= Last;
+	};
+	return Axis(From.x, To.x, Area.m_X, Area.m_Width) && Axis(From.y, To.y, Area.m_Y, Area.m_Height);
+}
+
+void CTrainingServer::Travel(int Id, vec2 From, vec2 To)
+{
+	if(!m_Attempt || m_End >= 0 || (Id != m_Player && Id != m_Dummy))
+		return;
+	if(Touches(m_Scene.m_Finish, From, To))
+		m_Finish |= Id == m_Player ? 1 : 2;
+	for(size_t Index = 0; Index < m_vNumbers.size(); ++Index)
+		if(Touches(m_Scene.m_vDoors[Index].m_Zone, From, To))
+			m_vOccupied[Index] = true;
+}
+
+void CTrainingServer::UpdateDoors(CGameContext &Game)
+{
+	for(size_t Index = 0; Index < m_vNumbers.size(); ++Index)
+	{
+		const size_t Number = m_vNumbers[Index];
+		if(Number >= Game.Switchers().size())
+		{
+			Game.Server()->SetErrorShutdown("Invalid training switch");
+			return;
+		}
+		if(m_vOccupied[Index])
+			m_vOpened[Index] = true;
+		const bool Closed = !m_vOccupied[Index] && (m_Scene.m_vDoors[Index].m_Close || !m_vOpened[Index]);
+		auto &Switch = Game.Switchers()[Number];
+		if(Switch.m_aStatus[0] != Closed)
+		{
+			Switch.m_aStatus[0] = Closed;
+			Switch.m_aLastUpdateTick[0] = Game.Server()->Tick();
+			Switch.m_aType[0] = Closed ? TILE_SWITCHOPEN : TILE_SWITCHCLOSE;
+			Switch.m_aEndTick[0] = 0;
+		}
+		m_vOccupied[Index] = false;
+	}
+}
+
+void CTrainingServer::SendState(CGameContext &Game)
+{
+	char aState[192];
+	str_format(aState, sizeof(aState), "BCT1 %d %d %d %d %d %d %d %d %d", m_Attempt, m_Start, m_Contact, m_Freeze, m_End, m_Finish,
+		(int)std::count(m_vOpened.begin(), m_vOpened.end(), true), m_Dummy, (int)m_Timeout);
+	if(m_LastState == aState)
+		return;
+	m_LastState = aState;
+	CNetMsg_Sv_Broadcast Msg;
+	Msg.m_pMessage = aState;
+	Game.Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, m_Player);
+}
+
+void CTrainingServer::BeforeTick(CGameContext &Game)
+{
+	if(!Ready() || !m_Reset)
+		return;
+	m_Reset = false;
+	m_Spawning = true;
+	Game.m_World.m_Paused = false;
+	for(int Id : {m_Player, m_Dummy})
+		if(Id >= 0)
+			Game.m_apPlayers[Id]->KillCharacter(WEAPON_GAME, false);
+	Game.m_World.m_ResetRequested = true;
+}
+
+void CTrainingServer::AfterTick(CGameContext &Game)
+{
+	if(!Ready() || Game.m_World.m_Paused)
+		return;
+	const int Tick = Game.Server()->Tick();
+	const int Speed = Game.Server()->TickSpeed();
+	if(m_Spawning)
+	{
+		m_Spawning = false;
+		++m_Attempt;
+		m_Finish = 0;
+		m_Start = m_Freeze = m_End = m_Contact = -1;
+		m_vOpened.assign(m_vNumbers.size(), false);
+		m_vOccupied.assign(m_vNumbers.size(), false);
+		for(auto &Switch : Game.Switchers())
+		{
+			Switch.m_aStatus[0] = Switch.m_Initial;
+			Switch.m_aEndTick[0] = Switch.m_aType[0] = 0;
+			Switch.m_aLastUpdateTick[0] = Tick;
+		}
+		for(int Id : {m_Player, m_Dummy})
+		{
+			if(Id < 0)
+				continue;
+			const auto Point = Id == m_Player ? m_Scene.m_Player : m_Scene.m_Dummy->m_Position;
+			const vec2 Pos(Point.m_X * 32 + 16, Point.m_Y * 32 + 16);
+			auto *pChr = Game.m_apPlayers[Id]->ForceSpawn(Pos);
+			pChr->m_PrevPos = Pos;
+			pChr->ResetInput();
+			if(Id == m_Dummy)
+			{
+				auto Core = pChr->GetCore();
+				Core.m_TrainingOwner = m_Player;
+				Core.m_TrainingHeld = m_Scene.m_Dummy->m_Hold;
+				pChr->SetCore(Core);
+			}
+			Travel(Id, Pos, Pos);
+		}
+		UpdateDoors(Game);
+		SendState(Game);
+		m_Timeout = false;
+		return;
+	}
+
+	auto *pPlayer = Game.GetPlayerChar(m_Player);
+	auto *pDummy = m_Dummy < 0 ? nullptr : Game.GetPlayerChar(m_Dummy);
+	if(!pPlayer || (m_Dummy >= 0 && !pDummy))
+	{
+		m_Reset = true;
+		return;
+	}
+	const auto &Core = *pPlayer->Core();
+	if(m_Start < 0 && ((Core.m_Input.m_Direction && Core.m_Pos.x != pPlayer->m_PrevPos.x) ||
+				  (Core.m_TriggeredEvents & (COREEVENT_GROUND_JUMP | COREEVENT_AIR_JUMP)) ||
+				  (Core.m_Input.m_Hook && Core.m_HookState == HOOK_GRABBED && Core.m_Pos != pPlayer->m_PrevPos)))
+		m_Start = Tick;
+	if(pPlayer->m_FreezeTime || Core.m_DeepFrozen || Core.m_LiveFrozen)
+		Freeze(m_Player, Tick);
+	if(pDummy && pDummy->Core()->m_TrainingContact && m_Contact < 0)
+		m_Contact = Tick;
+	Travel(m_Player, pPlayer->m_PrevPos, Core.m_Pos);
+	if(pDummy)
+		Travel(m_Dummy, pDummy->m_PrevPos, pDummy->Core()->m_Pos);
+	UpdateDoors(Game);
+
+	const bool NeedsContact = m_Scene.m_Dummy && m_Scene.m_Dummy->m_Timed && m_Contact < 0;
+	m_Timeout = NeedsContact && m_Start >= 0 && Tick - m_Start >= m_Scene.m_Dummy->m_Seconds * Speed;
+	if(m_Timeout || (m_Freeze >= 0 && Tick - m_Freeze >= m_Scene.m_RetrySeconds * Speed))
+	{
+		m_Reset = true;
+		return;
+	}
+	if(!m_Reset && m_Start >= 0 && m_Freeze < 0 && !NeedsContact && (m_Finish & 1) && (!m_Scene.m_FinishBoth || (m_Finish & 2)))
+	{
+		m_End = Tick;
+		Game.m_World.m_Paused = true;
+	}
+	SendState(Game);
+}

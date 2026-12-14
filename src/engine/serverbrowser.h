@@ -298,6 +298,9 @@ class IServerBrowser : public IInterface
 {
 	MACRO_INTERFACE("serverbrowser")
 public:
+	// bestclient
+	int m_TrainingPort = 0;
+	// bestclient
 	/* Constants: Server Browser Sorting
 		SORT_NAME - Sort by name.
 		SORT_PING - Sort by ping.

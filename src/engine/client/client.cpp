@@ -756,7 +756,12 @@ void CClient::Connect(const char *pAddress, const char *pPassword)
 
 	// TClient
 	// If user has manually specified password don't run autoexec
-	if(!m_SendPassword)
+	// bestclient
+	const bool Training = m_ServerBrowser.m_TrainingPort != 0 && aConnectAddrs[0].port == m_ServerBrowser.m_TrainingPort && net_addr_is_local(&aConnectAddrs[0]);
+	if(Training)
+		m_SendPassword = false;
+	if(!m_SendPassword && !Training)
+	// bestclient
 	{
 		m_pGameClient->SetConnectInfo(&aConnectAddrs[0]);
 		m_pConsole->ExecuteLine(g_Config.m_TcExecuteOnConnect, IConsole::CLIENT_ID_UNSPECIFIED);
@@ -1994,7 +1999,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		{
 			m_DummyConnected = true;
 			m_DummyConnecting = false;
-			g_Config.m_ClDummy = 1;
+			// bestclient
+			g_Config.m_ClDummy = m_ServerBrowser.m_TrainingPort != 0 && ServerAddress().port == m_ServerBrowser.m_TrainingPort && net_addr_is_local(&ServerAddress()) ? 0 : 1;
+			// bestclient
 			Rcon("crashmeplx");
 			if(m_aRconAuthed[0] && !m_aRconAuthed[1])
 				RconAuth(m_aRconUsername, m_aRconPassword);

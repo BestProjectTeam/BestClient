@@ -27,6 +27,8 @@
 #include <game/client/components/bestclient/media_decoder.h>
 #include <game/client/components/bestclient/menu_media_background.h>
 #include <game/client/components/bestclient/settings_search.h>
+#include <game/client/components/bestclient/training/training_catalog.h>
+#include <game/client/components/bestclient/training/training_editor.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/bestclient/ui_theme/widgets.h>
 #include <game/client/components/hud_layout.h>
@@ -6018,4 +6020,921 @@ void CMenus::RenderChangelog(CUIRect MainView)
 	}
 
 	s_ScrollRegion.End();
+}
+
+namespace
+{
+	using TEditor = CTrainingEditor;
+
+	struct STrainingMenu
+	{
+		enum EDialog
+		{
+			CLOSED,
+			OPEN,
+			SAVE,
+			REPLACE,
+			DISCARD,
+			MODE,
+			SWITCH
+		};
+		EDialog m_Dialog = CLOSED;
+		CTrainingCatalog m_Catalog;
+		TEditor m_Edit;
+		CLineInputBuffered<256> m_Search;
+		CLineInputBuffered<IO_MAX_PATH_LENGTH> m_Input;
+		CListBox m_List;
+		CScrollRegion m_Properties;
+		CButtonContainer m_aButtons[64];
+		bool m_Opening = false;
+		bool m_Fit = true;
+		bool m_Grid = false;
+		bool m_Panning = false;
+		bool m_Panel = false;
+		float m_Scale = 1.0f;
+		vec2 m_Center = vec2(0, 0);
+		STrainingScene m_Choice;
+		std::string m_OpenName;
+		const char *m_pReason = nullptr;
+		std::optional<STrainingScene> m_SliderStart;
+	};
+
+	CUIRect TrainingRow(CUIRect &View, float Height)
+	{
+		CUIRect Row;
+		View.HSplitTop(Height, &Row, &View);
+		Row.HMargin(1, &Row);
+		return Row;
+	}
+
+	CUIRect TrainingColumn(CUIRect &Row, float Width)
+	{
+		CUIRect Col;
+		Row.VSplitLeft(Width, &Col, &Row);
+		Col.VMargin(1, &Col);
+		return Col;
+	}
+}
+
+void CMenus::ReturnToTraining()
+{
+	m_Popup = POPUP_NONE;
+	SetMenuPage(PAGE_SETTINGS);
+	SetShowStart(false);
+	g_Config.m_UiSettingsPage = SETTINGS_TRAINING;
+	SetActive(true);
+}
+
+void CMenus::RenderTraining(CUIRect MainView)
+{
+	static STrainingMenu s_Menu;
+	auto &Hub = GameClient()->m_Training;
+	auto &Menu = s_Menu;
+	auto &Catalog = Menu.m_Catalog;
+	auto &Edit = Menu.m_Edit;
+	auto &Scene = Hub.m_Scene;
+	auto &Map = Hub.m_Map;
+	auto &Dialog = Menu.m_Dialog;
+	using D = STrainingMenu;
+	const char *apSteps[] = {BcLocalize("Map"), BcLocalize("Area"), BcLocalize("Setup")};
+	const char *apTools[] = {BcLocalize("Player"), "Dummy", BcLocalize("Door"), BcLocalize("Platform"), BcLocalize("Finish")};
+	const float Font = MainView.w < 600 ? 11.0f : 12.0f;
+	const float Height = Font + 12;
+	const ColorRGBA Background(0, 0, 0, 0.18f);
+	const ColorRGBA Accent(0.26f, 0.88f, 0.79f, 0.85f);
+	char aText[512];
+	auto Button = [&](int Id, CUIRect Rect, const char *pText, bool Checked = false) {
+		return DoButton_Menu(&Menu.m_aButtons[Id], pText, Checked, &Rect) != 0;
+	};
+	auto Label = [&](CUIRect Rect, const char *pText) {
+		Rect.VMargin(3, &Rect);
+		Ui()->DoLabel(&Rect, pText, Font, TEXTALIGN_ML);
+	};
+	auto Dirty = [&]() {
+		Hub.m_Dirty = !Edit.m_Saved || *Edit.m_Saved != Scene;
+		Menu.m_pReason = Map.Validate(Scene);
+	};
+	auto Commit = [&](STrainingScene Next) {
+		if(const char *pError = Map.Validate(Next, nullptr, false))
+		{
+			Hub.m_Error = pError;
+			return false;
+		}
+		Edit.Commit(Scene, std::move(Next));
+		Dirty();
+		Hub.m_Error.clear();
+		return true;
+	};
+	auto Browse = [&](std::string Folder, int Type = IStorage::TYPE_ALL) {
+		Catalog.Change(std::move(Folder), Type);
+		Menu.m_Search.Set("");
+		Hub.m_Error.clear();
+	};
+	auto Install = [&]() {
+		Hub.ClearMap();
+		Map = std::move(Catalog.m_Map);
+		Scene = std::move(Catalog.m_Scene);
+		Catalog.m_Map = {};
+		Edit = {};
+		Edit.m_Saved = Scene;
+		Hub.m_Dirty = false;
+		Hub.m_Saved = Scene.m_Player.m_X >= 0;
+		Hub.m_Title = Hub.m_Saved ? Menu.m_OpenName : Map.Name();
+		Hub.m_Step = Hub.m_Saved ? 2 : 1;
+		Menu.m_pReason = Map.Validate(Scene);
+		Menu.m_SliderStart.reset();
+		Menu.m_Fit = Catalog.m_Refresh = true;
+		Menu.m_Opening = Menu.m_Panel = false;
+		Dialog = D::CLOSED;
+		Hub.m_Error.clear();
+	};
+	auto Open = [&](const char *pPath) {
+		Menu.m_OpenName = fs_filename(pPath);
+		if(str_endswith_nocase(Menu.m_OpenName.c_str(), ".tmap"))
+			Menu.m_OpenName.resize(Menu.m_OpenName.size() - 5);
+		if(Hub.m_Dirty)
+		{
+			Dialog = D::DISCARD;
+			Menu.m_Opening = true;
+		}
+		else
+			Install();
+	};
+	auto SaveName = [&]() {
+		Menu.m_Input.Set(Hub.m_Title.c_str());
+		Dialog = D::SAVE;
+		Hub.m_Error.clear();
+	};
+	auto Cancel = [&]() {
+		if(Menu.m_Opening)
+			Hub.m_Step = 2;
+		Dialog = D::CLOSED;
+		Menu.m_Opening = Menu.m_Panning = false;
+		Edit.m_Drag = {};
+		Edit.m_Pending.reset();
+		Hub.m_Error.clear();
+		Ui()->SetActiveItem(nullptr);
+	};
+	MainView.Draw(ms_ColorTabbarActive, IGraphics::CORNER_ALL, 10);
+	MainView.Margin(6, &MainView);
+	CUIRect Top = TrainingRow(MainView, Height + 3);
+	Top.Draw(Background, IGraphics::CORNER_ALL, 5);
+	Label(TrainingColumn(Top, Top.w * 0.33f), BcLocalize("Training"));
+	const float StepWidth = Top.w / 3;
+	for(int I = 0; I < 3; ++I)
+	{
+		auto Step = TrainingColumn(Top, StepWidth);
+		if(Hub.m_Step == I)
+			Step.Draw(ms_ColorTabbarActive, IGraphics::CORNER_ALL, 5);
+		str_format(aText, sizeof(aText), "%d   %s", I + 1, apSteps[I]);
+		Ui()->DoLabel(&Step, aText, Font, TEXTALIGN_MC);
+	}
+	if(Hub.Busy())
+	{
+		CUIRect Action;
+		MainView.HSplitMid(&MainView, &Action);
+		Ui()->DoLabel(&MainView, BcLocalize("Training server"), 16, TEXTALIGN_MC);
+		if(Button(0, TrainingRow(Action, Height), Hub.Active() ? BcLocalize("Back to training setup") : BcLocalize("Cancel")) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+			Hub.Leave();
+		return;
+	}
+	if(Dialog != D::CLOSED)
+	{
+		CUIRect Box = MainView;
+		Box.VMargin(std::max(0.0f, (Box.w - 440) / 2), &Box);
+		Box.HMargin(std::max(0.0f, (Box.h - Height * 6) / 2), &Box);
+		Box.Draw(Background, IGraphics::CORNER_ALL, 8);
+		Box.Margin(8, &Box);
+		const char *apTitles[] = {"", BcLocalize("Full path to a map or folder"), BcLocalize("Training name"), BcLocalize("Replace existing training?"), BcLocalize("Save the current draft?"), BcLocalize("When the last player leaves the zone"), BcLocalize("Leave this server and start training?")};
+		Label(TrainingRow(Box, Height), apTitles[Dialog]);
+		const bool InputField = Dialog == D::SAVE || Dialog == D::OPEN;
+		if(InputField)
+		{
+			auto InputBox = TrainingRow(Box, Height);
+			Ui()->DoEditBox(&Menu.m_Input, &InputBox, Font);
+		}
+		if(!Hub.m_Error.empty())
+			Label(TrainingRow(Box, Height), BcLocalize(Hub.m_Error.c_str()));
+		if(Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+		{
+			Cancel();
+			return;
+		}
+		if(Dialog == D::MODE)
+		{
+			const bool Close = Button(1, TrainingRow(Box, Height), BcLocalize("Close the door"));
+			if(Close || Button(2, TrainingRow(Box, Height), BcLocalize("Keep open until retry")))
+			{
+				Menu.m_Choice.m_vDoors.back().m_Close = Close;
+				Edit.m_Selected = {TEditor::DOOR, Menu.m_Choice.m_vDoors.back().m_Id};
+				Commit(std::move(Menu.m_Choice));
+				Menu.m_Panel = true;
+				Edit.m_Pending.reset();
+				Dialog = D::CLOSED;
+			}
+		}
+		else if(Dialog == D::DISCARD)
+		{
+			if(Button(3, TrainingRow(Box, Height), BcLocalize("Save")))
+				SaveName();
+			if(Button(4, TrainingRow(Box, Height), BcLocalize("Discard draft")))
+				Install();
+		}
+		else if(Dialog == D::SWITCH)
+		{
+			if(Button(5, TrainingRow(Box, Height), BcLocalize("Play")))
+			{
+				Dialog = D::CLOSED;
+				Hub.Start();
+			}
+		}
+		else
+		{
+			const char *pName = Menu.m_Input.GetString();
+			if(Button(6, TrainingRow(Box, Height), Dialog == D::OPEN ? BcLocalize("Open") : Dialog == D::REPLACE ? BcLocalize("Replace") :
+															       BcLocalize("Save")) ||
+				(InputField && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
+			{
+				if(Dialog == D::OPEN)
+				{
+					if(fs_is_dir(pName))
+					{
+						Browse(pName, IStorage::TYPE_ABSOLUTE);
+						Dialog = D::CLOSED;
+					}
+					else if(const char *pError = Catalog.m_Map.Open(Storage(), pName, IStorage::TYPE_ABSOLUTE, Catalog.m_Scene))
+						Hub.m_Error = pError;
+					else
+					{
+						Catalog.m_Refresh = true;
+						Open(pName);
+					}
+				}
+				else if(const char *pError = Map.Save(Storage(), pName, Scene, Dialog == D::REPLACE))
+				{
+					if(str_comp(pError, "Training already exists") == 0)
+						Dialog = D::REPLACE;
+					else
+					{
+						Dialog = D::SAVE;
+						Hub.m_Error = pError;
+					}
+				}
+				else
+				{
+					Edit.m_Saved = Scene;
+					Hub.m_Saved = true;
+					Hub.m_Title = pName;
+					if(str_endswith_nocase(Hub.m_Title.c_str(), ".tmap"))
+						Hub.m_Title.resize(Hub.m_Title.size() - 5);
+					Hub.m_Dirty = false;
+					Hub.m_Error.clear();
+					Dialog = D::CLOSED;
+					Catalog.m_Refresh = true;
+					if(Menu.m_Opening)
+						Install();
+				}
+			}
+			if(Dialog == D::REPLACE && Button(7, TrainingRow(Box, Height), BcLocalize("Rename")))
+				Dialog = D::SAVE;
+		}
+		if(Button(8, TrainingRow(Box, Height), BcLocalize("Cancel")))
+			Cancel();
+		return;
+	}
+	CUIRect Footer;
+	MainView.HSplitBottom(Height + 4, &MainView, &Footer);
+	Footer.HMargin(2, &Footer);
+	if(Hub.m_Step == 0)
+	{
+		auto PathBar = TrainingRow(MainView, Height);
+		if(Button(9, TrainingColumn(PathBar, 45), ".."))
+		{
+			const auto Pos = Catalog.m_Folder.find_last_of("/\\");
+			if(Pos == std::string::npos || !Pos)
+				Browse("maps");
+			else
+			{
+				const auto Parent = Catalog.m_Folder.substr(0, Pos);
+				Browse(Parent, Parent == "maps" ? IStorage::TYPE_ALL : Catalog.m_Source);
+			}
+		}
+		Label(PathBar, Catalog.m_Folder.c_str());
+		CUIRect Detail, SearchBar;
+		MainView.HSplitBottom(Height + 4, &MainView, &SearchBar);
+		MainView.VSplitRight(std::min(245.0f, MainView.w * 0.36f), &MainView, &Detail);
+		Detail.Margin(2, &Detail);
+		Detail.Draw(Background, IGraphics::CORNER_ALL, 6);
+		Detail.Margin(5, &Detail);
+		SearchBar.HMargin(3, &SearchBar);
+		auto Search = TrainingColumn(SearchBar, SearchBar.w * 0.39f);
+		bool Filter = Ui()->DoEditBox_Search(&Menu.m_Search, &Search, Font, true);
+		if(Button(10, TrainingColumn(SearchBar, SearchBar.w * 0.28f), BcLocalize("Refresh")))
+			Catalog.m_Refresh = true;
+		if(Button(11, TrainingColumn(SearchBar, SearchBar.w * 0.43f), BcLocalize("Training")))
+			Browse("maps/traning", IStorage::TYPE_SAVE);
+		if(Button(12, SearchBar, BcLocalize("Open file…")))
+		{
+			Hub.m_Error.clear();
+#if defined(CONF_FAMILY_WINDOWS)
+			if(const auto Path = CTrainingCatalog::ChooseFile())
+			{
+				if(const char *pError = Catalog.m_Map.Open(Storage(), Path->c_str(), IStorage::TYPE_ABSOLUTE, Catalog.m_Scene))
+				{
+					Menu.m_Input.Set(Path->c_str());
+					Dialog = D::OPEN;
+					Hub.m_Error = pError;
+				}
+				else
+				{
+					Catalog.m_Refresh = true;
+					Open(Path->c_str());
+				}
+			}
+			return;
+#else
+			Menu.m_Input.Set("");
+			Dialog = D::OPEN;
+#endif
+		}
+		auto Header = TrainingRow(MainView, Height);
+		const float Unit = (Header.w - 16) / 10;
+		const char *apColumns[] = {BcLocalize("Name"), BcLocalize("Size"), BcLocalize("Date")};
+		for(int I = 0; I < 3; ++I)
+		{
+			auto Col = TrainingColumn(Header, Unit * (I == 0 ? 5 : I == 1 ? 2 :
+											3));
+			if(DoButton_GridHeader(&Menu.m_aButtons[13 + I], apColumns[I], Catalog.m_Column == I, &Col))
+			{
+				Catalog.m_Descending = Catalog.m_Column == I && !Catalog.m_Descending;
+				Catalog.m_Column = I;
+				Filter = true;
+			}
+		}
+		if(Catalog.m_Refresh || Filter)
+		{
+			if(Catalog.m_Refresh)
+				Catalog.Read(Storage());
+			Catalog.Filter(Menu.m_Search.GetString());
+			Menu.m_List.Reset();
+		}
+		auto &List = Menu.m_List;
+		List.DoStart(Height - 3, Catalog.m_vRows.size(), 1, 3, Catalog.m_Index, &MainView, true, IGraphics::CORNER_ALL, true);
+		for(size_t Index : Catalog.m_vRows)
+		{
+			const auto &Entry = Catalog.m_vEntries[Index];
+			const auto Item = List.DoNextItem(&Entry);
+			if(!Item.m_Visible)
+				continue;
+			CUIRect Row = Item.m_Rect;
+			if(Entry.m_Training)
+				Row.Draw(ColorRGBA(0.05f, 0.78f, 0.68f, 0.26f), IGraphics::CORNER_ALL, 3);
+			auto Name = TrainingColumn(Row, 5 * Unit);
+			if(Entry.m_Type >= 0)
+			{
+				CUIRect Source;
+				Name.VSplitRight(20, &Name, &Source);
+				str_format(aText, sizeof(aText), "·%d", Entry.m_Type + 1);
+				Label(Source, aText);
+			}
+			str_format(aText, sizeof(aText), "%s%s", Entry.m_Dir ? "▸  " : Entry.m_Training ? "◆  " :
+													  "",
+				Entry.m_Name.c_str());
+			Label(Name, aText);
+			if(!Entry.m_Dir)
+			{
+				str_format(aText, sizeof(aText), "%.1f %s", Entry.m_Size / (Entry.m_Size >= 1048576 ? 1048576.0 : 1024.0), Entry.m_Size >= 1048576 ? "MiB" : "KiB");
+				Label(TrainingColumn(Row, 2 * Unit), aText);
+				str_timestamp_ex(Entry.m_Date, aText, sizeof(aText), "%Y-%m-%d");
+				Label(Row, aText);
+			}
+		}
+		const int Selected = List.DoEnd();
+		if(Selected != Catalog.m_Index)
+			Catalog.Select(Selected);
+		const auto *pEntry = Catalog.Selected();
+		if(Map.Width() && Button(16, TrainingColumn(Footer, 115), BcLocalize("Back to draft")))
+			Hub.m_Step = 2;
+		CUIRect Action;
+		Footer.VSplitRight(96, &Footer, &Action);
+		if(!pEntry)
+		{
+			Label(Detail, BcLocalize("Select a map"));
+			Ui()->DoLabel(&MainView, BcLocalize("No maps found"), Font, TEXTALIGN_MC);
+			return;
+		}
+		const bool Activate = Button(17, Action, BcLocalize("Open")) || List.WasItemActivated();
+		char aPath[IO_MAX_PATH_LENGTH];
+		if(pEntry->m_Type >= 0)
+			Storage()->GetCompletePath(pEntry->m_Type, pEntry->m_Path.c_str(), aPath, sizeof(aPath));
+		else
+			str_copy(aPath, pEntry->m_Path.c_str());
+		Label(Footer, aPath);
+		if(pEntry->m_Dir)
+		{
+			Label(TrainingRow(Detail, Height), BcLocalize("Folder"));
+			Label(TrainingRow(Detail, Height), pEntry->m_Name.c_str());
+			if(Activate)
+				Browse(pEntry->m_Path, pEntry->m_Type);
+			return;
+		}
+		if(Catalog.m_PreviewAt && (Activate || time_get() >= Catalog.m_PreviewAt))
+		{
+			Catalog.m_PreviewAt = 0;
+			if(const char *pReason = Catalog.m_Map.Open(Storage(), pEntry->m_Path.c_str(), pEntry->m_Type, Catalog.m_Scene))
+				Catalog.m_Error = pReason;
+		}
+		if(!Catalog.m_Error.empty())
+			Label(Detail, BcLocalize(Catalog.m_Error.c_str()));
+		else if(Catalog.m_Map.Width())
+		{
+			const auto &Preview = Catalog.m_Scene;
+			const auto &Area = Preview.m_Area;
+			Label(TrainingRow(Detail, Height), Catalog.m_Map.Name());
+			str_format(aText, sizeof(aText), "%d × %d", Area.m_Width, Area.m_Height);
+			Label(TrainingRow(Detail, Height), aText);
+			if(pEntry->m_Training)
+			{
+				Label(TrainingRow(Detail, Height), Preview.m_FinishBoth ? BcLocalize("Player + dummy") : BcLocalize("Player"));
+				str_format(aText, sizeof(aText), "%s %d   %s %d", BcLocalize("Doors"), (int)Preview.m_vDoors.size(), BcLocalize("Platforms"), (int)Preview.m_vPlatforms.size());
+				Label(TrainingRow(Detail, Height), aText);
+				if(Preview.m_Dummy)
+				{
+					str_format(aText, sizeof(aText), "Dummy   %s   %s", Preview.m_Dummy->m_Hold ? BcLocalize("Hold") : "", Preview.m_Dummy->m_Timed ? BcLocalize("Timed") : "");
+					Label(TrainingRow(Detail, Height), aText);
+				}
+			}
+			const float Scale = std::min(Detail.w / Area.m_Width, Detail.h / Area.m_Height);
+			if(Scale > 0)
+			{
+				Ui()->ClipEnable(&Detail);
+				Hub.RenderTiles(Catalog.m_Map, Preview, Detail, vec2(Detail.x + (Detail.w - Area.m_Width * Scale) / 2 - Area.m_X * Scale, Detail.y + (Detail.h - Area.m_Height * Scale) / 2 - Area.m_Y * Scale), Scale, true);
+				Ui()->ClipDisable();
+			}
+			if(Activate)
+				Open(pEntry->m_Path.c_str());
+		}
+		return;
+	}
+	const bool Area = Hub.m_Step == 1;
+	const bool Compact = MainView.w < 650;
+	auto Toolbar = TrainingRow(MainView, Height);
+	if(Button(18, TrainingColumn(Toolbar, 74), BcLocalize("Fit")))
+		Menu.m_Fit = true;
+	if(Button(19, TrainingColumn(Toolbar, 65), BcLocalize("Grid"), Menu.m_Grid))
+		Menu.m_Grid = !Menu.m_Grid;
+	if(Button(20, TrainingColumn(Toolbar, 55), BcLocalize("Undo")) || (Input()->ModifierIsPressed() && Input()->KeyPress(KEY_Z)))
+	{
+		if(Edit.m_Pending || Edit.m_Drag.m_Active)
+			Cancel();
+		else
+			Edit.History(Scene, false);
+		Dirty();
+	}
+	if(Button(21, TrainingColumn(Toolbar, 55), BcLocalize("Redo")) || (Input()->ModifierIsPressed() && Input()->KeyPress(KEY_Y)))
+	{
+		Cancel();
+		Edit.History(Scene, true);
+		Dirty();
+	}
+	const auto &Frame = Scene.m_Area;
+	str_format(aText, sizeof(aText), "%d × %d   ·   %s", Frame.m_Width, Frame.m_Height, Map.Name());
+	Label(Toolbar, aText);
+	CUIRect Panel;
+	const bool ShowPanel = !Area && (!Compact || Menu.m_Panel);
+	if(!Area)
+	{
+		auto Tools = TrainingRow(MainView, Height);
+		if(Edit.m_Pending)
+		{
+			if(Button(22, TrainingColumn(Tools, 85), BcLocalize("Cancel")))
+				Cancel();
+			Label(Tools, BcLocalize("Select the door zone"));
+		}
+		else
+		{
+			const float Width = Tools.w / (Compact ? 6 : 5);
+			for(int I = 0; I < TEditor::NONE; ++I)
+			{
+				const CUIRect Tool = TrainingColumn(Tools, Width);
+				if(Button(23 + I, Tool, apTools[I], Edit.m_Tool == I))
+					Edit.m_Tool = (TEditor::ETool)I;
+				if(Edit.m_Tool == I)
+					CUIRect{Tool.x + 4, Tool.y + Tool.h - 2, Tool.w - 8, 2}.Draw(Accent, IGraphics::CORNER_ALL, 1);
+			}
+			if(Compact && Button(28, Tools, BcLocalize("Objects"), Menu.m_Panel))
+				Menu.m_Panel = !Menu.m_Panel;
+		}
+		if(ShowPanel)
+		{
+			MainView.VSplitRight(std::min(218.0f, MainView.w * 0.35f), &MainView, &Panel);
+			Panel.Draw(Background, IGraphics::CORNER_ALL, 6);
+			Panel.Margin(4, &Panel);
+			if(Edit.m_Pending)
+			{
+				Label(TrainingRow(Panel, Height), BcLocalize("Select the door zone"));
+				Label(TrainingRow(Panel, Height), "Esc");
+			}
+			else
+			{
+				Menu.m_Properties.Begin(&Panel);
+				const float StartY = Panel.y;
+				STrainingScene Next = Scene;
+				auto Checked = [&](int Id, const char *pLabel, bool &Value) {
+					const auto Row = TrainingRow(Panel, Height);
+					if(DoButton_CheckBox(&Menu.m_aButtons[Id], pLabel, Value, &Row))
+						Value = !Value;
+				};
+				auto Seconds = [&](int Id, int &Value, int Limit) {
+					auto Row = TrainingRow(Panel, Height);
+					str_format(aText, sizeof(aText), "%d s", Value);
+					Label(TrainingColumn(Row, 40), aText);
+					Value = 1 + round_to_int((Limit - 1) * Ui()->DoScrollbarH(&Menu.m_aButtons[Id], &Row, (Value - 1.0f) / (Limit - 1)));
+				};
+				auto Dimensions = [&](STrainingRect R) {
+					str_format(aText, sizeof(aText), "%d × %d", R.m_Width, R.m_Height);
+					Label(TrainingRow(Panel, Height), aText);
+				};
+				const auto Sel = Edit.m_Selected;
+				if(Sel.m_Type != TEditor::NONE)
+				{
+					str_format(aText, sizeof(aText), "%s  %s", apTools[Sel.m_Type], Sel.m_Id ? std::to_string(Sel.m_Id).c_str() : "");
+					auto Title = TrainingRow(Panel, Height);
+					if(Sel.m_Type == TEditor::DOOR)
+						for(const auto &Door : Next.m_vDoors)
+							if(Door.m_Id == Sel.m_Id)
+								TrainingColumn(Title, 7).Draw(ColorRGBA(Door.m_Color), IGraphics::CORNER_ALL, 2);
+					Label(Title, aText);
+					if(Sel.m_Type == TEditor::PLAYER)
+					{
+						Checked(29, BcLocalize("Retry after freeze"), Next.m_RetryOnFreeze);
+						if(Next.m_RetryOnFreeze)
+							Seconds(30, Next.m_RetrySeconds, 5);
+					}
+					if(Sel.m_Type == TEditor::DUMMY && Next.m_Dummy)
+					{
+						Checked(31, BcLocalize("Reach dummy in time"), Next.m_Dummy->m_Timed);
+						if(Next.m_Dummy->m_Timed)
+							Seconds(32, Next.m_Dummy->m_Seconds, 30);
+						Checked(33, BcLocalize("Hold until contact"), Next.m_Dummy->m_Hold);
+					}
+					if(Sel.m_Type == TEditor::FINISH)
+					{
+						Dimensions(Next.m_Finish);
+						Checked(34, BcLocalize("Player + dummy"), Next.m_FinishBoth);
+					}
+					if(Sel.m_Type == TEditor::DOOR)
+						for(auto &Door : Next.m_vDoors)
+							if(Door.m_Id == Sel.m_Id)
+								Checked(35, BcLocalize("Close on exit"), Door.m_Close);
+					if(Sel.m_Type == TEditor::PLATFORM)
+						for(auto &Platform : Next.m_vPlatforms)
+							if(Platform.m_Id == Sel.m_Id)
+								Dimensions(Platform.m_Rect);
+					if(Button(36, TrainingRow(Panel, Height), BcLocalize("Delete")) || Input()->KeyPress(KEY_DELETE))
+						Edit.Remove(Next);
+				}
+				if(Ui()->ActiveItem() == &Menu.m_aButtons[30] || Ui()->ActiveItem() == &Menu.m_aButtons[32])
+				{
+					if(!Menu.m_SliderStart)
+						Menu.m_SliderStart = Scene;
+					Scene = std::move(Next);
+					Hub.m_Dirty = !Edit.m_Saved || Scene != *Edit.m_Saved;
+				}
+				else
+				{
+					if(Menu.m_SliderStart)
+					{
+						Scene = std::move(*Menu.m_SliderStart);
+						Menu.m_SliderStart.reset();
+					}
+					if(Next != Scene)
+						Commit(std::move(Next));
+				}
+				Label(TrainingRow(Panel, Height), BcLocalize("Objects"));
+				auto Object = [&](TEditor::SObject Obj, const void *pId, int Color = -1) {
+					CUIRect Row = TrainingRow(Panel, Height - 3);
+					if(!Menu.m_Properties.AddRect(Row))
+						return;
+					if(Obj == Edit.m_Selected || Ui()->MouseHovered(&Row))
+						Row.Draw(ms_ColorTabbarActive, IGraphics::CORNER_ALL, 4);
+					if(Color >= 0)
+						TrainingColumn(Row, 6).Draw(ColorRGBA(Color), IGraphics::CORNER_ALL, 2);
+					str_format(aText, sizeof(aText), "%s  %s", apTools[Obj.m_Type], Obj.m_Id ? std::to_string(Obj.m_Id).c_str() : "");
+					Label(Row, aText);
+					if(Ui()->DoButtonLogic(pId, Obj == Edit.m_Selected, &Row, BUTTONFLAG_LEFT))
+						Edit.m_Selected = Obj;
+				};
+				if(Scene.m_Player.m_X >= 0)
+					Object({TEditor::PLAYER}, &Scene.m_Player);
+				if(Scene.m_Dummy)
+					Object({TEditor::DUMMY}, &Scene.m_Dummy);
+				if(Scene.m_Finish.m_Width)
+					Object({TEditor::FINISH}, &Scene.m_Finish);
+				for(const auto &Door : Scene.m_vDoors)
+					Object({TEditor::DOOR, Door.m_Id}, &Door, Door.m_Color);
+				for(const auto &Platform : Scene.m_vPlatforms)
+					Object({TEditor::PLATFORM, Platform.m_Id}, &Platform);
+				Menu.m_Properties.AddRect({Panel.x, StartY, Panel.w, Panel.y - StartY});
+				Menu.m_Properties.End();
+			}
+		}
+	}
+	CUIRect View, Zoom;
+	MainView.VSplitRight(16, &View, &Zoom);
+	View.Draw(Background, IGraphics::CORNER_ALL, 5);
+	const vec2 Middle(View.x + View.w * 0.5f, View.y + View.h * 0.5f);
+	const float Min = std::min(View.w / Map.Width(), View.h / Map.Height()) * 0.85f;
+	const float Max = std::max(80.0f, Min * 2);
+	if(Menu.m_Fit)
+	{
+		const auto Focus = Area ? STrainingRect{0, 0, Map.Width(), Map.Height()} : Frame;
+		Menu.m_Scale = std::min(View.w / Focus.m_Width, View.h / Focus.m_Height) * 0.94f;
+		Menu.m_Center = vec2(Focus.m_X + Focus.m_Width * 0.5f, Focus.m_Y + Focus.m_Height * 0.5f);
+		Menu.m_Fit = false;
+	}
+	auto &Scale = Menu.m_Scale;
+	Scale = std::clamp(Scale, Min, Max);
+	const vec2 Mouse = Ui()->MousePos();
+	const bool Hover = Ui()->MouseHovered(&View);
+	const bool Captured = Edit.m_Drag.m_Active || Menu.m_Panning || Edit.m_Pending;
+	if((Captured && Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)) || !static_cast<IEngineGraphics *>(Graphics())->WindowActive())
+		Cancel();
+	if(Ui()->MouseHovered(&Zoom))
+	{
+		Ui()->SetHotItem(&Menu.m_Scale);
+		if(Ui()->MouseButtonClicked(0))
+			Ui()->SetActiveItem(&Menu.m_Scale);
+	}
+	const float Span = std::log(Max / Min);
+	const float Track = std::max(1.0f, Zoom.h - 26);
+	if(Ui()->CheckActiveItem(&Menu.m_Scale))
+	{
+		if(!Ui()->MouseButton(0))
+			Ui()->SetActiveItem(nullptr);
+		else
+			Scale = Max * std::exp(-Span * std::clamp((Mouse.y - Zoom.y - 13) / Track, 0.0f, 1.0f));
+	}
+	if(Hover && !Edit.m_Drag.m_Active)
+	{
+		const float Previous = Scale;
+		if(Ui()->ConsumeHotkey(CUi::HOTKEY_SCROLL_UP))
+			Scale = std::min(Max, Scale * 1.22f);
+		if(Ui()->ConsumeHotkey(CUi::HOTKEY_SCROLL_DOWN))
+			Scale = std::max(Min, Scale / 1.22f);
+		Menu.m_Center += (Mouse - Middle) * (1 / Previous - 1 / Scale);
+		if(Ui()->MouseButtonClicked(1))
+			Menu.m_Panning = true;
+	}
+	Menu.m_Panning &= Ui()->MouseButton(1);
+	if(Menu.m_Panning)
+		Menu.m_Center -= Ui()->MouseDelta() / Scale;
+	Menu.m_Center.x = std::clamp(Menu.m_Center.x, 0.0f, (float)Map.Width());
+	Menu.m_Center.y = std::clamp(Menu.m_Center.y, 0.0f, (float)Map.Height());
+	CUIRect Rail{Zoom.x + 5, Zoom.y, 6, Zoom.h};
+	Rail.Draw(Background, IGraphics::CORNER_ALL, 3);
+	CUIRect Handle{Rail.x, Rail.y + Track * std::log(Max / Scale) / Span, 6, 26};
+	Handle.Draw(CUi::ms_ScrollBarColorFunction.GetColor(Ui()->ActiveItem() == &Scale, Ui()->HotItem() == &Scale), IGraphics::CORNER_ALL, 3);
+	const vec2 Origin = Middle - Menu.m_Center * Scale;
+	const vec2 Tile = (Mouse - Origin) / Scale;
+	const STrainingPoint Point{(int)std::floor(Tile.x), (int)std::floor(Tile.y)};
+	const STrainingRect Bounds{0, 0, Map.Width(), Map.Height()};
+	if(Hover && !Menu.m_Panning && Ui()->MouseButtonClicked(0) && Bounds.Contains(Point))
+	{
+		Edit.Begin(Scene, Tile, Area);
+		Ui()->SetActiveItem(&Edit.m_Drag);
+	}
+	STrainingScene Preview;
+	if(Edit.m_Drag.m_Active && !Ui()->CheckActiveItem(&Edit.m_Drag))
+		Cancel();
+	const char *pInvalid = nullptr;
+	if(Edit.m_Drag.m_Active)
+	{
+		Preview = Scene;
+		const auto Obj = Edit.Preview(Preview, Point, Area);
+		if(Ui()->MouseButton(0))
+		{
+			const bool Line = Obj.m_Type == TEditor::DOOR && Edit.m_Drag.m_Hit.m_Type == TEditor::NONE && !Edit.m_Pending;
+			if(Line)
+			{
+				auto &Door = Preview.m_vDoors.back();
+				Door.m_Zone = {Door.m_Start.m_X, Door.m_Start.m_Y, 1, 1};
+			}
+			pInvalid = Map.Validate(Preview, nullptr, false);
+			if(Line)
+				Preview.m_vDoors.back().m_Zone = {};
+		}
+		else
+		{
+			Ui()->SetActiveItem(nullptr);
+			if(Hover)
+			{
+				if(Obj.m_Type == TEditor::DOOR && Edit.m_Drag.m_Hit.m_Type == TEditor::NONE)
+				{
+					const bool Zone = Edit.m_Pending.has_value();
+					auto &Door = Preview.m_vDoors.back();
+					if(!Zone)
+						Door.m_Zone = {Door.m_Start.m_X, Door.m_Start.m_Y, 1, 1};
+					if(const char *pError = Map.Validate(Preview, nullptr, false))
+						Hub.m_Error = pError;
+					else if(Zone)
+					{
+						Menu.m_Choice = std::move(Preview);
+						Dialog = D::MODE;
+						Hub.m_Error.clear();
+					}
+					else
+					{
+						Door.m_Zone = {};
+						Edit.m_Pending = Door;
+						Hub.m_Error.clear();
+					}
+				}
+				else if(Commit(std::move(Preview)))
+				{
+					Edit.m_Selected = Obj;
+					Menu.m_Panel = !Area;
+				}
+			}
+			Edit.m_Drag = {};
+		}
+	}
+	if(!Edit.m_Drag.m_Active && Edit.m_Pending)
+	{
+		Preview = Scene;
+		Preview.m_vDoors.push_back(*Edit.m_Pending);
+	}
+	const auto &Show = Edit.m_Drag.m_Active || Edit.m_Pending ? Preview : Scene;
+	Ui()->ClipEnable(&View);
+	Hub.RenderTiles(Map, Show, View, Origin, Scale, true);
+	auto ToRect = [&](STrainingRect R) -> CUIRect {
+		return {Origin.x + R.m_X * Scale, Origin.y + R.m_Y * Scale, R.m_Width * Scale, R.m_Height * Scale};
+	};
+	const auto Focus = ToRect(Show.m_Area);
+	auto Shade = [&](float X, float Y, float W, float H) {
+		if(W > 0 && H > 0)
+			CUIRect{X, Y, W, H}.Draw(ColorRGBA(0, 0, 0, 0.46f), 0, 0);
+	};
+	Shade(View.x, View.y, View.w, Focus.y - View.y);
+	Shade(View.x, Focus.y + Focus.h, View.w, View.y + View.h - Focus.y - Focus.h);
+	Shade(View.x, Focus.y, Focus.x - View.x, Focus.h);
+	Shade(Focus.x + Focus.w, Focus.y, View.x + View.w - Focus.x - Focus.w, Focus.h);
+	Graphics()->TextureClear();
+	Graphics()->LinesBegin();
+	auto Line = [&](vec2 A, vec2 B) {
+		IGraphics::CLineItem Segment(A.x, A.y, B.x, B.y);
+		Graphics()->LinesDraw(&Segment, 1);
+	};
+	auto Outline = [&](CUIRect R, ColorRGBA Color) {
+		Graphics()->SetColor(Color);
+		Line({R.x, R.y}, {R.x + R.w, R.y});
+		Line({R.x, R.y}, {R.x, R.y + R.h});
+		Line({R.x + R.w, R.y}, {R.x + R.w, R.y + R.h});
+		Line({R.x, R.y + R.h}, {R.x + R.w, R.y + R.h});
+	};
+	if(Menu.m_Grid && Scale > 4)
+	{
+		Graphics()->SetColor(1, 1, 1, 0.17f);
+		for(float X = Origin.x + std::ceil((View.x - Origin.x) / Scale) * Scale; X < View.x + View.w; X += Scale)
+			Line({X, View.y}, {X, View.y + View.h});
+		for(float Y = Origin.y + std::ceil((View.y - Origin.y) / Scale) * Scale; Y < View.y + View.h; Y += Scale)
+			Line({View.x, Y}, {View.x + View.w, Y});
+	}
+	const ColorRGBA Invalid(1.0f, 0.25f, 0.16f, 1.0f);
+	Outline(Focus, pInvalid ? Invalid : Accent);
+	const ColorRGBA White(1, 1, 1, 1);
+	for(const auto &Door : Show.m_vDoors)
+	{
+		const ColorRGBA Color = pInvalid ? Invalid : ColorRGBA(Door.m_Color);
+		const vec2 A = Origin + TEditor::Center(Door.m_Start) * Scale;
+		const vec2 B = Origin + TEditor::End(Door) * Scale;
+		const vec2 Offset = normalize(vec2(A.y - B.y, B.x - A.x));
+		Graphics()->SetColor(Color);
+		for(int I = -1; I <= 1; ++I)
+			Line(A + Offset * I, B + Offset * I);
+		if(Edit.m_Selected == TEditor::SObject{TEditor::DOOR, Door.m_Id})
+			for(auto Tip : {A, B})
+				Outline({Tip.x - 3, Tip.y - 3, 6, 6}, White);
+		if(Door.m_Zone.m_Width)
+			Outline(ToRect(Door.m_Zone), Color);
+	}
+	for(const auto &Platform : Show.m_vPlatforms)
+		if(Edit.m_Selected == TEditor::SObject{TEditor::PLATFORM, Platform.m_Id})
+			Outline(ToRect(Platform.m_Rect), Accent);
+	if(Show.m_Finish.m_Width)
+		Outline(ToRect(Show.m_Finish), Edit.m_Selected.m_Type == TEditor::FINISH ? Accent : White);
+	if(Hover && Bounds.Contains(Point))
+	{
+		Outline(ToRect({Point.m_X, Point.m_Y, 1, 1}), White.WithAlpha(0.65f));
+		const auto Previous = Edit.m_Drag;
+		if(!Previous.m_Active)
+			Edit.Begin(Scene, Tile, Area);
+		const auto Gesture = Edit.m_Drag;
+		Edit.m_Drag = Previous;
+		const bool Move = Menu.m_Panning || Gesture.m_Hit.m_Type != TEditor::NONE;
+		const int Edges = Gesture.m_Line ? 0 : Gesture.m_Edges;
+		Graphics()->SetColor(Move ? Accent : White);
+		for(int Axis = 0; Axis < 2; ++Axis)
+		{
+			if(Edges && !(Edges & (Axis == 0 ? 3 : 12)))
+				continue;
+			const vec2 Dir = Axis ? vec2(0, 1) : vec2(1, 0);
+			const vec2 Side(-Dir.y, Dir.x);
+			Line(Mouse - Dir * 6, Mouse + Dir * 6);
+			if(Move)
+				for(int Sign : {-1, 1})
+					for(int Wing : {-1, 1})
+						Line(Mouse + Dir * (6 * Sign), Mouse + Dir * (3 * Sign) + Side * (2 * Wing));
+		}
+	}
+	Graphics()->LinesEnd();
+	if(Scale > 9)
+	{
+		for(const auto &Door : Show.m_vDoors)
+		{
+			if(!Door.m_Zone.m_Width)
+				continue;
+			auto Zone = ToRect(Door.m_Zone);
+			Zone.Draw(ColorRGBA(Door.m_Color).WithAlpha(0.2f), 0, 0);
+			str_format(aText, sizeof(aText), "%s %d", BcLocalize("Zone"), Door.m_Id);
+			CUIRect Name{Zone.x, Zone.y - Font, 60, Font};
+			Label(Name, aText);
+		}
+		if(Show.m_Finish.m_Width)
+		{
+			auto Goal = ToRect(Show.m_Finish);
+			Label({Goal.x, Goal.y - Font, 60, Font}, BcLocalize("Finish"));
+		}
+	}
+	auto Marker = [&](STrainingPoint P, bool Dummy) {
+		const vec2 Pos = Origin + TEditor::Center(P) * Scale;
+		CTeeRenderInfo Skin;
+		Skin.Apply(GameClient()->m_Skins.Find(Dummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin));
+		if(Dummy)
+			Skin.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
+		else
+			Skin.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+		Skin.m_Size = std::max(12.0f, Scale * 1.6f);
+		RenderTools()->RenderTee(CAnimState::GetIdle(), &Skin, Dummy ? g_Config.m_ClDummyDefaultEyes : g_Config.m_ClPlayerDefaultEyes, vec2(Dummy ? -1 : 1, 0), Pos);
+		const bool Close = Show.m_Dummy && Show.m_Player.m_X >= 0 && distance(TEditor::Center(Show.m_Player), TEditor::Center(Show.m_Dummy->m_Position)) * Scale < 52;
+		CUIRect Caption{Pos.x - 32, Dummy && Close ? Pos.y + Skin.m_Size * 0.55f : Pos.y - Skin.m_Size * 0.6f - Font, 64, Font};
+		Ui()->DoLabel(&Caption, apTools[Dummy ? TEditor::DUMMY : TEditor::PLAYER], Font, TEXTALIGN_MC);
+	};
+	if(Show.m_Player.m_X >= 0)
+		Marker(Show.m_Player, false);
+	if(Show.m_Dummy)
+		Marker(Show.m_Dummy->m_Position, true);
+	Ui()->ClipDisable();
+	if(Button(37, TrainingColumn(Footer, 72), BcLocalize("Back")))
+	{
+		Cancel();
+		--Hub.m_Step;
+		Menu.m_Fit = true;
+	}
+	CUIRect Actions;
+	Footer.VSplitRight(Area ? 88 : 170, &Footer, &Actions);
+	const char *pReason = Area ? nullptr : Menu.m_pReason;
+	if(pInvalid)
+		Label(Footer, BcLocalize(pInvalid));
+	else if(Edit.m_Drag.m_Active && Area)
+	{
+		str_format(aText, sizeof(aText), "%d × %d", Show.m_Area.m_Width, Show.m_Area.m_Height);
+		Label(Footer, aText);
+	}
+	else if(!Hub.m_Error.empty())
+		Label(Footer, BcLocalize(Hub.m_Error.c_str()));
+	else if(pReason)
+		Label(Footer, BcLocalize(pReason));
+	else
+	{
+		str_format(aText, sizeof(aText), "%s   %s", Hub.m_Title.c_str(), Hub.m_Dirty ? BcLocalize("Unsaved") : Hub.m_Saved ? BcLocalize("Saved") :
+																     "");
+		Label(Footer, aText);
+	}
+	if(Area)
+	{
+		if(Button(38, Actions, BcLocalize("Next")))
+		{
+			Hub.m_Step = 2;
+			Menu.m_Fit = true;
+		}
+	}
+	else if(!Edit.m_Pending)
+	{
+		if(pReason)
+		{
+			Label(TrainingColumn(Actions, 85), BcLocalize("Save"));
+			Label(Actions, BcLocalize("Play"));
+			return;
+		}
+		if(Button(39, TrainingColumn(Actions, 85), BcLocalize("Save")))
+			SaveName();
+		if(Button(40, Actions, BcLocalize("Play")))
+		{
+			if(Client()->State() == IClient::STATE_ONLINE)
+				Dialog = D::SWITCH;
+			else
+				Hub.Start();
+		}
+	}
 }

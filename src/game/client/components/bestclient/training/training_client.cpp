@@ -1,0 +1,457 @@
+#include "training_client.h"
+
+#include <base/fs.h>
+#include <base/net.h>
+#include <base/str.h>
+#include <base/time.h>
+
+#include <engine/graphics.h>
+#include <engine/keys.h>
+#include <engine/serverbrowser.h>
+#include <engine/shared/uuid_manager.h>
+#include <engine/storage.h>
+#include <engine/textrender.h>
+
+#include <game/client/gameclient.h>
+#include <game/client/prediction/entities/character.h>
+#include <game/localization.h>
+
+#include <cstdlib>
+#include <sstream>
+
+void CTrainingClient::OnInit()
+{
+	m_Host.OnInterfacesInit(GameClient());
+}
+
+bool CTrainingClient::Active() const
+{
+	if(!m_Connecting && !m_Online)
+		return false;
+	const NETADDR &Address = Client()->ServerAddress();
+	return ServerBrowser()->m_TrainingPort && Address.port == ServerBrowser()->m_TrainingPort && net_addr_is_local(&Address);
+}
+
+void CTrainingClient::Start()
+{
+	if(Busy())
+		return;
+	m_Error.clear();
+	if(!m_File.Path()[0] || m_Prepared != m_Scene || !Storage()->FileExists(m_File.Path(), IStorage::TYPE_SAVE) || !Storage()->FileExists(m_File.m_Part.c_str(), IStorage::TYPE_SAVE))
+	{
+		if(const char *pError = m_Map.Prepare(Storage(), m_Scene, m_File, m_vNumbers))
+		{
+			m_Error = pError;
+			return;
+		}
+		m_Prepared = m_Scene;
+	}
+	char aMap[UUID_MAXSTRSIZE], aSession[UUID_MAXSTRSIZE];
+	fs_split_file_extension(fs_filename(m_File.Path()), aMap, sizeof(aMap));
+	FormatUuid(RandomUuid(), aSession, sizeof(aSession));
+	m_PortFile = std::string("maps/traning/tmp/") + aSession + ".port";
+	GameClient()->m_LocalServer.CancelConnect();
+	if(!m_Host.RunTraining({"--bc-training-v1", aMap, aSession}))
+	{
+		m_Error = BcLocalize("Could not start the training server");
+		return;
+	}
+	m_Starting = true;
+	m_NextRead = 0;
+	m_Deadline = time_get() + time_freq() * 25;
+}
+
+void CTrainingClient::Stop()
+{
+	if(!Busy())
+		return;
+	if(m_Connecting || m_Online)
+	{
+		g_Config.m_ClDummyCopyMoves = m_Copy;
+		g_Config.m_ClDummyHammer = m_Hammer;
+	}
+	m_Starting = m_Connecting = m_Online = m_Summary = m_WasConnected = false;
+	m_Attempt = m_Opened = m_Finish = 0;
+	m_Contact = m_Freeze = m_Start = m_End = m_Dummy = m_TimeoutAttempt = -1;
+	m_NoticeUntil = 0;
+	ServerBrowser()->m_TrainingPort = 0;
+	m_Host.KillServer();
+	if(!m_PortFile.empty() && Storage()->FileExists(m_PortFile.c_str(), IStorage::TYPE_SAVE))
+		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
+	m_PortFile.clear();
+	Client()->SetReconnectTime(0);
+	GameClient()->m_Menus.ForceRefreshLanPage();
+}
+
+void CTrainingClient::Leave()
+{
+	const bool Disconnect = Active();
+	if(Disconnect)
+		Client()->Disconnect();
+	Stop();
+	m_Return = true;
+}
+
+void CTrainingClient::Fail(const char *pReason)
+{
+	m_Error = pReason;
+	Leave();
+}
+
+void CTrainingClient::OnShutdown()
+{
+	Stop();
+	ClearMap();
+}
+
+void CTrainingClient::ClearMap()
+{
+	m_Prepared = {};
+	m_vNumbers.clear();
+	CTrainingFile Empty;
+	m_File.Swap(Empty);
+}
+
+void CTrainingClient::OnUpdate()
+{
+	auto &Menus = GameClient()->m_Menus;
+	if(m_Return)
+	{
+		m_Return = false;
+		Menus.ReturnToTraining();
+	}
+	if(!Busy())
+		return;
+	if(!m_Host.IsServerRunning())
+	{
+		Fail(BcLocalize("Training server stopped"));
+		return;
+	}
+	if(!m_Attempt && time_get() > m_Deadline)
+	{
+		Fail(BcLocalize("Training server did not respond"));
+		return;
+	}
+	if(m_Starting)
+	{
+		if(Client()->State() != IClient::STATE_OFFLINE && Client()->State() != IClient::STATE_ONLINE)
+		{
+			Stop();
+			return;
+		}
+		if(time_get() < m_NextRead)
+			return;
+		m_NextRead = time_get() + time_freq() / 10;
+		char *pData = Storage()->ReadFileStr(m_PortFile.c_str(), IStorage::TYPE_SAVE);
+		if(!pData)
+			return;
+		std::istringstream Input(pData);
+		free(pData);
+		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
+		std::string Version, Password;
+		int Port;
+		if(!(Input >> Version >> Port >> Password) || Version != "BC1" || Port < 20000 || Port > 60010 || Password.size() != 24)
+		{
+			Fail(BcLocalize("Incompatible training server"));
+			return;
+		}
+		m_Starting = false;
+		m_Connecting = true;
+		m_Copy = g_Config.m_ClDummyCopyMoves;
+		m_Hammer = g_Config.m_ClDummyHammer;
+		GameClient()->m_FastPractice.Disable();
+		ServerBrowser()->m_TrainingPort = Port;
+		Menus.ForceRefreshLanPage();
+		char aAddress[40];
+		str_format(aAddress, sizeof(aAddress), "127.0.0.1:%d", Port);
+		Client()->Connect(aAddress, Password.c_str());
+		return;
+	}
+	if(Client()->State() == IClient::STATE_OFFLINE)
+	{
+		Leave();
+		return;
+	}
+	if(!Active())
+	{
+		Stop();
+		return;
+	}
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return;
+	m_Online = true;
+	m_Connecting = false;
+	g_Config.m_ClDummy = g_Config.m_ClDummyHammer = g_Config.m_ClDummyCopyMoves = 0;
+	if(m_Prepared.m_Dummy)
+	{
+		if(Client()->DummyConnected())
+			m_WasConnected = true;
+		else if(m_WasConnected)
+			Fail(BcLocalize("Training dummy disconnected"));
+		else if(!Client()->DummyConnecting() && !Client()->DummyConnectingDelayed())
+			Client()->DummyConnect();
+	}
+}
+
+bool CTrainingClient::Receive(const char *pText)
+{
+	if(!Active() || !str_startswith(pText, "BCT1 "))
+		return false;
+	std::istringstream Input(pText + 5);
+	int Attempt, Start, Contact, Freeze, End, Finish, Opened, Dummy, Timeout;
+	if(!(Input >> Attempt >> Start >> Contact >> Freeze >> End >> Finish >> Opened >> Dummy >> Timeout) ||
+		Attempt < m_Attempt || Attempt < 1 || Dummy < -1 || Dummy >= MAX_CLIENTS)
+		return true;
+	if(Attempt != m_Attempt)
+		m_Summary = false;
+	if(End >= 0 && (Attempt != m_Attempt || m_End < 0))
+		m_Summary = true;
+	if(Timeout && Attempt != m_TimeoutAttempt)
+	{
+		m_NoticeUntil = time_get() + 2 * time_freq();
+		m_TimeoutAttempt = Attempt;
+	}
+	m_Attempt = Attempt;
+	m_Start = Start;
+	m_Contact = Contact;
+	m_Freeze = Freeze;
+	m_End = End;
+	m_Finish = Finish;
+	m_Opened = Opened;
+	m_Dummy = Dummy;
+	return true;
+}
+
+int CTrainingClient::Elapsed() const
+{
+	return m_Start < 0 ? 0 : std::max(0, (m_End < 0 ? Client()->GameTick(0) : m_End) - m_Start);
+}
+
+int CTrainingClient::SecondsLeft(int Id) const
+{
+	if(!Active() || Id != m_Dummy || !m_Prepared.m_Dummy || !m_Prepared.m_Dummy->m_Timed || m_Contact >= 0)
+		return -1;
+	return std::max(0, m_Prepared.m_Dummy->m_Seconds - Elapsed() / Client()->GameTickSpeed());
+}
+
+void CTrainingClient::Predict(CGameWorld &World) const
+{
+	if(!Active() || !m_Prepared.m_Dummy || m_Dummy < 0)
+		return;
+	auto *pChr = World.GetCharacterById(m_Dummy);
+	if(!pChr)
+		return;
+	auto Core = pChr->GetCore();
+	Core.m_TrainingOwner = GameClient()->m_aLocalIds[0];
+	Core.m_TrainingHeld = m_Prepared.m_Dummy->m_Hold && m_Contact < 0;
+	if(Core.m_TrainingHeld)
+	{
+		const auto Pos = m_Prepared.m_Dummy->m_Position;
+		Core.m_Pos = vec2(Pos.m_X * 32 + 16, Pos.m_Y * 32 + 16);
+		Core.m_Vel = vec2(0, 0);
+	}
+	pChr->SetCore(Core);
+}
+
+namespace
+{
+	ColorRGBA PairColor(int Rgb)
+	{
+		return ColorRGBA(((Rgb >> 16) & 255) / 255.0f, ((Rgb >> 8) & 255) / 255.0f, (Rgb & 255) / 255.0f, 1);
+	}
+}
+
+bool CTrainingClient::DoorColor(int Number, vec2 From, vec2 To, ColorRGBA &Color) const
+{
+	if(!Active() || !Number)
+		return false;
+	const auto It = std::find(m_vNumbers.begin(), m_vNumbers.end(), Number);
+	if(It == m_vNumbers.end())
+		return false;
+	const auto &Door = m_Prepared.m_vDoors[It - m_vNumbers.begin()];
+	const vec2 Base(Door.m_Start.m_X * 32 + 16, Door.m_Start.m_Y * 32 + 16);
+	const vec2 End = Base + vec2(std::sin(pi / 4 * Door.m_Direction), std::cos(pi / 4 * Door.m_Direction)) * (Door.m_Length * 32);
+	if(!((distance(Base, To) < 2 && distance(End, From) < 2) || (distance(Base, From) < 2 && distance(End, To) < 2)))
+		return false;
+	Color = PairColor(Door.m_Color);
+	return true;
+}
+
+void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview)
+{
+	const auto Texture = GameClient()->m_MapImages.EntitiesForMod(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, MAP_IMAGE_MOD_TYPE_DDNET, true);
+	if(!Texture.IsValid())
+		return;
+	const int Left = std::max(0, (int)std::floor((View.x - Origin.x) / Scale));
+	const int Right = std::min(Map.Width(), (int)std::ceil((View.x + View.w - Origin.x) / Scale));
+	const int Top = std::max(0, (int)std::floor((View.y - Origin.y) / Scale));
+	const int Bottom = std::min(Map.Height(), (int)std::ceil((View.y + View.h - Origin.y) / Scale));
+	const bool Arrays = Graphics()->HasTextureArraysSupport();
+	Graphics()->TextureSet(Texture);
+	if(Arrays)
+		Graphics()->QuadsTex3DBegin();
+	else
+		Graphics()->QuadsBegin();
+	auto Tile = [&](int X, int Y, int Index, float Padding, int Flags = 0, int Step = 1) {
+		if(!Index)
+			return;
+		const float Inset = Scale * Padding;
+		IGraphics::CQuadItem Quad(Origin.x + X * Scale + Inset, Origin.y + Y * Scale + Inset, Scale * Step - Inset * 2, Scale * Step - Inset * 2);
+		const float U = Arrays ? 0.0f : (Index % 16) / 16.0f + 0.001f;
+		const float V = Arrays ? 0.0f : (Index / 16) / 16.0f + 0.001f;
+		const float Size = Arrays ? 1.0f : 0.0605f;
+		vec2 aUv[] = {{U, V}, {U + Size, V}, {U + Size, V + Size}, {U, V + Size}};
+		if(Flags & TILEFLAG_XFLIP)
+		{
+			std::swap(aUv[0], aUv[1]);
+			std::swap(aUv[2], aUv[3]);
+		}
+		if(Flags & TILEFLAG_YFLIP)
+		{
+			std::swap(aUv[0], aUv[3]);
+			std::swap(aUv[1], aUv[2]);
+		}
+		if(Flags & TILEFLAG_ROTATE)
+			std::rotate(aUv, aUv + 3, aUv + 4);
+		Graphics()->QuadsSetSubsetFree(aUv[0].x, aUv[0].y, aUv[1].x, aUv[1].y, aUv[2].x, aUv[2].y, aUv[3].x, aUv[3].y, Arrays ? Index : -1);
+		if(Arrays)
+			Graphics()->QuadsTex3DDrawTL(&Quad, 1);
+		else
+			Graphics()->QuadsDrawTL(&Quad, 1);
+	};
+	const ColorRGBA White(1, 1, 1, 1);
+	Graphics()->SetColor(White);
+	if(Preview)
+	{
+		const int Step = std::max(1, (int)std::ceil(std::sqrt(std::max(0.0f, float(Bottom - Top) * (Right - Left)) / 220000.0f)));
+		for(int Y = Top; Y < Bottom; Y += Step)
+			for(int X = Left; X < Right; X += Step)
+			{
+				Tile(X, Y, Map.GameTile(X, Y), 0, Map.TileFlags(X, Y, false), Step);
+				Tile(X, Y, Map.FrontTile(X, Y), 0, Map.TileFlags(X, Y, true), Step);
+				Tile(X, Y, Map.ExtraTile(X, Y), 0, 0, Step);
+			}
+	}
+	auto Fill = [&](STrainingRect Rect, int Index, ColorRGBA Color) {
+		Graphics()->SetColor(Color);
+		for(int Y = std::max(Top, Rect.m_Y); Y < std::min(Bottom, Rect.m_Y + Rect.m_Height); ++Y)
+			for(int X = std::max(Left, Rect.m_X); X < std::min(Right, Rect.m_X + Rect.m_Width); ++X)
+			{
+				const bool RealFreeze = Map.GameTile(X, Y) == TILE_FREEZE || Map.FrontTile(X, Y) == TILE_FREEZE;
+				Tile(X, Y, Index, RealFreeze && Index == TILE_FREEZE ? 0.16f : 0);
+			}
+	};
+	for(const auto &Platform : Scene.m_vPlatforms)
+		Fill(Platform.m_Rect, TILE_SOLID, White);
+	for(const auto &Door : Scene.m_vDoors)
+		Fill(Door.m_Zone, TILE_FREEZE, PairColor(Door.m_Color));
+	Fill(Scene.m_Finish, TILE_FINISH, White);
+	if(Arrays)
+		Graphics()->QuadsTex3DEnd();
+	else
+		Graphics()->QuadsEnd();
+	Graphics()->TextureClear();
+}
+
+void CTrainingClient::RenderWorld()
+{
+	const auto Screen = Graphics()->GetScreen();
+	RenderTiles(m_Map, m_Prepared, {Screen.m_TopLeft.x, Screen.m_TopLeft.y, Screen.Width(), Screen.Height()}, vec2(0, 0), 32, false);
+	for(const auto &Door : m_Prepared.m_vDoors)
+	{
+		const auto &Zone = Door.m_Zone;
+		const CUIRect Rect{32.0f * Zone.m_X, 32.0f * Zone.m_Y, 32.0f * Zone.m_Width, 32.0f * Zone.m_Height};
+		if(Rect.x > Screen.m_BottomRight.x || Rect.y > Screen.m_BottomRight.y || Rect.x + Rect.w < Screen.m_TopLeft.x || Rect.y + Rect.h < Screen.m_TopLeft.y)
+			continue;
+		Rect.Draw(PairColor(Door.m_Color).WithAlpha(0.20f), 0, 0);
+	}
+}
+
+void CTrainingClient::RenderTimer()
+{
+	const float Half = Graphics()->GetScreen().Width() * 0.5f;
+	auto Center = [&](const char *pText, float Size, float Y) {
+		TextRender()->Text(Half - TextRender()->TextWidth(Size, pText) * 0.5f, Y, Size, pText);
+	};
+	char aText[256];
+	const int Seconds = Elapsed() / Client()->GameTickSpeed();
+	str_format(aText, sizeof(aText), "%02d:%02d", Seconds / 60, Seconds % 60);
+	Center(aText, 10, 2);
+	if(m_Prepared.m_FinishBoth)
+	{
+		str_format(aText, sizeof(aText), "%s [%c]   Dummy [%c]", BcLocalize("Player"), m_Finish & 1 ? '+' : ' ', m_Finish & 2 ? '+' : ' ');
+		Center(aText, 6, 14);
+	}
+	if(m_Freeze >= 0)
+	{
+		str_format(aText, sizeof(aText), "%s  %d", BcLocalize("Retry"), std::max(0, m_Prepared.m_RetrySeconds - (Client()->GameTick(0) - m_Freeze) / Client()->GameTickSpeed()));
+		Center(aText, 8, 23);
+	}
+	else if(m_NoticeUntil > time_get())
+		Center(BcLocalize("Missed the dummy"), 8, 23);
+}
+
+void CTrainingClient::RenderSummary()
+{
+	const float Width = 1280 * Graphics()->ScreenAspect();
+	Graphics()->MapScreenToSize(Width, 1280);
+	CUIRect Panel{(Width - 694) / 2, 160, 694, 832};
+	Panel.Draw(ColorRGBA(0, 0, 0, 0.5f), IGraphics::CORNER_ALL, 32);
+	Panel.Margin(32, &Panel);
+	auto Line = [&](const char *pLabel, const char *pValue = "") {
+		char aText[512];
+		str_format(aText, sizeof(aText), "%s  %s", pLabel, pValue);
+		CUIRect Row;
+		Panel.HSplitTop(62, &Row, &Panel);
+		Ui()->DoLabel(&Row, aText, 32, TEXTALIGN_ML);
+	};
+	auto Time = [&](const char *pLabel, int Ticks) {
+		char aText[48];
+		const int Speed = Client()->GameTickSpeed();
+		str_format(aText, sizeof(aText), "%02d:%02d.%03d", Ticks / Speed / 60, Ticks / Speed % 60, Ticks % Speed * 1000 / Speed);
+		Line(pLabel, aText);
+	};
+	char aValue[64];
+	Line(BcLocalize("Training complete"));
+	Line(BcLocalize("Map"), m_Map.Name());
+	str_format(aValue, sizeof(aValue), "%d", m_Attempt);
+	Line(BcLocalize("Attempt"), aValue);
+	Time(BcLocalize("Time"), Elapsed());
+	Line(BcLocalize("Finish"), m_Finish & 2 ? BcLocalize("Player + dummy") : BcLocalize("Player"));
+	if(m_Prepared.m_Dummy && m_Prepared.m_Dummy->m_Timed)
+		Time(BcLocalize("Dummy contact"), std::max(0, m_Contact - m_Start));
+	if(!m_vNumbers.empty())
+	{
+		str_format(aValue, sizeof(aValue), "%d / %d", m_Opened, (int)m_vNumbers.size());
+		Line(BcLocalize("Doors opened"), aValue);
+	}
+	Panel.HSplitBottom(186, nullptr, &Panel);
+	Line("Esc", BcLocalize("Close"));
+	Line("R", BcLocalize("Retry"));
+	Line("Space", BcLocalize("Back to training setup"));
+}
+
+void CTrainingClient::OnRender()
+{
+	if(m_Summary && Active() && !GameClient()->m_Menus.IsActive())
+		RenderSummary();
+}
+
+bool CTrainingClient::OnInput(const IInput::CEvent &Event)
+{
+	const bool Held = m_SpaceDown;
+	if(Event.m_Key == KEY_SPACE)
+		m_SpaceDown = !(Event.m_Flags & IInput::FLAG_RELEASE);
+	if(!m_Summary || !Active() || GameClient()->m_Menus.IsActive() || !(Event.m_Flags & IInput::FLAG_PRESS))
+		return false;
+	if(Event.m_Key != KEY_ESCAPE && Event.m_Key != KEY_R && Event.m_Key != KEY_SPACE)
+		return false;
+	if((Event.m_Flags & IInput::FLAG_REPEAT) || (Event.m_Key == KEY_SPACE && Held))
+		return true;
+	m_Summary = false;
+	if(Event.m_Key == KEY_SPACE)
+		Leave();
+	else if(Event.m_Key == KEY_R)
+		GameClient()->SendKill();
+	return true;
+}

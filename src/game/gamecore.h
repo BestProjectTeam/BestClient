@@ -243,6 +243,19 @@ public:
 
 	// DDRace
 	int m_Id;
+	// bestclient
+	int m_TrainingOwner = -1;
+	bool m_TrainingHeld = false;
+	bool m_TrainingContact = false;
+	void TrainingTouch(int Id)
+	{
+		if(m_TrainingOwner >= 0 && m_TrainingOwner == Id)
+		{
+			m_TrainingHeld = false;
+			m_TrainingContact = true;
+		}
+	}
+	// bestclient
 	bool m_Reset;
 	CCollision *Collision() { return m_pCollision; }
 

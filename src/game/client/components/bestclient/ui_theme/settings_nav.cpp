@@ -58,6 +58,7 @@ static const int s_aBestclientLeaves[] = {
 	SETTINGS_NAV_LEAF_BC_GAMEPLAY,
 	SETTINGS_NAV_LEAF_BC_OTHERS,
 	SETTINGS_NAV_LEAF_BC_CONFIGS,
+	SETTINGS_NAV_LEAF_BC_TRAINING,
 	SETTINGS_NAV_LEAF_BC_INFO,
 };
 
@@ -164,6 +165,9 @@ SSettingsLeafTarget LeafTarget(int Leaf)
 		Target.m_SettingsPage = CMenus::SETTINGS_BESTCLIENT;
 		Target.m_BestClientTab = BC_TAB_CONFIGS;
 		break;
+	case SETTINGS_NAV_LEAF_BC_TRAINING:
+		Target.m_SettingsPage = CMenus::SETTINGS_TRAINING;
+		break;
 	case SETTINGS_NAV_LEAF_BC_INFO:
 		Target.m_SettingsPage = CMenus::SETTINGS_BESTCLIENT;
 		Target.m_BestClientTab = BC_TAB_INFO;
@@ -226,6 +230,7 @@ int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab)
 		case TC_TAB_INFO: return SETTINGS_NAV_LEAF_TC_INFO;
 		default: return SETTINGS_NAV_LEAF_TC_SETTINGS;
 		}
+	case CMenus::SETTINGS_TRAINING: return SETTINGS_NAV_LEAF_BC_TRAINING;
 	case CMenus::SETTINGS_BESTCLIENT:
 		switch(BestClientTab)
 		{
@@ -404,6 +409,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		case SETTINGS_NAV_LEAF_BC_GAMEPLAY: return BcLocalize("Gameplay");
 		case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 		case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
+		case SETTINGS_NAV_LEAF_BC_TRAINING: return BcLocalize("Training");
 		case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
 		default: return "";
 		}
@@ -583,6 +589,11 @@ void CMenus::RenderSettingsPage(CUIRect MainView)
 	{
 		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_PLAYER);
 		RenderSettingsTClientConfigs(MainView);
+	}
+	else if(g_Config.m_UiSettingsPage == SETTINGS_TRAINING)
+	{
+		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_RESERVED0);
+		RenderTraining(MainView);
 	}
 	else if(g_Config.m_UiSettingsPage == SETTINGS_CREDITS)
 	{

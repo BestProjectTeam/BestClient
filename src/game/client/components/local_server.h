@@ -13,6 +13,9 @@ class CLocalServer : public CComponentInterfaces
 {
 public:
 	bool RunServer(const std::vector<const char *> &vpArguments);
+	// bestclient
+	bool RunTraining(const std::vector<const char *> &vpArguments);
+	// bestclient
 	void KillServer();
 	bool IsServerRunning();
 	bool IsStarting() const { return m_WaitingForPort; }
@@ -22,6 +25,10 @@ public:
 	void CancelConnect();
 
 private:
+	// bestclient
+	bool m_Training = false;
+	bool Launch(std::vector<const char *> vpArgumentsWithAuth);
+	// bestclient
 	void Reset();
 	void WaitForPort();
 	void OnServerStarted();

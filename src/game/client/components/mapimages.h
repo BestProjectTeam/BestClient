@@ -58,6 +58,7 @@ public:
 
 	// DDRace
 	IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType EntityLayerType) override;
+	IGraphics::CTextureHandle EntitiesForMod(EMapImageEntityLayerType EntityLayerType, EMapImageModType Mod, bool Masked); // bestclient
 	IGraphics::CTextureHandle GetSpeedupArrow() override;
 	IGraphics::CTextureHandle GetTuneColors() override;
 

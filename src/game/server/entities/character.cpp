@@ -1,6 +1,9 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "character.h"
+// bestclient
+#include <game/server/bestclient/training_server.h>
+// bestclient
 
 #include "laser.h"
 #include "pickup.h"
@@ -549,6 +552,9 @@ void CCharacter::FireWeapon()
 			vec2 Temp = pTarget->m_Core.m_Vel + normalize(Dir + vec2(0.f, -1.1f)) * 10.0f;
 			Temp = ClampVel(pTarget->m_MoveRestrictions, Temp);
 			Temp -= pTarget->m_Core.m_Vel;
+			// bestclient
+			pTarget->m_Core.TrainingTouch(m_pPlayer->GetCid());
+			// bestclient
 			pTarget->TakeDamage((vec2(0.f, -1.0f) + Temp) * Strength, g_pData->m_Weapons.m_Hammer.m_pBase->m_Damage,
 				m_pPlayer->GetCid(), m_Core.m_ActiveWeapon);
 			pTarget->Unfreeze();
@@ -1109,7 +1115,7 @@ void CCharacter::SnapCharacter(int SnappingClient, int MapId)
 	    Health = 0, Armor = 0;
 	int Emote = DetermineEyeEmote();
 	int Tick;
-	if(!m_ReckoningTick || GameServer()->m_pController->IsGamePaused())
+	if(!m_ReckoningTick || m_Core.m_TrainingHeld || GameServer()->m_pController->IsGamePaused()) // bestclient
 	{
 		Tick = 0;
 		pCore = &m_Core;
@@ -1696,6 +1702,10 @@ void CCharacter::HandleTiles(int Index)
 		m_Core.m_LiveFrozen = false;
 	}
 
+	// bestclient
+	if(TrainingServer().Active() && (m_Core.m_LiveFrozen || m_Core.m_DeepFrozen))
+		TrainingServer().Freeze(m_pPlayer->GetCid(), Server()->Tick());
+	// bestclient
 	// endless hook
 	if(((m_TileIndex == TILE_EHOOK_ENABLE) || (m_TileFIndex == TILE_EHOOK_ENABLE)))
 	{
@@ -2387,6 +2397,10 @@ bool CCharacter::Freeze(int Seconds)
 	{
 		m_Armor = 0;
 		m_FreezeTime = Seconds * Server()->TickSpeed();
+		// bestclient
+		if(TrainingServer().Active())
+			TrainingServer().Freeze(m_pPlayer->GetCid(), Server()->Tick());
+		// bestclient
 		m_Core.m_FreezeStart = Server()->Tick();
 		return true;
 	}

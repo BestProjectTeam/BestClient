@@ -2,6 +2,9 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 
 #include "server.h"
+// bestclient
+#include <game/server/bestclient/training_server.h>
+// bestclient
 
 #include "databases/connection.h"
 #include "databases/connection_pool.h"
@@ -3339,8 +3342,12 @@ void CServer::WritePortFile()
 	IOHANDLE PortFile = Storage()->OpenFile(aPortFileTmp, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 	if(PortFile != nullptr)
 	{
-		char aPort[8];
-		const int Length = str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
+		// bestclient
+		char aPort[128];
+		const int Length = TrainingServer().Active() ?
+			str_format(aPort, sizeof(aPort), "BC1 %d %s", m_NetServer.Address().port, g_Config.m_Password) :
+			str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
+		// bestclient
 		const bool Written = io_write(PortFile, aPort, Length) == (unsigned)Length;
 		if(io_close(PortFile) == 0 && Written &&
 			Storage()->RenameFile(aPortFileTmp, pPortFile, IStorage::TYPE_SAVE))
@@ -3418,6 +3425,10 @@ int CServer::Run()
 	int Port = Config()->m_SvPort;
 	for(BindAddr.port = Port != 0 ? Port : 8303; !m_NetServer.Open(BindAddr, &m_ServerBan, Config()->m_SvMaxClients, Config()->m_SvMaxClientsPerIp); BindAddr.port++)
 	{
+		// bestclient
+		if(TrainingServer().Active() && BindAddr.port < Port + 10)
+			continue;
+		// bestclient
 		if(Port != 0 || BindAddr.port >= 8310)
 		{
 			log_error("server", "couldn't open socket. port %d might already be in use", BindAddr.port);
@@ -3429,7 +3440,10 @@ int CServer::Run()
 		log_info("server", "using port %d", BindAddr.port);
 
 #if defined(CONF_UPNP)
-	m_UPnP.Open(BindAddr);
+	// bestclient
+	if(!TrainingServer().Active())
+		m_UPnP.Open(BindAddr);
+	// bestclient
 #endif
 
 	if(!m_pHttp->Init(std::chrono::seconds{2}))
@@ -3438,7 +3452,10 @@ int CServer::Run()
 		return -1;
 	}
 
-	WritePortFile();
+	// bestclient
+	if(!TrainingServer().Active())
+		WritePortFile();
+	// bestclient
 
 	m_pEngine = Kernel()->RequestInterface<IEngine>();
 	m_pRegister = CreateRegister(&g_Config, m_pConsole, m_pEngine, m_pHttp, g_Config.m_SvRegisterPort > 0 ? g_Config.m_SvRegisterPort : this->Port(), m_NetServer.GetGlobalToken());
@@ -3455,6 +3472,10 @@ int CServer::Run()
 
 	Antibot()->Init();
 	GameServer()->OnInit(nullptr);
+	// bestclient
+	if(TrainingServer().Active() && !ErrorShutdown())
+		WritePortFile();
+	// bestclient
 	if(ErrorShutdown())
 	{
 		m_RunServer = STOPPING;

@@ -34,6 +34,10 @@ void CLocalServer::Reset()
 	m_WaitingForPort = false;
 	m_ConnectRequested = false;
 
+	// bestclient
+	if(m_Training)
+		return;
+	// bestclient
 	char aPortFile[IO_MAX_PATH_LENGTH];
 	Storage()->RemoveFile(PortFile(aPortFile, sizeof(aPortFile)), IStorage::TYPE_SAVE);
 }
@@ -66,6 +70,23 @@ bool CLocalServer::RunServer(const std::vector<const char *> &vpArguments)
 	std::vector<const char *> vpArgumentsWithAuth = vpArguments;
 	vpArgumentsWithAuth.push_back(aPortFileCommand);
 	vpArgumentsWithAuth.push_back(aAuthCommand);
+	// bestclient
+	return Launch(vpArgumentsWithAuth);
+}
+
+bool CLocalServer::RunTraining(const std::vector<const char *> &vpArguments)
+{
+#if defined(CONF_PLATFORM_ANDROID)
+	return false;
+#else
+	m_Training = true;
+	return Launch(vpArguments);
+#endif
+}
+
+bool CLocalServer::Launch(std::vector<const char *> vpArgumentsWithAuth)
+{
+	// bestclient
 
 #if defined(CONF_PLATFORM_ANDROID)
 	if(StartAndroidServer(vpArgumentsWithAuth.data(), vpArgumentsWithAuth.size()))
@@ -95,7 +116,10 @@ bool CLocalServer::RunServer(const std::vector<const char *> &vpArguments)
 		m_Process = process_execute(aBuf, EShellExecuteWindowState::BACKGROUND, vpArgumentsWithAuth.data(), vpArgumentsWithAuth.size());
 		if(m_Process != INVALID_PROCESS)
 		{
-			OnServerStarted();
+			// bestclient
+			if(!m_Training)
+				OnServerStarted();
+			// bestclient
 			return true;
 		}
 		else
@@ -150,6 +174,9 @@ void CLocalServer::RconAuthIfPossible()
 {
 	if(!IsServerRunning() ||
 		m_aRconPassword[0] == '\0' ||
+		// bestclient
+		m_Port == 0 || Client()->ServerAddress().port != m_Port ||
+		// bestclient
 		!net_addr_is_local(&Client()->ServerAddress()))
 	{
 		return;

@@ -2688,3 +2688,507 @@ Show eyes
 
 Reset placement
 == Сбросить положение
+
+[BestClient]
+Training
+== Тренировки
+
+[BestClient]
+Area
+== Область
+
+[BestClient]
+Setup
+== Настройка
+
+[BestClient]
+Attempt
+== Попытка
+
+[BestClient]
+Back
+== Назад
+
+[BestClient]
+Back to draft
+== К черновику
+
+[BestClient]
+Back to training setup
+== Вернуться к настройке тренировки
+
+[BestClient]
+Close on exit
+== Закрыть при выходе
+
+[BestClient]
+Close the door
+== Закрыть дверь
+
+[BestClient]
+Corrupt source data block
+== Повреждён блок данных исходной карты
+
+[BestClient]
+Corrupt training data
+== Повреждены данные тренировки
+
+[BestClient]
+Could not insert switch layer
+== Не удалось добавить слой Switch
+
+[BestClient]
+Could not open map
+== Не удалось открыть карту
+
+[BestClient]
+Could not prepare source map
+== Не удалось подготовить исходную карту
+
+[BestClient]
+Could not read map
+== Не удалось прочитать карту
+
+[BestClient]
+Could not read source map
+== Не удалось прочитать исходную карту
+
+[BestClient]
+Could not stage source map
+== Не удалось создать временную копию карты
+
+[BestClient]
+Could not start the training server
+== Не удалось запустить сервер тренировки
+
+[BestClient]
+Could not verify or replace training file
+== Не удалось проверить или заменить файл тренировки
+
+[BestClient]
+Could not verify working map
+== Не удалось проверить рабочую карту
+
+[BestClient]
+Could not write training file
+== Не удалось записать тренировку
+
+[BestClient]
+Could not write working map
+== Не удалось записать рабочую карту
+
+[BestClient]
+Discard draft
+== Удалить черновик
+
+[BestClient]
+Door
+== Дверь
+
+[BestClient]
+Door is too close to another laser
+== Рядом с дверью уже есть лазер
+
+[BestClient]
+Door leaves the training area
+== Дверь выходит за границу области
+
+[BestClient]
+Door crosses a wall or NoLaser tile
+== Дверь пересекает стену или тайл NoLaser
+
+[BestClient]
+Door crosses an occupied switch tile
+== Дверь пересекает занятый тайл Switch
+
+[BestClient]
+Door overlaps another door
+== Двери пересекаются
+
+[BestClient]
+Doors
+== Двери
+
+[BestClient]
+Doors opened
+== Открыто дверей
+
+[BestClient]
+Dummy contact
+== Касание dummy
+
+[BestClient]
+Duplicate physics layer
+== Повторяющийся физический слой
+
+[BestClient]
+Expected a .map or .tmap file
+== Выберите файл .map или .tmap
+
+[BestClient]
+Finish
+== Финиш
+
+[BestClient]
+Fit
+== Вписать
+
+[BestClient]
+Full path to a map or folder
+== Полный путь к карте или папке
+
+[BestClient]
+Grid
+== Сетка
+
+[BestClient]
+Hold
+== Удержание
+
+[BestClient]
+Hold until contact
+== Держать до касания
+
+[BestClient]
+Incompatible training server
+== Несовместимая версия сервера тренировки
+
+[BestClient]
+Incomplete tile layer
+== Неполный слой тайлов
+
+[BestClient]
+Invalid DDNet map
+== Некорректная карта DDNet
+
+[BestClient]
+Invalid door geometry
+== Проверьте длину, направление и зону двери
+
+[BestClient]
+Invalid door start
+== Недопустимое начало двери
+
+[BestClient]
+Invalid dummy position or timer
+== Проверьте положение dummy и таймер
+
+[BestClient]
+Invalid embedded image
+== Повреждено встроенное изображение
+
+[BestClient]
+Invalid external image name
+== Ошибка в имени внешнего изображения
+
+[BestClient]
+Invalid freeze delay
+== Задержка повтора должна быть от 1 до 5 секунд
+
+[BestClient]
+Invalid map group
+== Повреждена группа карты
+
+[BestClient]
+Invalid map image
+== Повреждено изображение карты
+
+[BestClient]
+Invalid map image index
+== Неверный индекс изображения карты
+
+[BestClient]
+Invalid map layer
+== Повреждён слой карты
+
+[BestClient]
+Invalid map name
+== Недопустимое имя карты
+
+[BestClient]
+Invalid map settings
+== Некорректные настройки карты
+
+[BestClient]
+Invalid map settings size
+== Недопустимый размер настроек карты
+
+[BestClient]
+Invalid or external sound. Embed it in the original map first
+== Проверьте звук и встройте его в исходную карту
+
+[BestClient]
+Invalid or oversized map data
+== Данные карты повреждены или слишком велики
+
+[BestClient]
+Invalid or oversized map file
+== Карта повреждена или слишком велика
+
+[BestClient]
+Invalid or repeated door ID or color
+== Проверьте номера и цвета дверей
+
+[BestClient]
+Invalid physics layer data
+== Повреждены данные физического слоя
+
+[BestClient]
+Invalid platform ID or area
+== Проверьте номер и границы платформы
+
+[BestClient]
+Invalid quad layer
+== Повреждён слой квадов
+
+[BestClient]
+Invalid sound layer
+== Повреждён звуковой слой
+
+[BestClient]
+Invalid source map
+== Повреждена исходная карта
+
+[BestClient]
+Invalid tile layer dimensions
+== Некорректные размеры слоя тайлов
+
+[BestClient]
+Invalid training block size
+== Некорректный размер блока тренировки
+
+[BestClient]
+Invalid training description
+== Некорректное описание тренировки
+
+[BestClient]
+Invalid training file
+== Повреждён файл тренировки
+
+[BestClient]
+Invalid training name
+== Недопустимое имя тренировки
+
+[BestClient]
+Keep open until retry
+== Оставить открытой до рестарта
+
+[BestClient]
+Laser would change another mechanism
+== Лазер затрагивает другой механизм
+
+[BestClient]
+Leave this server and start training?
+== Выйти с сервера и начать тренировку?
+
+[BestClient]
+Map has too many tiles
+== На карте слишком много тайлов
+
+[BestClient]
+Missed the dummy
+== Не успел взять dummy
+
+[BestClient]
+Missing external image. Embed it in the original map first
+== Встройте недостающее изображение в исходную карту
+
+[BestClient]
+Missing game layer
+== Нет игрового слоя
+
+[BestClient]
+Missing game tile data
+== Нет данных игрового слоя
+
+[BestClient]
+Missing switch tile data
+== Нет данных слоя Switch
+
+[BestClient]
+Next
+== Далее
+
+[BestClient]
+No free switch numbers
+== Нет свободных номеров Switch
+
+[BestClient]
+No maps found
+== Карты не найдены
+
+[BestClient]
+Objects
+== Объекты
+
+[BestClient]
+Open file…
+== Открыть файл…
+
+[BestClient]
+Physics layer dimensions differ
+== Размеры физических слоёв не совпадают
+
+[BestClient]
+Place a finish inside the area
+== Поставьте финиш внутри области
+
+[BestClient]
+Place the player at a valid start
+== Поставьте игрока на допустимый тайл
+
+[BestClient]
+Platform
+== Платформа
+
+[BestClient]
+Platform overlaps a door zone
+== Платформа пересекает зону двери
+
+[BestClient]
+Platform overlaps a start or finish
+== Платформа пересекает старт или финиш
+
+[BestClient]
+Platform requires empty tiles
+== Для платформы нужны пустые тайлы
+
+[BestClient]
+Platforms
+== Платформы
+
+[BestClient]
+Platforms overlap
+== Платформы пересекаются
+
+[BestClient]
+Player + dummy
+== Игрок + dummy
+
+[BestClient]
+Reach dummy in time
+== Успеть взять dummy
+
+[BestClient]
+Redo
+== Повторить
+
+[BestClient]
+Rename
+== Переименовать
+
+[BestClient]
+Replace
+== Заменить
+
+[BestClient]
+Replace existing training?
+== Заменить существующую тренировку?
+
+[BestClient]
+Retry after freeze
+== Повтор после фриза
+
+[BestClient]
+Save the current draft?
+== Сохранить текущий черновик?
+
+[BestClient]
+Select a map
+== Выберите карту
+
+[BestClient]
+Select a valid training area
+== Выделите область внутри карты
+
+[BestClient]
+Select the door zone
+== Выделите зону двери
+
+[BestClient]
+This finish requires a dummy
+== Для совместного финиша нужен dummy
+
+[BestClient]
+Timed
+== На время
+
+[BestClient]
+Too many training objects
+== Слишком много объектов
+
+[BestClient]
+Training already exists
+== Тренировка с таким именем уже есть
+
+[BestClient]
+Training complete
+== Тренировка пройдена
+
+[BestClient]
+Training description is too large
+== Слишком большое описание тренировки
+
+[BestClient]
+Training dummy disconnected
+== Dummy отключился от тренировки
+
+[BestClient]
+Training map checksum mismatch
+== Контрольная сумма карты не совпадает
+
+[BestClient]
+Training map dimensions do not match
+== Размеры карты не совпадают
+
+[BestClient]
+Training name
+== Название тренировки
+
+[BestClient]
+Training server
+== Сервер тренировки
+
+[BestClient]
+Training server did not respond
+== Сервер тренировки не отвечает
+
+[BestClient]
+Training server stopped
+== Сервер тренировки остановлен
+
+[BestClient]
+Unassigned map layers
+== На карте есть слои без группы
+
+[BestClient]
+Undo
+== Отмена
+
+[BestClient]
+Unsaved
+== Не сохранено
+
+[BestClient]
+Saved
+== Сохранено
+
+[BestClient]
+Unsupported physics layer
+== Неподдерживаемый физический слой
+
+[BestClient]
+Unsupported training file version
+== Эта версия тренировки не поддерживается
+
+[BestClient]
+When the last player leaves the zone
+== Когда последний персонаж покинет зону
+
+[BestClient]
+Play
+== Играть
+
+[BestClient]
+Zone
+== Зона

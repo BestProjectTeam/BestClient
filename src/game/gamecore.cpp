@@ -150,6 +150,10 @@ void CCharacterCore::SetAntiPingInterfereCallback(FAntiPingInterfereCallback Cal
 
 void CCharacterCore::Reset()
 {
+	// bestclient
+	m_TrainingOwner = -1;
+	m_TrainingContact = m_TrainingHeld = false;
+	// bestclient
 	m_Pos = vec2(0, 0);
 	m_Vel = vec2(0, 0);
 	m_NewHook = false;
@@ -368,6 +372,9 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick)
 							m_TriggeredEvents |= COREEVENT_HOOK_ATTACH_PLAYER;
 							m_HookState = HOOK_GRABBED;
 							SetHookedPlayer(i);
+							// bestclient
+							pCharCore->TrainingTouch(m_Id);
+							// bestclient
 							Distance = distance(m_HookPos, pCharCore->m_Pos);
 							m_AntiPingInterfereCallback(i, false);
 						}
@@ -488,6 +495,10 @@ void CCharacterCore::TickDeferred()
 
 				if(CanCollide && Distance < PhysicalSize() * 1.25f)
 				{
+					// bestclient
+					TrainingTouch(i);
+					pCharCore->TrainingTouch(m_Id);
+					// bestclient
 					float a = (PhysicalSize() * 1.45f - Distance);
 					float Velocity = 0.5f;
 
@@ -537,6 +548,13 @@ void CCharacterCore::TickDeferred()
 
 void CCharacterCore::Move()
 {
+	// bestclient
+	if(m_TrainingHeld)
+	{
+		m_Vel = vec2(0, 0);
+		return;
+	}
+	// bestclient
 	float RampValue = VelocityRamp(length(m_Vel) * 50, m_Tuning.m_VelrampStart, m_Tuning.m_VelrampRange, m_Tuning.m_VelrampCurvature);
 
 	m_Vel.x = m_Vel.x * RampValue;

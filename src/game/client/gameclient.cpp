@@ -236,6 +236,9 @@ void CGameClient::OnConsoleInit()
 					      &m_Keystrokes, // bestclient
 					      &m_Scoreboard,
 					      &m_Statboard,
+					// bestclient
+					      &m_Training,
+					// bestclient
 					      &m_Motd,
 					      &m_AdminPanel, // bestclient
 					      &m_AspectRatio, // bestclient
@@ -251,6 +254,7 @@ void CGameClient::OnConsoleInit()
 						  &m_HudEditor, // bestclient
 						  &m_Binds.m_SpecialBinds,
 						  &m_GameConsole,
+						  &m_Training, // bestclient
 						  &m_Chat, // chat has higher prio, due to that you can quit it by pressing esc
 						  &m_Scoreboard,
 						  &m_Motd, // for pressing esc to remove it
@@ -660,6 +664,15 @@ void CGameClient::OnDummySwap()
 
 int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
 {
+	// bestclient
+	if(Dummy && m_Training.Active())
+	{
+		CNetObj_PlayerInput Neutral{};
+		Neutral.m_TargetY = -1;
+		mem_copy(pData, &Neutral, sizeof(Neutral));
+		return sizeof(Neutral);
+	}
+	// bestclient
 	if(!Dummy)
 	{
 		return m_Controls.SnapInput(pData);
@@ -1448,6 +1461,10 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 		return; // no need of all that stuff for the dummy
 	}
 
+	// bestclient
+	if(MsgId == NETMSGTYPE_SV_BROADCAST && m_Training.Receive(static_cast<CNetMsg_Sv_Broadcast *>(pRawMsg)->m_pMessage))
+		return;
+	// bestclient
 	// TODO: this should be done smarter
 	for(auto &pComponent : m_vpAll)
 		pComponent->OnMessage(MsgId, pRawMsg);
@@ -3148,6 +3165,9 @@ void CGameClient::OnPredict()
 
 	// PredictedEvents are only handled in predicted world, so update them here
 	m_GameWorld.m_PredictedEvents = m_PredictedWorld.m_PredictedEvents;
+	// bestclient
+	m_Training.Predict(m_GameWorld);
+	// bestclient
 	m_PredictedWorld.CopyWorld(&m_GameWorld);
 
 	// don't predict inactive players, or entities from other teams
@@ -4288,6 +4308,10 @@ void CGameClient::ConchainSpecialDummyInfoupdate(IConsole::IResult *pResult, voi
 
 void CGameClient::ConchainSpecialDummy(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
 {
+	// bestclient
+	if(pResult->NumArguments() && static_cast<CGameClient *>(pUserData)->m_Training.Active())
+		return;
+	// bestclient
 	pfnCallback(pResult, pCallbackUserData);
 	if(pResult->NumArguments())
 	{
@@ -5717,7 +5741,9 @@ static bool UnknownMapSettingCallback(const char *pCommand, void *pUser)
 
 void CGameClient::LoadMapSettings()
 {
-	m_MapBugs = CMapBugs::Create(Map()->BaseName(), Map()->Size(), Map()->Sha256());
+	// bestclient
+	m_MapBugs = m_Training.Active() ? m_Training.OriginalBugs() : CMapBugs::Create(Map()->BaseName(), Map()->Size(), Map()->Sha256());
+	// bestclient
 
 	// Reset Tunezones
 	for(int TuneZone = 0; TuneZone < TuneZone::NUM; TuneZone++)

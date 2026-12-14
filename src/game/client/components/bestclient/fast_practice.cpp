@@ -226,6 +226,10 @@ void CFastPractice::OnStateChange(int NewState, int OldState)
 
 bool CFastPractice::CanEnable() const
 {
+	// bestclient
+	if(GameClient()->m_Training.Active())
+		return false;
+	// bestclient
 	if(Client()->State() != IClient::STATE_ONLINE)
 		return false;
 

@@ -97,6 +97,9 @@
 #include "components/infomessages.h"
 #include "components/items.h"
 #include "components/key_binder.h"
+// bestclient
+#include <game/client/components/bestclient/training/training_client.h>
+// bestclient
 #include "components/local_server.h"
 #include "components/mapimages.h"
 #include "components/maplayers.h"
@@ -325,6 +328,9 @@ public:
 	CRaceDemo m_RaceDemo;
 	CGhost m_Ghost;
 	CLocalServer m_LocalServer;
+	// bestclient
+	CTrainingClient m_Training;
+	// bestclient
 
 	// TClient Components
 	CSkinProfiles m_SkinProfiles;
