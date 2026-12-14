@@ -75,7 +75,9 @@ public:
 	bool IsLive() const { return m_State == STATE_LIVE && m_MapReady; }
 	bool FindGroupAndLayer(const void *pLayerPtr, int &GroupIdx, int &LayerIdx) const;
 
-	static CUi::EPopupMenuFunctionResult PopupMultiMapping(void *pContext, CUIRect View, bool Active);
+	void OpenPopup(const CUIRect &Button);
+	void UpdatePopup();
+
 	static CUi::EPopupMenuFunctionResult PopupMultiMappingMain(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupMultiMappingCreate(void *pContext, CUIRect View, bool Active);
 	static CUi::EPopupMenuFunctionResult PopupMultiMappingJoin(void *pContext, CUIRect View, bool Active);
@@ -276,6 +278,13 @@ public:
 	void AppendAuth(std::vector<uint8_t> &vPacket) const;
 
 private:
+	SPopupMenuId m_PopupId;
+	float PopupHeight() const;
+	float PopupErrorHeight() const;
+	bool ShowsPopupRosterSlot(int Slot) const;
+	bool ShowsPopupTransfer() const;
+	static CUi::EPopupMenuFunctionResult PopupMultiMapping(void *pContext, CUIRect View, bool Active);
+
 	CEditorHistory *m_pRequestedHistory = nullptr;
 	std::weak_ptr<IEditorAction> m_pRequestedAction;
 	int m_HistorySteps = 0;

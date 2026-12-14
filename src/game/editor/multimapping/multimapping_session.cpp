@@ -16,6 +16,7 @@
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/sound.h>
+#include <engine/textrender.h>
 #include <engine/shared/config.h>
 #include <engine/keys.h>
 #include <base/hash_ctxt.h>
@@ -3933,6 +3934,72 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingJoin(void *
 	return CUi::POPUP_KEEP_OPEN;
 }
 
+static constexpr float s_PopupWidth = 240.0f;
+static constexpr float s_PopupMargin = 6.0f;
+static constexpr float s_PopupInset = 1.0f + 4.0f + s_PopupMargin;
+static constexpr float s_PopupRosterRowHeight = 13.0f;
+static constexpr float s_PopupProgressRowHeight = 13.0f;
+static constexpr float s_PopupProgressBarHeight = 8.0f;
+static constexpr float s_PopupErrorFontSize = 9.0f;
+
+bool CMultiMappingSession::ShowsPopupRosterSlot(int Slot) const
+{
+	return Slot == m_LocalSlot || m_aPeers[Slot].m_Connected;
+}
+
+bool CMultiMappingSession::ShowsPopupTransfer() const
+{
+	return m_MapTransferActive && m_MapTransferTotal > 0;
+}
+
+float CMultiMappingSession::PopupErrorHeight() const
+{
+	if(m_State != STATE_ERROR || !m_aErrorMsg[0])
+		return 0.0f;
+
+	float TextHeight = 0.0f;
+	Editor()->TextRender()->TextWidth(s_PopupErrorFontSize, m_aErrorMsg, -1, s_PopupWidth - 2.0f * s_PopupInset, 0, {.m_pHeight = &TextHeight});
+	return maximum(12.0f, TextHeight + 3.0f);
+}
+
+float CMultiMappingSession::PopupHeight() const
+{
+	const float Insets = 2.0f * s_PopupInset;
+	if(m_State == STATE_CONNECTING)
+		return Insets + 58.0f;
+
+	if(m_State == STATE_WAITING || m_State == STATE_LIVE)
+	{
+		float Height = Insets + 109.0f;
+		for(int Slot = 0; Slot < MAX_MULTIMAPPING_PLAYERS; ++Slot)
+		{
+			if(ShowsPopupRosterSlot(Slot))
+				Height += s_PopupRosterRowHeight;
+		}
+		if(ShowsPopupTransfer())
+			Height += 4.0f + s_PopupProgressRowHeight + 3.0f + s_PopupProgressBarHeight;
+		return Height;
+	}
+
+	const float ErrorHeight = PopupErrorHeight();
+	return Insets + 89.0f + (ErrorHeight > 0.0f ? 5.0f + ErrorHeight + 3.0f + 16.0f : 0.0f);
+}
+
+void CMultiMappingSession::OpenPopup(const CUIRect &Button)
+{
+	if(Ui()->IsPopupOpen(&m_PopupId))
+		return;
+
+	const float Height = PopupHeight();
+	Ui()->DoPopupMenu(&m_PopupId, Button.x, maximum(0.0f, Button.y - Height - 2.0f), s_PopupWidth, Height, Editor(), PopupMultiMapping);
+}
+
+void CMultiMappingSession::UpdatePopup()
+{
+	if(Ui()->IsPopupOpen(&m_PopupId))
+		Ui()->SetPopupMenuHeight(&m_PopupId, PopupHeight());
+}
+
 CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pContext, CUIRect View, bool Active)
 {
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
@@ -3940,10 +4007,12 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 	CUIRect Slot;
 	static int64_t s_CopiedTime = 0;
 
-	View.Margin(6.0f, &View);
+	View.Margin(s_PopupMargin, &View);
 
 	if(pSession->m_State == STATE_IDLE || pSession->m_State == STATE_ERROR)
 	{
+		const float ErrorHeight = pSession->PopupErrorHeight();
+
 		// title
 		View.HSplitTop(14.0f, &Slot, &View);
 		pEditor->Ui()->DoLabel(&Slot, "MultiMapping", 11.0f, TEXTALIGN_MC);
@@ -3979,11 +4048,11 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 				pSession->Connect(pSession->m_aJoinCodeInput, false);
 		}
 
-		if(pSession->m_State == STATE_ERROR && pSession->m_aErrorMsg[0])
+		if(ErrorHeight > 0.0f && pSession->m_State == STATE_ERROR && pSession->m_aErrorMsg[0])
 		{
 			View.HSplitTop(5.0f, nullptr, &View);
-			View.HSplitTop(12.0f, &Slot, &View);
-			pEditor->Ui()->DoLabel(&Slot, pSession->m_aErrorMsg, 9.0f, TEXTALIGN_MC);
+			View.HSplitTop(ErrorHeight, &Slot, &View);
+			pEditor->Ui()->DoLabel(&Slot, pSession->m_aErrorMsg, s_PopupErrorFontSize, TEXTALIGN_MC, {.m_MaxWidth = Slot.w, .m_EnableWidthCheck = false});
 			View.HSplitTop(3.0f, nullptr, &View);
 			static int s_RetryButton2 = 0;
 			View.HSplitTop(16.0f, &Slot, &View);
@@ -4043,12 +4112,10 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 		View.HSplitTop(4.0f, nullptr, &View);
 		for(int RosterSlot = 0; RosterSlot < MultiMappingProtocol::MAX_MULTIMAPPING_PLAYERS; RosterSlot++)
 		{
-			bool IsLocal = (RosterSlot == pSession->m_LocalSlot);
-			const CMultiMappingSession::SPeer &Peer = pSession->m_aPeers[RosterSlot];
-			if(!IsLocal && !Peer.m_Connected)
+			if(!pSession->ShowsPopupRosterSlot(RosterSlot))
 				continue;
 
-			View.HSplitTop(13.0f, &Slot, &View);
+			View.HSplitTop(s_PopupRosterRowHeight, &Slot, &View);
 			CUIRect SwatchRect, NameRect;
 			Slot.VSplitLeft(12.0f, &SwatchRect, &NameRect);
 			NameRect.VSplitLeft(4.0f, nullptr, &NameRect);
@@ -4061,29 +4128,32 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 			pEditor->Graphics()->QuadsDrawTL(&SwatchItem, 1);
 			pEditor->Graphics()->QuadsEnd();
 
+			const bool IsLocal = RosterSlot == pSession->m_LocalSlot;
+			const CMultiMappingSession::SPeer &Peer = pSession->m_aPeers[RosterSlot];
 			const char *pNick = IsLocal ? pSession->m_aLocalNickname : Peer.m_aNickname;
 			bool RosterIsCreator = IsLocal ? pSession->m_IsCreator : Peer.m_IsCreator;
 			char aRosterName[80];
 			str_format(aRosterName, sizeof(aRosterName), "%s%s%s", pNick[0] ? pNick : "Player",
 				RosterIsCreator ? " (Owner)" : "", IsLocal ? " (You)" : "");
-			pEditor->Ui()->DoLabel(&NameRect, aRosterName, 9.0f, TEXTALIGN_ML);
+			str_sanitize_cc(aRosterName);
+			pEditor->Ui()->DoLabel(&NameRect, aRosterName, 9.0f, TEXTALIGN_ML, {.m_MaxWidth = NameRect.w, .m_EllipsisAtEnd = true});
 		}
 
 		View.HSplitTop(4.0f, nullptr, &View);
 		View.HSplitTop(13.0f, &Slot, &View);
 		pEditor->Ui()->DoLabel(&Slot, pSession->WaitingForMap() ? "Receiving map..." : pSession->m_State == STATE_WAITING ? "Waiting for partner..." : "Connected!", 10.0f, TEXTALIGN_MC);
 
-		if(pSession->m_MapTransferActive && pSession->m_MapTransferTotal > 0)
+		if(pSession->ShowsPopupTransfer())
 		{
 			View.HSplitTop(4.0f, nullptr, &View);
-			View.HSplitTop(13.0f, &Slot, &View);
+			View.HSplitTop(s_PopupProgressRowHeight, &Slot, &View);
 			char aProgress[64];
 			int Pct = (int)(100.0f * pSession->m_MapTransferReceived / pSession->m_MapTransferTotal);
 			str_format(aProgress, sizeof(aProgress), "Receiving map... %d%%", Pct);
 			pEditor->Ui()->DoLabel(&Slot, aProgress, 9.0f, TEXTALIGN_MC);
 
 			View.HSplitTop(3.0f, nullptr, &View);
-			View.HSplitTop(8.0f, &Slot, &View);
+			View.HSplitTop(s_PopupProgressBarHeight, &Slot, &View);
 			CUIRect BarBg = Slot;
 			CUIRect BarFill = Slot;
 			BarFill.w = Slot.w * (float)pSession->m_MapTransferReceived / pSession->m_MapTransferTotal;

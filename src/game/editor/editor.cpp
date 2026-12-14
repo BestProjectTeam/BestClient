@@ -3718,26 +3718,10 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 	View.VSplitRight(110.0f, &View, &Button);
 	{
 		// highlight button when session is active
-		static SPopupMenuId s_MultiMappingPopupId;
 		int Checked = m_MultiMappingSession.IsLive() ? 1 : 0;
 		static int s_MultiMappingButton = 0;
 		if(DoButton_Env(&s_MultiMappingButton, "MultiMapping", Checked, &Button, "Collaborate on a map in real-time.", ColorRGBA(0.62f, 0.28f, 0.95f, 1.0f), IGraphics::CORNER_ALL))
-		{
-			// Exact content height for the live/waiting layout (see PopupMultiMapping):
-			// 109px of always-present rows/gaps + 12px from its own View.Margin(6.0f)
-			// + one 13px row per roster entry + a 28px block only while a map
-			// transfer is actively showing. This used to be an approximation
-			// (110 + Count*13, capped at 240) that under-shot the real layout by
-			// ~11px even with few players, and didn't budget for the transfer
-			// block at all — with 8 players (and transfers more likely to be
-			// in flight) the roster/status/disconnect button ended up pushed
-			// past the popup's bottom edge.
-			const bool ShowingTransferBar = m_MultiMappingSession.m_MapTransferActive && m_MultiMappingSession.m_MapTransferTotal > 0;
-			const float PopupHeight = m_MultiMappingSession.m_State == CMultiMappingSession::STATE_LIVE || m_MultiMappingSession.m_State == CMultiMappingSession::STATE_WAITING ?
-				121.0f + m_MultiMappingSession.m_ParticipantCount * 13.0f + (ShowingTransferBar ? 28.0f : 0.0f) :
-				(m_MultiMappingSession.m_State == CMultiMappingSession::STATE_CONNECTING ? 112.0f : 142.0f);
-			Ui()->DoPopupMenu(&s_MultiMappingPopupId, Button.x, Button.y - PopupHeight - 2.0f, 240.0f, PopupHeight, this, CMultiMappingSession::PopupMultiMapping);
-		}
+			m_MultiMappingSession.OpenPopup(Button);
 	}
 	// bestclient
 
@@ -4288,6 +4272,7 @@ void CEditor::Render()
 		m_ColorPipetteActive = false;
 	}
 
+	m_MultiMappingSession.UpdatePopup(); // bestclient
 	Ui()->RenderPopupMenus();
 	FreeDynamicPopupMenus();
 
@@ -5218,6 +5203,7 @@ void CEditor::OnRender()
 		Ui()->MapScreen();
 		Graphics()->Clear(0.0f, 0.0f, 0.0f);
 		Ui()->DoLabel(Ui()->Screen(), "Receiving map... (Esc to disconnect)", 12.0f, TEXTALIGN_MC);
+		m_MultiMappingSession.UpdatePopup(); // bestclient
 		Ui()->RenderPopupMenus();
 		RenderMousePointer();
 		if(Input()->KeyPress(KEY_ESCAPE))
