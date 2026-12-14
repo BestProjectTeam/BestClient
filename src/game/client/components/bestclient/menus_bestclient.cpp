@@ -6502,9 +6502,12 @@ void CMenus::RenderTraining(CUIRect MainView)
 			return;
 		const char *pLabel = BcLocalize(pText);
 		const float Size = Font + 3;
-		const float Width = std::min(Rect.w, TextRender()->TextWidth(Size, pLabel) + 4);
+		const float Padding = std::min(7.0f, Rect.w * 0.08f);
+		const float Width = std::min(Rect.w, TextRender()->TextWidth(Size, pLabel) + 2 * Padding);
 		Rect.x = std::clamp(FooterCenter - Width * 0.5f, Rect.x, Rect.x + (Rect.w - Width));
 		Rect.w = Width;
+		Rect.Draw(PreviewSurface, IGraphics::CORNER_ALL, 5);
+		Rect.VMargin(Padding, &Rect);
 		Text(Rect, pLabel, Size, Color, TEXTALIGN_MC);
 	};
 	MainView.HSplitBottom(8, &MainView, nullptr);
