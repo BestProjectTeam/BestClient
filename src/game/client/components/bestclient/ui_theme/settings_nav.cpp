@@ -1,5 +1,6 @@
 /* Copyright © 2026 BestProject Team */
 #include "settings_nav.h"
+
 #include "widgets.h"
 
 #include <base/dbg.h>
@@ -8,6 +9,7 @@
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
 
+#include <game/client/bc_menu_badges.h>
 #include <game/client/components/menu_background.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
@@ -505,6 +507,8 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 				SaveSettingsNavExpanded(s_aExpandedGroup);
 				ApplyLeaf(this, Leaf);
 			}
+			if(Leaf == SETTINGS_NAV_LEAF_BC_TRAINING)
+				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), LeafButton, NavOnLeft ? 0.0f : 2.0f);
 		}
 
 		Ui()->ClipDisable();

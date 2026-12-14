@@ -13,6 +13,7 @@
 #include <SDL.h>
 // bestclient
 
+#include <game/client/bc_menu_badges.h> // bestclient
 #include <game/client/components/menu_background.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui.h>
@@ -170,6 +171,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 			if(DoButton_MenuTab(&s_aTabButtons[i], apTabs[i], g_Config.m_UiSettingsPage == i, &Button, TabCorners, &m_aAnimatorsSettingsTab[i], nullptr, nullptr, nullptr, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock && !AssetsTab ? 0.35f : 1.0f) && (!ExploreLock || AssetsTab))
 			// bestclient
 				g_Config.m_UiSettingsPage = i;
+			if(i == SETTINGS_TRAINING) // bestclient
+				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button); // bestclient
 		}
 		// bestclient
 	}
