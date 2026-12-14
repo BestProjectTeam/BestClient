@@ -1095,7 +1095,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 14.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 15.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1124,6 +1124,13 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Ui()->SetHotItem(&g_Config.m_BcSharedGunpacks);
 			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows weapons and hooks from other players' gunpacks, plus their aim cursors when spectating. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
 		}
+	}
+	{
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkipMotd, BcLocalize("Skip MotD"), &g_Config.m_BcSkipMotd, &Row, LineSize);
+		Ui()->DoToolTip(&g_Config.m_BcSkipMotd, &Row, BcLocalize("Hides the server welcome popup when joining. You can still read it in the Info tab."));
 	}
 	{
 		CUIRect MapPreviewRow;

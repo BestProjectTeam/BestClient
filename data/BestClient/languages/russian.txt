@@ -3328,3 +3328,11 @@ NEW
 [BestClient]
 Invalid training switch
 == Некорректный переключатель тренировки
+
+[BestClient]
+Skip MotD
+== Пропускать MotD
+
+[BestClient]
+Hides the server welcome popup when joining. You can still read it in the Info tab.
+== Скрывает приветственное окно сервера при входе. Сообщение можно прочитать во вкладке «Информация».

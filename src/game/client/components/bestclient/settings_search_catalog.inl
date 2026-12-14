@@ -184,6 +184,7 @@
 	{"Media scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_SCALE, &g_Config.m_BcAnimatedSkin},
 	{"Outline width", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_OUTLINE, &g_Config.m_BcAnimatedSkin},
 	{"Show eyes", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_EYES, &g_Config.m_BcAnimatedSkin},
+	{"Skip MotD", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSkipMotd, nullptr},
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},
 	{"Show coordinates above tees", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowTeeCoords, nullptr},
 	{"Show real hitbox", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcShowRealHitbox, nullptr},

@@ -152,7 +152,10 @@ void CMotd::OnMessage(int MsgType, void *pRawMsg)
 		if(!IsActive())
 			m_ShownSince = time_get_nanoseconds();
 		m_ServerMotdUpdateTime = time();
-		if(m_aServerMotd[0] && g_Config.m_ClMotdTime)
+		// bestclient
+		const int State = Client()->State();
+		const bool SkipWelcome = g_Config.m_BcSkipMotd && (State == IClient::STATE_CONNECTING || State == IClient::STATE_LOADING);
+		if(m_aServerMotd[0] && g_Config.m_ClMotdTime && !SkipWelcome) // bestclient
 			m_ServerMotdTime = m_ServerMotdUpdateTime + time_freq() * g_Config.m_ClMotdTime;
 		else
 			m_ServerMotdTime = 0;
