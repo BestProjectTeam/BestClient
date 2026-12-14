@@ -51,6 +51,11 @@ namespace
 		return Tile == TILE_SOLID || Tile == TILE_NOHOOK || Tile == TILE_NOLASER;
 	}
 
+	bool IsFreeze(int Tile)
+	{
+		return Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE;
+	}
+
 	bool IsNumber(std::string_view Value, int &Number)
 	{
 		const auto Result = std::from_chars(Value.data(), Value.data() + Value.size(), Number);
@@ -288,7 +293,7 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 		return "Place the player at a valid start";
 	if((Complete || Scene.m_Finish != STrainingRect{}) && !Area.Contains(Scene.m_Finish))
 		return "Place a finish inside the area";
-	if(Scene.m_RetrySeconds < 1 || Scene.m_RetrySeconds > 5)
+	if(Scene.m_RetrySeconds < 0 || Scene.m_RetrySeconds > 5)
 		return "Invalid freeze delay";
 	if(Scene.m_Dummy)
 	{
@@ -367,8 +372,8 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 			{
 				const int Index = Y * m_Width + X;
 				const auto &Cell = m_vCells[Index];
-				if((Cell.m_Game && Cell.m_Game != TILE_FREEZE) || (Cell.m_Front && Cell.m_Front != TILE_FREEZE) ||
-					Cell.m_SwitchUsed || Cell.m_Occupied || Cell.m_Door || Lines.contains(Index))
+				if((Cell.m_Game != TILE_AIR && !IsFreeze(Cell.m_Game)) || (Cell.m_Front != TILE_AIR && !IsFreeze(Cell.m_Front)) ||
+					(Cell.m_SwitchUsed && !IsFreeze(Cell.m_Switch)) || Cell.m_Occupied || Cell.m_Door || Lines.contains(Index))
 					return "Platform requires air or freeze";
 			}
 	}
@@ -403,6 +408,7 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 	}
 
 	auto *pFront = Front >= 0 ? static_cast<CTile *>(Map.GetData(Front)) : nullptr;
+	auto *pSourceSwitch = Switch >= 0 ? static_cast<CSwitchTile *>(Map.GetData(Switch)) : nullptr;
 	auto *pGame = static_cast<CTile *>(Map.GetData(Game));
 	if(!pGame)
 		return "Missing game tile data";
@@ -415,6 +421,12 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 			std::fill_n(pGame + Offset, Rect.m_Width, CTile{TILE_SOLID, 0, 0, 0});
 			if(pFront)
 				std::fill_n(pFront + Offset, Rect.m_Width, CTile{});
+			if(pSourceSwitch)
+			{
+				for(int Index = Offset; Index < Offset + Rect.m_Width; ++Index)
+					if(IsFreeze(pSourceSwitch[Index].m_Type))
+						pSourceSwitch[Index] = {pSourceSwitch[Index].m_Number, TILE_AIR, 0, 0};
+			}
 		}
 	}
 
@@ -422,14 +434,14 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 	std::vector<CSwitchTile> vSwitch;
 	if(AddSwitch)
 		vSwitch.resize(m_vCells.size());
-	auto *pSwitch = Switch >= 0 ? static_cast<CSwitchTile *>(Map.GetData(Switch)) : vSwitch.data();
+	auto *pSwitch = Switch >= 0 ? pSourceSwitch : vSwitch.data();
 	if(!Scene.m_vDoors.empty() && !pSwitch)
 		return "Missing switch tile data";
 	for(size_t Index = 0; Index < Scene.m_vDoors.size(); ++Index)
 	{
 		const auto &Door = Scene.m_vDoors[Index];
 		const unsigned char Number = vNumbers[Index];
-		pSwitch[Door.m_Start.m_Y * m_Width + Door.m_Start.m_X] = {Number, ENTITY_OFFSET + ENTITY_DOOR, 0, 0};
+		pSwitch[Door.m_Start.m_Y * m_Width + Door.m_Start.m_X] = {Number, TILE_AIR, 0, 0};
 	}
 
 	CDataFileWriter Writer;

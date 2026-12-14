@@ -69,13 +69,14 @@ public:
 		       (Y < LimitY ? 4 : Y > Rect.m_Height - LimitY ? 8 : 0);
 	}
 
-	void Begin(const STrainingScene &Scene, vec2 Pos, bool Area, float Radius = 0.28f)
+	void Begin(const STrainingScene &Scene, vec2 Pos, bool Area, float Radius = 0.28f, bool HasArea = true)
 	{
 		const STrainingPoint P{(int)std::floor(Pos.x), (int)std::floor(Pos.y)};
 		m_Drag = {true, P, {}, 0, false};
 		if(Area)
 		{
-			m_Drag.m_Edges = Edges(Pos, Scene.m_Area, Radius);
+			if(HasArea)
+				m_Drag.m_Edges = Edges(Pos, Scene.m_Area, Radius);
 			return;
 		}
 		if(m_Pending)

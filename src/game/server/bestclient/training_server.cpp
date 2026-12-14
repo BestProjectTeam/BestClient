@@ -73,10 +73,17 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	return true;
 }
 
-void CTrainingServer::RequestMap(CGameContext &Game, int Id, const char *pMessage)
+void CTrainingServer::HandleChat(CGameContext &Game, int Id, const char *pMessage)
 {
+	if(Id != m_Player)
+		return;
+	if(str_comp(pMessage, "/spec") == 0)
+	{
+		SetTeam(Game, Id, Game.m_apPlayers[Id]->GetTeam() == TEAM_SPECTATORS ? int(TEAM_GAME) : int(TEAM_SPECTATORS));
+		return;
+	}
 	const char *pMap = str_startswith(pMessage, "BCR1 ");
-	if(Id != m_Player || !pMap || str_length(pMap) != UUID_MAXSTRSIZE - 1)
+	if(!pMap || str_length(pMap) != UUID_MAXSTRSIZE - 1)
 		return;
 	CTrainingServer Next;
 	if(!Next.LoadScene(Game.Storage(), pMap))
@@ -88,6 +95,8 @@ void CTrainingServer::RequestMap(CGameContext &Game, int Id, const char *pMessag
 	}
 	char aPath[128];
 	str_format(aPath, sizeof(aPath), "traning/tmp/%s", pMap);
+	if(Game.m_apPlayers[Id]->GetTeam() == TEAM_SPECTATORS)
+		Game.m_apPlayers[Id]->SetTeam(TEAM_GAME, false);
 	Next.m_Attempt = m_Attempt;
 	*this = std::move(Next);
 	Game.m_World.m_Paused = true;
@@ -96,7 +105,7 @@ void CTrainingServer::RequestMap(CGameContext &Game, int Id, const char *pMessag
 
 void CTrainingServer::StartMoving(CGameContext &Game, int Id)
 {
-	if(Id != m_Player || !Ready() || !m_Attempt || m_Reset || m_Spawning || m_Start >= 0 || !Game.m_World.m_Paused)
+	if(Id != m_Player || !Ready(Game) || !m_Attempt || m_Reset || m_Spawning || m_Start >= 0 || !Game.m_World.m_Paused)
 		return;
 	m_Start = Game.Server()->Tick() + 1;
 	Game.m_World.m_Paused = false;
@@ -109,7 +118,7 @@ void CTrainingServer::Enter(CGameContext &Game, int Id)
 	else if(m_Scene.m_Dummy && Id != m_Player)
 		m_Dummy = Id;
 	Game.m_World.m_Paused = true;
-	m_Reset = Ready();
+	m_Reset = Ready(Game);
 }
 
 void CTrainingServer::Drop(CGameContext &Game, int Id)
@@ -124,10 +133,30 @@ void CTrainingServer::Drop(CGameContext &Game, int Id)
 	g_Config.m_SvShutdownWhenEmpty = 1;
 }
 
-void CTrainingServer::Retry(int Id)
+bool CTrainingServer::Ready(const CGameContext &Game) const
 {
-	if(Id == m_Player && Ready())
+	return m_Player >= 0 && Game.m_apPlayers[m_Player]->GetTeam() != TEAM_SPECTATORS && (!m_Scene.m_Dummy || m_Dummy >= 0);
+}
+
+void CTrainingServer::Retry(const CGameContext &Game, int Id)
+{
+	if(Id == m_Player && Ready(Game))
 		m_Reset = true;
+}
+
+void CTrainingServer::SetTeam(CGameContext &Game, int Id, int Team)
+{
+	if(Id != m_Player || (Team != TEAM_SPECTATORS && Team != TEAM_GAME))
+		return;
+	CPlayer *pPlayer = Game.m_apPlayers[Id];
+	if(Team == pPlayer->GetTeam())
+		return;
+	Game.m_World.m_Paused = true;
+	if(const CCharacter *pCharacter = pPlayer->GetCharacter())
+		pPlayer->m_ViewPos = pCharacter->GetPos();
+	pPlayer->KillCharacter(WEAPON_GAME, false);
+	pPlayer->SetTeam(Team, false);
+	m_Reset = Ready(Game);
 }
 
 void CTrainingServer::Freeze(int Id, int Tick)
@@ -205,7 +234,7 @@ void CTrainingServer::SendState(CGameContext &Game)
 
 void CTrainingServer::BeforeTick(CGameContext &Game)
 {
-	if(!Ready() || !m_Reset)
+	if(!Ready(Game) || !m_Reset)
 		return;
 	m_Reset = false;
 	m_Spawning = true;
@@ -218,7 +247,7 @@ void CTrainingServer::BeforeTick(CGameContext &Game)
 
 void CTrainingServer::AfterTick(CGameContext &Game)
 {
-	if(!Ready() || Game.m_World.m_Paused)
+	if(!Ready(Game) || Game.m_World.m_Paused)
 		return;
 	const int Tick = Game.Server()->Tick();
 	const int Speed = Game.Server()->TickSpeed();

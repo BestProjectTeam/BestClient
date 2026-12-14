@@ -29,7 +29,7 @@ class CTrainingServer
 	bool LoadScene(IStorage *pStorage, const char *pMap);
 	void UpdateDoors(CGameContext &Game);
 	void SendState(CGameContext &Game);
-	bool Ready() const { return m_Player >= 0 && (!m_Scene.m_Dummy || m_Dummy >= 0); }
+	bool Ready(const CGameContext &Game) const;
 
 public:
 	bool Configure(IStorage *pStorage, const char *pMap, const char *pSession);
@@ -38,8 +38,9 @@ public:
 	bool Passive(int Id) const { return m_Active && Id != m_Player; }
 	void Enter(CGameContext &Game, int Id);
 	void Drop(CGameContext &Game, int Id);
-	void Retry(int Id);
-	void RequestMap(CGameContext &Game, int Id, const char *pMessage);
+	void Retry(const CGameContext &Game, int Id);
+	void SetTeam(CGameContext &Game, int Id, int Team);
+	void HandleChat(CGameContext &Game, int Id, const char *pMessage);
 	void StartMoving(CGameContext &Game, int Id);
 	void Freeze(int Id, int Tick);
 	void BeforeTick(CGameContext &Game);

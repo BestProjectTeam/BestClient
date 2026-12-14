@@ -87,13 +87,13 @@ public:
 		m_Refresh = false;
 	}
 
-	void Filter(const char *pSearch, bool OnlyTraining)
+	void Filter(const char *pSearch)
 	{
 		m_vRows.clear();
 		for(size_t Index = 0; Index < m_vEntries.size(); ++Index)
 		{
 			const auto &Entry = m_vEntries[Index];
-			if((!OnlyTraining || Entry.m_Dir || Entry.m_Training) && (!*pSearch || str_utf8_find_nocase(Entry.m_Name.c_str(), pSearch)))
+			if(!*pSearch || str_utf8_find_nocase(Entry.m_Name.c_str(), pSearch))
 				m_vRows.push_back(Index);
 		}
 		std::sort(m_vRows.begin(), m_vRows.end(), [&](size_t A, size_t B) {

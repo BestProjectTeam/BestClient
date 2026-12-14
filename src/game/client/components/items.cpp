@@ -359,10 +359,10 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted)
 	if(!GameClient()->OptimizerAllowRenderPos((pCurrent->m_From + pCurrent->m_To) * 0.5f))
 		return;
 	// bestclient
-	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type);
+	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type, TrainingDoor); // bestclient
 }
 
-void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type) const
+void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, bool TrainingDoor) const // bestclient
 {
 	float Len = distance(Pos, From);
 	// bestclient
@@ -426,10 +426,17 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	{
 		Graphics()->TextureClear();
 		Graphics()->QuadsSetRotation(0);
-		Graphics()->SetColor(OuterColor);
-		Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Pos.x - 8.0f, Pos.y - 8.0f);
-		Graphics()->SetColor(InnerColor);
-		Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Pos.x - 6.0f, Pos.y - 6.0f, 6.f / 8.f, 6.f / 8.f);
+		// bestclient
+		auto Endpoint = [&](vec2 Center) {
+			Graphics()->SetColor(OuterColor);
+			Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Center.x - 8.0f, Center.y - 8.0f);
+			Graphics()->SetColor(InnerColor);
+			Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Center.x - 6.0f, Center.y - 6.0f, 6.f / 8.f, 6.f / 8.f);
+		};
+		Endpoint(Pos);
+		if(TrainingDoor && Len > 0)
+			Endpoint(From);
+		// bestclient
 	}
 	else if(Type == LASERTYPE_DRAGGER)
 	{

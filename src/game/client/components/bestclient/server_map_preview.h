@@ -48,7 +48,7 @@ public:
 	void Render(CUIRect Rect, ColorRGBA FrameColor);
 	bool LoadLocal(const char *pName, const char *pPath);
 	void RenderLocal(const CUIRect &Rect, vec2 Center, float TileSize);
-	void RoundCorners(const CUIRect &Rect);
+	void RoundCorners(const CUIRect &Rect, ColorRGBA Surface, float Radius);
 	bool ResolveVoteThumbnail(const char *pName, const char *pMapper, int Stars, std::string &Url);
 
 private:

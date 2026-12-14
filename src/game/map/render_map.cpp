@@ -931,7 +931,7 @@ void CRenderMap::RenderSwitchOverlay(CSwitchTile *pSwitch, int w, int h, float S
 			int c = x + y * w;
 
 			unsigned char Index = pSwitch[c].m_Number;
-			if(Index && IsSwitchTileNumberUsed(pSwitch[c].m_Type))
+			if(Index && pSwitch[c].m_Type != TILE_AIR && IsSwitchTileNumberUsed(pSwitch[c].m_Type)) // bestclient
 			{
 				str_format(aBuf, sizeof(aBuf), "%d", Index);
 				TextRender()->Text(x * Scale, (y + ToCenterOffset / 2) * Scale, Size * Scale / 2.f, aBuf);

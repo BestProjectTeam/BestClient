@@ -59,6 +59,7 @@ namespace
 
 			CTile aTiles[WIDTH * HEIGHT]{};
 			aTiles[4 * WIDTH + 6].m_Index = TILE_FREEZE;
+			aTiles[4 * WIDTH + 9].m_Index = TILE_DFREEZE;
 			aTiles[5 * WIDTH + 10].m_Index = TILE_NOHOOK;
 			aTiles[6 * WIDTH + 10].m_Index = TILE_NOLASER;
 			CMapItemLayerTilemap Layer{};
@@ -76,6 +77,7 @@ namespace
 			{
 				CSwitchTile aSwitch[WIDTH * HEIGHT]{};
 				aSwitch[2 * WIDTH + 7] = {2, TILE_FREEZE, 0, 0};
+				aSwitch[3 * WIDTH + 7] = {2, TILE_SWITCHOPEN, 0, 0};
 				Layer.m_Flags = TILESLAYERFLAG_SWITCH;
 				StrToInts(Layer.m_aName, 3, "Switch");
 				Layer.m_Data = Writer.AddData(sizeof(aTiles), aTiles);
@@ -88,6 +90,7 @@ namespace
 				CTile aFront[WIDTH * HEIGHT]{};
 				aFront[4 * WIDTH + 7].m_Index = TILE_FREEZE;
 				aFront[4 * WIDTH + 8].m_Index = TILE_DEATH;
+				aFront[4 * WIDTH + 9].m_Index = TILE_LFREEZE;
 				Layer.m_Flags = TILESLAYERFLAG_FRONT;
 				StrToInts(Layer.m_aName, 3, "Front");
 				Layer.m_Data = Writer.AddData(sizeof(aTiles), aTiles);
@@ -171,7 +174,8 @@ namespace
 			EXPECT_EQ(Game()[10 * WIDTH + 11].m_Index, TILE_SOLID);
 			auto Tiles = [&]() { return static_cast<CSwitchTile *>(pMap->GetData(static_cast<CMapItemLayerTilemap *>(Item(MAPITEMTYPE_LAYER, 1))->m_Switch)); };
 			ASSERT_NE(Tiles(), nullptr);
-			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Type, ENTITY_OFFSET + ENTITY_DOOR);
+			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Type, TILE_AIR);
+			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Number, vNumbers[0]);
 			EXPECT_EQ(Tiles()[6 * WIDTH + 6].m_Type, 0);
 			EXPECT_EQ(Tiles()[4 * WIDTH + 14].m_Number, vNumbers[1]);
 			if(Switch)
@@ -185,7 +189,7 @@ namespace
 			ASSERT_EQ(m_Map.Prepare(m_pStorage.get(), m_Scene, File, vNumbers), nullptr);
 			EXPECT_FALSE(m_pStorage->FileExists(OldPath.c_str(), IStorage::TYPE_SAVE));
 			ASSERT_TRUE(pMap->Load(m_pStorage.get(), File.Path(), IStorage::TYPE_SAVE));
-			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Type, 0);
+			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Number, 0);
 			EXPECT_EQ(Game()[10 * WIDTH + 8].m_Index, TILE_AIR);
 			ASSERT_TRUE(m_pStorage->CalculateHashes(SOURCE, IStorage::TYPE_SAVE, &After));
 			EXPECT_EQ(Before, After);
@@ -388,8 +392,10 @@ namespace
 
 	TEST_F(CTrainingMapTest, FreezePlatformAndAreaResize)
 	{
-		CreateSource(false, 1, true);
+		CreateSource(true, 1, true);
 		m_Scene.m_vPlatforms.push_back({1, {6, 4, 2, 1}});
+		m_Scene.m_vPlatforms.push_back({2, {9, 4, 1, 1}});
+		m_Scene.m_vPlatforms.push_back({3, {7, 2, 1, 1}});
 		std::vector<int> vNumbers;
 		CTrainingFile File;
 		ASSERT_EQ(m_Map.Prepare(m_pStorage.get(), m_Scene, File, vNumbers), nullptr);
@@ -401,17 +407,31 @@ namespace
 		ASSERT_NE(pTiles, nullptr);
 		EXPECT_EQ(pTiles[4 * WIDTH + 6].m_Index, TILE_SOLID);
 		EXPECT_EQ(pTiles[4 * WIDTH + 7].m_Index, TILE_SOLID);
+		EXPECT_EQ(pTiles[4 * WIDTH + 9].m_Index, TILE_SOLID);
+		EXPECT_EQ(pTiles[2 * WIDTH + 7].m_Index, TILE_SOLID);
 		EXPECT_EQ(m_Map.GameTile(6, 4), TILE_FREEZE);
-		const auto *pFront = static_cast<CMapItemLayerTilemap *>(pMap->FindItem(MAPITEMTYPE_LAYER, 1));
+		const auto *pSwitch = static_cast<const CMapItemLayerTilemap *>(pMap->FindItem(MAPITEMTYPE_LAYER, 1));
+		ASSERT_NE(pSwitch, nullptr);
+		const auto *pSwitchTiles = static_cast<const CSwitchTile *>(pMap->GetData(pSwitch->m_Switch));
+		ASSERT_NE(pSwitchTiles, nullptr);
+		EXPECT_EQ(pSwitchTiles[2 * WIDTH + 7].m_Type, TILE_AIR);
+		EXPECT_EQ(pSwitchTiles[2 * WIDTH + 7].m_Number, 2);
+		EXPECT_EQ(pSwitchTiles[3 * WIDTH + 7].m_Type, TILE_SWITCHOPEN);
+		const auto *pFront = static_cast<CMapItemLayerTilemap *>(pMap->FindItem(MAPITEMTYPE_LAYER, 2));
 		ASSERT_NE(pFront, nullptr);
 		const auto *pFrontTiles = static_cast<const CTile *>(pMap->GetData(pFront->m_Front));
 		ASSERT_NE(pFrontTiles, nullptr);
 		EXPECT_EQ(pFrontTiles[4 * WIDTH + 7].m_Index, TILE_AIR);
 		EXPECT_EQ(pFrontTiles[4 * WIDTH + 8].m_Index, TILE_DEATH);
+		EXPECT_EQ(pFrontTiles[4 * WIDTH + 9].m_Index, TILE_AIR);
 		EXPECT_EQ(m_Map.FrontTile(7, 4), TILE_FREEZE);
 		m_Scene.m_vPlatforms[0].m_Rect = {8, 4, 1, 1};
 		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
 		m_Scene.m_vPlatforms[0].m_Rect = {10, 6, 1, 1};
+		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
+		m_Scene.m_vPlatforms[0].m_Rect = {10, 5, 1, 1};
+		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
+		m_Scene.m_vPlatforms[0].m_Rect = {7, 3, 1, 1};
 		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
 
 		CTrainingEditor Editor;
@@ -419,6 +439,34 @@ namespace
 		Editor.Begin(m_Scene, vec2(14.1f, 6), true, 0.5f);
 		Editor.Preview(m_Scene, {16, 6}, true);
 		EXPECT_EQ(m_Scene.m_Area, (STrainingRect{2, 2, 14, 8}));
+	}
+
+	TEST_F(CTrainingMapTest, ImmediatePlayerRetry)
+	{
+		CreateSource(false);
+		m_Scene.m_RetryOnFreeze = true;
+		m_Scene.m_RetrySeconds = 0;
+		ASSERT_EQ(m_Map.Save(m_pStorage.get(), "Bridge", m_Scene, false), nullptr);
+		CTrainingMap Loaded;
+		STrainingScene Scene;
+		ASSERT_EQ(Loaded.Open(m_pStorage.get(), SAVED, IStorage::TYPE_SAVE, Scene), nullptr);
+		EXPECT_TRUE(Scene.m_RetryOnFreeze);
+		EXPECT_EQ(Scene.m_RetrySeconds, 0);
+		Scene.m_RetrySeconds = -1;
+		EXPECT_NE(Loaded.Validate(Scene), nullptr);
+		Scene.m_RetrySeconds = 6;
+		EXPECT_NE(Loaded.Validate(Scene), nullptr);
+	}
+
+	TEST_F(CTrainingMapTest, FirstAreaDragDoesNotResizeImplicitBounds)
+	{
+		CreateSource(false);
+		CTrainingEditor Editor;
+		auto Preview = m_Scene;
+		Editor.Begin(Preview, vec2(0.1f, 3.5f), true, 0.28f, false);
+		Editor.Preview(Preview, {9, 8}, true);
+		EXPECT_EQ(Preview.m_Area, (STrainingRect{0, 3, 10, 6}));
+		EXPECT_EQ(m_Scene.m_Area, (STrainingRect{0, 0, WIDTH, HEIGHT}));
 	}
 
 	TEST_F(CTrainingMapTest, DoorGesture)

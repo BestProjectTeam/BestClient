@@ -47,7 +47,6 @@ class CTrainingClient : public CComponent
 	int m_Freeze = -1;
 	int m_End = -1;
 	int m_Finish = 0;
-	int m_Opened = 0;
 	int m_Dummy = -1;
 	int m_TimeoutAttempt = -1;
 	int64_t m_NoticeUntil = 0;

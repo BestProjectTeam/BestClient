@@ -1768,7 +1768,7 @@ void CRenderLayerEntitySwitch::GetTileData(unsigned char *pIndex, unsigned char 
 			*pIndex = 8;
 	}
 	else if(CurOverlay == 1)
-		*pIndex = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Number;
+		*pIndex = *pIndex != TILE_AIR ? m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Number : 0; // bestclient
 	else if(CurOverlay == 2)
 		*pIndex = m_pSwitchTiles[y * m_pLayerTilemap->m_Width + x].m_Delay;
 }

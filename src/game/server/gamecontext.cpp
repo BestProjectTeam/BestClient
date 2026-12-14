@@ -1589,7 +1589,7 @@ void CGameContext::OnClientDirectInput(int ClientId, const void *pInput)
 	// bestclient
 	const CNetObj_PlayerInput *pPlayerInput = static_cast<const CNetObj_PlayerInput *>(pInput);
 
-	if(!m_pController->IsGamePaused())
+	if(!m_pController->IsGamePaused() || (TrainingServer().Active() && m_apPlayers[ClientId]->GetTeam() == TEAM_SPECTATORS)) // bestclient
 		m_apPlayers[ClientId]->OnDirectInput(pPlayerInput);
 
 	int Flags = pPlayerInput->m_PlayerFlags;
@@ -2253,10 +2253,12 @@ void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 		if(TrainingServer().Active())
 		{
 			if(MsgId == NETMSGTYPE_CL_KILL)
-				TrainingServer().Retry(ClientId);
+				TrainingServer().Retry(*this, ClientId);
 			else if(MsgId == NETMSGTYPE_CL_SAY)
-				TrainingServer().RequestMap(*this, ClientId, static_cast<CNetMsg_Cl_Say *>(pRawMsg)->m_pMessage);
-			if(MsgId != NETMSGTYPE_CL_SHOWDISTANCE && MsgId != NETMSGTYPE_CL_SHOWOTHERS)
+				TrainingServer().HandleChat(*this, ClientId, static_cast<CNetMsg_Cl_Say *>(pRawMsg)->m_pMessage);
+			else if(MsgId == NETMSGTYPE_CL_SETTEAM)
+				TrainingServer().SetTeam(*this, ClientId, static_cast<CNetMsg_Cl_SetTeam *>(pRawMsg)->m_Team);
+			if(MsgId != NETMSGTYPE_CL_SHOWDISTANCE && MsgId != NETMSGTYPE_CL_SHOWOTHERS && MsgId != NETMSGTYPE_CL_SETSPECTATORMODE)
 				return;
 		}
 		// bestclient
@@ -2855,8 +2857,11 @@ void CGameContext::OnPracticeTeleportNetMessage(const CNetMsg_Cl_PracticeTelepor
 
 void CGameContext::OnSetSpectatorModeNetMessage(const CNetMsg_Cl_SetSpectatorMode *pMsg, int ClientId)
 {
-	if(m_pController->IsGamePaused())
+	// bestclient
+	const bool Training = TrainingServer().Active();
+	if(Training ? TrainingServer().Passive(ClientId) || m_apPlayers[ClientId]->GetTeam() != TEAM_SPECTATORS : m_pController->IsGamePaused())
 		return;
+	// bestclient
 
 	CPlayer *pPlayer = m_apPlayers[ClientId];
 	if((g_Config.m_SvSpamprotection && pPlayer->m_LastSetSpectatorMode && pPlayer->m_LastSetSpectatorMode + Server()->TickSpeed() / 4 > Server()->Tick()))
@@ -4266,6 +4271,11 @@ void CGameContext::OnInit(const void *pPersistentData)
 		m_pController = new CGameControllerMod(this);
 	else
 		m_pController = new CGameControllerDDNet(this);
+
+	// bestclient
+	if(TrainingServer().Active())
+		m_pController->m_pGameType = "Training";
+	// bestclient
 
 	for(const char *pReservedGameType : {"DM", "TDM", "CTF", "LMS", "LTS"})
 	{

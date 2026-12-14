@@ -17,6 +17,7 @@
 #include <game/localization.h>
 
 #include <cstdlib>
+#include <iterator>
 #include <sstream>
 
 void CTrainingClient::OnInit()
@@ -59,7 +60,13 @@ void CTrainingClient::Start()
 	{
 		m_Summary = false;
 		if(Reuse)
-			GameClient()->SendKill();
+		{
+			const auto *pInfo = GameClient()->m_Snap.m_pLocalInfo;
+			if(pInfo && pInfo->m_Team == TEAM_SPECTATORS)
+				GameClient()->SendSwitchTeam(TEAM_GAME);
+			else
+				GameClient()->SendKill();
+		}
 		else
 		{
 			char aName[UUID_MAXSTRSIZE], aMessage[64];
@@ -104,7 +111,7 @@ void CTrainingClient::OnMapLoad()
 	m_WasConnected = false;
 	m_Attempt = 0;
 	m_Start = m_End = m_Contact = m_Dummy = m_Freeze = -1;
-	m_Finish = m_Opened = 0;
+	m_Finish = 0;
 	m_NoticeUntil = 0;
 	m_Deadline = time_get() + time_freq() * 25;
 	m_Prepared = m_Scene;
@@ -132,7 +139,7 @@ void CTrainingClient::Stop()
 		m_OldMap.reset();
 		ClearMap();
 	}
-	m_Attempt = m_Opened = m_Finish = 0;
+	m_Attempt = m_Finish = 0;
 	m_Contact = m_Freeze = m_Start = m_End = m_Dummy = m_TimeoutAttempt = -1;
 	m_NoticeUntil = 0;
 	ServerBrowser()->m_TrainingPort = 0;
@@ -307,7 +314,6 @@ bool CTrainingClient::Receive(const char *pText)
 	m_Freeze = Freeze;
 	m_End = End;
 	m_Finish = Finish;
-	m_Opened = Opened;
 	m_Dummy = Dummy;
 	return true;
 }
@@ -477,6 +483,9 @@ void CTrainingClient::RenderWorld()
 
 void CTrainingClient::RenderTimer()
 {
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		return;
+
 	const float Half = Graphics()->GetScreen().Width() * 0.5f;
 	auto Center = [&](const char *pText, float Size, float Y) {
 		TextRender()->Text(Half - TextRender()->TextWidth(Size, pText) * 0.5f, Y, Size, pText);
@@ -501,47 +510,119 @@ void CTrainingClient::RenderTimer()
 
 void CTrainingClient::RenderSummary()
 {
-	const float Width = 1280 * Graphics()->ScreenAspect();
-	Graphics()->MapScreenToSize(Width, 1280);
-	CUIRect Panel{(Width - 694) / 2, 160, 694, 832};
-	Panel.Draw(ColorRGBA(0, 0, 0, 0.5f), IGraphics::CORNER_ALL, 32);
-	Panel.Margin(32, &Panel);
-	auto Line = [&](const char *pLabel, const char *pValue = "") {
-		char aText[512];
-		str_format(aText, sizeof(aText), "%s  %s", pLabel, pValue);
-		CUIRect Row;
-		Panel.HSplitTop(62, &Row, &Panel);
-		Ui()->DoLabel(&Row, aText, 32, TEXTALIGN_ML);
+	const CScreenRect PreviousScreen = Graphics()->GetScreen();
+	Ui()->MapScreen();
+	const CUIRect Screen = *Ui()->Screen();
+	const float Width = std::min(376.0f, Screen.w * 0.92f);
+	const float Padding = std::min(16.0f, Width * 0.08f);
+	const ColorRGBA White(0xf6f9fc);
+	const ColorRGBA Muted(0xbac9d6);
+	const ColorRGBA Accent(0x99efbb);
+	auto Label = [&](const CUIRect &Rect, const char *pText, float Size, int Align, ColorRGBA Color) {
+		SLabelProperties Props;
+		Props.m_MaxWidth = Rect.w;
+		Props.m_EllipsisAtEnd = true;
+		Props.m_MinimumFontSize = Size * 0.85f;
+		Props.SetColor(Color);
+		Ui()->DoLabel(&Rect, pText, Size, Align, Props);
 	};
-	auto Time = [&](const char *pLabel, int Ticks) {
-		char aText[48];
-		const int Speed = Client()->GameTickSpeed();
-		str_format(aText, sizeof(aText), "%02d:%02d.%03d", Ticks / Speed / 60, Ticks / Speed % 60, Ticks % Speed * 1000 / Speed);
-		Line(pLabel, aText);
+	auto FormatTime = [&](char *pBuffer, int Size, int Ticks) {
+		const int Speed = std::max(1, Client()->GameTickSpeed());
+		str_format(pBuffer, Size, "%02d:%02d.%03d", Ticks / Speed / 60, Ticks / Speed % 60, Ticks % Speed * 1000 / Speed);
 	};
-	char aValue[64];
-	Line(BcLocalize("Training complete"));
-	Line(BcLocalize("Map"), m_Map.Name());
-	str_format(aValue, sizeof(aValue), "%d", m_Attempt);
-	Line(BcLocalize("Attempt"), aValue);
-	Time(BcLocalize("Time"), Elapsed());
-	Line(BcLocalize("Finish"), m_Finish & 2 ? BcLocalize("Player + dummy") : BcLocalize("Player"));
-	if(m_Prepared.m_Dummy && m_Prepared.m_Dummy->m_Timed)
-		Time(BcLocalize("Dummy contact"), std::max(0, m_Contact - m_Start));
-	if(!m_vNumbers.empty())
+
+	const char *apKeys[] = {"Esc", "R", "Space"};
+	const char *apActions[] = {Localize("Close"), BcLocalize("Retry"), BcLocalize("Back to training setup")};
+	char aaHelp[std::size(apKeys)][160];
+	float aKeyWidths[std::size(apKeys)];
+	float aHintWidths[std::size(apKeys)];
+	float HintsWidth = 0.0f;
+	constexpr float HintSize = 11.0f;
+	constexpr float HintGap = 14.0f;
+	for(size_t I = 0; I < std::size(apKeys); ++I)
 	{
-		str_format(aValue, sizeof(aValue), "%d / %d", m_Opened, (int)m_vNumbers.size());
-		Line(BcLocalize("Doors opened"), aValue);
+		str_format(aaHelp[I], sizeof(aaHelp[I]), "– %s", apActions[I]);
+		aKeyWidths[I] = TextRender()->TextWidth(HintSize, apKeys[I]) + 12;
+		aHintWidths[I] = aKeyWidths[I] + 4 + TextRender()->TextWidth(HintSize, aaHelp[I]) + 2;
+		HintsWidth += aHintWidths[I] + (I ? HintGap : 0);
 	}
-	Panel.HSplitBottom(186, nullptr, &Panel);
-	Line("Esc", BcLocalize("Close"));
-	Line("R", BcLocalize("Retry"));
-	Line("Space", BcLocalize("Back to training setup"));
+	const bool StackHints = HintsWidth > Width - 2 * Padding;
+	const bool ShowContact = m_Prepared.m_Dummy && m_Prepared.m_Dummy->m_Timed && m_Contact >= m_Start && m_Start >= 0;
+	const float Height = 2 * Padding + 42 + 10 + 62 + 7 + (ShowContact ? 38 : 19) + 8 + 1 + 9 + (StackHints ? 62 : 18);
+	CUIRect Panel{(Screen.w - Width) / 2, (Screen.h - Height) / 2, Width, Height};
+	Panel.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f), IGraphics::CORNER_ALL, 8);
+	Panel.Margin(Padding, &Panel);
+	auto Row = [&](float Size) {
+		CUIRect Result;
+		Panel.HSplitTop(Size, &Result, &Panel);
+		return Result;
+	};
+
+	CUIRect Header = Row(42);
+	CUIRect Title, MapName;
+	Header.HSplitTop(24, &Title, &MapName);
+	Label(Title, BcLocalize("Training complete"), 18, TEXTALIGN_MC, White);
+	Label(MapName, (m_OldMap ? *m_OldMap : m_Map).Name(), 12, TEXTALIGN_MC, Muted);
+
+	Row(10);
+	CUIRect Score = Row(62);
+	Score.HMargin(6, &Score);
+	CUIRect ScoreLabel;
+	Score.HSplitTop(15, &ScoreLabel, &Score);
+	Label(ScoreLabel, Localize("Time"), 11, TEXTALIGN_MC, Muted);
+	char aValue[48];
+	FormatTime(aValue, sizeof(aValue), Elapsed());
+	Label(Score, aValue, 29, TEXTALIGN_MC, Accent);
+
+	auto Stat = [&](const char *pName, const char *pValue) {
+		CUIRect Left, Right;
+		Row(19).VMargin(6, &Left);
+		Left.VSplitRight(std::min(124.0f, Left.w * 0.4f), &Left, &Right);
+		Label(Left, pName, 12, TEXTALIGN_ML, Muted);
+		Label(Right, pValue, 12, TEXTALIGN_MR, White);
+	};
+	Row(7);
+	str_format(aValue, sizeof(aValue), "%d", m_Attempt);
+	Stat(BcLocalize("Attempt"), aValue);
+	if(ShowContact)
+	{
+		FormatTime(aValue, sizeof(aValue), m_Contact - m_Start);
+		Stat(BcLocalize("Dummy contact"), aValue);
+	}
+
+	Row(8);
+	Row(1).Draw(White.WithAlpha(0.12f), 0, 0);
+	Row(9);
+	CUIRect HintRow = Panel;
+	if(!StackHints)
+		HintRow.VMargin((Panel.w - HintsWidth) / 2, &HintRow);
+	for(size_t I = 0; I < std::size(apKeys); ++I)
+	{
+		CUIRect Hint, Key;
+		if(StackHints)
+		{
+			Hint = Row(18);
+			if(I + 1 < std::size(apKeys))
+				Row(4);
+		}
+		else
+		{
+			HintRow.VSplitLeft(aHintWidths[I], &Hint, &HintRow);
+			if(I + 1 < std::size(apKeys))
+				HintRow.VSplitLeft(HintGap, nullptr, &HintRow);
+		}
+		Hint.VSplitLeft(aKeyWidths[I], &Key, &Hint);
+		Key.Draw(White.WithAlpha(0.12f), IGraphics::CORNER_ALL, 3);
+		Label(Key, apKeys[I], HintSize, TEXTALIGN_MC, White);
+		Hint.VSplitLeft(4, nullptr, &Hint);
+		Label(Hint, aaHelp[I], HintSize, TEXTALIGN_ML, Muted);
+	}
+	Graphics()->MapScreen(PreviousScreen);
 }
 
 void CTrainingClient::OnRender()
 {
-	if(m_Summary && Active() && !GameClient()->m_Menus.IsActive())
+	if(m_Summary && Active() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Menus.IsActive())
 		RenderSummary();
 }
 
@@ -550,7 +631,7 @@ bool CTrainingClient::OnInput(const IInput::CEvent &Event)
 	const bool Held = m_SpaceDown;
 	if(Event.m_Key == KEY_SPACE)
 		m_SpaceDown = !(Event.m_Flags & IInput::FLAG_RELEASE);
-	if(!m_Summary || !Active() || GameClient()->m_Menus.IsActive() || !(Event.m_Flags & IInput::FLAG_PRESS))
+	if(!m_Summary || !Active() || GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Menus.IsActive() || !(Event.m_Flags & IInput::FLAG_PRESS))
 		return false;
 	if(Event.m_Key != KEY_ESCAPE && Event.m_Key != KEY_R && Event.m_Key != KEY_SPACE)
 		return false;
