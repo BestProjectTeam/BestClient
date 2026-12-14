@@ -127,10 +127,10 @@ namespace
 	{
 		CreateSource(false);
 		AddObjects();
-		EXPECT_FALSE(m_Map.HasSavePath()); // bestclient
+		EXPECT_FALSE(m_Map.HasSavePath());
 		ASSERT_EQ(m_Map.Save(m_pStorage.get(), "Bridge.tmap", m_Scene, false), nullptr);
 		m_Scene.m_RetrySeconds = 0;
-		ASSERT_EQ(m_Map.SaveCurrent(m_pStorage.get(), m_Scene), nullptr); // bestclient
+		ASSERT_EQ(m_Map.SaveCurrent(m_pStorage.get(), m_Scene), nullptr);
 		EXPECT_NE(m_Map.Save(m_pStorage.get(), "Bridge", m_Scene, false), nullptr);
 		EXPECT_NE(m_Map.Save(m_pStorage.get(), "../Bridge", m_Scene, true), nullptr);
 		ASSERT_TRUE(m_pStorage->RemoveFile(SOURCE, IStorage::TYPE_SAVE));
@@ -148,7 +148,7 @@ namespace
 		EXPECT_EQ(Scene, m_Scene);
 	}
 
-	TEST_F(CTrainingMapTest, ResaveOpenedFileInPlace) // bestclient
+	TEST_F(CTrainingMapTest, ResaveOpenedFileInPlace)
 	{
 		CreateSource(false);
 		ASSERT_EQ(m_Map.Save(m_pStorage.get(), "Bridge", m_Scene, false), nullptr);
@@ -173,7 +173,7 @@ namespace
 		EXPECT_EQ(Scene, Updated);
 		ASSERT_EQ(Opened.Open(m_pStorage.get(), SOURCE, IStorage::TYPE_SAVE, Scene), nullptr);
 		EXPECT_FALSE(Opened.HasSavePath());
-	} // bestclient
+	}
 
 	TEST_F(CTrainingMapTest, WorkingMapAndRebuild)
 	{
@@ -360,7 +360,7 @@ namespace
 			}
 	}
 
-	TEST_F(CTrainingMapTest, ObjectMultiselection) // bestclient
+	TEST_F(CTrainingMapTest, ObjectMultiselection)
 	{
 		CreateSource(false);
 		AddObjects();
@@ -404,7 +404,7 @@ namespace
 		EXPECT_TRUE(Editor.IsSelected(Dummy));
 		EXPECT_TRUE(Editor.IsSelected(Platform));
 		EXPECT_FALSE(Editor.IsSelected(SecondDoor));
-	} // bestclient
+	}
 
 	TEST_F(CTrainingMapTest, DraftDeletionAndStableIds)
 	{
@@ -414,7 +414,7 @@ namespace
 		CTrainingEditor Editor;
 		auto Remove = [&](CTrainingEditor::SObject Object) {
 			auto Next = m_Scene;
-			Editor.Select(Object); // bestclient
+			Editor.Select(Object);
 			Editor.Remove(Next);
 			Editor.Commit(m_Scene, std::move(Next));
 		};

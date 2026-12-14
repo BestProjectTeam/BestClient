@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "training_map.h"
 
 #include <base/fs.h>

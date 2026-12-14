@@ -218,8 +218,11 @@ void CTrainingServer::UpdateDoors(CGameContext &Game)
 			Game.Server()->SetErrorShutdown("Invalid training switch");
 			return;
 		}
-		if(m_vOccupied[Index])
+		if(m_vOccupied[Index] && !m_vOpened[Index])
+		{
 			m_vOpened[Index] = true;
+			++m_Opened;
+		}
 		const bool Closed = !m_vOccupied[Index] && (m_Scene.m_vDoors[Index].m_Close || !m_vOpened[Index]);
 		auto &Switch = Game.Switchers()[Number];
 		if(Switch.m_aStatus[0] != Closed)
@@ -237,7 +240,7 @@ void CTrainingServer::SendState(CGameContext &Game)
 {
 	char aState[192];
 	str_format(aState, sizeof(aState), "BCT1 %d %d %d %d %d %d %d %d %d", m_Attempt, m_Start, m_Contact, m_Freeze, m_End, m_Finish,
-		(int)std::count(m_vOpened.begin(), m_vOpened.end(), true), m_Dummy, (int)m_Timeout);
+		m_Opened, m_Dummy, (int)m_Timeout);
 	if(m_LastState == aState)
 		return;
 	m_LastState = aState;
@@ -270,6 +273,7 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 		++m_Attempt;
 		m_Finish = 0;
 		m_Start = m_Freeze = m_End = m_Contact = -1;
+		m_Opened = 0;
 		m_vOpened.assign(m_vNumbers.size(), false);
 		m_vOccupied.assign(m_vNumbers.size(), false);
 		for(auto &Switch : Game.Switchers())

@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "training_client.h"
 
 #include <base/fs.h>
@@ -95,7 +96,7 @@ void CTrainingClient::Start()
 	GameClient()->m_LocalServer.CancelConnect();
 	if(!m_Host.RunTraining({"--bc-training-v1", aMap, aSession}))
 	{
-		m_Error = BcLocalize("Could not start the training server");
+		m_Error = "Could not start the training server";
 		return;
 	}
 	m_Starting = true;
@@ -204,12 +205,12 @@ void CTrainingClient::OnUpdate()
 		return;
 	if(!m_Host.IsServerRunning())
 	{
-		Fail(BcLocalize("Training server stopped"));
+		Fail("Training server stopped");
 		return;
 	}
 	if(Waiting() && time_get() > m_Deadline)
 	{
-		Fail(BcLocalize("Training server did not respond"));
+		Fail("Training server did not respond");
 		return;
 	}
 	if(m_Starting)
@@ -232,7 +233,7 @@ void CTrainingClient::OnUpdate()
 		int Port;
 		if(!(Input >> Version >> Port >> Password >> m_RconPassword) || Version != "BC2" || Port < 20000 || Port > 60010 || Password.size() != 24 || m_RconPassword.size() != 24)
 		{
-			Fail(BcLocalize("Incompatible training server"));
+			Fail("Incompatible training server");
 			return;
 		}
 		m_Starting = false;
@@ -280,7 +281,7 @@ void CTrainingClient::OnUpdate()
 		if(Client()->DummyConnected())
 			m_WasConnected = true;
 		else if(m_WasConnected)
-			Fail(BcLocalize("Training dummy disconnected"));
+			Fail("Training dummy disconnected");
 		else if(!Client()->DummyConnecting() && !Client()->DummyConnectingDelayed())
 			Client()->DummyConnect();
 	}
@@ -378,9 +379,9 @@ bool CTrainingClient::DoorColor(int Number, vec2 From, vec2 To, ColorRGBA &Color
 	return true;
 }
 
-void CTrainingClient::RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale, bool Entities)
+void CTrainingClient::RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale)
 {
-	if(!Entities && m_PreviewHash != Map.m_Hash)
+	if(m_PreviewHash != Map.m_Hash)
 	{
 		m_Preview.Clear();
 		CTrainingFile Source;
@@ -388,12 +389,12 @@ void CTrainingClient::RenderPreview(const CTrainingMap &Map, const STrainingScen
 		m_PreviewFile.Swap(Source);
 		m_PreviewHash = Map.m_Hash;
 	}
-	if(!Entities && m_HasDesign)
+	if(m_HasDesign)
 	{
 		const vec2 Center(View.x + View.w * 0.5f, View.y + View.h * 0.5f);
 		m_Preview.RenderLocal(View, (Center - Origin) * (32.0f / Scale), Scale);
 	}
-	RenderTiles(Map, Scene, View, Origin, Scale, Entities || !m_HasDesign);
+	RenderTiles(Map, Scene, View, Origin, Scale, !m_HasDesign);
 }
 
 void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview, float Alpha)
@@ -636,7 +637,7 @@ bool CTrainingClient::OnInput(const IInput::CEvent &Event)
 	const bool Held = m_SpaceDown;
 	if(Event.m_Key == KEY_SPACE)
 		m_SpaceDown = !(Event.m_Flags & IInput::FLAG_RELEASE);
-	if(!m_Summary || !Active() || GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Menus.IsActive() || !(Event.m_Flags & IInput::FLAG_PRESS))
+	if(!m_Summary || !Active() || GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Menus.IsActive() || GameClient()->m_Chat.IsActive() || !(Event.m_Flags & IInput::FLAG_PRESS))
 		return false;
 	if(Event.m_Key != KEY_ESCAPE && Event.m_Key != KEY_R && Event.m_Key != KEY_SPACE)
 		return false;

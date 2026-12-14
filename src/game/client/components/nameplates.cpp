@@ -1312,8 +1312,6 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		str_format(Data.m_aName, sizeof(Data.m_aName), "%s%s%d", Data.m_ShowName ? ClientData.m_aName : "", Data.m_ShowName ? "  " : "", Countdown);
 		Data.m_ShowName = true;
 	}
-	// bestclient
-	// bestclient
 	bool DemoTeeClanOverride = false;
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{

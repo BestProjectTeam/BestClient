@@ -6271,6 +6271,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 	if(Hub.m_Step == 2 && !HasArea())
 		Hub.m_Step = 1;
 	CUIRect Top = TrainingRow(MainView, STEP_HEIGHT + 4);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_UiSettingsPage, &Top);
 	CUIRect Steps;
 	Top.VSplitRight(std::min(320.0f, Top.w * 0.57f), &Top, &Steps);
 	Steps.HMargin(2, &Steps);
@@ -6660,7 +6661,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 			{
 				const vec2 Origin(Picture.x + (Picture.w - Area.m_Width * Scale) / 2 - Area.m_X * Scale, Picture.y + (Picture.h - Area.m_Height * Scale) / 2 - Area.m_Y * Scale);
 				Ui()->ClipEnable(&Picture);
-				Hub.RenderPreview(Catalog.m_Map, Preview, Picture, Origin, Scale, false);
+				Hub.RenderPreview(Catalog.m_Map, Preview, Picture, Origin, Scale);
 				if(pEntry->m_Training)
 				{
 					Graphics()->TextureClear();
@@ -7162,7 +7163,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		Menu.m_GhostPoint = {};
 	const bool Valid = !Placing || Menu.m_GhostValid;
 	Ui()->ClipEnable(&View);
-	Hub.RenderPreview(Map, Show, View, Origin, Scale, false);
+	Hub.RenderPreview(Map, Show, View, Origin, Scale);
 	auto ToRect = [&](STrainingRect R) -> CUIRect {
 		return {Origin.x + R.m_X * Scale, Origin.y + R.m_Y * Scale, R.m_Width * Scale, R.m_Height * Scale};
 	};

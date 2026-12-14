@@ -23,11 +23,11 @@
 #include <game/version.h>
 // bestclient
 #include <game/server/bestclient/training_server.h>
-// bestclient
 
 #if defined(CONF_FAMILY_UNIX)
 #include <sys/stat.h>
 #endif
+// bestclient
 
 #include <mutex>
 #include <vector>

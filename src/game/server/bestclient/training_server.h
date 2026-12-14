@@ -11,6 +11,7 @@ class CTrainingServer
 	CMapBugs m_Bugs;
 	std::vector<int> m_vNumbers;
 	std::vector<bool> m_vOpened;
+	int m_Opened = 0;
 	std::vector<bool> m_vOccupied;
 	bool m_Active = false;
 	int m_Player = -1;

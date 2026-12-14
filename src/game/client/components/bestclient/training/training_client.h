@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_TRAINING_TRAINING_CLIENT_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_TRAINING_TRAINING_CLIENT_H
 
@@ -60,7 +61,7 @@ class CTrainingClient : public CComponent
 	void Fail(const char *pReason);
 	void Start();
 	void ClearMap();
-	void RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale, bool Entities);
+	void RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale);
 	void RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview, float Alpha = 1.0f);
 	void RenderSummary();
 

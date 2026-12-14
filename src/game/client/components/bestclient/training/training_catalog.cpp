@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "training_catalog.h"
 
 #if defined(CONF_FAMILY_WINDOWS)

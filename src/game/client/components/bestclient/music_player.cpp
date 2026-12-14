@@ -4363,8 +4363,8 @@ void CMusicPlayer::OnUpdate()
 
 void CMusicPlayer::OnRender()
 {
-	if(GameClient()->m_Training.Active()) // bestclient
-		return; // bestclient
+	if(GameClient()->m_Training.Active())
+		return;
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 	if(!m_pImpl)
