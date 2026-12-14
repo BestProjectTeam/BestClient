@@ -614,8 +614,10 @@ void CControls::OnRender()
 
 bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 {
-	if(GameClient()->IsWorldPaused())
+	// bestclient
+	if(GameClient()->IsWorldPaused() && !GameClient()->m_Training.Active())
 		return false;
+	// bestclient
 
 	if(CursorType == IInput::CURSOR_JOYSTICK && g_Config.m_InpControllerAbsolute && GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active)
 	{

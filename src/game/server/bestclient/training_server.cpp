@@ -9,6 +9,7 @@
 #include <engine/storage.h>
 
 #include <game/server/entities/character.h>
+#include <game/server/entities/door.h>
 #include <game/server/gamecontext.h>
 #include <game/server/player.h>
 
@@ -21,14 +22,19 @@ CTrainingServer &TrainingServer()
 	return s_Training;
 }
 
-bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char *pSession)
+bool CTrainingServer::LoadScene(IStorage *pStorage, const char *pMap)
 {
-	CUuid MapUuid, SessionUuid;
-	if(ParseUuid(&MapUuid, pMap) || ParseUuid(&SessionUuid, pSession))
+	CUuid MapUuid;
+	if(ParseUuid(&MapUuid, pMap))
 		return false;
-	char aMap[UUID_MAXSTRSIZE], aSession[UUID_MAXSTRSIZE];
+	char aMap[UUID_MAXSTRSIZE];
 	FormatUuid(MapUuid, aMap, sizeof(aMap));
-	FormatUuid(SessionUuid, aSession, sizeof(aSession));
+	if(str_comp(aMap, pMap) != 0)
+		return false;
+	char aPath[128];
+	str_format(aPath, sizeof(aPath), "maps/traning/tmp/%s.map", aMap);
+	if(!pStorage->FileExists(aPath, IStorage::TYPE_SAVE))
+		return false;
 	char aPart[128];
 	str_format(aPart, sizeof(aPart), "maps/traning/tmp/%s.tmap", aMap);
 	CTrainingMap Source;
@@ -42,7 +48,18 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	}
 	m_Bugs = Source.OriginalBugs();
 	str_format(g_Config.m_SvName, sizeof(g_Config.m_SvName), "BestClient Training · %s", Source.Name());
-	str_format(g_Config.m_SvMap, sizeof(g_Config.m_SvMap), "traning/tmp/%s", aMap);
+	m_Active = true;
+	return true;
+}
+
+bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char *pSession)
+{
+	CUuid SessionUuid;
+	if(ParseUuid(&SessionUuid, pSession) || !LoadScene(pStorage, pMap))
+		return false;
+	char aSession[UUID_MAXSTRSIZE];
+	FormatUuid(SessionUuid, aSession, sizeof(aSession));
+	str_format(g_Config.m_SvMap, sizeof(g_Config.m_SvMap), "traning/tmp/%s", pMap);
 	str_format(g_Config.m_SvPortFile, sizeof(g_Config.m_SvPortFile), "maps/traning/tmp/%s.port", aSession);
 	str_copy(g_Config.m_Bindaddr, "127.0.0.1");
 	str_copy(g_Config.m_SvRegister, "0");
@@ -51,10 +68,38 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	g_Config.m_SvSqliteFile[0] = 0;
 	g_Config.m_SvIpv4Only = 1;
 	g_Config.m_SvSixup = 0;
-	g_Config.m_SvMaxClients = m_Scene.m_Dummy ? 2 : 1;
+	g_Config.m_SvMaxClients = 2;
 	g_Config.m_SvMaxClientsPerIp = 2;
-	m_Active = true;
 	return true;
+}
+
+void CTrainingServer::RequestMap(CGameContext &Game, int Id, const char *pMessage)
+{
+	const char *pMap = str_startswith(pMessage, "BCR1 ");
+	if(Id != m_Player || !pMap || str_length(pMap) != UUID_MAXSTRSIZE - 1)
+		return;
+	CTrainingServer Next;
+	if(!Next.LoadScene(Game.Storage(), pMap))
+	{
+		CNetMsg_Sv_Broadcast Msg;
+		Msg.m_pMessage = "BCR1 failed";
+		Game.Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, Id);
+		return;
+	}
+	char aPath[128];
+	str_format(aPath, sizeof(aPath), "traning/tmp/%s", pMap);
+	Next.m_Attempt = m_Attempt;
+	*this = std::move(Next);
+	Game.m_World.m_Paused = true;
+	Game.Server()->ChangeMap(aPath);
+}
+
+void CTrainingServer::StartMoving(CGameContext &Game, int Id)
+{
+	if(Id != m_Player || !Ready() || !m_Attempt || m_Reset || m_Spawning || m_Start >= 0 || !Game.m_World.m_Paused)
+		return;
+	m_Start = Game.Server()->Tick() + 1;
+	Game.m_World.m_Paused = false;
 }
 
 void CTrainingServer::Enter(CGameContext &Game, int Id)
@@ -87,7 +132,7 @@ void CTrainingServer::Retry(int Id)
 
 void CTrainingServer::Freeze(int Id, int Tick)
 {
-	if(Id == m_Player && m_Attempt && m_End < 0 && m_Scene.m_RetryOnFreeze && m_Freeze < 0)
+	if(Id == m_Player && m_Start >= 0 && m_End < 0 && m_Scene.m_RetryOnFreeze && m_Freeze < 0)
 		m_Freeze = Tick;
 }
 
@@ -209,7 +254,14 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 			}
 			Travel(Id, Pos, Pos);
 		}
+		for(size_t Index = 0; Index < m_vNumbers.size(); ++Index)
+		{
+			const auto &Door = m_Scene.m_vDoors[Index];
+			const vec2 Pos(Door.m_Start.m_X * 32 + 16, Door.m_Start.m_Y * 32 + 16);
+			new CDoor(&Game.m_World, Pos, pi / 4 * Door.m_Direction, Door.m_Length * 32, m_vNumbers[Index]);
+		}
 		UpdateDoors(Game);
+		Game.m_World.m_Paused = true;
 		SendState(Game);
 		m_Timeout = false;
 		return;
@@ -223,10 +275,6 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 		return;
 	}
 	const auto &Core = *pPlayer->Core();
-	if(m_Start < 0 && ((Core.m_Input.m_Direction && Core.m_Pos.x != pPlayer->m_PrevPos.x) ||
-				  (Core.m_TriggeredEvents & (COREEVENT_GROUND_JUMP | COREEVENT_AIR_JUMP)) ||
-				  (Core.m_Input.m_Hook && Core.m_HookState == HOOK_GRABBED && Core.m_Pos != pPlayer->m_PrevPos)))
-		m_Start = Tick;
 	if(pPlayer->m_FreezeTime || Core.m_DeepFrozen || Core.m_LiveFrozen)
 		Freeze(m_Player, Tick);
 	if(pDummy && pDummy->Core()->m_TrainingContact && m_Contact < 0)

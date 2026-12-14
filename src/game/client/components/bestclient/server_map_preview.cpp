@@ -817,6 +817,31 @@ void CServerMapPreview::ClampCamera(float Aspect)
 		m_Camera.y = std::clamp(m_Camera.y, 0.0f, m_MapHeight);
 }
 
+bool CServerMapPreview::LoadLocal(const char *pName, const char *pPath)
+{
+	Clear();
+	str_copy(m_aMapName, pName);
+	str_copy(m_aMapPath, pPath);
+	if(!LoadMap())
+		return false;
+	m_State = EState::READY;
+	return true;
+}
+
+void CServerMapPreview::RoundCorners(const CUIRect &Rect)
+{
+	DrawOutsideRoundedCorners(Graphics(), Rect.x, Rect.y, Rect.w, Rect.h, 7.0f, ColorRGBA(0x243144));
+}
+
+void CServerMapPreview::RenderLocal(const CUIRect &Rect, vec2 Center, float TileSize)
+{
+	if(Rect.w <= 0 || Rect.h <= 0 || TileSize <= 0)
+		return;
+	m_Camera = Center;
+	m_Zoom = ZoomForView(Rect.w / Rect.h, Rect.h * 32.0f / TileSize);
+	RenderMap(Rect);
+}
+
 bool CServerMapPreview::LoadMap()
 {
 	ParkSlot();
@@ -849,7 +874,8 @@ bool CServerMapPreview::LoadMap()
 		m_MapWidth = m_pSlot->m_pLayers->GameLayer()->m_Width * 32.0f;
 		m_MapHeight = m_pSlot->m_pLayers->GameLayer()->m_Height * 32.0f;
 	}
-	ResetCamera();
+	if(m_aKey[0] != '\0')
+		ResetCamera();
 	m_pSlot->m_Camera = m_Camera;
 	m_pSlot->m_Zoom = m_Zoom;
 	m_pSlot->m_MapWidth = m_MapWidth;

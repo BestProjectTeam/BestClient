@@ -3050,8 +3050,8 @@ Platform overlaps a start or finish
 == Платформа пересекает старт или финиш
 
 [BestClient]
-Platform requires empty tiles
-== Для платформы нужны пустые тайлы
+Platform requires air or freeze
+== Платформу можно ставить только в воздухе или во фризе
 
 [BestClient]
 Platforms
@@ -3192,3 +3192,71 @@ Play
 [BestClient]
 Zone
 == Зона
+
+[BestClient]
+Only .tmap
+== Только .tmap
+
+[BestClient]
+My training
+== Мои тренировки
+
+[BestClient]
+Waiting for training to start…
+== Ожидание начала тренировки…
+
+[BestClient]
+Select an object
+== Выберите объект
+
+[BestClient]
+Dummy timer
+== Таймер dummy
+
+[BestClient]
+Until contact
+== До касания
+
+[BestClient]
+Contact time
+== Время на контакт
+
+[BestClient]
+No gravity until contact
+== До касания dummy не падает
+
+[BestClient]
+Passive dummy
+== Пассивный dummy
+
+[BestClient]
+When the zone is empty
+== Когда зона опустеет
+
+[BestClient]
+Keep open
+== Оставить открытой
+
+[BestClient]
+Files
+== Файлов
+
+[BestClient]
+Could not load training map
+== Не удалось загрузить карту тренировки
+
+[BestClient]
+Draft
+== Черновик
+
+[BestClient]
+Map version
+== Версия карты
+
+[BestClient]
+Map dimensions
+== Размер карты
+
+[BestClient]
+File type
+== Тип файла

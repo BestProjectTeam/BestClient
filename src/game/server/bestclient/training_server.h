@@ -26,6 +26,7 @@ class CTrainingServer
 	bool m_Timeout = false;
 	std::string m_LastState;
 
+	bool LoadScene(IStorage *pStorage, const char *pMap);
 	void UpdateDoors(CGameContext &Game);
 	void SendState(CGameContext &Game);
 	bool Ready() const { return m_Player >= 0 && (!m_Scene.m_Dummy || m_Dummy >= 0); }
@@ -38,6 +39,8 @@ public:
 	void Enter(CGameContext &Game, int Id);
 	void Drop(CGameContext &Game, int Id);
 	void Retry(int Id);
+	void RequestMap(CGameContext &Game, int Id, const char *pMessage);
+	void StartMoving(CGameContext &Game, int Id);
 	void Freeze(int Id, int Tick);
 	void BeforeTick(CGameContext &Game);
 	void AfterTick(CGameContext &Game);

@@ -46,6 +46,9 @@ public:
 	void MarkUnavailable(const CServerInfo *pInfo);
 	void SetServer(const CServerInfo *pInfo);
 	void Render(CUIRect Rect, ColorRGBA FrameColor);
+	bool LoadLocal(const char *pName, const char *pPath);
+	void RenderLocal(const CUIRect &Rect, vec2 Center, float TileSize);
+	void RoundCorners(const CUIRect &Rect);
 	bool ResolveVoteThumbnail(const char *pName, const char *pMapper, int Stars, std::string &Url);
 
 private:

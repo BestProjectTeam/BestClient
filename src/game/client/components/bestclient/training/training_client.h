@@ -3,6 +3,7 @@
 
 #include "training_map.h"
 
+#include <game/client/components/bestclient/server_map_preview.h>
 #include <game/client/components/local_server.h>
 
 class CGameWorld;
@@ -14,11 +15,20 @@ class CTrainingClient : public CComponent
 	friend class CMenus;
 	CLocalServer m_Host;
 	CTrainingMap m_Map;
+	std::optional<CTrainingMap> m_OldMap;
+	CTrainingFile m_NextFile;
+	std::vector<int> m_vNextNumbers;
+	bool m_Reloading = false;
 	STrainingScene m_Scene;
 	STrainingScene m_Prepared;
 	CTrainingFile m_File;
+	CTrainingFile m_PreviewFile;
+	CServerMapPreview m_Preview;
+	std::optional<SHA256_DIGEST> m_PreviewHash;
+	bool m_HasDesign = false;
 	std::vector<int> m_vNumbers;
 	std::string m_PortFile;
+	std::string m_ConnectAddress;
 	std::string m_Error;
 	bool m_Starting = false;
 	bool m_Connecting = false;
@@ -46,20 +56,24 @@ class CTrainingClient : public CComponent
 	bool m_Saved = false;
 	std::string m_Title;
 	void Stop();
+	bool ConnectingToTraining() const;
 	void Fail(const char *pReason);
 	void Start();
 	void ClearMap();
-	void RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview);
+	void RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale, bool Entities);
+	void RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview, float Alpha = 1.0f);
 	void RenderSummary();
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnInit() override;
 	void OnUpdate() override;
+	void OnMapLoad() override;
 	void OnRender() override;
 	void OnShutdown() override;
 	bool OnInput(const IInput::CEvent &Event) override;
 	bool Active() const;
+	bool Waiting() const { return m_Starting || m_Connecting || m_Reloading || (m_Online && !m_Attempt); }
 	bool Busy() const { return m_Starting || m_Connecting || m_Online; }
 	bool Receive(const char *pText);
 	void Leave();

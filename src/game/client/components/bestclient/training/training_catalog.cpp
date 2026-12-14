@@ -3,6 +3,7 @@
 #if defined(CONF_FAMILY_WINDOWS)
 #include <base/windows.h>
 
+#undef NOGDI
 #include <windows.h>
 #if !defined(OFN_EXPLORER)
 #include <commdlg.h>

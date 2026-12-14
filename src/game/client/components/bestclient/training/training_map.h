@@ -94,6 +94,8 @@ public:
 
 class CTrainingMap
 {
+	friend class CTrainingClient;
+
 	struct SCell
 	{
 		unsigned char m_Game = 0;
@@ -109,7 +111,10 @@ class CTrainingMap
 	};
 
 	std::string m_Name;
+	std::string m_Author;
+	std::string m_Version;
 	SHA256_DIGEST m_Hash{};
+	bool m_HasDesignTiles = false;
 	int m_Width = 0;
 	int m_Height = 0;
 	std::vector<unsigned char> m_vSource;
@@ -137,6 +142,8 @@ public:
 		const auto &Cell = m_vCells[Y * m_Width + X];
 		return Front ? Cell.m_FrontFlags : Cell.m_GameFlags;
 	}
+	const char *Author() const { return m_Author.c_str(); }
+	const char *Version() const { return m_Version.c_str(); }
 	int Width() const { return m_Width; }
 	int Height() const { return m_Height; }
 	CMapBugs OriginalBugs() const { return CMapBugs::Create(Name(), m_vSource.size(), m_Hash); }

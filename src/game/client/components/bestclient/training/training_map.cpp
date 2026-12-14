@@ -113,7 +113,18 @@ bool STrainingRect::Intersects(STrainingRect Rect) const
 const char *CTrainingMap::ReadSettings(IMap &Map)
 {
 	const int Info = Map.FindItemIndex(MAPITEMTYPE_INFO, 0);
-	if(Info == -1 || Map.GetItemSize(Info) < (int)sizeof(CMapItemInfoSettings))
+	if(Info == -1 || Map.GetItemSize(Info) < (int)sizeof(CMapItemInfo))
+		return nullptr;
+	const auto *pInfo = static_cast<const CMapItemInfo *>(Map.GetItem(Info));
+	auto Metadata = [&](int Data) -> std::string {
+		if(Data < 0 || Data >= Map.NumData() || Map.GetDataSize(Data) > 1024)
+			return {};
+		const char *pText = Map.GetDataString(Data);
+		return pText ? pText : "";
+	};
+	m_Author = Metadata(pInfo->m_Author);
+	m_Version = Metadata(pInfo->m_MapVersion);
+	if(Map.GetItemSize(Info) < (int)sizeof(CMapItemInfoSettings))
 		return nullptr;
 	const int Index = static_cast<const CMapItemInfoSettings *>(Map.GetItem(Info))->m_Settings;
 	if(Index == -1)
@@ -146,7 +157,10 @@ const char *CTrainingMap::ReadLayers(IMap &Map)
 		if(Map.GetItemSize(Index) < (int)sizeof(*pLayer))
 			return "Incomplete tile layer";
 		if(pLayer->m_Flags == 0)
+		{
+			m_HasDesignTiles = true;
 			continue;
+		}
 		if(!Flags.insert(pLayer->m_Flags).second)
 			return "Duplicate physics layer";
 		vpLayers.push_back(pLayer);
@@ -287,7 +301,7 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 	if(Scene.m_vDoors.size() > MAX_DOORS || Scene.m_vPlatforms.size() > MAX_PLATFORMS)
 		return "Too many training objects";
 
-	std::set<int> DoorIds, Colors, Lines, Bases, Lasers;
+	std::set<int> DoorIds, Colors, Lines;
 	std::vector<int> vNumbers;
 	int Number = 1;
 	for(const auto &Door : Scene.m_vDoors)
@@ -295,7 +309,7 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 		if(Door.m_Id <= 0 || !DoorIds.insert(Door.m_Id).second || Door.m_Color < 0 || Door.m_Color > 0xffffff || !Colors.insert(Door.m_Color).second)
 			return "Invalid or repeated door ID or color";
 		if(!Area.Contains(Door.m_Start) || !Area.Contains(Door.m_Zone) || Door.m_Direction < 0 || Door.m_Direction >= 8 ||
-			(Door.m_Length != 3 && Door.m_Length != 6 && Door.m_Length != 9))
+			Door.m_Length < 1 || Door.m_Length > std::max(m_Width, m_Height) * 2)
 			return "Invalid door geometry";
 		while(Number <= MAX_DOORS && m_Switches.test(Number))
 			++Number;
@@ -303,24 +317,14 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 			return "No free switch numbers";
 		vNumbers.push_back(Number++);
 		const int Base = IndexOf(Door.m_Start);
-		const auto Laser = Neighbor(Door.m_Start, Door.m_Direction);
-		if(!Area.Contains(Laser) || m_vCells[Base].m_Game == TILE_DEATH || m_vCells[Base].m_Front == TILE_DEATH)
+		if(m_vCells[Base].m_Game == TILE_DEATH || m_vCells[Base].m_Front == TILE_DEATH)
 			return "Invalid door start";
 		for(int Side = 0; Side < 8; ++Side)
 		{
 			const auto Adjacent = Neighbor(Door.m_Start, Side);
-			if(Bounds.Contains(Adjacent) && (IsLaser(m_vCells[IndexOf(Adjacent)].m_Switch) || Lasers.contains(IndexOf(Adjacent))))
+			if(Bounds.Contains(Adjacent) && IsLaser(m_vCells[IndexOf(Adjacent)].m_Switch))
 				return "Door is too close to another laser";
-			const auto Other = Neighbor(Laser, Side);
-			if(!Bounds.Contains(Other))
-				continue;
-			const int Tile = m_vCells[IndexOf(Other)].m_Switch;
-			if(Tile == ENTITY_OFFSET + ENTITY_DOOR || (Tile >= ENTITY_OFFSET + ENTITY_LASER_FAST_CCW && Tile <= ENTITY_OFFSET + ENTITY_LASER_FAST_CW) ||
-				Bases.contains(IndexOf(Other)))
-				return "Laser would change another mechanism";
 		}
-		Bases.insert(Base);
-		Lasers.insert(IndexOf(Laser));
 		const char *pReason = "Door leaves the training area";
 		if(!TraceDoor(Door.m_Start, Door.m_Direction, Door.m_Length, [&](STrainingPoint Point) {
 			   if(!Area.Contains(Point))
@@ -363,8 +367,9 @@ const char *CTrainingMap::Validate(const STrainingScene &Scene, std::vector<int>
 			{
 				const int Index = Y * m_Width + X;
 				const auto &Cell = m_vCells[Index];
-				if(Cell.m_Game || Cell.m_Front || Cell.m_SwitchUsed || Cell.m_Occupied || Cell.m_Door || Lines.contains(Index))
-					return "Platform requires empty tiles";
+				if((Cell.m_Game && Cell.m_Game != TILE_FREEZE) || (Cell.m_Front && Cell.m_Front != TILE_FREEZE) ||
+					Cell.m_SwitchUsed || Cell.m_Occupied || Cell.m_Door || Lines.contains(Index))
+					return "Platform requires air or freeze";
 			}
 	}
 	if(pvNumbers)
@@ -378,6 +383,7 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 	Map.GetType(MAPITEMTYPE_LAYER, &LayersStart, &NumLayers);
 	Map.GetType(MAPITEMTYPE_GROUP, &GroupsStart, &NumGroups);
 	int Game = -1;
+	int Front = -1;
 	int Switch = -1;
 	int GameIndex = -1;
 	for(int Index = LayersStart; Index < LayersStart + NumLayers; ++Index)
@@ -390,10 +396,13 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 			Game = pLayer->m_Data;
 			GameIndex = Index - LayersStart;
 		}
+		if(pLayer->m_Flags == TILESLAYERFLAG_FRONT)
+			Front = pLayer->m_Front;
 		if(pLayer->m_Flags == TILESLAYERFLAG_SWITCH)
 			Switch = pLayer->m_Switch;
 	}
 
+	auto *pFront = Front >= 0 ? static_cast<CTile *>(Map.GetData(Front)) : nullptr;
 	auto *pGame = static_cast<CTile *>(Map.GetData(Game));
 	if(!pGame)
 		return "Missing game tile data";
@@ -401,7 +410,12 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 	{
 		const auto &Rect = Platform.m_Rect;
 		for(int Y = Rect.m_Y; Y < Rect.m_Y + Rect.m_Height; ++Y)
-			std::fill_n(pGame + Y * m_Width + Rect.m_X, Rect.m_Width, CTile{TILE_SOLID, 0, 0, 0});
+		{
+			const int Offset = Y * m_Width + Rect.m_X;
+			std::fill_n(pGame + Offset, Rect.m_Width, CTile{TILE_SOLID, 0, 0, 0});
+			if(pFront)
+				std::fill_n(pFront + Offset, Rect.m_Width, CTile{});
+		}
 	}
 
 	const bool AddSwitch = Switch == -1 && !Scene.m_vDoors.empty();
@@ -414,11 +428,8 @@ const char *CTrainingMap::WriteMap(IMap &Map, IStorage *pStorage, const char *pP
 	for(size_t Index = 0; Index < Scene.m_vDoors.size(); ++Index)
 	{
 		const auto &Door = Scene.m_vDoors[Index];
-		const auto Laser = Neighbor(Door.m_Start, Door.m_Direction);
 		const unsigned char Number = vNumbers[Index];
-		const unsigned char Type = ENTITY_OFFSET + ENTITY_LASER_SHORT + Door.m_Length / 3 - 1;
 		pSwitch[Door.m_Start.m_Y * m_Width + Door.m_Start.m_X] = {Number, ENTITY_OFFSET + ENTITY_DOOR, 0, 0};
-		pSwitch[Laser.m_Y * m_Width + Laser.m_X] = {Number, Type, 0, 0};
 	}
 
 	CDataFileWriter Writer;

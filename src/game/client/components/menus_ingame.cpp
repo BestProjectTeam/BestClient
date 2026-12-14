@@ -44,17 +44,6 @@ using namespace std::chrono_literals;
 
 void CMenus::RenderGame(CUIRect MainView)
 {
-	// bestclient
-	if(GameClient()->m_Training.Active())
-	{
-		CUIRect Return;
-		MainView.HSplitTop(32.0f, &Return, &MainView);
-		static CButtonContainer s_Return;
-		if(DoButton_Menu(&s_Return, BcLocalize("Back to training setup"), 0, &Return))
-			GameClient()->m_Training.Leave();
-		return;
-	}
-	// bestclient
 	CUIRect Button, ButtonBars, ButtonBar, ButtonBar2;
 	bool ShowDDRaceButtons = MainView.w > 855.0f;
 	MainView.HSplitTop(45.0f + (g_Config.m_ClTouchControls ? 35.0f : 0.0f), &ButtonBars, &MainView);

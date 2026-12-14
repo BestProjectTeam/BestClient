@@ -22,6 +22,7 @@
 void CTrainingClient::OnInit()
 {
 	m_Host.OnInterfacesInit(GameClient());
+	m_Preview.OnInterfacesInit(GameClient());
 }
 
 bool CTrainingClient::Active() const
@@ -29,21 +30,55 @@ bool CTrainingClient::Active() const
 	if(!m_Connecting && !m_Online)
 		return false;
 	const NETADDR &Address = Client()->ServerAddress();
-	return ServerBrowser()->m_TrainingPort && Address.port == ServerBrowser()->m_TrainingPort && net_addr_is_local(&Address);
+	return ServerBrowser()->m_TrainingPort && Address.port == ServerBrowser()->m_TrainingPort &&
+		(Address.type & NETTYPE_IPV4) && Address.ip[0] == 127 && Address.ip[1] == 0 && Address.ip[2] == 0 && Address.ip[3] == 1;
+}
+
+bool CTrainingClient::ConnectingToTraining() const
+{
+	return m_Connecting && Client()->State() == IClient::STATE_CONNECTING &&
+		!m_ConnectAddress.empty() && m_ConnectAddress == Client()->ConnectAddressString();
 }
 
 void CTrainingClient::Start()
 {
-	if(Busy())
+	if(Waiting())
 		return;
 	m_Error.clear();
-	if(!m_File.Path()[0] || m_Prepared != m_Scene || !Storage()->FileExists(m_File.Path(), IStorage::TYPE_SAVE) || !Storage()->FileExists(m_File.m_Part.c_str(), IStorage::TYPE_SAVE))
+	const bool Reuse = !m_OldMap && m_File.Path()[0] && m_Prepared == m_Scene &&
+		Storage()->FileExists(m_File.Path(), IStorage::TYPE_SAVE) && Storage()->FileExists(m_File.m_Part.c_str(), IStorage::TYPE_SAVE);
+	if(!Reuse)
 	{
-		if(const char *pError = m_Map.Prepare(Storage(), m_Scene, m_File, m_vNumbers))
+		if(const char *pError = m_Map.Prepare(Storage(), m_Scene, m_NextFile, m_vNextNumbers))
 		{
 			m_Error = pError;
 			return;
 		}
+	}
+	if(m_Online && Active())
+	{
+		m_Summary = false;
+		if(Reuse)
+			GameClient()->SendKill();
+		else
+		{
+			char aName[UUID_MAXSTRSIZE], aMessage[64];
+			fs_split_file_extension(fs_filename(m_NextFile.Path()), aName, sizeof(aName));
+			str_format(aMessage, sizeof(aMessage), "BCR1 %s", aName);
+			CNetMsg_Cl_Say Msg;
+			Msg.m_Team = 0;
+			Msg.m_pMessage = aMessage;
+			Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD);
+			m_Reloading = true;
+			m_Deadline = time_get() + time_freq() * 25;
+		}
+		GameClient()->m_Menus.SetActive(false);
+		return;
+	}
+	if(!Reuse)
+	{
+		m_File.Swap(m_NextFile);
+		m_vNumbers.swap(m_vNextNumbers);
 		m_Prepared = m_Scene;
 	}
 	char aMap[UUID_MAXSTRSIZE], aSession[UUID_MAXSTRSIZE];
@@ -61,6 +96,25 @@ void CTrainingClient::Start()
 	m_Deadline = time_get() + time_freq() * 25;
 }
 
+void CTrainingClient::OnMapLoad()
+{
+	if(!m_Reloading || !Active())
+		return;
+	m_Reloading = false;
+	m_WasConnected = false;
+	m_Attempt = 0;
+	m_Start = m_End = m_Contact = m_Dummy = m_Freeze = -1;
+	m_Finish = m_Opened = 0;
+	m_NoticeUntil = 0;
+	m_Deadline = time_get() + time_freq() * 25;
+	m_Prepared = m_Scene;
+	m_File.Swap(m_NextFile);
+	m_vNumbers.swap(m_vNextNumbers);
+	CTrainingFile Old;
+	Old.Swap(m_NextFile);
+	m_OldMap.reset();
+}
+
 void CTrainingClient::Stop()
 {
 	if(!Busy())
@@ -70,7 +124,14 @@ void CTrainingClient::Stop()
 		g_Config.m_ClDummyCopyMoves = m_Copy;
 		g_Config.m_ClDummyHammer = m_Hammer;
 	}
-	m_Starting = m_Connecting = m_Online = m_Summary = m_WasConnected = false;
+	m_Starting = m_Connecting = m_Online = m_Summary = m_WasConnected = m_Reloading = false;
+	CTrainingFile Pending;
+	Pending.Swap(m_NextFile);
+	if(m_OldMap)
+	{
+		m_OldMap.reset();
+		ClearMap();
+	}
 	m_Attempt = m_Opened = m_Finish = 0;
 	m_Contact = m_Freeze = m_Start = m_End = m_Dummy = m_TimeoutAttempt = -1;
 	m_NoticeUntil = 0;
@@ -79,13 +140,14 @@ void CTrainingClient::Stop()
 	if(!m_PortFile.empty() && Storage()->FileExists(m_PortFile.c_str(), IStorage::TYPE_SAVE))
 		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
 	m_PortFile.clear();
+	m_ConnectAddress.clear();
 	Client()->SetReconnectTime(0);
 	GameClient()->m_Menus.ForceRefreshLanPage();
 }
 
 void CTrainingClient::Leave()
 {
-	const bool Disconnect = Active();
+	const bool Disconnect = Active() || ConnectingToTraining();
 	if(Disconnect)
 		Client()->Disconnect();
 	Stop();
@@ -101,11 +163,21 @@ void CTrainingClient::Fail(const char *pReason)
 void CTrainingClient::OnShutdown()
 {
 	Stop();
+	m_Preview.Shutdown();
+	CTrainingFile Empty;
+	m_PreviewFile.Swap(Empty);
+	m_PreviewHash.reset();
 	ClearMap();
 }
 
 void CTrainingClient::ClearMap()
 {
+	if(m_Online)
+	{
+		if(!m_OldMap)
+			m_OldMap.emplace(std::move(m_Map));
+		return;
+	}
 	m_Prepared = {};
 	m_vNumbers.clear();
 	CTrainingFile Empty;
@@ -127,7 +199,7 @@ void CTrainingClient::OnUpdate()
 		Fail(BcLocalize("Training server stopped"));
 		return;
 	}
-	if(!m_Attempt && time_get() > m_Deadline)
+	if(Waiting() && time_get() > m_Deadline)
 	{
 		Fail(BcLocalize("Training server did not respond"));
 		return;
@@ -164,12 +236,19 @@ void CTrainingClient::OnUpdate()
 		Menus.ForceRefreshLanPage();
 		char aAddress[40];
 		str_format(aAddress, sizeof(aAddress), "127.0.0.1:%d", Port);
+		m_ConnectAddress = aAddress;
 		Client()->Connect(aAddress, Password.c_str());
+		m_Deadline = time_get() + time_freq() * 25;
 		return;
 	}
+	if(ConnectingToTraining())
+		return;
 	if(Client()->State() == IClient::STATE_OFFLINE)
 	{
-		Leave();
+		if(m_Connecting && Client()->ErrorString()[0])
+			Fail(Client()->ErrorString());
+		else
+			Leave();
 		return;
 	}
 	if(!Active())
@@ -177,8 +256,10 @@ void CTrainingClient::OnUpdate()
 		Stop();
 		return;
 	}
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(m_Reloading || Client()->State() != IClient::STATE_ONLINE)
 		return;
+	if(!m_Online)
+		m_Deadline = time_get() + time_freq() * 25;
 	m_Online = true;
 	m_Connecting = false;
 	g_Config.m_ClDummy = g_Config.m_ClDummyHammer = g_Config.m_ClDummyCopyMoves = 0;
@@ -195,6 +276,15 @@ void CTrainingClient::OnUpdate()
 
 bool CTrainingClient::Receive(const char *pText)
 {
+	if(m_Reloading && Active() && str_comp(pText, "BCR1 failed") == 0)
+	{
+		m_Reloading = false;
+		CTrainingFile Pending;
+		Pending.Swap(m_NextFile);
+		m_Error = "Could not load training map";
+		m_Return = true;
+		return true;
+	}
 	if(!Active() || !str_startswith(pText, "BCT1 "))
 		return false;
 	std::istringstream Input(pText + 5);
@@ -277,7 +367,25 @@ bool CTrainingClient::DoorColor(int Number, vec2 From, vec2 To, ColorRGBA &Color
 	return true;
 }
 
-void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview)
+void CTrainingClient::RenderPreview(const CTrainingMap &Map, const STrainingScene &Scene, const CUIRect &View, vec2 Origin, float Scale, bool Entities)
+{
+	if(!Entities && m_PreviewHash != Map.m_Hash)
+	{
+		m_Preview.Clear();
+		CTrainingFile Source;
+		m_HasDesign = Map.m_HasDesignTiles && Source.WriteSource(Storage(), Map.m_vSource) && m_Preview.LoadLocal(Map.Name(), Source.Path());
+		m_PreviewFile.Swap(Source);
+		m_PreviewHash = Map.m_Hash;
+	}
+	if(!Entities && m_HasDesign)
+	{
+		const vec2 Center(View.x + View.w * 0.5f, View.y + View.h * 0.5f);
+		m_Preview.RenderLocal(View, (Center - Origin) * (32.0f / Scale), Scale);
+	}
+	RenderTiles(Map, Scene, View, Origin, Scale, Entities || !m_HasDesign);
+}
+
+void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene &Scene, CUIRect View, vec2 Origin, float Scale, bool Preview, float Alpha)
 {
 	const auto Texture = GameClient()->m_MapImages.EntitiesForMod(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, MAP_IMAGE_MOD_TYPE_DDNET, true);
 	if(!Texture.IsValid())
@@ -333,7 +441,7 @@ void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene 
 			}
 	}
 	auto Fill = [&](STrainingRect Rect, int Index, ColorRGBA Color) {
-		Graphics()->SetColor(Color);
+		Graphics()->SetColor(Color.WithAlpha(Alpha));
 		for(int Y = std::max(Top, Rect.m_Y); Y < std::min(Bottom, Rect.m_Y + Rect.m_Height); ++Y)
 			for(int X = std::max(Left, Rect.m_X); X < std::min(Right, Rect.m_X + Rect.m_Width); ++X)
 			{
@@ -356,7 +464,7 @@ void CTrainingClient::RenderTiles(const CTrainingMap &Map, const STrainingScene 
 void CTrainingClient::RenderWorld()
 {
 	const auto Screen = Graphics()->GetScreen();
-	RenderTiles(m_Map, m_Prepared, {Screen.m_TopLeft.x, Screen.m_TopLeft.y, Screen.Width(), Screen.Height()}, vec2(0, 0), 32, false);
+	RenderTiles(m_OldMap ? *m_OldMap : m_Map, m_Prepared, {Screen.m_TopLeft.x, Screen.m_TopLeft.y, Screen.Width(), Screen.Height()}, vec2(0, 0), 32, false);
 	for(const auto &Door : m_Prepared.m_vDoors)
 	{
 		const auto &Zone = Door.m_Zone;
@@ -450,7 +558,10 @@ bool CTrainingClient::OnInput(const IInput::CEvent &Event)
 		return true;
 	m_Summary = false;
 	if(Event.m_Key == KEY_SPACE)
-		Leave();
+	{
+		m_Step = 2;
+		m_Return = true;
+	}
 	else if(Event.m_Key == KEY_R)
 		GameClient()->SendKill();
 	return true;

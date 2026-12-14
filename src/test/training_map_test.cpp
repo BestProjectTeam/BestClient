@@ -37,7 +37,7 @@ namespace
 			ASSERT_NE(m_pStorage, nullptr);
 		}
 
-		void CreateSource(bool Switch, int Reserved = 1)
+		void CreateSource(bool Switch, int Reserved = 1, bool Front = false)
 		{
 			CDataFileWriter Writer;
 			ASSERT_TRUE(Writer.Open(m_pStorage.get(), SOURCE));
@@ -51,7 +51,7 @@ namespace
 			Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Info), &Info);
 			CMapItemGroup Group{};
 			Group.m_Version = 3;
-			Group.m_NumLayers = Switch ? 2 : 1;
+			Group.m_NumLayers = 1 + (int)Switch + (int)Front;
 			Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
 			Group.m_StartLayer = Group.m_NumLayers;
 			Group.m_NumLayers = 1;
@@ -82,8 +82,20 @@ namespace
 				Layer.m_Switch = Writer.AddData(sizeof(aSwitch), aSwitch);
 				Writer.AddItem(MAPITEMTYPE_LAYER, 1, sizeof(Layer), &Layer);
 			}
-			Layer.m_Flags = 0;
 			Layer.m_Switch = -1;
+			if(Front)
+			{
+				CTile aFront[WIDTH * HEIGHT]{};
+				aFront[4 * WIDTH + 7].m_Index = TILE_FREEZE;
+				aFront[4 * WIDTH + 8].m_Index = TILE_DEATH;
+				Layer.m_Flags = TILESLAYERFLAG_FRONT;
+				StrToInts(Layer.m_aName, 3, "Front");
+				Layer.m_Data = Writer.AddData(sizeof(aTiles), aTiles);
+				Layer.m_Front = Writer.AddData(sizeof(aFront), aFront);
+				Writer.AddItem(MAPITEMTYPE_LAYER, Group.m_StartLayer - 1, sizeof(Layer), &Layer);
+				Layer.m_Front = -1;
+			}
+			Layer.m_Flags = 0;
 			StrToInts(Layer.m_aName, 3, "Background");
 			Layer.m_Data = Writer.AddData(sizeof(aTiles), aTiles);
 			Writer.AddItem(MAPITEMTYPE_LAYER, Group.m_StartLayer, sizeof(Layer), &Layer);
@@ -160,7 +172,7 @@ namespace
 			auto Tiles = [&]() { return static_cast<CSwitchTile *>(pMap->GetData(static_cast<CMapItemLayerTilemap *>(Item(MAPITEMTYPE_LAYER, 1))->m_Switch)); };
 			ASSERT_NE(Tiles(), nullptr);
 			EXPECT_EQ(Tiles()[7 * WIDTH + 6].m_Type, ENTITY_OFFSET + ENTITY_DOOR);
-			EXPECT_EQ(Tiles()[6 * WIDTH + 6].m_Type, ENTITY_OFFSET + ENTITY_LASER_MEDIUM);
+			EXPECT_EQ(Tiles()[6 * WIDTH + 6].m_Type, 0);
 			EXPECT_EQ(Tiles()[4 * WIDTH + 14].m_Number, vNumbers[1]);
 			if(Switch)
 			{
@@ -374,6 +386,41 @@ namespace
 		EXPECT_EQ(m_Scene.m_Area.m_Width, WIDTH);
 	}
 
+	TEST_F(CTrainingMapTest, FreezePlatformAndAreaResize)
+	{
+		CreateSource(false, 1, true);
+		m_Scene.m_vPlatforms.push_back({1, {6, 4, 2, 1}});
+		std::vector<int> vNumbers;
+		CTrainingFile File;
+		ASSERT_EQ(m_Map.Prepare(m_pStorage.get(), m_Scene, File, vNumbers), nullptr);
+		auto pMap = CreateMap();
+		ASSERT_TRUE(pMap->Load(m_pStorage.get(), File.Path(), IStorage::TYPE_SAVE));
+		auto *pLayer = static_cast<CMapItemLayerTilemap *>(pMap->FindItem(MAPITEMTYPE_LAYER, 0));
+		ASSERT_NE(pLayer, nullptr);
+		const auto *pTiles = static_cast<const CTile *>(pMap->GetData(pLayer->m_Data));
+		ASSERT_NE(pTiles, nullptr);
+		EXPECT_EQ(pTiles[4 * WIDTH + 6].m_Index, TILE_SOLID);
+		EXPECT_EQ(pTiles[4 * WIDTH + 7].m_Index, TILE_SOLID);
+		EXPECT_EQ(m_Map.GameTile(6, 4), TILE_FREEZE);
+		const auto *pFront = static_cast<CMapItemLayerTilemap *>(pMap->FindItem(MAPITEMTYPE_LAYER, 1));
+		ASSERT_NE(pFront, nullptr);
+		const auto *pFrontTiles = static_cast<const CTile *>(pMap->GetData(pFront->m_Front));
+		ASSERT_NE(pFrontTiles, nullptr);
+		EXPECT_EQ(pFrontTiles[4 * WIDTH + 7].m_Index, TILE_AIR);
+		EXPECT_EQ(pFrontTiles[4 * WIDTH + 8].m_Index, TILE_DEATH);
+		EXPECT_EQ(m_Map.FrontTile(7, 4), TILE_FREEZE);
+		m_Scene.m_vPlatforms[0].m_Rect = {8, 4, 1, 1};
+		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
+		m_Scene.m_vPlatforms[0].m_Rect = {10, 6, 1, 1};
+		EXPECT_NE(m_Map.Validate(m_Scene), nullptr);
+
+		CTrainingEditor Editor;
+		m_Scene.m_Area = {2, 2, 12, 8};
+		Editor.Begin(m_Scene, vec2(14.1f, 6), true, 0.5f);
+		Editor.Preview(m_Scene, {16, 6}, true);
+		EXPECT_EQ(m_Scene.m_Area, (STrainingRect{2, 2, 14, 8}));
+	}
+
 	TEST_F(CTrainingMapTest, DoorGesture)
 	{
 		CreateSource(true);
@@ -384,7 +431,8 @@ namespace
 		Editor.Preview(Preview, {11, 8}, false);
 		EXPECT_TRUE(m_Scene.m_vDoors.empty());
 		ASSERT_EQ(Preview.m_vDoors.size(), 1u);
-		EXPECT_EQ(Preview.m_vDoors.front().m_Length, 6);
+		EXPECT_EQ(Preview.m_vDoors.front().m_Length, 5);
+		EXPECT_FALSE(Preview.m_vDoors.front().m_Close);
 		EXPECT_NE(m_Map.Validate(Preview), nullptr);
 		Editor.m_Pending = Preview.m_vDoors.front();
 		Editor.Begin(m_Scene, vec2(6.5f, 4.5f), false);
@@ -393,7 +441,7 @@ namespace
 		EXPECT_EQ(m_Map.Validate(Preview), nullptr);
 		Editor.m_Pending.reset();
 		Editor.Commit(m_Scene, Preview);
-		Editor.Begin(m_Scene, vec2(11.5f, 9.5f), false);
+		Editor.Begin(m_Scene, vec2(11.5f, 8.5f), false);
 		Editor.Preview(Preview, {11, 6}, false);
 		EXPECT_EQ(Preview.m_vDoors.front().m_Length, 3);
 		EXPECT_EQ(Preview.m_vDoors.front().m_Zone, m_Scene.m_vDoors.front().m_Zone);

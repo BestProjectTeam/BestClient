@@ -57,25 +57,34 @@ public:
 		return {std::min(A.m_X, B.m_X), std::min(A.m_Y, B.m_Y), 1 + std::abs(A.m_X - B.m_X), 1 + std::abs(A.m_Y - B.m_Y)};
 	}
 
-	static int Edges(vec2 Pos, STrainingRect Rect)
+	static int Edges(vec2 Pos, STrainingRect Rect, float Radius)
 	{
-		return (Pos.x < Rect.m_X + 0.28f ? 1 : Pos.x > Rect.m_X + Rect.m_Width - 0.28f ? 2 :
-												 0) |
-		       (Pos.y < Rect.m_Y + 0.28f ? 4 : Pos.y > Rect.m_Y + Rect.m_Height - 0.28f ? 8 :
-												  0);
+		const float X = Pos.x - Rect.m_X;
+		const float Y = Pos.y - Rect.m_Y;
+		if(X < -Radius || Y < -Radius || X > Rect.m_Width + Radius || Y > Rect.m_Height + Radius)
+			return 0;
+		const float LimitX = std::min(Rect.m_Width * 0.34f, Radius);
+		const float LimitY = std::min(Rect.m_Height * 0.34f, Radius);
+		return (X < LimitX ? 1 : X > Rect.m_Width - LimitX ? 2 : 0) |
+		       (Y < LimitY ? 4 : Y > Rect.m_Height - LimitY ? 8 : 0);
 	}
 
-	void Begin(const STrainingScene &Scene, vec2 Pos, bool Area)
+	void Begin(const STrainingScene &Scene, vec2 Pos, bool Area, float Radius = 0.28f)
 	{
 		const STrainingPoint P{(int)std::floor(Pos.x), (int)std::floor(Pos.y)};
 		m_Drag = {true, P, {}, 0, false};
-		if(Area || m_Pending)
+		if(Area)
+		{
+			m_Drag.m_Edges = Edges(Pos, Scene.m_Area, Radius);
+			return;
+		}
+		if(m_Pending)
 			return;
 		auto Hit = [&](SObject Object, STrainingRect Rect, bool Handles) {
-			if(!Rect.Contains(P))
+			if(!Rect.m_Width)
 				return false;
-			const int Sides = Edges(Pos, Rect);
-			if(Handles && (Object != m_Selected || !Sides))
+			const int Sides = Edges(Pos, Rect, Radius);
+			if(Handles ? Object != m_Selected || !Sides : !Rect.Contains(P))
 				return false;
 			m_Drag.m_Hit = Object;
 			m_Drag.m_Edges = Sides;
@@ -103,7 +112,7 @@ public:
 					continue;
 				const vec2 A = Center(Door.m_Start), B = End(Door);
 				const float T = std::clamp(dot(Pos - A, B - A) / dot(B - A, B - A), 0.0f, 1.0f);
-				if(distance(Pos, A + (B - A) * T) < 0.48f && (!Handles || std::min(distance(Pos, A), distance(Pos, B)) < 0.65f))
+				if(distance(Pos, A + (B - A) * T) < std::max(0.48f, Radius) && (!Handles || std::min(distance(Pos, A), distance(Pos, B)) < std::max(0.65f, Radius)))
 				{
 					m_Drag.m_Line = true;
 					m_Drag.m_Hit = Pair;
@@ -125,7 +134,7 @@ public:
 	{
 		const vec2 Delta = Target - Center(Door.m_Start);
 		Door.m_Direction = (round_to_int(std::atan2(Delta.x, Delta.y) * 4 / pi) + 8) % 8;
-		Door.m_Length = 3 * std::clamp(round_to_int(length(Delta) / 3), 1, 3);
+		Door.m_Length = std::max(1, round_to_int(length(Delta)));
 	}
 
 	template<typename T>
@@ -141,18 +150,13 @@ public:
 	{
 		const auto A = m_Drag.m_Start;
 		const auto Rect = Between(A, P);
-		if(Area)
-		{
-			Scene.m_Area = Rect;
-			return {};
-		}
 		if(m_Pending)
 		{
 			Scene.m_vDoors.push_back(*m_Pending);
 			Scene.m_vDoors.back().m_Zone = Rect;
 			return {DOOR, m_Pending->m_Id};
 		}
-		const bool New = m_Drag.m_Hit.m_Type == NONE;
+		const bool New = m_Drag.m_Hit.m_Type == NONE && (!Area || !m_Drag.m_Edges);
 		SObject Obj = New ? SObject{m_Tool} : m_Drag.m_Hit;
 		if(!New && A == P)
 			return Obj;
@@ -175,6 +179,11 @@ public:
 				Max.m_Y += P.m_Y - A.m_Y;
 			R = Between(Min, Max);
 		};
+		if(Area)
+		{
+			Resize(Scene.m_Area);
+			return {};
+		}
 		if(Obj.m_Type == PLAYER)
 			Scene.m_Player = P;
 		else if(Obj.m_Type == DUMMY)
@@ -208,7 +217,7 @@ public:
 					Hue = (Hue + 0x9e3779) & 0xffffff;
 					Color = Hue | 0x404040;
 				}
-				Scene.m_vDoors.push_back({Obj.m_Id, Color, A, 0, 3, {}, false});
+				Scene.m_vDoors.push_back({Obj.m_Id, Color, A, 0, 1, {}, false});
 				Snap(Scene.m_vDoors.back(), Center(P));
 			}
 			else

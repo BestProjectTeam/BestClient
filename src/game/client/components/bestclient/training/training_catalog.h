@@ -4,7 +4,6 @@
 #include "training_map.h"
 
 #include <base/fs.h>
-#include <base/io.h>
 #include <base/str.h>
 #include <base/time.h>
 
@@ -26,14 +25,11 @@ public:
 		int m_Type;
 		bool m_Dir;
 		bool m_Training;
-		int64_t m_Size;
-		time_t m_Date;
 	};
 	std::string m_Folder = "maps";
 	int m_Source = IStorage::TYPE_ALL;
 	std::vector<SEntry> m_vEntries;
 	std::vector<size_t> m_vRows;
-	int m_Column = 0;
 	bool m_Descending = false;
 	bool m_Refresh = true;
 	int m_Index = -1;
@@ -67,7 +63,7 @@ public:
 	{
 		m_vEntries.clear();
 		if(m_Folder == "maps")
-			m_vEntries.push_back({"downloadedmaps", "downloadedmaps", IStorage::TYPE_ALL, true, false, 0, 0});
+			m_vEntries.push_back({"downloadedmaps", "downloadedmaps", IStorage::TYPE_ALL, true, false});
 		auto Callback = [](const CFsFileInfo *pInfo, int Dir, int Type, void *pUser) {
 			auto &Self = *static_cast<CTrainingCatalog *>(pUser);
 			const char *pName = pInfo->m_pName;
@@ -76,7 +72,7 @@ public:
 				return 0;
 			const std::string Path = Self.m_Folder + "/" + pName;
 			if(str_comp_nocase(Path.c_str(), "maps/traning/tmp"))
-				Self.m_vEntries.push_back({pName, Path, Type, Dir != 0, Training, 0, pInfo->m_TimeModified});
+				Self.m_vEntries.push_back({pName, Path, Type, Dir != 0, Training});
 			return 0;
 		};
 		if(m_Source == IStorage::TYPE_ABSOLUTE)
@@ -88,36 +84,23 @@ public:
 		}
 		else
 			pStorage->ListDirectoryInfo(m_Source, m_Folder.c_str(), Callback, this);
-		for(auto &Entry : m_vEntries)
-		{
-			if(!Entry.m_Dir)
-			{
-				IOHANDLE File = pStorage->OpenFile(Entry.m_Path.c_str(), IOFLAG_READ, Entry.m_Type);
-				if(File)
-				{
-					Entry.m_Size = io_length(File);
-					io_close(File);
-				}
-			}
-		}
 		m_Refresh = false;
 	}
 
-	void Filter(const char *pSearch)
+	void Filter(const char *pSearch, bool OnlyTraining)
 	{
 		m_vRows.clear();
 		for(size_t Index = 0; Index < m_vEntries.size(); ++Index)
-			if(!*pSearch || str_utf8_find_nocase(m_vEntries[Index].m_Name.c_str(), pSearch))
+		{
+			const auto &Entry = m_vEntries[Index];
+			if((!OnlyTraining || Entry.m_Dir || Entry.m_Training) && (!*pSearch || str_utf8_find_nocase(Entry.m_Name.c_str(), pSearch)))
 				m_vRows.push_back(Index);
+		}
 		std::sort(m_vRows.begin(), m_vRows.end(), [&](size_t A, size_t B) {
 			const auto &Left = m_vEntries[A];
 			const auto &Right = m_vEntries[B];
 			if(Left.m_Dir != Right.m_Dir)
 				return Left.m_Dir;
-			if(m_Column == 1 && Left.m_Size != Right.m_Size)
-				return m_Descending ? Left.m_Size > Right.m_Size : Left.m_Size < Right.m_Size;
-			if(m_Column == 2 && Left.m_Date != Right.m_Date)
-				return m_Descending ? Left.m_Date > Right.m_Date : Left.m_Date < Right.m_Date;
 			const int Order = str_comp_filenames(Left.m_Name.c_str(), Right.m_Name.c_str());
 			return Order ? (m_Descending ? Order > 0 : Order < 0) : Left.m_Type < Right.m_Type;
 		});

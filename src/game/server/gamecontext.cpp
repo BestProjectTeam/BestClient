@@ -1650,6 +1650,11 @@ void CGameContext::OnClientPredictedEarlyInput(int ClientId, const void *pInput)
 		m_aPlayerHasInput[ClientId] = true;
 	}
 
+	// bestclient
+	if(TrainingServer().Active() && pInput && !(pApplyInput->m_PlayerFlags & (PLAYERFLAG_IN_MENU | PLAYERFLAG_CHATTING)) &&
+		(pApplyInput->m_Direction || pApplyInput->m_Jump || pApplyInput->m_Hook))
+		TrainingServer().StartMoving(*this, ClientId);
+	// bestclient
 	if(!m_pController->IsGamePaused())
 		m_apPlayers[ClientId]->OnPredictedEarlyInput(pApplyInput);
 
@@ -2249,6 +2254,8 @@ void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 		{
 			if(MsgId == NETMSGTYPE_CL_KILL)
 				TrainingServer().Retry(ClientId);
+			else if(MsgId == NETMSGTYPE_CL_SAY)
+				TrainingServer().RequestMap(*this, ClientId, static_cast<CNetMsg_Cl_Say *>(pRawMsg)->m_pMessage);
 			if(MsgId != NETMSGTYPE_CL_SHOWDISTANCE && MsgId != NETMSGTYPE_CL_SHOWOTHERS)
 				return;
 		}
