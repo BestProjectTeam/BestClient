@@ -329,6 +329,10 @@ void CMultiMappingSession::CloseSocket()
 	m_SendBufOffset = 0;
 	m_SendBufFrameEnd = 0;
 	m_Revision = m_LastRemoteRevision = 0;
+	m_pRequestedHistory = nullptr;
+	m_pRequestedAction.reset();
+	m_HistorySteps = 0;
+	m_HistoryRequested = m_ExecutingHistory = m_EndHistory = m_RemoteEvent = false;
 	m_PendingEdits.clear();
 	m_PendingBytes = m_SentEdits = m_StructuralEdits = 0;
 	m_RecvOffset = 0;
@@ -413,6 +417,263 @@ void CMultiMappingSession::FeedEdits()
 		WriteBytes(m_vSendBuf, vData.data(), (int)vData.size());
 		WriteU64(m_vSendBuf, m_Revision);
 	}
+	if(m_SentEdits != m_PendingEdits.size())
+		return;
+	if(m_EndHistory)
+	{
+		m_EndHistory = false;
+		std::vector<uint8_t> v;
+		WriteHeader(v, PACKET_HISTORY_END);
+		QueueFrame(v);
+	}
+	if(m_pRequestedHistory && !m_HistoryRequested && m_PendingEdits.empty() && !m_EnvDirty && !Editor()->Input()->KeyIsPressed(KEY_MOUSE_1))
+	{
+		m_HistoryRequested = true;
+		std::vector<uint8_t> v;
+		WriteHeader(v, PACKET_HISTORY_BEGIN);
+		QueueFrame(v);
+	}
+}
+
+bool CMultiMappingSession::RequestHistory(CEditorHistory *pHistory, bool Undo)
+{
+	if(!IsLive() || m_ExecutingHistory)
+		return false;
+	if(!m_pRequestedHistory)
+	{
+		m_pRequestedHistory = pHistory;
+		m_pRequestedAction = Undo ? pHistory->m_vpUndoActions.back() : pHistory->m_vpRedoActions.back();
+	}
+	if(m_pRequestedHistory != pHistory || (m_HistorySteps && (m_HistorySteps > 0) != Undo))
+		PushLog("Undo/Redo already pending");
+	else if(std::abs(m_HistorySteps) < (int)(Undo ? pHistory->m_vpUndoActions.size() : pHistory->m_vpRedoActions.size()))
+		m_HistorySteps += Undo ? 1 : -1;
+	return true;
+}
+
+void CMultiMappingSession::RunHistory()
+{
+	auto *pMap = Editor()->Map();
+	auto *pHistory = m_pRequestedHistory;
+	const int Steps = m_HistorySteps;
+	const bool Undo = Steps > 0;
+	const auto pAction = m_pRequestedAction.lock();
+	m_pRequestedAction.reset();
+	m_pRequestedHistory = nullptr;
+	m_HistorySteps = 0;
+	m_HistoryRequested = false;
+	m_EndHistory = true;
+	if(!pAction || (pHistory != &pMap->m_EditorHistory && pHistory != &pMap->m_EnvelopeEditorHistory && pHistory != &pMap->m_ServerSettingsHistory))
+		return PushLog("Undo/Redo skipped: history changed");
+	const auto &Actions = Undo ? pHistory->m_vpUndoActions : pHistory->m_vpRedoActions;
+	if(Actions.empty() || Actions.back() != pAction || !m_PendingEdits.empty() || m_EnvDirty || Editor()->Input()->KeyIsPressed(KEY_MOUSE_1))
+		return PushLog("Undo/Redo skipped: edits in progress");
+	bool Modified = false;
+	m_ExecutingHistory = true;
+	for(int i = 0; i < std::abs(Steps) && IsLive() && !Actions.empty(); ++i)
+	{
+		Modified |= Undo ? pHistory->Undo() : pHistory->Redo();
+	}
+	m_ExecutingHistory = false;
+	if(Modified)
+		pMap->OnModify();
+	if(m_EnvDirty && IsLive())
+	{
+		m_EnvDirty = false;
+		TriggerEnvelopeResync();
+	}
+	FlushEdits();
+}
+
+template<typename F>
+static void FilterHistory(CEditorHistory &History, F Keep)
+{
+	for(auto *pStack : {&History.m_vpUndoActions, &History.m_vpRedoActions})
+		for(const auto &pAction : *pStack)
+			if(!pAction->m_HistoryConflict && !Keep(pAction.get()))
+				pAction->m_HistoryConflict = true;
+}
+
+void CMultiMappingSession::ExcludeTiles(CLayerTiles *pLayer, int X, int Y, int Count)
+{
+	auto Remove = [=](auto &Changes) {
+		auto Row = Changes.find(Y);
+		if(Row == Changes.end())
+			return;
+		auto &Line = Row->second;
+		Line.erase(Line.lower_bound(X), Line.lower_bound(X + Count));
+		if(Line.empty())
+			Changes.erase(Row);
+	};
+	auto *pMap = Editor()->Map();
+	Remove(pLayer->m_TilesHistory);
+	if(pLayer == pMap->m_pTeleLayer.get())
+		Remove(pMap->m_pTeleLayer->m_History);
+	else if(pLayer == pMap->m_pSpeedupLayer.get())
+		Remove(pMap->m_pSpeedupLayer->m_History);
+	else if(pLayer == pMap->m_pSwitchLayer.get())
+		Remove(pMap->m_pSwitchLayer->m_History);
+	else if(pLayer == pMap->m_pTuneLayer.get())
+		Remove(pMap->m_pTuneLayer->m_History);
+	auto Keep = [&](auto &&Self, IEditorAction *pAction) -> bool {
+		if(auto *pBulk = dynamic_cast<CEditorActionBulk *>(pAction))
+		{
+			auto &v = pBulk->m_vpActions;
+			v.erase(std::remove_if(v.begin(), v.end(), [&](const auto &p) { return !Self(Self, p.get()); }), v.end());
+			return !v.empty();
+		}
+		if(auto *pBrush = dynamic_cast<CEditorBrushDrawAction *>(pAction))
+		{
+			auto &v = pBrush->m_vTileChanges;
+			for(auto &Pair : v)
+				if(Pair.first.lock().get() == pLayer)
+					Remove(Pair.second);
+			v.erase(std::remove_if(v.begin(), v.end(), [](const auto &Pair) { return Pair.second.empty(); }), v.end());
+			if(pLayer == pMap->m_pTeleLayer.get())
+				Remove(pBrush->m_TeleTileChanges);
+			else if(pLayer == pMap->m_pSpeedupLayer.get())
+				Remove(pBrush->m_SpeedupTileChanges);
+			else if(pLayer == pMap->m_pSwitchLayer.get())
+				Remove(pBrush->m_SwitchTileChanges);
+			else if(pLayer == pMap->m_pTuneLayer.get())
+				Remove(pBrush->m_TuneTileChanges);
+			return !pBrush->IsEmpty();
+		}
+		if(auto *pTiles = dynamic_cast<CEditorActionTileChanges *>(pAction))
+		{
+			if(pTiles->m_pLayer.get() == pLayer)
+				Remove(pTiles->m_Changes);
+			return !pTiles->m_Changes.empty();
+		}
+		return true;
+	};
+	FilterHistory(pMap->m_EditorHistory, [&](auto *pAction) { return Keep(Keep, pAction); });
+}
+
+void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
+{
+	auto *pMap = Editor()->Map();
+	const int Type = pData[4];
+	if(Type == PACKET_QUAD_BATCH || Type == PACKET_EDITOR_SETTINGS || Type == PACKET_MAP_NEW)
+		return;
+	const int Index = IndexAt(pData + 6);
+	if(IsSetting(Type))
+	{
+		auto &History = pMap->m_ServerSettingsHistory;
+		for(auto *pStack : {&History.m_vpUndoActions, &History.m_vpRedoActions})
+		{
+			for(auto It = pStack->rbegin(); It != pStack->rend(); ++It)
+			{
+				auto *pCommand = dynamic_cast<CEditorCommandAction *>(It->get());
+				if(pCommand && pCommand->m_Type == CEditorCommandAction::EType::EDIT)
+				{
+					if(Type == PACKET_SETTING_EDIT && pCommand->m_CommandIndex != Index)
+						continue;
+					if(Type != PACKET_SETTING_EDIT)
+					{
+						uint8_t aEdit[10] = {};
+						aEdit[4] = PACKET_SETTING_EDIT;
+						SetIndex(aEdit + 6, pCommand->m_CommandIndex);
+						if(RemapEdit(aEdit, pData, 0, true))
+						{
+							pCommand->m_CommandIndex = IndexAt(aEdit + 6);
+							continue;
+						}
+					}
+				}
+				pStack->erase(pStack->begin(), It.base());
+				break;
+			}
+		}
+		return;
+	}
+	const bool Envelope = IsEnvelope(Type);
+	const bool References = Type == PACKET_QUAD_DEL || Type == PACKET_QUAD_ADD || Type == PACKET_STRUCT_ADD_SOUND_SOURCE || Type == PACKET_STRUCT_DEL_SOUND_SOURCE ||
+		(Type == PACKET_QUAD_PROP && (pData[18] == (int)EQuadProp::ORDER || pData[18] == (int)EQuadProp::POS_ENV || pData[18] == (int)EQuadProp::COLOR_ENV)) ||
+		(Type == PACKET_STRUCT_EDIT_SOUND_SOURCE && (pData[18] == (int)ESoundProp::POS_ENV || pData[18] == (int)ESoundProp::SOUND_ENV)) ||
+		(Type == PACKET_STRUCT_LAYER_PROP && pData[14] == (int)ETilesProp::COLOR_ENV) || Type == PACKET_STRUCT_DEL_LAYER || Type == PACKET_STRUCT_DEL_GROUP;
+	if(Envelope || References)
+	{
+		auto &History = pMap->m_EnvelopeEditorHistory;
+		for(auto *pStack : {&History.m_vpUndoActions, &History.m_vpRedoActions})
+		{
+			for(auto It = pStack->rbegin(); It != pStack->rend(); ++It)
+			{
+				auto Keep = [&](auto &&Self, IEditorAction *pAction) -> bool {
+					if(auto *pBulk = dynamic_cast<CEditorActionBulk *>(pAction))
+						return std::all_of(pBulk->m_vpActions.begin(), pBulk->m_vpActions.end(), [&](const auto &p) { return Self(Self, p.get()); });
+					int *pIndex = nullptr;
+					if(auto *p = dynamic_cast<CEditorActionEnvelopeEditPointTime *>(pAction))
+						pIndex = &p->m_EnvelopeIndex;
+					else if(auto *p = dynamic_cast<CEditorActionEnvelopeEditPoint *>(pAction))
+						pIndex = &p->m_EnvelopeIndex;
+					else if(auto *p = dynamic_cast<CEditorActionAddEnvelopePoint *>(pAction))
+						pIndex = &p->m_EnvelopeIndex;
+					else if(auto *p = dynamic_cast<CEditorActionDeleteEnvelopePoint *>(pAction))
+						pIndex = &p->m_EnvelopeIndex;
+					else if(auto *p = dynamic_cast<CEditorActionEditEnvelopePointValue *>(pAction))
+						pIndex = &p->m_EnvelopeIndex;
+					else if(auto *p = dynamic_cast<CEditorActionEnvelopeEdit *>(pAction))
+					{
+						if(p->m_EditType == CEditorActionEnvelopeEdit::EEditType::ORDER)
+							return References;
+						pIndex = &p->m_EnvelopeIndex;
+					}
+					if(!pIndex || References)
+						return pIndex != nullptr;
+					if(Type == PACKET_ENVELOPE)
+						return *pIndex != Index;
+					uint8_t aEdit[10] = {};
+					aEdit[4] = PACKET_ENVELOPE;
+					SetIndex(aEdit + 6, *pIndex);
+					if(!RemapEdit(aEdit, pData, 0, true))
+						return false;
+					*pIndex = IndexAt(aEdit + 6);
+					return true;
+				};
+				if(!Keep(Keep, It->get()))
+				{
+					pStack->erase(pStack->begin(), It.base());
+					break;
+				}
+			}
+		}
+	}
+	if(Type == PACKET_ENVELOPE)
+		return;
+	const bool GroupOnly = Type == PACKET_GROUP_PROP || Type == PACKET_STRUCT_RENAME_GROUP || Type == PACKET_STRUCT_ADD_GROUP || Type == PACKET_STRUCT_DEL_GROUP;
+	const bool LayerEdit = Type == PACKET_TILE_EDIT || Type == PACKET_SHIFT || (Type >= PACKET_QUAD_ADD && Type <= PACKET_LAYER_FLAGS) ||
+		(Type >= PACKET_STRUCT_SET_SOUND && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE) || Type == PACKET_STRUCT_LAYER_PROP || Type == PACKET_STRUCT_SET_IMAGE ||
+		Type == PACKET_STRUCT_RENAME_LAYER || Type == PACKET_STRUCT_ADD_LAYER || Type == PACKET_STRUCT_DEL_LAYER;
+	const int Layer = LayerEdit ? IndexAt(pData + 10) : -1;
+	const bool Tiles = Type == PACKET_TILE_EDIT || Type == PACKET_SHIFT;
+	auto Keep = [&](auto &&Self, IEditorAction *pAction) -> bool {
+		if(auto *pBulk = dynamic_cast<CEditorActionBulk *>(pAction))
+			return std::all_of(pBulk->m_vpActions.begin(), pBulk->m_vpActions.end(), [&](const auto &p) { return Self(Self, p.get()); });
+		if(dynamic_cast<CEditorBrushDrawAction *>(pAction) || dynamic_cast<CEditorActionTileChanges *>(pAction))
+			return Type != PACKET_SHIFT;
+		if(auto *pGroup = dynamic_cast<CEditorActionGroup *>(pAction))
+			return Envelope || ((GroupOnly || LayerEdit) && pGroup->m_GroupIndex != Index);
+		if(auto *pGroup = dynamic_cast<CEditorActionEditGroupProp *>(pAction))
+			return Type != PACKET_GROUP_PROP || pGroup->m_GroupIndex != Index || (int)pGroup->m_Prop != pData[10];
+		if(auto *pLayer = dynamic_cast<CEditorActionLayerBase *>(pAction))
+		{
+			if(auto *pProp = dynamic_cast<CEditorActionEditLayerTilesProp *>(pLayer))
+			{
+				if(Envelope)
+					return pProp->m_Prop != ETilesProp::COLOR_ENV;
+				if(Tiles && (pProp->m_Prop == ETilesProp::WIDTH || pProp->m_Prop == ETilesProp::HEIGHT))
+					return false;
+				if(Tiles && pProp->m_Prop != ETilesProp::SHIFT)
+					return true;
+			}
+			if(Envelope)
+				return dynamic_cast<CEditorActionEditQuadPointProp *>(pLayer) == nullptr;
+			return !LayerEdit || pLayer->m_GroupIndex != Index || pLayer->m_LayerIndex != Layer;
+		}
+		return Envelope || !(GroupOnly || LayerEdit || Type == PACKET_LAYER_MOVE);
+	};
+	FilterHistory(pMap->m_EditorHistory, [&](auto *pAction) { return Keep(Keep, pAction); });
 }
 
 void CMultiMappingSession::ReceiveEdit(const uint8_t *pData, int Size, bool Structural)
@@ -702,7 +963,7 @@ void CMultiMappingSession::ProcessNetwork()
 			break; // wait for more data
 		const auto *pMessage = m_vRecvBuf.data() + Offset + 4;
 		if(IsLive() && Editor()->m_ActiveExtraEditor == CEditor::EXTRAEDITOR_ENVELOPES && Editor()->Input()->KeyIsPressed(KEY_MOUSE_1) &&
-			(pMessage[4] == PACKET_MAP_END || (pMessage[4] == PACKET_EVENT && MsgLen >= 21 && pMessage[19] == PACKET_ENVELOPE)))
+			(pMessage[4] == PACKET_MAP_END || (pMessage[4] == PACKET_EVENT && MsgLen >= 21 && IsEnvelope(pMessage[19]))))
 		{
 			m_LastServerPacketTime = time_get();
 			break;
@@ -786,6 +1047,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		return Fail("Incompatible MultiMapping protocol");
 
 	m_LastServerPacketTime = time_get();
+
+	if(m_RemoteEvent && IsEdit(Type))
+		InvalidateHistory(pData);
 
 	if(Type >= PACKET_STRUCT_ADD_GROUP && Type <= PACKET_STRUCT_DEL_LAYER)
 		InvalidateLayerCache();
@@ -928,6 +1192,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			m_vPendingLateJoinTargets.push_back(Target);
 		break;
 	}
+	case PACKET_HISTORY_BEGIN:
+		if(!m_HistoryRequested || Reader.Remaining() != 8 || Reader.ReadU64() != m_Revision)
+			return Fail("Unexpected history revision");
+		RunHistory();
+		FeedEdits();
+		break;
 	case PACKET_EVENT:
 	case PACKET_ACK:
 	{
@@ -939,7 +1209,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		{
 			if(Size < 21 || !IsEdit(pData[19]))
 				return Fail("Invalid room edit");
+			m_RemoteEvent = true;
 			ReceiveEdit(pData + 15, Size - 15, pData[14] != 0);
+			m_RemoteEvent = false;
 		}
 		else
 		{
@@ -1022,6 +1294,41 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		CloseSocket();
 		break;
 	}
+	case PACKET_ENVELOPE_DELETE:
+	case PACKET_ENVELOPE_MOVE:
+	{
+		auto *pMap = Editor()->Map();
+		const int Index = Reader.ReadS32();
+		const int Other = Type == PACKET_ENVELOPE_MOVE ? Reader.ReadS32() : Index;
+		const int Count = (int)pMap->m_vpEnvelopes.size();
+		if(Index < 0 || Index >= Count || Other < 0 || Other >= Count)
+			return Fail("Invalid envelope index");
+		int &Selected = pMap->m_SelectedEnvelope;
+		m_ApplyingRemote = true;
+		if(Type == PACKET_ENVELOPE_DELETE)
+		{
+			pMap->DeleteEnvelope(Index);
+			if(Selected > Index || Selected == Count - 1)
+				--Selected;
+		}
+		else
+		{
+			pMap->MoveEnvelope(Index, Other);
+			if(Selected == Index)
+				Selected = Other;
+			else if(Index < Other && Selected > Index && Selected <= Other)
+				--Selected;
+			else if(Other < Index && Selected < Index && Selected >= Other)
+				++Selected;
+		}
+		m_ApplyingRemote = false;
+		pMap->DeselectEnvPoints();
+		pMap->m_SelectedQuadEnvelope = -1;
+		if(!m_Replaying)
+			UpdateEnvelopeCache(Index, Other, Type == PACKET_ENVELOPE_MOVE);
+		break;
+	}
+	case PACKET_ENVELOPE_INSERT:
 	case PACKET_ENVELOPE:
 	{
 		const int Index = Reader.ReadS32();
@@ -1034,8 +1341,17 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(Index < 0 || Index > (int)vpEnvelopes.size() || (Channels != 1 && Channels != 3 && Channels != 4) ||
 			NameLength >= (int)sizeof(aName) || !Reader.ReadBytes((uint8_t *)aName, NameLength) || Count < 0 || (int64_t)Count * 88 != Reader.Remaining())
 			break;
-		if(Index == (int)vpEnvelopes.size())
-			vpEnvelopes.push_back(std::make_shared<CEnvelope>(Channels));
+		if(Type == PACKET_ENVELOPE_INSERT)
+		{
+			auto pNew = std::make_shared<CEnvelope>(Channels);
+			auto *pMap = Editor()->Map();
+			const int Selected = pMap->m_SelectedEnvelope;
+			pMap->InsertEnvelope(Index, pNew);
+			pMap->m_SelectedEnvelope = Selected >= Index ? Selected + 1 : Selected;
+			pMap->m_SelectedQuadEnvelope = -1;
+		}
+		else if(Index == (int)vpEnvelopes.size())
+			return Fail("Missing envelope");
 		auto &Envelope = *vpEnvelopes[Index];
 		if(Envelope.GetChannels() != Channels)
 			break;
@@ -1057,14 +1373,25 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		}
 		if(Index == Editor()->Map()->m_SelectedEnvelope)
 			Editor()->Map()->DeselectEnvPoints();
-		Editor()->Map()->m_EnvelopeEditorHistory.Clear();
 		Editor()->Map()->OnModify();
 		if(!m_Replaying)
 		{
-			m_vEnvelopeOrder.resize(vpEnvelopes.size());
-			m_vEnvelopes.resize(vpEnvelopes.size());
-			m_vEnvelopeOrder[Index] = &Envelope;
-			m_vEnvelopes[Index].assign(pData, pData + Size);
+			if(Type == PACKET_ENVELOPE_INSERT && Index <= (int)m_vEnvelopes.size())
+			{
+				std::vector<uint8_t> v(pData, pData + Size);
+				v[4] = PACKET_ENVELOPE;
+				m_vEnvelopes.insert(m_vEnvelopes.begin() + Index, std::move(v));
+				m_vEnvelopeOrder.insert(m_vEnvelopeOrder.begin() + Index, &Envelope);
+				for(int i = Index; i < (int)m_vEnvelopes.size(); ++i)
+					SetIndex(m_vEnvelopes[i].data() + 6, i);
+			}
+			else if(Type == PACKET_ENVELOPE_INSERT || Index >= (int)m_vEnvelopes.size())
+				RememberEnvelopes();
+			else
+			{
+				m_vEnvelopeOrder[Index] = &Envelope;
+				m_vEnvelopes[Index].assign(pData, pData + Size);
+			}
 		}
 		break;
 	}
@@ -1945,14 +2272,21 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_SETTING_ADD:
 	{
-		if(!Reader.HasBytes(2)) break;
+		if(!Reader.HasBytes(6)) break;
+		const int CmdIdx = Reader.ReadS32();
+		auto &vSettings = Editor()->Map()->m_vSettings;
+		if(CmdIdx < 0 || CmdIdx > (int)vSettings.size())
+			return Fail("Invalid setting insertion index");
 		int Len = Reader.ReadU16();
 		if(!Reader.HasBytes(Len)) break;
 		char aCmd[256] = {};
 		int CopyLen = minimum(Len, (int)sizeof(aCmd) - 1);
 		Reader.ReadBytes(reinterpret_cast<uint8_t *>(aCmd), CopyLen);
 		m_ApplyingRemote = true;
-		Editor()->Map()->m_vSettings.emplace_back(aCmd);
+		vSettings.emplace(vSettings.begin() + CmdIdx, aCmd);
+		auto &Selected = Editor()->Map()->m_MapSettingsCommandContext.m_CommandSelectedIndex;
+		if(Selected >= CmdIdx)
+			++Selected;
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
@@ -1964,8 +2298,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		auto &vSettings = Editor()->Map()->m_vSettings;
 		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
 		m_ApplyingRemote = true;
-		Editor()->Map()->m_ServerSettingsHistory.Clear();
 		vSettings.erase(vSettings.begin() + CmdIdx);
+		auto &Selected = Editor()->Map()->m_MapSettingsCommandContext.m_CommandSelectedIndex;
+		if(Selected == CmdIdx)
+			Selected = -1;
+		else if(Selected > CmdIdx)
+			--Selected;
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
@@ -1991,14 +2329,15 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	{
 		if(!Reader.HasBytes(8)) break;
 		int CmdIdx = Reader.ReadS32();
-		int Direction = Reader.ReadS32();
+		const int Other = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
-		if(Direction != -1 && Direction != 1) break;
 		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
-		int Other = CmdIdx + Direction;
 		if(Other < 0 || Other >= (int)vSettings.size()) break;
 		m_ApplyingRemote = true;
 		std::swap(vSettings[CmdIdx], vSettings[Other]);
+		auto &Selected = Editor()->Map()->m_MapSettingsCommandContext.m_CommandSelectedIndex;
+		if(Selected == CmdIdx || Selected == Other)
+			Selected = Selected == CmdIdx ? Other : CmdIdx;
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
@@ -2282,6 +2621,8 @@ void CMultiMappingSession::ApplyTiles(CPacketReader &Reader)
 		Total += Count;
 		if(!Count || Total > 4096 || X < 0 || Y < 0 || X > pLayer->m_Width - Count || Y >= pLayer->m_Height || !Reader.HasBytes((Repeat ? 1 : Count) * s_aTileStride[Kind]))
 			return;
+		if(m_RemoteEvent)
+			ExcludeTiles(pLayer, X, Y, Count);
 		uint8_t aData[7] = {};
 		for(int j = 0; j < Count; ++j)
 		{
@@ -2902,10 +3243,11 @@ void CMultiMappingSession::NotifyGroupProp(int GroupIdx, int PropId, int Value)
 	SendGroupProp(GroupIdx, PropId, Value);
 }
 
-void CMultiMappingSession::SendSettingAdd(const char *pCmd)
+void CMultiMappingSession::SendSettingAdd(int CmdIdx, const char *pCmd)
 {
 	std::vector<uint8_t> v;
 	MultiMappingProtocol::WriteHeader(v, MultiMappingProtocol::PACKET_SETTING_ADD);
+	MultiMappingProtocol::WriteS32(v, CmdIdx);
 	MultiMappingProtocol::WriteString(v, pCmd, str_length(pCmd));
 	SendFrame(v);
 }
@@ -2932,14 +3274,14 @@ void CMultiMappingSession::SendSettingMove(int CmdIdx, int Direction)
 	std::vector<uint8_t> v;
 	MultiMappingProtocol::WriteHeader(v, MultiMappingProtocol::PACKET_SETTING_MOVE);
 	MultiMappingProtocol::WriteS32(v, CmdIdx);
-	MultiMappingProtocol::WriteS32(v, Direction);
+	MultiMappingProtocol::WriteS32(v, CmdIdx + Direction);
 	SendFrame(v);
 }
 
-void CMultiMappingSession::NotifySettingAdd(const char *pCmd)
+void CMultiMappingSession::NotifySettingAdd(int CmdIdx, const char *pCmd)
 {
 	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
-	SendSettingAdd(pCmd);
+	SendSettingAdd(CmdIdx, pCmd);
 }
 
 void CMultiMappingSession::NotifySettingDel(int CmdIdx)
@@ -3206,7 +3548,7 @@ void CMultiMappingSession::StartMapTransfer(uint8_t TargetSlot)
 		return;
 	InvalidateLayerCache();
 	FlushEdits();
-	if(!m_PendingEdits.empty() || m_PendingMapTransfer || m_MapSendActive || !Editor()->m_WriterFinishJobs.empty())
+	if(!m_PendingEdits.empty() || m_EnvDirty || m_PendingMapTransfer || m_MapSendActive || !Editor()->m_WriterFinishJobs.empty())
 	{
 		if(TargetSlot == 0xff)
 			m_ResendMap = true;
@@ -3216,6 +3558,8 @@ void CMultiMappingSession::StartMapTransfer(uint8_t TargetSlot)
 	}
 	static const char *s_pTmpPath = "multimapping_transfer_tmp.map";
 	Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
+	if(TargetSlot == 0xff)
+		RememberEnvelopes();
 	if(!Editor()->Save(s_pTmpPath))
 		return Fail("Map save failed");
 	std::vector<uint8_t> v;
@@ -3263,24 +3607,122 @@ void CMultiMappingSession::RememberEnvelopes()
 	}
 }
 
+void CMultiMappingSession::NotifyEnvelopeDelete(int Index)
+{
+	if(!IsLive() || m_ApplyingRemote)
+		return;
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_ENVELOPE_DELETE);
+	WriteS32(v, Index);
+	SendFrame(v);
+	UpdateEnvelopeCache(Index, Index, false);
+}
+
+void CMultiMappingSession::NotifyEnvelopeMove(int From, int To)
+{
+	if(!IsLive() || m_ApplyingRemote || From == To)
+		return;
+	std::vector<uint8_t> v;
+	WriteHeader(v, PACKET_ENVELOPE_MOVE);
+	WriteS32(v, From);
+	WriteS32(v, To);
+	SendFrame(v);
+	UpdateEnvelopeCache(From, To, true);
+}
+
+void CMultiMappingSession::UpdateEnvelopeCache(int Index, int Other, bool Move)
+{
+	if(Index < 0 || Index >= (int)m_vEnvelopes.size() || (Move && (Other < 0 || Other >= (int)m_vEnvelopes.size())))
+		return RememberEnvelopes();
+	if(Move)
+	{
+		auto v = std::move(m_vEnvelopes[Index]);
+		m_vEnvelopes.erase(m_vEnvelopes.begin() + Index);
+		m_vEnvelopes.insert(m_vEnvelopes.begin() + Other, std::move(v));
+		auto *pOrder = m_vEnvelopeOrder[Index];
+		m_vEnvelopeOrder.erase(m_vEnvelopeOrder.begin() + Index);
+		m_vEnvelopeOrder.insert(m_vEnvelopeOrder.begin() + Other, pOrder);
+	}
+	else
+	{
+		m_vEnvelopes.erase(m_vEnvelopes.begin() + Index);
+		m_vEnvelopeOrder.erase(m_vEnvelopeOrder.begin() + Index);
+	}
+	for(int i = minimum(Index, Other); i < (int)m_vEnvelopes.size(); ++i)
+		SetIndex(m_vEnvelopes[i].data() + 6, i);
+}
+
+void CMultiMappingSession::NotifyEnvelopeInsert(int Index, bool Restore)
+{
+	if(!IsLive() || m_ApplyingRemote)
+		return;
+	auto *pMap = Editor()->Map();
+	const auto &pEnvelope = pMap->m_vpEnvelopes[Index];
+	auto v = EncodeEnvelope(*pEnvelope, Index);
+	v[4] = PACKET_ENVELOPE_INSERT;
+	SendFrame(v);
+	if(Index <= (int)m_vEnvelopes.size())
+	{
+		v[4] = PACKET_ENVELOPE;
+		m_vEnvelopes.insert(m_vEnvelopes.begin() + Index, std::move(v));
+		m_vEnvelopeOrder.insert(m_vEnvelopeOrder.begin() + Index, pEnvelope.get());
+		for(int i = Index; i < (int)m_vEnvelopes.size(); ++i)
+			SetIndex(m_vEnvelopes[i].data() + 6, i);
+	}
+	if(!Restore)
+		return;
+	for(int g = 0; g < (int)pMap->m_vpGroups.size(); ++g)
+	{
+		const auto &vpLayers = pMap->m_vpGroups[g]->m_vpLayers;
+		for(int l = 0; l < (int)vpLayers.size(); ++l)
+		{
+			const auto *pLayer = vpLayers[l].get();
+			if(const auto *pTiles = dynamic_cast<const CLayerTiles *>(pLayer))
+			{
+				if(pTiles->m_ColorEnv == Index)
+					NotifyLayerProp(g, l, (int)ETilesProp::COLOR_ENV, Index);
+			}
+			else if(const auto *pQuads = dynamic_cast<const CLayerQuads *>(pLayer))
+			{
+				for(int i = 0; i < (int)pQuads->m_vQuads.size(); ++i)
+				{
+					const auto &Quad = pQuads->m_vQuads[i];
+					if(Quad.m_PosEnv == Index || Quad.m_ColorEnv == Index)
+						NotifyQuadProp(g, l, i, (int)(Quad.m_PosEnv == Index ? EQuadProp::POS_ENV : EQuadProp::COLOR_ENV), Index);
+				}
+			}
+			else if(const auto *pSounds = dynamic_cast<const CLayerSounds *>(pLayer))
+			{
+				for(int i = 0; i < (int)pSounds->m_vSources.size(); ++i)
+				{
+					const auto &Source = pSounds->m_vSources[i];
+					if(Source.m_PosEnv == Index || Source.m_SoundEnv == Index)
+						NotifyEditSoundSource(g, l, i, (int)(Source.m_PosEnv == Index ? ESoundProp::POS_ENV : ESoundProp::SOUND_ENV), Index);
+				}
+			}
+		}
+	}
+}
+
 void CMultiMappingSession::TriggerEnvelopeResync()
 {
 	const auto &vpEnvelopes = Editor()->Map()->m_vpEnvelopes;
 	if(vpEnvelopes.size() < m_vEnvelopeOrder.size() ||
 		!std::equal(m_vEnvelopeOrder.begin(), m_vEnvelopeOrder.end(), vpEnvelopes.begin(), [](const void *pOld, const auto &pNew) { return pOld == pNew.get(); }))
 	{
-		RememberEnvelopes();
-		StartMapTransfer();
-		return;
+		return Fail("Unexpected envelope order");
 	}
 	for(size_t i = 0; i < vpEnvelopes.size(); ++i)
 	{
 		auto vData = EncodeEnvelope(*vpEnvelopes[i], (int)i);
 		if(i == m_vEnvelopes.size())
 		{
-			m_vEnvelopes.emplace_back();
-			m_vEnvelopeOrder.push_back(vpEnvelopes[i].get());
+			NotifyEnvelopeInsert((int)i, false);
+			if(!m_Socket)
+				return;
+			continue;
 		}
+		SetIndex(m_vEnvelopes[i].data() + 6, (int)i);
 		if(vData != m_vEnvelopes[i])
 		{
 			m_vEnvelopes[i] = std::move(vData);

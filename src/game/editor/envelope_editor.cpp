@@ -245,6 +245,7 @@ void CEnvelopeEditor::Render(CUIRect View)
 				Map()->m_SelectedEnvelope = Map()->MoveEnvelope(MoveFrom, MoveTo);
 				if(Map()->m_SelectedEnvelope != MoveFrom)
 				{
+					Editor()->m_MultiMappingSession.NotifyEnvelopeMove(MoveFrom, MoveTo); // bestclient
 					Map()->m_EnvelopeEditorHistory.RecordAction(std::make_shared<CEditorActionEnvelopeEdit>(Map(), Map()->m_SelectedEnvelope, CEditorActionEnvelopeEdit::EEditType::ORDER, MoveFrom, Map()->m_SelectedEnvelope));
 					pEnvelope = Map()->m_vpEnvelopes[Map()->m_SelectedEnvelope];
 					Map()->OnModify();
@@ -260,6 +261,7 @@ void CEnvelopeEditor::Render(CUIRect View)
 				Map()->m_SelectedEnvelope = Map()->MoveEnvelope(MoveFrom, MoveTo);
 				if(Map()->m_SelectedEnvelope != MoveFrom)
 				{
+					Editor()->m_MultiMappingSession.NotifyEnvelopeMove(MoveFrom, MoveTo); // bestclient
 					Map()->m_EnvelopeEditorHistory.RecordAction(std::make_shared<CEditorActionEnvelopeEdit>(Map(), Map()->m_SelectedEnvelope, CEditorActionEnvelopeEdit::EEditType::ORDER, MoveFrom, Map()->m_SelectedEnvelope));
 					pEnvelope = Map()->m_vpEnvelopes[Map()->m_SelectedEnvelope];
 					Map()->OnModify();

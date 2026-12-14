@@ -609,6 +609,8 @@ std::vector<std::shared_ptr<IEditorEnvelopeReference>> CEditorMap::DeleteEnvelop
 	});
 
 	m_vpEnvelopes.erase(m_vpEnvelopes.begin() + Index);
+	if(this == Editor()->Map()) // bestclient
+		Editor()->m_MultiMappingSession.NotifyEnvelopeDelete(Index); // bestclient
 	return vpEditorObjectReferences;
 }
 

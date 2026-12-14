@@ -8,7 +8,7 @@
 namespace MultiMappingProtocol {
 
 constexpr uint32_t MULTIMAPPING_MAGIC = 0x444D5031; // "DMP1"
-constexpr uint8_t MULTIMAPPING_VERSION = 3;
+constexpr uint8_t MULTIMAPPING_VERSION = 4;
 constexpr int MULTIMAPPING_DEFAULT_PORT = 5555;
 constexpr int MULTIMAPPING_HEADER_SIZE = 6;
 constexpr int ROOM_CODE_LEN = 6;
@@ -55,10 +55,10 @@ enum EPacketType : uint8_t
 	PACKET_QUAD_POINT_PROP = 32,    // GroupIdx(4)+LayerIdx(4)+QuadIdx(4)+PointIdx(1)+Prop(1)+Value(4)
 	PACKET_LAYER_FLAGS     = 33,    // GroupIdx(4)+LayerIdx(4)+Flags(4)
 	PACKET_GROUP_PROP      = 34,    // GroupIdx(4)+PropId(1)+Value(4)
-	PACKET_SETTING_ADD     = 35,    // Command(2+N)
+	PACKET_SETTING_ADD     = 35,
 	PACKET_SETTING_DEL     = 36,    // CmdIdx(4)
 	PACKET_SETTING_EDIT    = 37,    // CmdIdx(4)+Command(2+N)
-	PACKET_SETTING_MOVE    = 38,    // CmdIdx(4)+Direction(4)
+	PACKET_SETTING_MOVE    = 38,
 	PACKET_MAP_START       = 39,    // TotalSize(4)+NameLen(2)+Name(N)
 	PACKET_MAP_CHUNK       = 40,    // Offset(4)+DataLen(2)+Data(N)
 	PACKET_MAP_END         = 41,    // no payload
@@ -81,6 +81,11 @@ enum EPacketType : uint8_t
 	PACKET_QUAD_BATCH = 56,
 	PACKET_SHIFT = 57,
 	PACKET_ENVELOPE = 58,
+	PACKET_ENVELOPE_INSERT = 59,
+	PACKET_ENVELOPE_DELETE = 60,
+	PACKET_ENVELOPE_MOVE = 61,
+	PACKET_HISTORY_BEGIN = 62,
+	PACKET_HISTORY_END = 63,
 };
 
 enum EActivity : uint8_t
@@ -149,10 +154,20 @@ inline void WriteHeader(std::vector<uint8_t> &v, EPacketType Type)
 	WriteU8(v, MULTIMAPPING_VERSION);
 }
 
+inline bool IsEnvelope(int Type)
+{
+	return Type >= PACKET_ENVELOPE && Type <= PACKET_ENVELOPE_MOVE;
+}
+
+inline bool IsSetting(int Type)
+{
+	return Type >= PACKET_SETTING_ADD && Type <= PACKET_SETTING_MOVE;
+}
+
 inline bool IsEdit(uint8_t Type)
 {
 	return Type == PACKET_TILE_EDIT || (Type >= PACKET_STRUCT_ADD_GROUP && Type <= PACKET_SETTING_MOVE) ||
-		Type == PACKET_MAP_NEW || Type == PACKET_EDITOR_SETTINGS || (Type >= PACKET_STRUCT_ADD_SOUND && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE) || Type == PACKET_LAYER_MOVE || Type == PACKET_QUAD_BATCH || Type == PACKET_SHIFT || Type == PACKET_ENVELOPE;
+		Type == PACKET_MAP_NEW || Type == PACKET_EDITOR_SETTINGS || (Type >= PACKET_STRUCT_ADD_SOUND && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE) || Type == PACKET_LAYER_MOVE || Type == PACKET_QUAD_BATCH || Type == PACKET_SHIFT || IsEnvelope(Type);
 }
 
 inline int IndexAt(const uint8_t *p)
@@ -170,6 +185,12 @@ inline bool ChangesIndices(const uint8_t *p)
 {
 	switch(p[4])
 	{
+	case PACKET_SETTING_ADD:
+	case PACKET_SETTING_DEL:
+	case PACKET_SETTING_MOVE:
+	case PACKET_ENVELOPE_INSERT:
+	case PACKET_ENVELOPE_DELETE:
+	case PACKET_ENVELOPE_MOVE:
 	case PACKET_STRUCT_ADD_GROUP:
 	case PACKET_STRUCT_DEL_GROUP:
 	case PACKET_STRUCT_ADD_LAYER:
@@ -204,6 +225,55 @@ inline bool RemapEdit(uint8_t *pEdit, const uint8_t *pChange, int ChangeSize, bo
 	const int Change = pChange[4];
 	if(Change == PACKET_MAP_NEW)
 		return false;
+	if(IsSetting(Change) || IsEnvelope(Change))
+	{
+		const int At = IndexAt(pChange + 6);
+		const bool Add = Change == PACKET_SETTING_ADD || Change == PACKET_ENVELOPE_INSERT;
+		const bool Move = Change == PACKET_SETTING_MOVE || Change == PACKET_ENVELOPE_MOVE;
+		const bool Rotate = Change == PACKET_ENVELOPE_MOVE;
+		auto Remap = [&](uint8_t *pIndex, bool Inserting = false) {
+			if(!Move)
+				return RemapIndex(pIndex, At, Add, Inserting, Later);
+			const int Other = IndexAt(pChange + 10);
+			const int I = IndexAt(pIndex);
+			if(Inserting)
+				return true;
+			if(!Rotate)
+				SetIndex(pIndex, I == At ? Other : I == Other ? At : I);
+			else if(I == At)
+				SetIndex(pIndex, Other);
+			else if(At < Other && I > At && I <= Other)
+				SetIndex(pIndex, I - 1);
+			else if(Other < At && I < At && I >= Other)
+				SetIndex(pIndex, I + 1);
+			return true;
+		};
+		if((IsSetting(Change) && IsSetting(Type)) || (IsEnvelope(Change) && IsEnvelope(Type)))
+		{
+			if(Type == PACKET_SETTING_MOVE || Type == PACKET_ENVELOPE_MOVE)
+				return (Move && !Later) || (Remap(pEdit + 6) && Remap(pEdit + 10));
+			return Remap(pEdit + 6, Type == PACKET_SETTING_ADD || Type == PACKET_ENVELOPE_INSERT);
+		}
+		if(IsEnvelope(Change))
+		{
+			auto Reference = [&](uint8_t *pIndex) {
+				if(!Remap(pIndex))
+					SetIndex(pIndex, -1);
+			};
+			if(Type == PACKET_QUAD_ADD || Type == PACKET_STRUCT_ADD_SOUND_SOURCE)
+			{
+				auto *pPos = pEdit + 18 + (Type == PACKET_QUAD_ADD ? 136 : 24);
+				Reference(pPos);
+				Reference(pPos + 8);
+			}
+			else if(Type == PACKET_STRUCT_LAYER_PROP && pEdit[14] == 6)
+				Reference(pEdit + 15);
+			else if((Type == PACKET_QUAD_PROP && (pEdit[18] == 3 || pEdit[18] == 6)) ||
+				(Type == PACKET_STRUCT_EDIT_SOUND_SOURCE && (pEdit[18] == 6 || pEdit[18] == 8)))
+				Reference(pEdit + 19);
+		}
+		return true;
+	}
 	const bool Quad = Type >= PACKET_QUAD_ADD && Type <= PACKET_QUAD_POINT_PROP;
 	const bool Sound = Type >= PACKET_STRUCT_ADD_SOUND_SOURCE && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE;
 	const bool Layer = Quad || Sound || Type == PACKET_TILE_EDIT || Type == PACKET_LAYER_FLAGS || Type == PACKET_SHIFT ||

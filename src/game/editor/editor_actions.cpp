@@ -13,7 +13,7 @@
 #include <game/editor/mapitems/map.h>
 
 CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
-	IEditorAction(pMap), m_Group(Group)
+	IEditorAction(pMap) // bestclient
 {
 	for(size_t k = 0; k < Map()->m_vpGroups[Group]->m_vpLayers.size(); k++)
 	{
@@ -27,7 +27,7 @@ CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 			{
 				if(!Map()->m_pTeleLayer->m_History.empty())
 				{
-					m_TeleTileChanges = std::map(Map()->m_pTeleLayer->m_History);
+					m_TeleTileChanges.swap(Map()->m_pTeleLayer->m_History); // bestclient
 					Map()->m_pTeleLayer->ClearHistory();
 				}
 			}
@@ -35,7 +35,7 @@ CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 			{
 				if(!Map()->m_pTuneLayer->m_History.empty())
 				{
-					m_TuneTileChanges = std::map(Map()->m_pTuneLayer->m_History);
+					m_TuneTileChanges.swap(Map()->m_pTuneLayer->m_History); // bestclient
 					Map()->m_pTuneLayer->ClearHistory();
 				}
 			}
@@ -43,7 +43,7 @@ CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 			{
 				if(!Map()->m_pSwitchLayer->m_History.empty())
 				{
-					m_SwitchTileChanges = std::map(Map()->m_pSwitchLayer->m_History);
+					m_SwitchTileChanges.swap(Map()->m_pSwitchLayer->m_History); // bestclient
 					Map()->m_pSwitchLayer->ClearHistory();
 				}
 			}
@@ -51,14 +51,14 @@ CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 			{
 				if(!Map()->m_pSpeedupLayer->m_History.empty())
 				{
-					m_SpeedupTileChanges = std::map(Map()->m_pSpeedupLayer->m_History);
+					m_SpeedupTileChanges.swap(Map()->m_pSpeedupLayer->m_History); // bestclient
 					Map()->m_pSpeedupLayer->ClearHistory();
 				}
 			}
 
 			if(!pLayerTiles->m_TilesHistory.empty())
 			{
-				m_vTileChanges.emplace_back(k, std::map(pLayerTiles->m_TilesHistory));
+				m_vTileChanges.emplace_back(pLayerTiles, std::move(pLayerTiles->m_TilesHistory)); // bestclient
 				pLayerTiles->ClearHistory();
 			}
 		}
@@ -76,18 +76,9 @@ void CEditorBrushDrawAction::SetInfos()
 	// Process normal tiles
 	for(auto const &Pair : m_vTileChanges)
 	{
-		int Layer = Pair.first;
-		std::shared_ptr<CLayer> pLayer = Map()->m_vpGroups[m_Group]->m_vpLayers[Layer];
-		m_TotalLayers++;
-
-		if(pLayer->m_Type == LAYERTYPE_TILES)
-		{
-			auto Changes = Pair.second;
-			for(auto &Change : Changes)
-			{
-				m_TotalTilesDrawn += Change.second.size();
-			}
-		}
+		m_TotalLayers++; // bestclient
+		for(const auto &Change : Pair.second)
+			m_TotalTilesDrawn += Change.second.size(); // bestclient
 	}
 
 	// Process speedup tiles
@@ -140,17 +131,12 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 	// Process normal tiles
 	for(auto const &Pair : m_vTileChanges)
 	{
-		int Layer = Pair.first;
-		std::shared_ptr<CLayer> pLayer = Map()->m_vpGroups[m_Group]->m_vpLayers[Layer];
-
-		if(pLayer->m_Type == LAYERTYPE_TILES)
+		if(const auto pLayerTiles = Pair.first.lock()) // bestclient
 		{
-			std::shared_ptr<CLayerTiles> pLayerTiles = std::static_pointer_cast<CLayerTiles>(pLayer);
-			auto Changes = Pair.second;
-			for(auto &Change : Changes)
+			for(const auto &Change : Pair.second)
 			{
 				int y = Change.first;
-				auto Line = Change.second;
+				const auto &Line = Change.second; // bestclient
 				for(auto &Tile : Line)
 				{
 					int x = Tile.first;
@@ -167,7 +153,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 	for(auto const &SpeedupChange : m_SpeedupTileChanges)
 	{
 		int y = SpeedupChange.first;
-		auto Line = SpeedupChange.second;
+		const auto &Line = SpeedupChange.second; // bestclient
 		for(auto &Tile : Line)
 		{
 			int x = Tile.first;
@@ -189,7 +175,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 	for(auto const &TeleChange : m_TeleTileChanges)
 	{
 		int y = TeleChange.first;
-		auto Line = TeleChange.second;
+		const auto &Line = TeleChange.second; // bestclient
 		for(auto &Tile : Line)
 		{
 			int x = Tile.first;
@@ -209,7 +195,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 	for(auto const &SwitchChange : m_SwitchTileChanges)
 	{
 		int y = SwitchChange.first;
-		auto Line = SwitchChange.second;
+		const auto &Line = SwitchChange.second; // bestclient
 		for(auto &Tile : Line)
 		{
 			int x = Tile.first;
@@ -231,7 +217,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 	for(auto const &TuneChange : m_TuneTileChanges)
 	{
 		int y = TuneChange.first;
-		auto Line = TuneChange.second;
+		const auto &Line = TuneChange.second; // bestclient
 		for(auto &Tile : Line)
 		{
 			int x = Tile.first;
@@ -604,7 +590,7 @@ void CEditorActionTileChanges::Apply(bool Undo)
 	for(auto &Change : m_Changes)
 	{
 		int y = Change.first;
-		auto Line = Change.second;
+		const auto &Line = Change.second; // bestclient
 		for(auto &Tile : Line)
 		{
 			int x = Tile.first;
@@ -1596,7 +1582,7 @@ void CEditorCommandAction::Undo()
 	{
 		Map()->m_vSettings.insert(Map()->m_vSettings.begin() + m_CommandIndex, m_PreviousCommand.c_str());
 		*m_pSelectedCommandIndex = m_CommandIndex;
-		Editor()->m_MultiMappingSession.NotifySettingAdd(m_PreviousCommand.c_str()); // bestclient
+		Editor()->m_MultiMappingSession.NotifySettingAdd(m_CommandIndex, m_PreviousCommand.c_str()); // bestclient
 		break;
 	}
 	case EType::ADD:
@@ -1645,7 +1631,7 @@ void CEditorCommandAction::Redo()
 	{
 		Map()->m_vSettings.insert(Map()->m_vSettings.begin() + m_CommandIndex, m_PreviousCommand.c_str());
 		*m_pSelectedCommandIndex = m_CommandIndex;
-		Editor()->m_MultiMappingSession.NotifySettingAdd(m_PreviousCommand.c_str()); // bestclient
+		Editor()->m_MultiMappingSession.NotifySettingAdd(m_CommandIndex, m_PreviousCommand.c_str()); // bestclient
 		break;
 	}
 	case EType::EDIT:
@@ -1685,7 +1671,10 @@ CEditorActionEnvelopeAdd::CEditorActionEnvelopeAdd(CEditorMap *pMap, CEnvelope::
 void CEditorActionEnvelopeAdd::Undo()
 {
 	// Undo is removing the envelope, which was added at the back of the list
-	Map()->m_vpEnvelopes.pop_back();
+	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
+		Map()->DeleteEnvelope((int)Map()->m_vpEnvelopes.size() - 1);
+	else
+		Map()->m_vpEnvelopes.pop_back(); // bestclient
 	Map()->OnModify();
 	Map()->m_SelectedEnvelope = m_PreviousSelectedEnvelope;
 }
@@ -1695,6 +1684,7 @@ void CEditorActionEnvelopeAdd::Redo()
 	// Redo is adding a new envelope at the back of the list
 	Map()->NewEnvelope(m_EnvelopeType);
 	Map()->m_SelectedEnvelope = Map()->m_vpEnvelopes.size() - 1;
+	Editor()->m_MultiMappingSession.NotifyEnvelopeInsert(Map()->m_SelectedEnvelope, false); // bestclient
 }
 
 CEditorActionEnvelopeDelete::CEditorActionEnvelopeDelete(CEditorMap *pMap, int EnvelopeIndex, std::vector<std::shared_ptr<IEditorEnvelopeReference>> &vpObjectReferences, std::shared_ptr<CEnvelope> &pEnvelope) :
@@ -1708,6 +1698,7 @@ void CEditorActionEnvelopeDelete::Undo()
 	// Undo is adding back the envelope
 	Map()->InsertEnvelope(m_EnvelopeIndex, m_pEnv);
 	Map()->UpdateEnvelopeReferences(m_EnvelopeIndex, m_pEnv, m_vpObjectReferences);
+	Editor()->m_MultiMappingSession.NotifyEnvelopeInsert(m_EnvelopeIndex, true); // bestclient
 }
 
 void CEditorActionEnvelopeDelete::Redo()
@@ -1732,6 +1723,7 @@ void CEditorActionEnvelopeEdit::Undo()
 	case EEditType::ORDER:
 	{
 		Map()->MoveEnvelope(m_Current, m_Previous);
+		Editor()->m_MultiMappingSession.NotifyEnvelopeMove(m_Current, m_Previous); // bestclient
 		break;
 	}
 	case EEditType::SYNC:
@@ -1751,6 +1743,7 @@ void CEditorActionEnvelopeEdit::Redo()
 	case EEditType::ORDER:
 	{
 		Map()->MoveEnvelope(m_Previous, m_Current);
+		Editor()->m_MultiMappingSession.NotifyEnvelopeMove(m_Previous, m_Current); // bestclient
 		break;
 	}
 	case EEditType::SYNC:

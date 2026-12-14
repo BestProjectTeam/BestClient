@@ -13,6 +13,7 @@ public:
 	virtual void Redo() = 0;
 
 	virtual bool IsEmpty() { return false; }
+	bool m_HistoryConflict = false; // bestclient
 
 	const char *DisplayText() const { return m_aDisplayText; }
 

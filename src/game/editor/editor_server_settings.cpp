@@ -245,7 +245,7 @@ void CEditor::RenderServerSettingsEditor(CUIRect View, bool ShowServerSettingsEd
 			Map()->m_vSettings.emplace_back(Context.m_CommandInput.GetString());
 			Context.m_CommandSelectedIndex = Map()->m_vSettings.size() - 1;
 			Map()->m_ServerSettingsHistory.RecordAction(std::make_shared<CEditorCommandAction>(Map(), CEditorCommandAction::EType::ADD, &Context.m_CommandSelectedIndex, Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand));
-			m_MultiMappingSession.NotifySettingAdd(Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand); // bestclient
+			m_MultiMappingSession.NotifySettingAdd(Context.m_CommandSelectedIndex, Map()->m_vSettings[Context.m_CommandSelectedIndex].m_aCommand); // bestclient
 		}
 
 		Map()->OnModify();

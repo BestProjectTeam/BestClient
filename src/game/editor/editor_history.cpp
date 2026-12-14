@@ -46,9 +46,16 @@ bool CEditorHistory::Undo()
 {
 	if(m_vpUndoActions.empty())
 		return false;
+	if(Editor()->m_MultiMappingSession.RequestHistory(this, true)) // bestclient
+		return false; // bestclient
 
 	auto pLastAction = m_vpUndoActions.back();
 	m_vpUndoActions.pop_back();
+	if(pLastAction->m_HistoryConflict) // bestclient
+	{
+		Editor()->m_MultiMappingSession.PushLog("Undo skipped: changed by another editor");
+		return false;
+	} // bestclient
 
 	pLastAction->Undo();
 	if(this == &Map()->m_EnvelopeEditorHistory && Editor()->m_MultiMappingSession.IsLive()) // bestclient
@@ -62,9 +69,16 @@ bool CEditorHistory::Redo()
 {
 	if(m_vpRedoActions.empty())
 		return false;
+	if(Editor()->m_MultiMappingSession.RequestHistory(this, false)) // bestclient
+		return false; // bestclient
 
 	auto pLastAction = m_vpRedoActions.back();
 	m_vpRedoActions.pop_back();
+	if(pLastAction->m_HistoryConflict) // bestclient
+	{
+		Editor()->m_MultiMappingSession.PushLog("Redo skipped: changed by another editor");
+		return false;
+	} // bestclient
 
 	pLastAction->Redo();
 	if(this == &Map()->m_EnvelopeEditorHistory && Editor()->m_MultiMappingSession.IsLive()) // bestclient
