@@ -62,14 +62,14 @@ inline void DrawAt(IGraphics *pGraphics, CUi *pUi, ITextRender *pTextRender, con
 	pUi->DoLabel(&Badge, pLabel, Style.m_FontSize, TEXTALIGN_MC);
 }
 
-inline void DrawCornerNew(IGraphics *pGraphics, CUi *pUi, ITextRender *pTextRender, const CUIRect &Button, float RightOffset = 2.0f)
+inline void DrawCornerNew(IGraphics *pGraphics, CUi *pUi, ITextRender *pTextRender, const CUIRect &Button, float RightOffset = 2.0f, const char *pLabel = New.m_pText)
 {
 	SBadge CornerNew = New;
 	CornerNew.m_FontSize = 8.0f;
 	CornerNew.m_Rounding = 3.0f;
-	const float Width = pTextRender->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
+	const float Width = pTextRender->TextWidth(CornerNew.m_FontSize, pLabel) + 8.0f;
 	const CUIRect Badge{Button.x + Button.w - Width + RightOffset, Button.y - 4.0f, Width, 11.0f};
-	DrawAt(pGraphics, pUi, pTextRender, Badge, CornerNew);
+	DrawAt(pGraphics, pUi, pTextRender, Badge, CornerNew, pLabel);
 }
 
 inline void Draw(IGraphics *pGraphics, CUi *pUi, ITextRender *pTextRender, CUIRect *pRow, const SBadge &Style, float Gap, const char *pText = nullptr)

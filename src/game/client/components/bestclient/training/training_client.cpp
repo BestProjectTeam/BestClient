@@ -501,7 +501,7 @@ void CTrainingClient::RenderTimer()
 	Center(aText, 10, 2);
 	if(m_Prepared.m_FinishBoth)
 	{
-		str_format(aText, sizeof(aText), "%s [%c]   Dummy [%c]", BcLocalize("Player"), m_Finish & 1 ? '+' : ' ', m_Finish & 2 ? '+' : ' ');
+		str_format(aText, sizeof(aText), "%s [%c]   %s [%c]", BcLocalize("Player"), m_Finish & 1 ? '+' : ' ', BcLocalize("Dummy"), m_Finish & 2 ? '+' : ' ');
 		Center(aText, 6, 14);
 	}
 	if(m_Freeze >= 0)
@@ -536,7 +536,7 @@ void CTrainingClient::RenderSummary()
 		str_format(pBuffer, Size, "%02d:%02d.%03d", Ticks / Speed / 60, Ticks / Speed % 60, Ticks % Speed * 1000 / Speed);
 	};
 
-	const char *apKeys[] = {"Esc", "R", "Space"};
+	const char *apKeys[] = {"Esc", "R", BcLocalize("Space")};
 	const char *apActions[] = {Localize("Close"), BcLocalize("Retry"), BcLocalize("Back to training setup")};
 	char aaHelp[std::size(apKeys)][160];
 	float aKeyWidths[std::size(apKeys)];

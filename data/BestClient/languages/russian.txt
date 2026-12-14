@@ -2815,7 +2815,7 @@ Doors opened
 
 [BestClient]
 Dummy contact
-== Касание dummy
+== Касание дамми
 
 [BestClient]
 Duplicate physics layer
@@ -2871,7 +2871,7 @@ Invalid door start
 
 [BestClient]
 Invalid dummy position or timer
-== Проверьте положение dummy и таймер
+== Проверьте положение дамми и его таймер
 
 [BestClient]
 Invalid embedded image
@@ -2987,7 +2987,7 @@ Map has too many tiles
 
 [BestClient]
 Missed the dummy
-== Не успел взять dummy
+== Вы не успели коснуться дамми
 
 [BestClient]
 Missing external image. Embed it in the original map first
@@ -3063,11 +3063,11 @@ Platforms overlap
 
 [BestClient]
 Player + dummy
-== Игрок + dummy
+== Игрок и дамми
 
 [BestClient]
 Reach dummy in time
-== Успеть взять dummy
+== Коснуться дамми вовремя
 
 [BestClient]
 Redo
@@ -3107,7 +3107,7 @@ Select the door zone
 
 [BestClient]
 This finish requires a dummy
-== Для совместного финиша нужен dummy
+== Для совместного финиша нужен дамми
 
 [BestClient]
 Timed
@@ -3131,7 +3131,7 @@ Training description is too large
 
 [BestClient]
 Training dummy disconnected
-== Dummy отключился от тренировки
+== Дамми отключился от тренировки
 
 [BestClient]
 Training map checksum mismatch
@@ -3215,7 +3215,7 @@ Selected objects
 
 [BestClient]
 Dummy timer
-== Таймер dummy
+== Таймер дамми
 
 [BestClient]
 Until contact
@@ -3227,11 +3227,11 @@ Contact time
 
 [BestClient]
 No gravity until contact
-== До касания dummy не падает
+== Дамми не падает до касания
 
 [BestClient]
 Passive dummy
-== Пассивный dummy
+== Пассивный дамми
 
 [BestClient]
 When the zone is empty
@@ -3300,3 +3300,31 @@ Adjust the area or click Next
 [BestClient]
 Add a player start and a finish
 == Добавьте старт игрока и финиш
+
+[BestClient]
+You have unsaved changes.
+== Есть несохранённые изменения.
+
+[BestClient]
+%d s
+== %d с
+
+[BestClient]
+Dummy · %d s
+== Дамми · %d с
+
+[BestClient]
++dummy
+== +дамми
+
+[BestClient]
+Space
+== Пробел
+
+[BestClient]
+NEW
+== НОВОЕ
+
+[BestClient]
+Invalid training switch
+== Некорректный переключатель тренировки

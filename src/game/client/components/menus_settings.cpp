@@ -172,7 +172,7 @@ void CMenus::RenderSettings(CUIRect MainView)
 			// bestclient
 				g_Config.m_UiSettingsPage = i;
 			if(i == SETTINGS_TRAINING) // bestclient
-				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button); // bestclient
+				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button, 2.0f, BcLocalize("NEW")); // bestclient
 		}
 		// bestclient
 	}

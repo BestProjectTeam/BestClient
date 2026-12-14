@@ -508,7 +508,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 				ApplyLeaf(this, Leaf);
 			}
 			if(Leaf == SETTINGS_NAV_LEAF_BC_TRAINING)
-				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), LeafButton, NavOnLeft ? 0.0f : 2.0f);
+				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), LeafButton, NavOnLeft ? 0.0f : 2.0f, BcLocalize("NEW"));
 		}
 
 		Ui()->ClipDisable();

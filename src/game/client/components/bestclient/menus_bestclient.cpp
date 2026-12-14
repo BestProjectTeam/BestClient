@@ -6106,7 +6106,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 	auto &Dialog = Menu.m_Dialog;
 	using D = STrainingMenu;
 	const char *apSteps[] = {BcLocalize("Map"), BcLocalize("Area"), BcLocalize("Setup")};
-	const char *apTools[] = {BcLocalize("Player"), "Dummy", BcLocalize("Door"), BcLocalize("Platform"), BcLocalize("Finish")};
+	const char *apTools[] = {BcLocalize("Player"), BcLocalize("Dummy"), BcLocalize("Door"), BcLocalize("Platform"), BcLocalize("Finish")};
 	const bool Compact = MainView.w < 700.0f;
 	const float Font = Compact ? 11.0f : 12.0f;
 	const float Height = Font + 12;
@@ -6374,7 +6374,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		const char *apTitles[] = {"", BcLocalize("Full path to a map or folder"), BcLocalize("Training name"), BcLocalize("Replace existing training?"), BcLocalize("Save the current draft?"), BcLocalize("Leave this server and start training?")};
 		Text(TrainingRow(Box, Height + 2), apTitles[Dialog], Font + 3, White);
 		if(Dialog == D::DISCARD)
-			Text(TrainingRow(Box, Height), Localize("You have unsaved changes."), Font, Muted);
+			Text(TrainingRow(Box, Height), BcLocalize("You have unsaved changes."), Font, Muted);
 		if(InputField)
 		{
 			auto InputBox = TrainingRow(Box, Height);
@@ -6483,7 +6483,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 			const bool Close = Show.m_Dummy && Show.m_Player.m_X >= 0 && distance(TEditor::Center(Show.m_Player), TEditor::Center(Show.m_Dummy->m_Position)) * Scale < 52;
 			CUIRect Caption{Pos.x - 54, Dummy && Close ? Pos.y + Skin.m_Size * 0.55f : Pos.y - Skin.m_Size * 0.6f - Font, 108, Font};
 			if(Dummy && Show.m_Dummy->m_Timed)
-				str_format(aText, sizeof(aText), "Dummy · %d s", Show.m_Dummy->m_Seconds);
+				str_format(aText, sizeof(aText), BcLocalize("Dummy · %d s"), Show.m_Dummy->m_Seconds);
 			else
 				str_copy(aText, apTools[Dummy ? TEditor::DUMMY : TEditor::PLAYER]);
 			Text(Caption, aText, Font, White, TEXTALIGN_MC);
@@ -6497,10 +6497,9 @@ void CMenus::RenderTraining(CUIRect MainView)
 	MainView.HSplitBottom(STEP_HEIGHT + 15, &MainView, &Footer);
 	Footer.HSplitTop(STEP_HEIGHT, &Footer, &FooterStatus);
 	const float FooterCenter = Footer.x + Footer.w * 0.5f;
-	auto Hint = [&](CUIRect Rect, const char *pText, ColorRGBA Color) {
+	auto Hint = [&](CUIRect Rect, const char *pLabel, ColorRGBA Color) {
 		if(Rect.w <= 1)
 			return;
-		const char *pLabel = BcLocalize(pText);
 		const float Size = Font + 3;
 		const float Padding = std::min(7.0f, Rect.w * 0.08f);
 		const float Width = std::min(Rect.w, TextRender()->TextWidth(Size, pLabel) + 2 * Padding);
@@ -6613,7 +6612,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		Footer.VSplitRight(5, &Footer, nullptr);
 		if(Map.Width())
 			Footer.VSplitRight(92, &Footer, &Draft);
-		Hint(Footer, "Select a map", Gold);
+		Hint(Footer, BcLocalize("Select a map"), Gold);
 		if(Map.Width() && Button(16, Draft, BcLocalize("Draft"), false, FontIcon::CHEVRON_LEFT))
 		{
 			Hub.m_Step = HasArea() ? 2 : 1;
@@ -6702,12 +6701,12 @@ void CMenus::RenderTraining(CUIRect MainView)
 				str_format(aText, sizeof(aText), "%d × %d", Area.m_Width, Area.m_Height);
 				Info(BcLocalize("Map"), Source.Name(), BcLocalize("Area"), aText);
 				Info(BcLocalize("Doors"), std::to_string(Preview.m_vDoors.size()).c_str(), BcLocalize("Platforms"), std::to_string(Preview.m_vPlatforms.size()).c_str());
-				str_format(aText, sizeof(aText), "%d s", Preview.m_RetrySeconds);
-				Info(BcLocalize("Finish"), Preview.m_FinishBoth ? BcLocalize("Player + dummy") : BcLocalize("Player"), BcLocalize("Retry after freeze"), Preview.m_RetryOnFreeze ? aText : Localize("Off"));
+				str_format(aText, sizeof(aText), BcLocalize("%d s"), Preview.m_RetrySeconds);
+				Info(BcLocalize("Finish"), Preview.m_FinishBoth ? BcLocalize("Player + dummy") : BcLocalize("Player"), BcLocalize("Retry after freeze"), Preview.m_RetryOnFreeze ? aText : BcLocalize("Off"));
 				if(Preview.m_Dummy)
 				{
-					str_format(aText, sizeof(aText), "%d s", Preview.m_Dummy->m_Seconds);
-					Info(BcLocalize("Dummy timer"), Preview.m_Dummy->m_Timed ? aText : Localize("Off"), BcLocalize("Hold"), Preview.m_Dummy->m_Hold ? BcLocalize("Until contact") : Localize("Off"));
+					str_format(aText, sizeof(aText), BcLocalize("%d s"), Preview.m_Dummy->m_Seconds);
+					Info(BcLocalize("Dummy timer"), Preview.m_Dummy->m_Timed ? aText : BcLocalize("Off"), BcLocalize("Hold"), Preview.m_Dummy->m_Hold ? BcLocalize("Until contact") : BcLocalize("Off"));
 				}
 			}
 			if(Activate)
@@ -6839,7 +6838,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 			};
 			auto Seconds = [&](int Id, int &Value, int Minimum, int Limit) {
 				auto Caption = TrainingRow(Panel, RowH);
-				str_format(aText, sizeof(aText), "%d s", Value);
+				str_format(aText, sizeof(aText), BcLocalize("%d s"), Value);
 				Text(TrainingColumn(Caption, Caption.w - 34), Limit == 30 ? BcLocalize("Contact time") : BcLocalize("Delay"), Font - 1, Muted);
 				Text(Caption, aText, Font, White, TEXTALIGN_MR);
 				auto Row = TrainingRow(Panel, RowH);
@@ -6894,7 +6893,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 				if(Sel.m_Type == TEditor::FINISH)
 				{
 					Dimensions(Next.m_Finish);
-					Checked(34, "+dummy", Next.m_FinishBoth);
+					Checked(34, BcLocalize("+dummy"), Next.m_FinishBoth);
 				}
 				if(Sel.m_Type == TEditor::DOOR)
 				{
@@ -6975,7 +6974,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 			Object({TEditor::PLAYER}, &Scene.m_Player);
 		if(Scene.m_Dummy)
 		{
-			str_format(aText, sizeof(aText), "%d s", Scene.m_Dummy->m_Seconds);
+			str_format(aText, sizeof(aText), BcLocalize("%d s"), Scene.m_Dummy->m_Seconds);
 			Object({TEditor::DUMMY}, &Scene.m_Dummy, Scene.m_Dummy->m_Timed ? aText : "");
 		}
 		for(const auto &Door : Scene.m_vDoors)
@@ -7361,17 +7360,17 @@ void CMenus::RenderTraining(CUIRect MainView)
 		Actions.VSplitMid(&SaveButton, &Actions, 4);
 	const char *pReason = Area ? nullptr : Menu.m_pReason;
 	if(pInvalid)
-		Hint(Footer, pInvalid, Gold);
+		Hint(Footer, BcLocalize(pInvalid), Gold);
 	else if(!Hub.m_Error.empty())
-		Hint(Footer, Hub.m_Error.c_str(), ColorRGBA(0xffb7b7));
+		Hint(Footer, BcLocalize(Hub.m_Error.c_str()), ColorRGBA(0xffb7b7));
 	else if(Area)
-		Hint(Footer, HasArea() ? "Adjust the area or click Next" : "Select a training area", Gold);
+		Hint(Footer, HasArea() ? BcLocalize("Adjust the area or click Next") : BcLocalize("Select a training area"), Gold);
 	else if(Edit.m_Pending)
-		Hint(Footer, "Select the door zone", Gold);
+		Hint(Footer, BcLocalize("Select the door zone"), Gold);
 	else if(pReason)
 	{
 		const bool MissingStartAndFinish = Scene.m_Player.m_X < 0 && !Scene.m_Finish.m_Width;
-		Hint(Footer, MissingStartAndFinish ? "Add a player start and a finish" : pReason, Gold);
+		Hint(Footer, MissingStartAndFinish ? BcLocalize("Add a player start and a finish") : BcLocalize(pReason), Gold);
 	}
 	if(Area)
 	{
