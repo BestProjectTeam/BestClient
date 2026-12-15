@@ -301,8 +301,17 @@ void CClient::SendEnterGame(int Conn)
 
 void CClient::SendReady(int Conn)
 {
+	// bestclient
+	if(Conn == CONN_MAIN)
+		SetLoadingStateDetail(ELoadingStateDetail::SENDING_READY);
 	CMsgPacker Msg(NETMSG_READY, true);
 	SendMsg(Conn, &Msg, MSGFLAG_VITAL | MSGFLAG_FLUSH);
+	if(Conn == CONN_MAIN)
+	{
+		GameClient()->OnMapLoaded();
+		SetLoadingStateDetail(ELoadingStateDetail::GETTING_READY);
+	}
+	// bestclient
 }
 
 void CClient::SendMapRequest()
@@ -1855,8 +1864,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			if(LoadMapSearch(pMap, MapSha256, MapCrc) == nullptr)
 			{
 				m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client/network", "loading done");
-				SetLoadingStateDetail(IClient::ELoadingStateDetail::SENDING_READY);
-				SendReady(CONN_MAIN);
+				SendReady(CONN_MAIN); // bestclient
 			}
 			else
 			{
@@ -2237,11 +2245,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			// bestclient
 			const bool WaitingForSnapshots = State() == IClient::STATE_LOADING && LoadingStateDetail() == ELoadingStateDetail::GETTING_READY;
 			if((State() != IClient::STATE_ONLINE && !WaitingForSnapshots) || !GameClient()->Map()->IsLoaded() || !GameClient()->IsSnapshotMapReady())
-			{
-				if(g_Config.m_Debug)
-					dbg_msg("client", "ignoring snapshot (conn=%d, state=%d, loading=%d, map=%d, collision=%d)", Conn, (int)State(), (int)LoadingStateDetail(), GameClient()->Map()->IsLoaded(), GameClient()->IsSnapshotMapReady());
 				return;
-			}
 			// bestclient
 
 			int GameTick = Unpacker.GetInt();
@@ -4359,7 +4363,7 @@ const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)
 	// enter demo playback state
 	SetState(IClient::STATE_DEMOPLAYBACK);
 
-	GameClient()->OnConnected();
+	GameClient()->OnMapLoaded(); // bestclient
 
 	// setup buffers
 	mem_zero(m_aaDemorecSnapshotData, sizeof(m_aaDemorecSnapshotData));

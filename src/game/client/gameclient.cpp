@@ -734,7 +734,7 @@ void CGameClient::PrepareInputForSend(int *pData, int Size, bool Dummy)
 }
 // bestclient
 
-void CGameClient::OnConnected()
+void CGameClient::OnMapLoaded() // bestclient
 {
 	// bestclient
 	m_FastPractice.InvalidateBufferedInputState();
@@ -760,11 +760,13 @@ void CGameClient::OnConnected()
 
 	ConfigManager()->ResetGameSettings();
 	LoadMapSettings();
+} // bestclient
 
+void CGameClient::OnConnected()
+{
 	if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		Client()->SetLoadingStateDetail(IClient::ELoadingStateDetail::GETTING_READY);
-		m_Menus.RenderLoading(pConnectCaption, Localize("Sending initial client info"), 0);
+		m_Menus.RenderLoading(Localize("Connected"), Localize("Sending initial client info"), 0); // bestclient
 
 		// send the initial info
 		SendInfo(true);

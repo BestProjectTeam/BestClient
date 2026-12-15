@@ -805,6 +805,7 @@ public:
 	size_t ComponentCount() const { return m_vpAll.size(); }
 
 	// hooks
+	void OnMapLoaded() override; // bestclient
 	void OnConnected() override;
 	void OnRender() override;
 	void OnUpdate() override;
