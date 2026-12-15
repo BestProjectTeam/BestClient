@@ -957,6 +957,7 @@ public:
 	bool CanDisplayWarning() const override;
 	// bestclient
 	const char *LocalPlayerSkinName() const override;
+	bool IsSnapshotMapReady() const override;
 	// bestclient
 
 	IMap *Map() override { return m_pMap.get(); }

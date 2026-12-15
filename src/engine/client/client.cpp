@@ -2234,12 +2234,15 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		}
 		else if(Msg == NETMSG_SNAP || Msg == NETMSG_SNAPSINGLE || Msg == NETMSG_SNAPEMPTY)
 		{
-			// We are not allowed to process snapshots yet.
-			if(State() < IClient::STATE_LOADING ||
-				!GameClient()->Map()->IsLoaded())
+			// bestclient
+			const bool WaitingForSnapshots = State() == IClient::STATE_LOADING && LoadingStateDetail() == ELoadingStateDetail::GETTING_READY;
+			if((State() != IClient::STATE_ONLINE && !WaitingForSnapshots) || !GameClient()->Map()->IsLoaded() || !GameClient()->IsSnapshotMapReady())
 			{
+				if(g_Config.m_Debug)
+					dbg_msg("client", "ignoring snapshot (conn=%d, state=%d, loading=%d, map=%d, collision=%d)", Conn, (int)State(), (int)LoadingStateDetail(), GameClient()->Map()->IsLoaded(), GameClient()->IsSnapshotMapReady());
 				return;
 			}
+			// bestclient
 
 			int GameTick = Unpacker.GetInt();
 			int DeltaTick = GameTick - Unpacker.GetInt();

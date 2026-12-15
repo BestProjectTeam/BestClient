@@ -1328,6 +1328,11 @@ CNetObj_PlayerInput CControls::FastInputSnapshot(int Dummy) const
 	return Input;
 }
 
+bool CGameClient::IsSnapshotMapReady() const
+{
+	return m_Layers.GameLayer() && m_Collision.GameLayer() && m_Collision.GetWidth() > 0 && m_Collision.GetHeight() > 0;
+}
+
 bool CGameClient::IsMeowClientInputMode() const
 {
 	return m_MeowInput.IsActive() || m_SnowInput.IsActive() || m_NextInput.IsActive();
