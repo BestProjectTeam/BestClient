@@ -214,7 +214,7 @@ void CFgfKi::OnRender()
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharge &Charge = m_aCharges[i];
-		const CGameClient::CSnapState::CCharacterInfo &Character = GameClient()->m_Snap.m_aCharacters[i];
+		const CGameClient::CSnapState::CCharacterInfo &Character = GameClient()->ViewCharacter(i);
 		const bool Holding = BcIsOwnTee(GameClient(), i) && Character.m_Active &&
 				     Character.m_Cur.m_HookState == HOOK_GRABBED && Character.m_Cur.m_HookedPlayer >= 0;
 

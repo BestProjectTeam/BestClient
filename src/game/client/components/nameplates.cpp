@@ -1352,7 +1352,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	if(OtherTeam)
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 	// bestclient
-	if(GameClient()->m_FastPractice.Enabled() && !GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerInfo->m_ClientId))
+	if(GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(pPlayerInfo->m_ClientId)) // bestclient
 		Alpha = std::min(Alpha, 0.5f);
 	// bestclient
 
@@ -1403,7 +1403,9 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	}
 	if(Data.m_ShowDirection)
 	{
-		if(Client()->State() != IClient::STATE_DEMOPLAYBACK &&
+		if(GameClient()->m_FastPractice.IsPaused(pPlayerInfo->m_ClientId)) // bestclient
+			Data.m_ShowDirection = false;
+		else if(Client()->State() != IClient::STATE_DEMOPLAYBACK && // bestclient
 			pPlayerInfo->m_ClientId == GameClient()->m_aLocalIds[!g_Config.m_ClDummy])
 		{
 			const auto &InputData = GameClient()->m_Controls.m_aInputData[!g_Config.m_ClDummy];
@@ -1420,7 +1422,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		}
 		else
 		{
-			const auto &Character = GameClient()->m_Snap.m_aCharacters[pPlayerInfo->m_ClientId];
+			const auto &Character = GameClient()->ViewCharacter(pPlayerInfo->m_ClientId); // bestclient
 			Data.m_DirLeft = Character.m_Cur.m_Direction == -1;
 			Data.m_DirJump = Character.m_Cur.m_Jumped & 1;
 			Data.m_DirRight = Character.m_Cur.m_Direction == 1;
@@ -1451,12 +1453,12 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_FontSizeTeeCoords = Data.m_FontSize;
 	// bestclient
 
-	const bool Following = (GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_MultiViewActivated && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW);
+	const bool Following = (GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_MultiViewActivated && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW); // bestclient
 	if(GameClient()->m_Snap.m_LocalClientId != -1 || Following)
 	{
-		const int SelectedId = Following ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
-		const CGameClient::CSnapState::CCharacterInfo &Selected = GameClient()->m_Snap.m_aCharacters[SelectedId];
-		const CGameClient::CSnapState::CCharacterInfo &Other = GameClient()->m_Snap.m_aCharacters[pPlayerInfo->m_ClientId];
+		const int SelectedId = Following ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient
+		const CGameClient::CSnapState::CCharacterInfo &Selected = GameClient()->ViewCharacter(SelectedId); // bestclient
+		const CGameClient::CSnapState::CCharacterInfo &Other = GameClient()->ViewCharacter(pPlayerInfo->m_ClientId); // bestclient
 
 		if((Selected.m_HasExtendedData || GameClient()->m_aClients[SelectedId].m_SpecCharPresent) && Other.m_HasExtendedData)
 		{
@@ -1679,13 +1681,14 @@ void CNamePlates::OnRender()
 			continue;
 
 		// Each player can also have a spectator char whose name plate is displayed independently
-		if(GameClient()->m_aClients[i].m_SpecCharPresent)
+		const bool Practice = GameClient()->m_FastPractice.IsPracticeParticipant(i); // bestclient
+		if(Practice ? GameClient()->m_FastPractice.IsSpecCharacter(i) : GameClient()->m_aClients[i].m_SpecCharPresent) // bestclient
 		{
-			const vec2 RenderPos = GameClient()->m_aClients[i].m_SpecChar;
+			const vec2 RenderPos = Practice ? GameClient()->m_aClients[i].m_RenderPos : GameClient()->m_aClients[i].m_SpecChar; // bestclient
 			RenderNamePlateGame(RenderPos, pInfo, 0.4f);
 		}
 		// Only render name plates for active characters
-		if(GameClient()->m_Snap.m_aCharacters[i].m_Active)
+		if(GameClient()->ViewCharacter(i).m_Active) // bestclient
 		{
 			// TClient
 			if(GameClient()->m_aClients[i].m_IsVolleyBall)

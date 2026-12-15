@@ -13,6 +13,7 @@
 #include <game/client/gameclient.h>
 #include <game/client/laser_data.h>
 #include <game/client/pickup_data.h>
+#include <game/client/prediction/entities/character.h> // bestclient
 #include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/projectile.h>
@@ -57,7 +58,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	int PredictionTick = Client()->GetPredictionTick();
 
 	float Ct;
-	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
+	if(GameClient()->m_FastPractice.IsPracticeParticipant(pCurrent->m_Owner) || (GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)) // bestclient
 		Ct = ((float)(PredictionTick - 1 - pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	else
 		Ct = (Client()->PrevGameTick(g_Config.m_ClDummy) - pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
@@ -513,7 +514,20 @@ void CItems::OnRender()
 	int GunStartTick = (Client()->GameTick(g_Config.m_ClDummy) / 7) * 7;
 
 	bool UsePredicted = GameClient()->Predict() && GameClient()->AntiPingGunfire();
-	auto &aSwitchers = GameClient()->Switchers();
+	// bestclient
+	auto &Practice = GameClient()->m_FastPractice;
+	auto &aSwitchers = Practice.Active() ? Practice.PracticeWorld().Switchers() : GameClient()->Switchers();
+	if(Practice.Active())
+	{
+		if(auto *pChar = Practice.PracticeWorld().GetCharacterById(Practice.ControlledPracticeId()))
+		{
+			IsSuper = pChar->IsSuper();
+			const int Target = GameClient()->ViewSpecInfo().m_SpectatorId;
+			const int Team = Practice.Spectating() && Target >= 0 ? Practice.PracticeWorld().m_Teams.Team(Target) : pChar->Team();
+			SwitcherTeam = std::clamp(Team, 0, NUM_DDRACE_TEAMS - 1);
+		}
+	}
+	// bestclient
 
 	CScreenRect ScreenRectLaser = Graphics()->GetScreenBounds(); // bestclient
 	CScreenRect ScreenRectProjectile = ScreenRectLaser;
@@ -531,7 +545,7 @@ void CItems::OnRender()
 			 (From.y < ScreenRectLaser.m_TopLeft.y && To.y < ScreenRectLaser.m_TopLeft.y) || (From.y > ScreenRectLaser.m_BottomRight.y && To.y > ScreenRectLaser.m_BottomRight.y));
 	};
 
-	if(UsePredicted)
+	if(UsePredicted || Practice.Active()) // bestclient
 	{
 		// bestclient
 		CGameWorld &PrevWorld = GameClient()->m_FastPractice.Active() ? GameClient()->m_FastPractice.PracticePrevWorld() : GameClient()->m_PrevPredictedWorld;
@@ -557,27 +571,26 @@ void CItems::OnRender()
 	}
 
 	// bestclient
-	if(UsePredicted || GameClient()->m_FastPractice.Active())
+	if(UsePredicted || Practice.Active())
 	{
-		CGameWorld &PickupWorld = GameClient()->m_FastPractice.Active() ? GameClient()->m_FastPractice.PracticePrevWorld() : GameClient()->m_PrevPredictedWorld;
-		const auto &vSwitchers = GameClient()->m_FastPractice.Active() ? GameClient()->m_FastPractice.PracticeWorld().Switchers() : aSwitchers;
+		CGameWorld &PickupWorld = Practice.Active() ? Practice.PracticeWorld() : GameClient()->m_PrevPredictedWorld;
 		for(auto *pPickup = (CPickup *)PickupWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
 		{
-			if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)vSwitchers.size() && !vSwitchers[pPickup->m_Number].m_aStatus[SwitcherTeam] && BlinkingPickup)
+			if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aSwitchers.size() && !aSwitchers[pPickup->m_Number].m_aStatus[SwitcherTeam] && BlinkingPickup)
 				continue;
-			if(!pPickup->InDDNetTile() && !GameClient()->m_FastPractice.Active())
+			if(!pPickup->InDDNetTile() && !Practice.Active())
 				continue;
-			if(auto *pPrev = (CPickup *)PickupWorld.GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP))
-			{
-				CNetObj_Pickup Data, Prev;
-				pPickup->FillInfo(&Data);
-				pPrev->FillInfo(&Prev);
-				RenderPickup(&Prev, &Data, true, pPickup->Flags());
-			}
+			if(Practice.Active() && !ScreenRectPickup.Inside(pPickup->GetPos()))
+				continue;
+			auto *pPrev = Practice.Active() && pPickup->InDDNetTile() ? static_cast<CPickup *>(Practice.PracticePrevWorld().GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP)) : pPickup;
+			CNetObj_Pickup Data, Prev;
+			pPickup->FillInfo(&Data);
+			(pPrev ? pPrev : pPickup)->FillInfo(&Prev);
+			RenderPickup(&Prev, &Data, true, pPickup->Flags());
 		}
 	}
-	if(GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.UsingMapDoors())
-		GameClient()->m_FastPractice.RenderMapDoors();
+	if(Practice.Active())
+		Practice.RenderMapDoors();
 	// bestclient
 
 	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
@@ -622,7 +635,7 @@ void CItems::OnRender()
 			if(Inactive && BlinkingPickup)
 				continue;
 			// bestclient
-			if(GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.HasPracticePickup(Data.m_Pos, Data.m_Type, Data.m_Subtype))
+			if(GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.HasPracticePickup(Item.m_Id, Data))
 				continue;
 			// bestclient
 			if(UsePredicted)
@@ -646,7 +659,7 @@ void CItems::OnRender()
 
 			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
 			// bestclient
-			if(Data.m_Type == LASERTYPE_DOOR && GameClient()->m_FastPractice.Active() && GameClient()->m_FastPractice.UsingMapDoors())
+			if(Practice.Active() && ((Data.m_Type == LASERTYPE_DOOR && Practice.HasMapDoor(Data)) || (Data.m_Type == LASERTYPE_DRAGGER && Practice.HasDragger(Item.m_Id, Data))))
 				continue;
 			// bestclient
 			if(!IsLaserInside(Data))

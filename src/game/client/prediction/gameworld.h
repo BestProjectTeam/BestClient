@@ -89,7 +89,6 @@ public:
 		bool m_NoWeakHookAndBounce;
 		bool m_PredictEvents;
 		bool m_OldLaser;
-		bool m_PredictTeleports; // bestclient
 	} m_WorldConfig;
 
 	bool m_IsValidCopy;
@@ -100,6 +99,7 @@ public:
 
 	// bestclient
 	CEgoTilesPrediction *m_pEgoTilesPrediction = nullptr;
+	class CFastPractice *m_pFastPractice = nullptr;
 	// bestclient
 
 	bool IsLocalTeam(int OwnerId) const;

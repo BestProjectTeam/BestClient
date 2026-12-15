@@ -18,6 +18,7 @@ public:
 	void OnNewSnapshot() override;
 	void OnRender() override;
 
+	void OnFreeze(int Id, vec2 Pos);
 	void Strike(vec2 Target, float Alpha, bool Local);
 	void AddShake(float Strength);
 	void ApplyCameraShake(vec2 &Center);

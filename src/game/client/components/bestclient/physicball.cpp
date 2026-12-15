@@ -136,7 +136,7 @@ void CPhysicBalls::ConResetPhysicBalls(IConsole::IResult *pResult, void *pUserDa
 
 vec2 CPhysicBalls::GetCursorWorldPos() const
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_Active)
 		return GameClient()->m_Camera.m_Center;
 
 	vec2 Target = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
@@ -146,7 +146,7 @@ vec2 CPhysicBalls::GetCursorWorldPos() const
 
 	if(l > 0.0001f)
 	{
-		float OffsetAmount = std::max(l - GameClient()->m_Snap.m_SpecInfo.m_Deadzone, 0.0f) * (GameClient()->m_Snap.m_SpecInfo.m_FollowFactor / 100.0f);
+		float OffsetAmount = std::max(l - GameClient()->ViewSpecInfo().m_Deadzone, 0.0f) * (GameClient()->ViewSpecInfo().m_FollowFactor / 100.0f);
 		TargetCameraOffset = normalize(Target) * OffsetAmount;
 	}
 
@@ -162,7 +162,7 @@ vec2 CPhysicBalls::PlayerPos(float BallSize) const
 		return GameClient()->m_Camera.m_Center;
 
 	auto GetPos = [&]() -> vec2 {
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(GameClient()->ViewSpecInfo().m_Active)
 			return GameClient()->m_Camera.m_Center;
 
 		int ClientId = GameClient()->m_Snap.m_LocalClientId;
@@ -231,7 +231,7 @@ void CPhysicBalls::UpdateStepState()
 	m_CursorWorldPos = GetCursorWorldPos();
 	m_FireHeld = HoldingFire();
 	m_FirePressed = PressedFire();
-	m_Weapon = GameClient()->m_Snap.m_SpecInfo.m_Active ? WEAPON_GUN : CurrentWeapon();
+	m_Weapon = GameClient()->ViewSpecInfo().m_Active ? WEAPON_GUN : CurrentWeapon();
 
 	m_vPlayerColliders.clear();
 	if(LocalId < 0 || !GameClient()->m_Snap.m_apPlayerInfos[LocalId])
@@ -245,7 +245,7 @@ void CPhysicBalls::UpdateStepState()
 			continue;
 
 		const CGameClient::CClientData &Client = GameClient()->m_aClients[ClientId];
-		if(!Client.m_Active || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
+		if(!Client.m_Active || !GameClient()->ViewCharacter(ClientId).m_Active)
 			continue;
 		if(ClientId != LocalId)
 		{
@@ -847,7 +847,7 @@ void CPhysicBalls::OnExplosion(vec2 Pos, bool SameTeam)
 {
 	if(!SameTeam)
 		return;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_Active)
 		return;
 
 	constexpr float Radius = 200.0f;

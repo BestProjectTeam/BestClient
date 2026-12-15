@@ -123,7 +123,7 @@ void CFinishPrediction::OnMessage(int MsgType, void *pRawMsg)
 
 	if(m_RaceStartTick >= 0)
 		m_FinishedRaceTick = m_RaceStartTick;
-	else if(!GameClient()->m_Snap.m_SpecInfo.m_Active)
+	else if(!GameClient()->ViewSpecInfo().m_Active)
 		m_FinishedRaceTick = GameClient()->LastRaceTick();
 	else
 		m_FinishedRaceTick = GetGameInfoRaceStartTick();
@@ -528,9 +528,9 @@ float CFinishPrediction::GetStartDistance() const
 
 int CFinishPrediction::GetTrackedClientId() const
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_Active)
 	{
-		const int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+		const int SpectatorId = GameClient()->ViewSpecInfo().m_SpectatorId;
 		if(SpectatorId <= SPEC_FREEVIEW || SpectatorId >= MAX_CLIENTS)
 			return -1;
 		return SpectatorId;
@@ -701,7 +701,7 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		m_TrackedClientId = TrackedClientId;
 	}
 
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active;
+	const bool Spectating = GameClient()->ViewSpecInfo().m_Active;
 	if(Spectating)
 	{
 		str_copy(State.m_aPlayerName, GameClient()->m_aClients[TrackedClientId].m_aName, sizeof(State.m_aPlayerName));
@@ -709,7 +709,7 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 	}
 
 	CFastPractice &FastPractice = FinishPredictionFastPractice(GameClient());
-	const bool UsingFastPractice = !Spectating && FastPractice.Active();
+	const bool UsingFastPractice = FastPractice.IsPracticeParticipant(TrackedClientId);
 	if(m_UsingFastPractice != UsingFastPractice)
 	{
 		ResetState();
@@ -721,9 +721,9 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 	vec2 LocalPos(0.0f, 0.0f);
 	bool RaceFinished = m_FinishedRaceTick == RaceStartTick && RaceStartTick >= 0;
 
-	if(Spectating)
+	if(Spectating && !UsingFastPractice)
 	{
-		if(!GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Active)
+		if(!GameClient()->ViewCharacter(TrackedClientId).m_Active)
 		{
 			m_CachedState = State;
 			m_CachedStateValid = true;
@@ -731,13 +731,13 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 			m_CachedStateTick = CurrentGameTick;
 			return false;
 		}
-		LocalPos = vec2(GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Cur.m_X,
-			GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Cur.m_Y);
+		LocalPos = vec2(GameClient()->ViewCharacter(TrackedClientId).m_Cur.m_X,
+			GameClient()->ViewCharacter(TrackedClientId).m_Cur.m_Y);
 	}
 	else if(UsingFastPractice)
 	{
 		CFastPractice::SLocalRaceState PracticeRaceState;
-		if(!FastPractice.GetLocalRaceState(PracticeRaceState))
+		if(!FastPractice.GetRaceState(TrackedClientId, PracticeRaceState))
 		{
 			ResetState();
 			m_CachedState = State;

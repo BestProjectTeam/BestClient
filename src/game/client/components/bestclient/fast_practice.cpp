@@ -4,6 +4,7 @@
 #include <base/math.h>
 #include <base/mem.h>
 #include <base/str.h>
+#include <base/time.h>
 #include <base/vmath.h>
 
 #include <engine/shared/config.h>
@@ -16,10 +17,11 @@
 #include <game/client/laser_data.h>
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
+#include <game/client/prediction/entities/door.h>
+#include <game/client/prediction/entities/dragger.h>
 #include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/projectile.h>
-#include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 #include <game/localization.h>
 #include <game/mapitems.h>
@@ -29,27 +31,11 @@
 #include <cmath>
 #include <cstdarg>
 #include <limits>
+#include <tuple>
 
 namespace
 {
-	void NeutralizeInput(CNetObj_PlayerInput &Input)
-	{
-		if((Input.m_Fire & 1) != 0)
-			Input.m_Fire++;
-		Input.m_Fire &= INPUT_STATE_MASK;
-
-		Input.m_NextWeapon = 0;
-		Input.m_PrevWeapon = 0;
-		Input.m_WantedWeapon = 0;
-
-		if(Input.m_TargetX == 0 && Input.m_TargetY == 0)
-		{
-			Input.m_TargetX = 1;
-			Input.m_TargetY = 0;
-		}
-	}
-
-	int ReleasedFireState(int FireState)
+	int ReleasedCounter(int FireState)
 	{
 		FireState &= INPUT_STATE_MASK;
 		if((FireState & 1) != 0)
@@ -76,75 +62,6 @@ namespace
 		return Text;
 	}
 
-	struct STrackedProjectile
-	{
-		int m_Owner = -1;
-		int m_StartTick = 0;
-		int m_Type = WEAPON_GUN;
-		int m_TuneZone = 0;
-		vec2 m_StartPos = vec2(0.0f, 0.0f);
-		vec2 m_StartVel = vec2(0.0f, 0.0f);
-	};
-
-	bool SameProjectile(const STrackedProjectile &A, const STrackedProjectile &B)
-	{
-		return A.m_Owner == B.m_Owner &&
-		       A.m_StartTick == B.m_StartTick &&
-		       A.m_Type == B.m_Type &&
-		       A.m_TuneZone == B.m_TuneZone &&
-		       distance(A.m_StartPos, B.m_StartPos) < 0.01f &&
-		       distance(A.m_StartVel, B.m_StartVel) < 0.01f;
-	}
-
-	bool IsTrackedExplosive(const CProjectileData &Data, int LocalClientId, int DummyClientId)
-	{
-		const bool PracticeOwned = Data.m_Owner == LocalClientId || (DummyClientId >= 0 && Data.m_Owner == DummyClientId);
-		return PracticeOwned && (Data.m_Explosive || Data.m_Type == WEAPON_GRENADE);
-	}
-
-	void CollectTrackedProjectiles(CGameWorld &World, int LocalClientId, int DummyClientId, std::vector<STrackedProjectile> &vOut)
-	{
-		vOut.clear();
-		for(auto *pProj = (CProjectile *)World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->TypeNext())
-		{
-			const CProjectileData Data = pProj->GetData();
-			if(!IsTrackedExplosive(Data, LocalClientId, DummyClientId))
-				continue;
-
-			STrackedProjectile Proj;
-			Proj.m_Owner = Data.m_Owner;
-			Proj.m_StartTick = Data.m_StartTick;
-			Proj.m_Type = Data.m_Type;
-			Proj.m_TuneZone = Data.m_TuneZone;
-			Proj.m_StartPos = Data.m_StartPos;
-			Proj.m_StartVel = Data.m_StartVel;
-			vOut.push_back(Proj);
-		}
-	}
-
-	vec2 CalcTrackedProjectilePos(const STrackedProjectile &Proj, int Tick, int TickSpeed, const CTuningParams *pTuning)
-	{
-		float Curvature = 0.0f;
-		float Speed = 0.0f;
-		if(Proj.m_Type == WEAPON_GRENADE)
-		{
-			Curvature = pTuning->m_GrenadeCurvature;
-			Speed = pTuning->m_GrenadeSpeed;
-		}
-		else if(Proj.m_Type == WEAPON_SHOTGUN)
-		{
-			Curvature = pTuning->m_ShotgunCurvature;
-			Speed = pTuning->m_ShotgunSpeed;
-		}
-		else
-		{
-			Curvature = pTuning->m_GunCurvature;
-			Speed = pTuning->m_GunSpeed;
-		}
-
-		const float Ct = std::max(0.0f, (Tick - Proj.m_StartTick) / (float)TickSpeed);
-		return CalcPos(Proj.m_StartPos, Proj.m_StartVel, Curvature, Speed, Ct);
-	}
 } // namespace
 
 void CFastPractice::ConFastPracticeToggle(IConsole::IResult *pResult, void *pUserData)
@@ -156,38 +73,34 @@ void CFastPractice::ConFastPracticeToggle(IConsole::IResult *pResult, void *pUse
 
 void CFastPractice::ResetPracticeState()
 {
+	if(m_LocalSpectating)
+		GameClient()->m_Camera.RestorePracticeCursor(m_SpectatorConn);
+	if(m_Enabled)
+	{
+		g_Config.m_ClDummyCopyMoves &= m_DummyCopyMoves;
+		g_Config.m_ClDummyHammer &= m_DummyHammer;
+		g_Config.m_ClDummyControl &= m_DummyControl;
+		g_Config.m_ClDummyFire &= m_DummyFire;
+		g_Config.m_ClDummyHook &= m_DummyHook;
+		g_Config.m_ClDummyJump &= m_DummyJump;
+	}
 	m_Enabled = false;
-	m_Ready = false;
-	m_NeedsRebuild = false;
-	m_RequireDummy = false;
-	m_EnableLocalClientId = -1;
-	m_EnableDummyClientId = -1;
-	m_HasDummyAnchor = false;
-	m_SuppressFireOnNextPredictTick = false;
-	m_InputSuppressTicks = 0;
-	m_LastClDummy = g_Config.m_ClDummy;
-	m_LastResolvedLocalClientId = -1;
-	m_LastResolvedDummyClientId = -1;
-	m_aHasServerLockedTargets.fill(false);
-	m_aServerLockedTargets.fill(ivec2(1, 0));
-	m_aServerLockedFire.fill(0);
-	m_aServerLockedNextWeapon.fill(0);
-	m_aServerLockedPrevWeapon.fill(0);
-	m_aFrozenTargetValid.fill(false);
-	m_aSpawnPosValid.fill(false);
-	m_aSafePosValid.fill(false);
+	m_LocalSpectating = false;
+	m_WantSpec = m_SpecCharacter = false;
+	m_SpectatorId = SPEC_FREEVIEW;
+	m_aPracticeIds.fill(-1);
 	m_aFastRenderValid.fill(false);
 	m_aPublishedValid.fill(false);
 	m_aLastEventTick.fill(-1);
 	m_aFreezeSkinTicks.fill(0);
 	m_LastFreezeSkinDebounceTick = -1;
-	m_MainAnchor = {};
-	m_DummyAnchor = {};
+	m_MainGhost = {};
+	m_DummyGhost = {};
+	m_PreviewWorld.Clear();
 	m_PracticeWorld.Clear();
 	m_PracticePrevWorld.Clear();
 	ClearMapEntities();
 	ResetStoredInputs();
-	ResetAttackTickHistory();
 	ResetCommandState();
 	ResetPracticeRaceStates();
 }
@@ -256,79 +169,21 @@ bool CFastPractice::CanEnable() const
 	return true;
 }
 
-
-int CFastPractice::CurrentLocalPracticeId() const
-{
-	if(!m_Enabled)
-		return -1;
-
-	const int ActiveConn = g_Config.m_ClDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN;
-	const int ActiveClientId = GameClient()->m_aLocalIds[ActiveConn];
-	if(ActiveClientId >= 0 && ActiveClientId < MAX_CLIENTS &&
-		(ActiveClientId == m_EnableLocalClientId || ActiveClientId == m_EnableDummyClientId))
-	{
-		return ActiveClientId;
-	}
-
-	const int InactiveClientId = GameClient()->m_aLocalIds[ActiveConn ^ 1];
-	if(InactiveClientId >= 0 && InactiveClientId < MAX_CLIENTS &&
-		(InactiveClientId == m_EnableLocalClientId || InactiveClientId == m_EnableDummyClientId))
-	{
-		return InactiveClientId;
-	}
-
-	return -1;
-}
-
-bool CFastPractice::ResolvePracticeRoles(int &LocalClientId, int &DummyClientId) const
-{
-	LocalClientId = CurrentLocalPracticeId();
-	DummyClientId = -1;
-
-	if(LocalClientId < 0)
-	{
-		const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-					(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-		if(Spectating)
-			LocalClientId = m_EnableLocalClientId;
-	}
-	if(LocalClientId < 0)
-		return false;
-	if(LocalClientId != m_EnableLocalClientId && LocalClientId != m_EnableDummyClientId)
-		return false;
-
-	if(m_RequireDummy)
-		DummyClientId = LocalClientId == m_EnableLocalClientId ? m_EnableDummyClientId : m_EnableLocalClientId;
-
-	return true;
-}
-
-
 int CFastPractice::ControlledPracticeId() const
 {
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
-		return CurrentLocalPracticeId();
-	return LocalClientId;
+	return m_aPracticeIds[g_Config.m_ClDummy];
 }
 
 int CFastPractice::PartnerPracticeId() const
 {
-	if(!m_Enabled || !m_RequireDummy)
-		return -1;
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
-		return -1;
-	return DummyClientId;
+	return m_aPracticeIds[!g_Config.m_ClDummy];
 }
 
 bool CFastPractice::IsPracticeParticipant(int ClientId) const
 {
 	if(!m_Enabled || ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return false;
-	return ClientId == m_EnableLocalClientId || (m_EnableDummyClientId >= 0 && ClientId == m_EnableDummyClientId);
+	return ClientId == ControlledPracticeId() || ClientId == PartnerPracticeId();
 }
 
 bool CFastPractice::ShouldShowPracticeFrozenSkin(int ClientId) const
@@ -364,34 +219,26 @@ void CFastPractice::UpdateFreezeSkinDebounce()
 	}
 }
 
-int CFastPractice::CurrentPracticeDummyId() const
+bool CFastPractice::Spectating() const
 {
-	if(!Active() || !m_RequireDummy)
-		return -1;
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	if(Spectating)
-		return -1;
-
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
-		return -1;
-	return DummyClientId;
+	return LocalSpectating() || GameClient()->m_Snap.m_SpecInfo.m_Active ||
+	       (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
 }
 
-bool CFastPractice::GetLocalRaceState(SLocalRaceState &State) const
+bool CFastPractice::Playing() const
+{
+	return Active() && ControlledPracticeId() >= 0 && !Spectating();
+}
+
+int CFastPractice::CurrentPracticeDummyId() const
+{
+	return Playing() ? PartnerPracticeId() : -1;
+}
+
+bool CFastPractice::GetRaceState(int ClientId, SLocalRaceState &State) const
 {
 	State = {};
-	if(!Active() ||
-		GameClient()->m_Snap.m_SpecInfo.m_Active ||
-		(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
-	{
-		return false;
-	}
-
-	const int ClientId = CurrentLocalPracticeId();
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+	if(!IsPracticeParticipant(ClientId))
 		return false;
 
 	const CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId);
@@ -400,10 +247,20 @@ bool CFastPractice::GetLocalRaceState(SLocalRaceState &State) const
 
 	const SPracticeRaceState &RaceState = m_aPracticeRaceState[ClientId];
 	State.m_Position = pChar->Core()->m_Pos;
-	State.m_CurrentTick = m_PracticeWorld.GameTick();
-	State.m_StartTick = RaceState.m_StartTick >= 0 ? RaceState.m_StartTick : GameClient()->LastRaceTick();
-	State.m_Finished = RaceState.m_Finished;
+	State.m_CurrentTick = RaceState.m_FinishTick >= 0 ? RaceState.m_FinishTick : m_PracticeWorld.GameTick();
+	State.m_StartTick = RaceState.m_StartTick;
+	State.m_Finished = RaceState.m_FinishTick >= 0;
 	return true;
+}
+
+void CFastPractice::ApplyRaceTime(int &Seconds) const
+{
+	if(!Active())
+		return;
+	const int Target = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : SPEC_FREEVIEW;
+	SLocalRaceState State;
+	if(GetRaceState(Target >= 0 ? Target : ControlledPracticeId(), State))
+		Seconds = State.m_StartTick < 0 ? 0 : std::max(0, State.m_CurrentTick - State.m_StartTick) / Client()->GameTickSpeed();
 }
 
 void CFastPractice::UpdatePracticeRaceState(int ClientId, const CCharacter *pChar, int Tick)
@@ -412,12 +269,6 @@ void CFastPractice::UpdatePracticeRaceState(int ClientId, const CCharacter *pCha
 		return;
 
 	SPracticeRaceState &RaceState = m_aPracticeRaceState[ClientId];
-	if(RaceState.m_StartTick < 0 && !RaceState.m_Finished &&
-		ClientId == CurrentLocalPracticeId() && GameClient()->LastRaceTick() >= 0)
-	{
-		RaceState.m_StartTick = GameClient()->LastRaceTick();
-	}
-
 	const auto HasTile = [&](int Index, int WantedTile) {
 		return Index >= 0 && (Collision()->GetTileIndex(Index) == WantedTile || Collision()->GetFrontTileIndex(Index) == WantedTile);
 	};
@@ -440,14 +291,14 @@ void CFastPractice::UpdatePracticeRaceState(int ClientId, const CCharacter *pCha
 	}
 
 	const auto HandleMapIndex = [&](int Index) {
-		const bool WasStarted = RaceState.m_StartTick >= 0 && !RaceState.m_Finished;
+		const bool WasStarted = RaceState.m_StartTick >= 0 && RaceState.m_FinishTick < 0;
 		if(CornerOnStart || HasTile(Index, TILE_START))
 		{
 			RaceState.m_StartTick = Tick;
-			RaceState.m_Finished = false;
+			RaceState.m_FinishTick = -1;
 		}
 		if((CornerOnFinish || HasTile(Index, TILE_FINISH)) && WasStarted)
-			RaceState.m_Finished = true;
+			RaceState.m_FinishTick = Tick;
 	};
 
 	const std::vector<int> vIndices = Collision()->GetMapIndices(pChar->m_PrevPos, Pos);
@@ -460,69 +311,102 @@ void CFastPractice::UpdatePracticeRaceState(int ClientId, const CCharacter *pCha
 	}
 }
 
-bool CFastPractice::ForcePredictWeapons() const
+bool CFastPractice::HasMapDoor(const CLaserData &Data) const
 {
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	return Active() && !Spectating;
+	return std::any_of(m_vMapDoors.begin(), m_vMapDoors.end(), [&](const SMapDoor &Door) {
+		if(Door.m_Number != Data.m_SwitchNumber || distance(Data.m_To, Door.m_From) >= 1.0f)
+			return false;
+		return Data.m_From == Data.m_To || distance(Data.m_From, Door.m_To) < 2.0f ||
+		       dot(normalize(Data.m_From - Data.m_To), normalize(Door.m_To - Door.m_From)) > 0.999f;
+	});
 }
 
-bool CFastPractice::ForcePredictGrenade() const
-{
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	return Active() && !Spectating;
-}
-
-bool CFastPractice::ForcePredictGunfire() const
-{
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	return Active() && !Spectating;
-}
-
-bool CFastPractice::ForcePredictPlayers() const
-{
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	return Active() && !Spectating;
-}
-
-bool CFastPractice::HasPracticePickup(vec2 Pos, int Type, int Subtype)
+bool CFastPractice::HasPracticePickup(int Id, const CPickupData &Data)
 {
 	if(!Active())
 		return false;
 	for(auto *pPickup = (CPickup *)m_PracticePrevWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
 	{
-		if(pPickup->Type() == Type && pPickup->Subtype() == Subtype && distance(pPickup->GetPos(), Pos) < 17.0f)
+		if(pPickup->m_Number == Data.m_SwitchNumber && pPickup->Type() == Data.m_Type && pPickup->Subtype() == Data.m_Subtype && (pPickup->GetId() == Id || distance(pPickup->GetPos(), Data.m_Pos) < 17.0f))
 			return true;
 	}
-	return false;
+	return std::any_of(m_vMapPickups.begin(), m_vMapPickups.end(), [&](const CPickupData &Entry) {
+		return Entry.m_SwitchNumber == Data.m_SwitchNumber && Entry.m_Type == Data.m_Type && Entry.m_Subtype == Data.m_Subtype && MatchesOrigin(Entry.m_Pos, Data.m_Pos);
+	});
+}
+
+bool CFastPractice::HasDragger(int Id, const CLaserData &Data)
+{
+	for(auto *pEnt = m_PracticeWorld.FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+		if(pEnt->m_Number == Data.m_SwitchNumber && static_cast<CDragger *>(pEnt)->Subtype() == Data.m_Subtype && (pEnt->GetId() == Id || distance(pEnt->GetPos(), Data.m_From) < 17.0f))
+			return true;
+	return std::any_of(m_vDraggers.begin(), m_vDraggers.end(), [&](const CLaserData &Entry) {
+		return Entry.m_SwitchNumber == Data.m_SwitchNumber && Entry.m_Subtype == Data.m_Subtype && MatchesOrigin(Entry.m_From, Data.m_From);
+	});
+}
+
+void CFastPractice::IndexMover(vec2 Origin)
+{
+	vec2 Speed;
+	if(!m_Collision.MoverSpeed(Origin.x, Origin.y, &Speed))
+		return;
+
+	auto &Path = m_MoverPaths[{(int)Origin.x, (int)Origin.y}];
+	for(vec2 Pos = Origin; Pos.x >= 0 && Pos.y >= 0 && Pos.x < m_Collision.GetWidth() * 32 && Pos.y < m_Collision.GetHeight() * 32; Pos += Speed)
+	{
+		const bool Mover = m_Collision.MoverSpeed(Pos.x, Pos.y, &Speed) != 0;
+		if(!Path.emplace((int)Pos.x, (int)Pos.y).second && Mover)
+			break;
+	}
+}
+
+bool CFastPractice::MatchesOrigin(vec2 Origin, vec2 Pos) const
+{
+	if(Origin == Pos)
+		return true;
+	const auto It = m_MoverPaths.find({(int)Origin.x, (int)Origin.y});
+	return It != m_MoverPaths.end() && It->second.contains({(int)Pos.x, (int)Pos.y});
 }
 
 void CFastPractice::ClearMapEntities()
 {
-	if(Collision())
-		Collision()->SetExtraDoorTiles(nullptr);
+	m_MoverPaths.clear();
+	m_Collision.Unload();
 	m_MapEntitiesReady = false;
 	m_vMapPickups.clear();
 	m_vMapDoors.clear();
-	m_vExtraDoorTiles.clear();
+	m_vSpawns.clear();
+	m_vDraggers.clear();
 }
 
 void CFastPractice::BuildMapEntities()
 {
-	if(m_MapEntitiesReady || !Collision() || Collision()->GetWidth() <= 0 || Collision()->GetHeight() <= 0)
+	if(m_MapEntitiesReady)
 		return;
-
-	m_vMapPickups.clear();
-	m_vMapDoors.clear();
-	m_vExtraDoorTiles.assign((size_t)Collision()->GetWidth() * Collision()->GetHeight(), CDoorTile{});
+	m_Collision.Init(Layers());
 
 	static const int s_aSideX[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 	static const int s_aSideY[8] = {1, 1, 0, -1, -1, -1, 0, 1};
 
-	auto AddPickup = [&](int Index, int x, int y, int Number, int TileFlags) {
+	auto AddEntity = [&](int Index, int x, int y, int Number, int TileFlags) {
+		const vec2 Pos(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
+		if(Index == ENTITY_SPAWN)
+		{
+			m_vSpawns.push_back(Pos);
+			return;
+		}
+		if(Index >= ENTITY_DRAGGER_WEAK && Index <= ENTITY_DRAGGER_STRONG_NW)
+		{
+			CLaserData Data{};
+			Data.m_From = Pos;
+			Data.m_To = Pos;
+			Data.m_Owner = -1;
+			Data.m_Type = LASERTYPE_DRAGGER;
+			Data.m_Subtype = (Index - ENTITY_DRAGGER_WEAK) % 3 * 2 + (Index >= ENTITY_DRAGGER_WEAK_NW);
+			Data.m_SwitchNumber = Number;
+			m_vDraggers.push_back(Data);
+			return;
+		}
 		int Type = -1;
 		int Subtype = 0;
 		if(Index == ENTITY_ARMOR_1)
@@ -568,18 +452,17 @@ void CFastPractice::BuildMapEntities()
 		if(TileFlags & TILEFLAG_ROTATE)
 			Flags |= PICKUPFLAG_ROTATE;
 
-		SMapPickup Pickup;
-		Pickup.m_Pos = vec2(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
+		CPickupData Pickup{};
+		Pickup.m_Pos = Pos;
 		Pickup.m_Type = Type;
 		Pickup.m_Subtype = Subtype;
-		Pickup.m_Number = Number;
+		Pickup.m_SwitchNumber = Number;
 		Pickup.m_Flags = Flags;
 		m_vMapPickups.push_back(Pickup);
 	};
 
 	auto AddDoor = [&](int x, int y, int Layer, int Number) {
 		const vec2 Pos(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
-		const bool SolidOrigin = Collision()->GetTile(Pos.x, Pos.y) || Collision()->GetFrontTile(Pos.x, Pos.y);
 		for(int Side = 0; Side < 8; Side++)
 		{
 			const int Neighbor = Collision()->Entity(x + s_aSideX[Side], y + s_aSideY[Side], Layer);
@@ -595,21 +478,12 @@ void CFastPractice::BuildMapEntities()
 			Door.m_To = To;
 			Door.m_Number = Number;
 			m_vMapDoors.push_back(Door);
-			if(SolidOrigin)
-				continue;
-
-			for(int i = 0; i < Length - 1; i++)
-			{
-				const vec2 CurrentPos = Pos + Dir * i;
-				if(Collision()->CheckPoint(CurrentPos))
-					break;
-				const int Nx = std::clamp(round_to_int(CurrentPos.x) / 32, 0, Collision()->GetWidth() - 1);
-				const int Ny = std::clamp(round_to_int(CurrentPos.y) / 32, 0, Collision()->GetHeight() - 1);
-				CDoorTile &Tile = m_vExtraDoorTiles[(size_t)Ny * Collision()->GetWidth() + Nx];
-				Tile.m_Index = TILE_STOPA;
-				Tile.m_Flags = 0;
-				Tile.m_Number = (unsigned char)Number;
-			}
+			CLaserData Data{};
+			Data.m_To = Pos;
+			Data.m_From = Pos + Dir * Length;
+			Data.m_SwitchNumber = Number;
+			CDoor PracticeDoor(&m_PracticeWorld, -1, &Data);
+			PracticeDoor.ResetCollision();
 		}
 	};
 
@@ -622,7 +496,7 @@ void CFastPractice::BuildMapEntities()
 			const int GameIndex = Collision()->Entity(x, y, LAYER_GAME);
 			if(GameIndex > 0)
 			{
-				AddPickup(GameIndex, x, y, 0, Collision()->GetTileFlags(y * Width + x));
+				AddEntity(GameIndex, x, y, 0, Collision()->GetTileFlags(y * Width + x));
 				if(GameIndex == ENTITY_DOOR)
 					AddDoor(x, y, LAYER_GAME, 0);
 			}
@@ -631,7 +505,7 @@ void CFastPractice::BuildMapEntities()
 				const int FrontIndex = Collision()->Entity(x, y, LAYER_FRONT);
 				if(FrontIndex > 0)
 				{
-					AddPickup(FrontIndex, x, y, 0, Collision()->GetFrontTileFlags(y * Width + x));
+					AddEntity(FrontIndex, x, y, 0, Collision()->GetFrontTileFlags(y * Width + x));
 					if(FrontIndex == ENTITY_DOOR)
 						AddDoor(x, y, LAYER_FRONT, 0);
 				}
@@ -642,7 +516,7 @@ void CFastPractice::BuildMapEntities()
 				if(SwitchIndex > 0)
 				{
 					const CSwitchTile &Switch = Collision()->SwitchLayer()[y * Width + x];
-					AddPickup(SwitchIndex, x, y, Switch.m_Number, Switch.m_Flags);
+					AddEntity(SwitchIndex, x, y, Switch.m_Number, Switch.m_Flags);
 					if(SwitchIndex == ENTITY_DOOR)
 						AddDoor(x, y, LAYER_SWITCH, Switch.m_Number);
 				}
@@ -650,53 +524,107 @@ void CFastPractice::BuildMapEntities()
 		}
 	}
 
-	Collision()->SetExtraDoorTiles(m_vExtraDoorTiles.data());
+	for(const auto &Ent : GameClient()->SnapEntities())
+	{
+		const auto &Item = Ent.m_Item;
+		if(Item.m_Type != NETOBJTYPE_DDNETLASER && Item.m_Type != NETOBJTYPE_LASER)
+			continue;
+		const auto Data = ExtractLaserInfo(Item.m_Type, Item.m_pData, &m_PracticeWorld, Ent.m_pDataEx);
+		if(Data.m_Type != LASERTYPE_DOOR || HasMapDoor(Data))
+			continue;
+		m_vMapDoors.push_back({Data.m_To, Data.m_From, Data.m_SwitchNumber});
+		CDoor Door(&m_PracticeWorld, Item.m_Id, &Data);
+		Door.ResetCollision();
+	}
+	for(const auto &Entry : m_vDraggers)
+		IndexMover(Entry.m_From);
+	for(const auto &Entry : m_vMapPickups)
+		IndexMover(Entry.m_Pos);
 	m_MapEntitiesReady = true;
 }
 
-void CFastPractice::SpawnMapPickups(CGameWorld &World) const
+void CFastPractice::SpawnMapEntities(CGameWorld &World) const
 {
-	int NextId = -2;
-	for(const SMapPickup &Pickup : m_vMapPickups)
+	std::map<std::tuple<int, int, float, float>, CDragger *> Draggers;
+	for(CEntity *pEnt = World.FindFirst(CGameWorld::ENTTYPE_DRAGGER), *pNext = nullptr; pEnt; pEnt = pNext)
 	{
-		bool Exists = false;
-		for(auto *pPickup = (CPickup *)World.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
+		pNext = pEnt->TypeNext();
+		auto *pDragger = static_cast<CDragger *>(pEnt);
+		auto &pSource = Draggers[{pDragger->m_Number, pDragger->Subtype(), pEnt->GetPos().x, pEnt->GetPos().y}];
+		if(!pSource)
+			pSource = pDragger;
+		else
 		{
-			if(pPickup->Type() == Pickup.m_Type && pPickup->Subtype() == Pickup.m_Subtype && distance(pPickup->GetPos(), Pickup.m_Pos) < 17.0f)
-			{
-				Exists = true;
-				break;
-			}
+			if(!IsPracticeParticipant(pSource->TargetId()) && IsPracticeParticipant(pDragger->TargetId()))
+				std::swap(pSource, pDragger);
+			pDragger->Destroy();
 		}
-		if(Exists)
-			continue;
-
-		CPickupData Data;
-		Data.m_Pos = Pickup.m_Pos;
-		Data.m_Type = Pickup.m_Type;
-		Data.m_Subtype = Pickup.m_Subtype;
-		Data.m_SwitchNumber = Pickup.m_Number;
-		Data.m_Flags = Pickup.m_Flags;
-		World.InsertEntity(new CPickup(&World, NextId, &Data));
-		NextId--;
 	}
+	int NextId = -2;
+	auto AddMissing = [&](int Type, const auto &vEntries, auto Position, auto Matches, auto Spawn) {
+		std::vector<bool> vMatched(vEntries.size());
+		for(auto *pEnt = World.FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+		{
+			size_t Best = vEntries.size();
+			float BestDistance = std::numeric_limits<float>::max();
+			for(size_t i = 0; i < vEntries.size(); ++i)
+			{
+				if(vMatched[i] || !Matches(pEnt, vEntries[i]))
+					continue;
+				const float Dist = distance(pEnt->GetPos(), Position(vEntries[i]));
+				if(Dist < 1.0f)
+				{
+					Best = i;
+					break;
+				}
+				if(Dist < BestDistance && MatchesOrigin(Position(vEntries[i]), pEnt->GetPos()))
+				{
+					Best = i;
+					BestDistance = Dist;
+				}
+			}
+			if(Best < vEntries.size())
+				vMatched[Best] = true;
+		}
+		for(size_t i = 0; i < vEntries.size(); ++i)
+			if(!vMatched[i])
+				World.InsertEntity(Spawn(NextId--, vEntries[i]));
+	};
+	AddMissing(CGameWorld::ENTTYPE_DRAGGER, m_vDraggers, [](const CLaserData &Data) { return Data.m_From; }, [](CEntity *pEnt, const CLaserData &Data) { return pEnt->m_Number == Data.m_SwitchNumber && static_cast<CDragger *>(pEnt)->Subtype() == Data.m_Subtype; }, [&](int Id, const CLaserData &Data) { return new CDragger(&World, Id, &Data); });
+	AddMissing(CGameWorld::ENTTYPE_PICKUP, m_vMapPickups, [](const CPickupData &Data) { return Data.m_Pos; }, [](CEntity *pEnt, const CPickupData &Data) {
+			auto *pPickup = static_cast<CPickup *>(pEnt);
+			return pPickup->m_Number == Data.m_SwitchNumber && pPickup->Type() == Data.m_Type && pPickup->Subtype() == Data.m_Subtype; }, [&](int Id, const CPickupData &Data) { return new CPickup(&World, Id, &Data); });
 }
 
 void CFastPractice::RenderMapDoors()
 {
 	if(!Active())
 		return;
-	const int ClientId = CurrentLocalPracticeId();
+	const int ClientId = LocalSpectating() && IsPracticeParticipant(m_SpectatorId) ? m_SpectatorId : ControlledPracticeId();
 	CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId);
 	if(!pChar)
 		return;
 
 	const bool Super = pChar->IsSuper();
-	const int Team = pChar->Team();
+	const int Team = LocalSpectating() && m_SpectatorId >= 0 ? m_PracticeWorld.m_Teams.Team(m_SpectatorId) : pChar->Team();
 	if(!Super && (Team < 0 || Team >= NUM_DDRACE_TEAMS))
 		return;
 
 	const std::vector<SSwitchers> &vSwitchers = m_PracticeWorld.Switchers();
+	for(auto *pEnt = m_PracticeWorld.FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+	{
+		const auto *pDragger = static_cast<CDragger *>(pEnt);
+		CLaserData Data{};
+		Data.m_From = pEnt->GetPos();
+		Data.m_To = Data.m_From;
+		Data.m_Owner = pDragger->TargetId();
+		if(IsPracticeParticipant(Data.m_Owner))
+			Data.m_To = GameClient()->m_aClients[Data.m_Owner].m_RenderPos;
+		Data.m_StartTick = Client()->GameTick(g_Config.m_ClDummy);
+		Data.m_Type = LASERTYPE_DRAGGER;
+		Data.m_Subtype = pDragger->Subtype();
+		GameClient()->m_Items.RenderLaserData(&Data);
+	}
 	for(const SMapDoor &Door : m_vMapDoors)
 	{
 		const bool Inactive = !Super && Door.m_Number > 0 && Door.m_Number < (int)vSwitchers.size() && !vSwitchers[Door.m_Number].m_aStatus[Team];
@@ -720,15 +648,24 @@ void CFastPractice::PrunePracticeWorld(CGameWorld &World) const
 	{
 		pCharNext = (CCharacter *)pChar->TypeNext();
 		const int ClientId = pChar->GetCid();
-		if(ClientId != m_EnableLocalClientId && ClientId != m_EnableDummyClientId)
+		if(!IsPracticeParticipant(ClientId))
+		{
+			pChar->ResetHook();
 			pChar->Destroy();
+			continue;
+		}
+		if(pChar->Core()->HookedPlayer() >= 0 && !IsPracticeParticipant(pChar->Core()->HookedPlayer()))
+			pChar->ResetHook();
+		auto Core = pChar->GetCore();
+		std::erase_if(Core.m_AttachedPlayers, [this](int Other) { return !IsPracticeParticipant(Other); });
+		pChar->SetCore(Core);
 	}
 
 	for(CProjectile *pProj = (CProjectile *)World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), *pProjNext = nullptr; pProj; pProj = pProjNext)
 	{
 		pProjNext = (CProjectile *)pProj->TypeNext();
 		const int Owner = pProj->GetOwner();
-		if(Owner >= 0 && Owner != m_EnableLocalClientId && Owner != m_EnableDummyClientId)
+		if(Owner >= 0 && !IsPracticeParticipant(Owner))
 			pProj->Destroy();
 	}
 
@@ -736,190 +673,181 @@ void CFastPractice::PrunePracticeWorld(CGameWorld &World) const
 	{
 		pLaserNext = (CLaser *)pLaser->TypeNext();
 		const int Owner = pLaser->GetOwner();
-		if(Owner >= 0 && Owner != m_EnableLocalClientId && Owner != m_EnableDummyClientId)
+		if(Owner >= 0 && !IsPracticeParticipant(Owner))
 			pLaser->Destroy();
 	}
 }
 
 void CFastPractice::SyncPracticeWorldConfig(CGameWorld &World)
 {
-	World.m_WorldConfig = GameClient()->m_GameWorld.m_WorldConfig;
 	World.m_WorldConfig.m_PredictWeapons = true;
 	World.m_WorldConfig.m_PredictFreeze = true;
 	World.m_WorldConfig.m_PredictTiles = true;
-	World.m_WorldConfig.m_PredictTeleports = true;
 	World.m_WorldConfig.m_PredictDDRace = true;
-	World.m_WorldConfig.m_PredictEvents = false;
-
-	bool aPracticeSolo[MAX_CLIENTS];
-	for(int i = 0; i < MAX_CLIENTS; i++)
-		aPracticeSolo[i] = World.m_Teams.GetSolo(i);
-
-	World.m_Teams = GameClient()->m_Teams;
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		if(!IsPracticeParticipant(ClientId))
-			continue;
-		if(const CCharacter *pChar = World.GetCharacterById(ClientId))
-			World.m_Teams.SetSolo(ClientId, pChar->Core()->m_Solo);
-		else
-			World.m_Teams.SetSolo(ClientId, aPracticeSolo[ClientId]);
-	}
+	World.m_WorldConfig.m_PredictEvents = true;
+	World.m_PredictedEvents.clear();
+	World.m_Core.m_pPrng = &m_Random;
+	World.m_LocalClientId = ControlledPracticeId();
+	World.m_pFastPractice = this;
 }
 
-bool CFastPractice::Rebuild()
+void CFastPractice::Rebuild()
 {
-	if(m_EnableLocalClientId < 0 || m_EnableLocalClientId >= MAX_CLIENTS)
-		return false;
-
-	m_PracticeWorld.CopyWorldClean(&GameClient()->m_GameWorld);
-	PrunePracticeWorld(m_PracticeWorld);
+	auto &World = m_PracticeWorld;
+	World.CopyWorldClean(&GameClient()->m_GameWorld);
+	std::copy_n(GameClient()->TuningList(), m_aTuning.size(), m_aTuning.begin());
+	World.Init(&m_Collision, m_aTuning.data(), &GameClient()->m_MapBugs);
 	BuildMapEntities();
-	SpawnMapPickups(m_PracticeWorld);
-	SyncPracticeWorldConfig(m_PracticeWorld);
-	m_PracticeWorld.m_PredictedEvents.clear();
-	ResetPracticeRaceStates();
-
-	if(!m_PracticeWorld.GetCharacterById(m_EnableLocalClientId))
-	{
-		m_Ready = false;
-		return false;
-	}
-	if(m_RequireDummy && !m_PracticeWorld.GetCharacterById(m_EnableDummyClientId))
-	{
-		m_Ready = false;
-		return false;
-	}
-
-	m_aSpawnPosValid.fill(false);
-	m_aSafePosValid.fill(false);
-	m_aFastRenderValid.fill(false);
+	SpawnMapEntities(World);
+	SyncPracticeWorldConfig(World);
+	m_aPublishedValid.fill(false);
 	m_aLastEventTick.fill(-1);
-
-	CaptureAnchorsFromSnapshot();
-	CaptureFrozenTargets();
-	CaptureServerLockedTargets();
-	m_LastClDummy = g_Config.m_ClDummy;
-
-	const int aIds[] = {m_EnableLocalClientId, m_EnableDummyClientId};
-	for(int ClientId : aIds)
+	m_aFreezeSkinTicks.fill(0);
+	m_LastFreezeSkinDebounceTick = -1;
+	World.m_GameTick = Client()->PredGameTick(g_Config.m_ClDummy);
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			continue;
-		if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId))
-		{
-			const vec2 Pos = pChar->Core()->m_Pos;
-			m_aSpawnPos[ClientId] = Pos;
-			m_aSpawnPosValid[ClientId] = true;
-			if(IsSafeRescuePosition(Pos, pChar->GetProximityRadius()))
-			{
-				m_aSafePos[ClientId] = Pos;
-				m_aSafePosValid[ClientId] = true;
-			}
-			CNetObj_PlayerInput Neutral = {};
-			Neutral.m_TargetY = -1;
-			pChar->SetInput(&Neutral);
-			pChar->m_CanMoveInFreeze = false;
-		}
+		auto &Id = m_aPracticeIds[Conn];
+		if(Id >= 0 && !InitParticipant(Id, Conn))
+			Id = -1;
 	}
-
-	ResetStoredInputs();
-	const int PredTick = Client()->PredGameTick(g_Config.m_ClDummy);
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-		StoreNeutralInput(Dummy != 0, PredTick);
-
-	m_PracticeWorld.m_GameTick = PredTick;
-	m_PracticePrevWorld.CopyWorldClean(&m_PracticeWorld);
-	SyncPracticeWorldConfig(m_PracticePrevWorld);
-	m_PracticePrevWorld.m_PredictedEvents.clear();
-
-	m_Ready = true;
-	m_NeedsRebuild = false;
-	ResetAttackTickHistory();
-	SeedPredictionHistory();
-	PublishParticipantCores(m_EnableLocalClientId, m_EnableDummyClientId);
-	return true;
+	PrunePracticeWorld(World);
+	InvalidateBufferedInputState();
 }
 
-void CFastPractice::CaptureAnchorsFromSnapshot()
+bool CFastPractice::InitParticipant(int Id, int Conn)
 {
-	m_MainAnchor = {};
-	m_DummyAnchor = {};
-	m_HasDummyAnchor = false;
-
-	const auto &&Capture = [&](int ClientId, SAnchorData &Anchor) {
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-			return;
-
-		Anchor.m_Valid = true;
-		Anchor.m_ClientId = ClientId;
-		Anchor.m_Char = GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-		Anchor.m_HasDDNet = GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedData;
-		if(Anchor.m_HasDDNet)
-			Anchor.m_DDNet = GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData;
-	};
-
-	Capture(m_EnableLocalClientId, m_MainAnchor);
-	Capture(m_EnableDummyClientId, m_DummyAnchor);
-	m_HasDummyAnchor = m_DummyAnchor.m_Valid;
-}
-
-bool CFastPractice::ApplyAnchorToCharacter(CGameWorld &World, const SAnchorData &Anchor) const
-{
-	if(!Anchor.m_Valid)
-		return false;
-
-	CCharacter *pChar = World.GetCharacterById(Anchor.m_ClientId);
-	if(!pChar)
-		return false;
-
-	CNetObj_Character CharObj = Anchor.m_Char;
-	if(Anchor.m_HasDDNet)
+	const auto &Snap = GameClient()->m_Snap.m_aCharacters[Id];
+	CNetObj_Character Character{};
+	CNetObj_DDNetCharacter Extended{};
+	bool HasExtended = Snap.m_HasExtendedData;
+	if(Snap.m_Active)
 	{
-		CNetObj_DDNetCharacter DDNetObj = Anchor.m_DDNet;
-		pChar->Read(&CharObj, &DDNetObj, true);
+		Character = Snap.m_Cur;
+		if(HasExtended)
+			Extended = Snap.m_ExtendedData;
 	}
 	else
 	{
-		pChar->Read(&CharObj, nullptr, true);
+		const auto *pInfo = static_cast<const CNetObj_PlayerInfo *>(Client()->SnapFindCurrentItem(Conn, NETOBJTYPE_PLAYERINFO, Id));
+		const auto *pChar = static_cast<const CNetObj_Character *>(Client()->SnapFindCurrentItem(Conn, NETOBJTYPE_CHARACTER, Id));
+		if(!pInfo || !pInfo->m_Local || !pChar || pInfo->m_Team == TEAM_SPECTATORS)
+			return false;
+		Character = *pChar;
+		const int Tick = Client()->GameTick(Conn);
+		if(Character.m_Tick > 0 && Tick - Character.m_Tick <= 3 * Client()->GameTickSpeed())
+			GameClient()->EvolveCharacter(&Character, Tick);
+		const auto *pExtended = static_cast<const CNetObj_DDNetCharacter *>(Client()->SnapFindCurrentItem(Conn, NETOBJTYPE_DDNETCHARACTER, Id));
+		HasExtended = pExtended != nullptr;
+		if(HasExtended)
+			Extended = *pExtended;
 	}
 
-	CNetObj_PlayerInput NeutralInput = {};
-	NeutralInput.m_TargetY = -1;
-	pChar->SetInput(&NeutralInput);
+	auto &World = m_PracticeWorld;
+	auto *pChar = World.GetCharacterById(Id);
+	if(!pChar)
+	{
+		pChar = new CCharacter(&World, Id, &Character, HasExtended ? &Extended : nullptr);
+		World.InsertEntity(pChar);
+		pChar->m_GameTeam = GameClient()->IsTeamPlay() ? GameClient()->m_aClients[Id].m_Team : Id;
+	}
+	pChar->SetCoreWorld(&World);
+	pChar->Read(&Character, HasExtended ? &Extended : nullptr, true);
+	const auto &Core = *pChar->Core();
+	pChar->SetSolo(Core.m_Solo);
 	pChar->m_CanMoveInFreeze = false;
+	m_aHealth[Conn] = Character.m_Health;
+	m_aArmor[Conn] = Character.m_Armor;
+	m_aPracticeRaceState[Id] = {};
+	if(Conn == g_Config.m_ClDummy)
+		m_aPracticeRaceState[Id].m_StartTick = GameClient()->LastRaceTick();
+	m_aSpawnPos[Id] = Core.m_Pos;
+	TrackSafeRescuePosition(Id, pChar);
 	return true;
 }
 
-void CFastPractice::ResetAttackTickHistory()
+void CFastPractice::CaptureServerInputs()
 {
-	m_aLastAttackTick.fill(-1);
-
-	if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(m_EnableLocalClientId))
-		m_aLastAttackTick[m_EnableLocalClientId] = pChar->GetAttackTick();
-	if(m_EnableDummyClientId >= 0)
-		if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(m_EnableDummyClientId))
-			m_aLastAttackTick[m_EnableDummyClientId] = pChar->GetAttackTick();
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+	{
+		const auto *pLast = reinterpret_cast<const CNetObj_PlayerInput *>(Client()->GetInput(Client()->PredGameTick(g_Config.m_ClDummy), Conn ^ g_Config.m_ClDummy));
+		const auto &Source = pLast ? *pLast : GameClient()->m_Controls.m_aLastData[Conn];
+		auto &Input = m_aServerInputs[Conn];
+		Input = {};
+		Input.m_PlayerFlags = PLAYERFLAG_PLAYING;
+		Input.m_TargetX = Source.m_TargetX;
+		Input.m_TargetY = Source.m_TargetY;
+		if(!Input.m_TargetX && !Input.m_TargetY)
+			Input.m_TargetY = -1;
+		Input.m_Fire = ReleasedCounter(Source.m_Fire);
+		Input.m_NextWeapon = ReleasedCounter(Source.m_NextWeapon);
+		Input.m_PrevWeapon = ReleasedCounter(Source.m_PrevWeapon);
+	}
 }
 
 void CFastPractice::ReleaseBufferedInputState()
 {
-	for(int Conn = 0; Conn < NUM_DUMMIES; Conn++)
+	auto &Controls = GameClient()->m_Controls;
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
-		NeutralizeInput(GameClient()->m_Controls.m_aInputData[Conn]);
-		NeutralizeInput(GameClient()->m_Controls.m_aLastData[Conn]);
-		GameClient()->m_Controls.m_aInputData[Conn].m_Fire = ReleasedFireState(GameClient()->m_Controls.m_aInputData[Conn].m_Fire);
-		GameClient()->m_Controls.m_aLastData[Conn].m_Fire = ReleasedFireState(GameClient()->m_Controls.m_aLastData[Conn].m_Fire);
+		Controls.ResetInput(Conn);
+		Controls.m_aMousePosOnAction[Conn] = vec2(0, 0);
+		Controls.m_aInputData[Conn] = Controls.m_aLastData[Conn] = Controls.m_aFastInput[Conn] = m_aServerInputs[Conn];
 	}
-	NeutralizeInput(GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy]);
-	GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy].m_Fire = ReleasedFireState(GameClient()->m_Controls.m_aFastInput[g_Config.m_ClDummy].m_Fire);
-
-	NeutralizeInput(GameClient()->m_DummyInput);
-	GameClient()->m_DummyInput.m_Fire = ReleasedFireState(GameClient()->m_DummyInput.m_Fire);
-	NeutralizeInput(GameClient()->m_HammerInput);
-	GameClient()->m_HammerInput.m_Fire = ReleasedFireState(GameClient()->m_HammerInput.m_Fire);
+	Controls.m_FastInputHookAction = false;
+	Controls.m_FastInputFireAction = false;
+	GameClient()->m_DummyInput = GameClient()->m_HammerInput = m_aServerInputs[!g_Config.m_ClDummy];
 	GameClient()->m_DummyFire = 0;
+	RefreshFastInputs();
+}
+
+void CFastPractice::OnWeaponPickup(CCharacter *pChar, int Weapon)
+{
+	if(pChar->GameWorld() == &m_PracticeWorld && pChar->GetCid() == ControlledPracticeId() && Playing() && g_Config.m_ClAutoswitchWeapons)
+		GameClient()->m_Controls.m_aInputData[g_Config.m_ClDummy].m_WantedWeapon = Weapon + 1;
+}
+
+void CFastPractice::RefreshFastInputs()
+{
+	auto &Game = *GameClient();
+	Game.m_SnowInput.ResetActions();
+	Game.m_CloudInput.CheckNewInput(Game.m_Controls);
+	Game.m_MeowInput.CheckNewInput(Game.m_Controls);
+	Game.m_NextInput.CheckNewInput(Game.m_Controls);
+	Game.m_SnowInput.CheckNewInput(Game.m_Controls);
+	Game.m_SnowInput.ResetActions();
+}
+
+void CFastPractice::OnDummySwap()
+{
+	if(!Active())
+		return;
+	SetSpectating(false, SPEC_FREEVIEW);
+	RefreshFastInputs();
+	const int Tick = m_PracticeWorld.GameTick() + 1;
+	auto &Game = *GameClient();
+	StoreInput(Game.m_Controls.m_aInputData[g_Config.m_ClDummy], g_Config.m_ClDummy, Tick);
+	StoreInput(Game.m_DummyInput, !g_Config.m_ClDummy, Tick);
+}
+
+void CFastPractice::OnDummyDisconnect()
+{
+	if(!Active())
+		return;
+	const int Id = m_aPracticeIds[IClient::CONN_DUMMY];
+	if(Id >= 0)
+	{
+		m_aPracticeCommandState[Id] = {};
+		m_aPracticeRaceState[Id] = {};
+		m_aPublishedValid[Id] = false;
+		m_aFastRenderValid[Id] = false;
+		m_aPracticeIds[IClient::CONN_DUMMY] = -1;
+		PrunePracticeWorld(m_PracticeWorld);
+	}
+	SetSpectating(false, SPEC_FREEVIEW);
+	InvalidateBufferedInputState();
+	FinishMutation();
+	UpdateGhostData();
 }
 
 void CFastPractice::InvalidateBufferedInputState()
@@ -927,27 +855,16 @@ void CFastPractice::InvalidateBufferedInputState()
 	if(!m_Enabled)
 		return;
 	ReleaseBufferedInputState();
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
-}
-
-void CFastPractice::CaptureServerLockedTargets()
-{
-	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
+	ResetStoredInputs();
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
-		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.m_aInputData[Slot];
-		int TargetX = Input.m_TargetX;
-		int TargetY = Input.m_TargetY;
-		if(TargetX == 0 && TargetY == 0)
+		const auto &Input = LocalSpectating() ? m_aSpectatorInputs[Conn] : m_aServerInputs[Conn];
+		StoreInput(Input, Conn, m_PracticeWorld.GameTick());
+		if(auto *pChar = m_PracticeWorld.GetCharacterById(GameClient()->m_aLocalIds[Conn]))
 		{
-			TargetX = 1;
-			TargetY = 0;
+			pChar->SetInput(&Input);
+			pChar->ResetInput();
 		}
-		m_aServerLockedTargets[Slot] = ivec2(TargetX, TargetY);
-		m_aServerLockedFire[Slot] = ReleasedFireState(Input.m_Fire);
-		m_aServerLockedNextWeapon[Slot] = Input.m_NextWeapon & INPUT_STATE_MASK;
-		m_aServerLockedPrevWeapon[Slot] = Input.m_PrevWeapon & INPUT_STATE_MASK;
-		m_aHasServerLockedTargets[Slot] = true;
 	}
 }
 
@@ -956,83 +873,54 @@ void CFastPractice::Enable()
 	if(m_Enabled || !CanEnable())
 		return;
 
-	const int ActiveConn = g_Config.m_ClDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN;
-	const int InactiveConn = ActiveConn ^ 1;
-	const int ActiveClientId = GameClient()->m_aLocalIds[ActiveConn];
-	m_EnableLocalClientId = (ActiveClientId >= 0 && ActiveClientId < MAX_CLIENTS) ? ActiveClientId : GameClient()->m_Snap.m_LocalClientId;
-
-	const int CandidateDummyId = Client()->DummyConnected() ? GameClient()->m_aLocalIds[InactiveConn] : -1;
-	m_EnableDummyClientId = CandidateDummyId;
-	if(m_EnableDummyClientId < 0 || m_EnableDummyClientId >= MAX_CLIENTS ||
-		!GameClient()->m_Snap.m_aCharacters[m_EnableDummyClientId].m_Active || GameClient()->m_aClients[m_EnableDummyClientId].m_Paused)
-	{
-		m_EnableDummyClientId = -1;
-	}
-	m_RequireDummy = m_EnableDummyClientId >= 0;
-
-	if(m_RequireDummy &&
-		(GameClient()->m_aClients[m_EnableLocalClientId].m_Solo || GameClient()->m_aClients[m_EnableDummyClientId].m_Solo))
-	{
-		EchoPractice("you and dummy must not be in solo");
-		m_EnableLocalClientId = -1;
-		m_EnableDummyClientId = -1;
-		m_RequireDummy = false;
+	const int Conn = g_Config.m_ClDummy;
+	const int Id = GameClient()->m_aLocalIds[Conn];
+	if(Id < 0 || Id != GameClient()->m_Snap.m_LocalClientId)
 		return;
-	}
+	m_aPracticeIds[Conn] = Id;
+	const int Partner = Client()->DummyConnected() ? GameClient()->m_aLocalIds[!Conn] : -1;
+	if(Partner >= 0 && Partner < MAX_CLIENTS && Partner != Id && !GameClient()->m_aClients[Partner].m_Paused)
+		m_aPracticeIds[!Conn] = Partner;
 
-	if(!Rebuild())
-	{
-		ResetPracticeState();
-		return;
-	}
-
-	CaptureAnchorsFromSnapshot();
-	if(!m_MainAnchor.m_Valid || (m_RequireDummy && !m_HasDummyAnchor))
-	{
-		ResetPracticeState();
-		return;
-	}
-
+	m_DummyCopyMoves = g_Config.m_ClDummyCopyMoves;
+	m_DummyHammer = g_Config.m_ClDummyHammer;
+	m_DummyControl = g_Config.m_ClDummyControl;
+	m_DummyFire = g_Config.m_ClDummyFire;
+	m_DummyHook = g_Config.m_ClDummyHook;
+	m_DummyJump = g_Config.m_ClDummyJump;
+	CaptureServerInputs();
+	uint64_t aSeed[] = {static_cast<uint64_t>(time_get()), static_cast<uint64_t>(Id)};
+	m_Random.Seed(aSeed);
 	m_Enabled = true;
+	Rebuild();
+	FinishMutation();
+	UpdateGhostData();
 	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
-	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_GameWorld.m_PredictedEvents.clear();
-	ResetCommandState();
-	if(CCharacter *pLocal = m_PracticeWorld.GetCharacterById(m_EnableLocalClientId))
-		TrackSafeRescuePosition(m_EnableLocalClientId, pLocal);
-	if(m_RequireDummy && m_EnableDummyClientId >= 0)
-		if(CCharacter *pDummy = m_PracticeWorld.GetCharacterById(m_EnableDummyClientId))
-			TrackSafeRescuePosition(m_EnableDummyClientId, pDummy);
-	ReleaseBufferedInputState();
-	CaptureServerLockedTargets();
-	PublishParticipantCores(m_EnableLocalClientId, m_EnableDummyClientId);
-	GameClient()->m_PredictedTick = m_PracticeWorld.GameTick();
 }
 
 void CFastPractice::Disable()
 {
 	if(!m_Enabled)
 		return;
-
-	for(const int ClientId : {m_EnableLocalClientId, m_EnableDummyClientId})
-	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			continue;
-		const bool ServerSolo = GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedData &&
-					(GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_SOLO);
-		GameClient()->m_aClients[ClientId].m_Solo = ServerSolo;
-		GameClient()->m_Teams.SetSolo(ClientId, ServerSolo);
-	}
-
-	GameClient()->m_PredictedDummyId = -1;
-	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_GameWorld.m_PredictedEvents.clear();
 	ReleaseBufferedInputState();
-	m_aHasServerLockedTargets.fill(false);
-	m_aServerLockedFire.fill(0);
-	m_aServerLockedNextWeapon.fill(0);
-	m_aServerLockedPrevWeapon.fill(0);
+	for(const int Id : m_aPracticeIds)
+	{
+		if(Id < 0)
+			continue;
+		auto &Data = GameClient()->m_aClients[Id];
+		std::fill(std::begin(Data.m_aPredTick), std::end(Data.m_aPredTick), -1);
+		CCharacter *pReal = GameClient()->m_PredictedWorld.GetCharacterById(Id);
+		if(!pReal)
+			pReal = GameClient()->m_GameWorld.GetCharacterById(Id);
+		Data.m_Predicted = Data.m_PrevPredicted = Data.m_RegularPredicted = pReal ? pReal->GetCore() : CCharacterCore{};
+		if(Id == ControlledPracticeId())
+		{
+			GameClient()->m_PredictedChar = GameClient()->m_PredictedPrevChar = Data.m_Predicted;
+			GameClient()->m_LocalCharacterPos = Data.m_Predicted.m_Pos;
+		}
+	}
 	ResetPracticeState();
+	GameClient()->m_PredictedDummyId = Client()->DummyConnected() ? GameClient()->m_aLocalIds[!g_Config.m_ClDummy] : -1;
 }
 
 void CFastPractice::Toggle()
@@ -1055,306 +943,84 @@ void CFastPractice::ResetPracticeToAnchor()
 {
 	if(!m_Enabled)
 		return;
-
-	if(!Rebuild())
-	{
-		Disable();
-		return;
-	}
-	CaptureAnchorsFromSnapshot();
-	if(!m_MainAnchor.m_Valid || (m_RequireDummy && !m_HasDummyAnchor))
-	{
-		Disable();
-		return;
-	}
-
-	if(!ApplyAnchorToCharacter(m_PracticeWorld, m_MainAnchor))
-	{
-		Disable();
-		return;
-	}
-
-	if(m_RequireDummy && !ApplyAnchorToCharacter(m_PracticeWorld, m_DummyAnchor))
-	{
-		Disable();
-		return;
-	}
-
-	if(CCharacter *pMain = m_PracticeWorld.GetCharacterById(m_EnableLocalClientId))
-		NormalizeCharacterAfterReset(pMain, false);
-	if(m_RequireDummy)
-	{
-		if(CCharacter *pDummy = m_PracticeWorld.GetCharacterById(m_EnableDummyClientId))
-			NormalizeCharacterAfterReset(pDummy, false);
-	}
-
-	m_PracticeWorld.m_GameTick = Client()->PredGameTick(g_Config.m_ClDummy);
-	ResetAttackTickHistory();
-	if(CCharacter *pMain = m_PracticeWorld.GetCharacterById(m_EnableLocalClientId))
-		TrackSafeRescuePosition(m_EnableLocalClientId, pMain);
-	if(m_RequireDummy && m_EnableDummyClientId >= 0)
-		if(CCharacter *pDummy = m_PracticeWorld.GetCharacterById(m_EnableDummyClientId))
-			TrackSafeRescuePosition(m_EnableDummyClientId, pDummy);
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
-	ReleaseBufferedInputState();
-
-	FinishMutation(m_EnableLocalClientId, m_EnableDummyClientId, m_PracticeWorld.GetCharacterById(m_EnableLocalClientId), false);
+	SetSpectating(false, SPEC_FREEVIEW);
+	Rebuild();
+	for(const int Id : m_aPracticeIds)
+		if(auto *pChar = m_PracticeWorld.GetCharacterById(Id))
+			NormalizeCharacterAfterReset(pChar, pChar->GetPos());
+	FinishMutation();
 }
 
 void CFastPractice::PrepareInputForSend(int *pData, int Size, bool Dummy)
 {
-	if(!m_Enabled || !pData)
-		return;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
+	if(!m_Enabled || !pData || Size < (int)sizeof(CNetObj_PlayerInput))
 		return;
 
+	const int Conn = g_Config.m_ClDummy ^ (int)Dummy;
 	CNetObj_PlayerInput Source{};
-	if(Size >= (int)sizeof(CNetObj_PlayerInput))
-		mem_copy(&Source, pData, sizeof(Source));
-	else
-		BuildLiveInput(Source, Dummy);
-
-	if(m_LastClDummy != g_Config.m_ClDummy)
-	{
-		CaptureServerLockedTargets();
-		CaptureFrozenTargets();
-		m_LastClDummy = g_Config.m_ClDummy;
-		m_SuppressFireOnNextPredictTick = true;
-		m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
-		ReleaseBufferedInputState();
-	}
-
-	const int Slot = g_Config.m_ClDummy ^ (int)Dummy;
-	if(Slot >= 0 && Slot < NUM_DUMMIES && !m_aHasServerLockedTargets[Slot])
-		CaptureServerLockedTargets();
-
-	StoreInput(Source, Dummy);
-
-	CNetObj_PlayerInput Neutral{};
-	BuildNeutralInput(Neutral, Dummy, true);
-	if(Size >= (int)sizeof(CNetObj_PlayerInput))
-		mem_copy(pData, &Neutral, sizeof(Neutral));
-}
-
-int CFastPractice::WeaponFireSound(int Weapon)
-{
-	switch(Weapon)
-	{
-	case WEAPON_GUN: return SOUND_GUN_FIRE;
-	case WEAPON_SHOTGUN: return SOUND_SHOTGUN_FIRE;
-	case WEAPON_GRENADE: return SOUND_GRENADE_FIRE;
-	case WEAPON_HAMMER: return SOUND_HAMMER_FIRE;
-	case WEAPON_LASER: return SOUND_LASER_FIRE;
-	case WEAPON_NINJA: return SOUND_NINJA_FIRE;
-	default: return -1;
-	}
-}
-
-void CFastPractice::TrackFireSound(int ClientId, CCharacter *pChar)
-{
-	if(!pChar || ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-
-	const int AttackTick = pChar->GetAttackTick();
-	if(AttackTick <= m_aLastAttackTick[ClientId])
-		return;
-
-	m_aLastAttackTick[ClientId] = AttackTick;
-
-	if(!GameClient()->m_SuppressEvents && pChar->GetActiveWeapon() == WEAPON_HAMMER)
-		MaybePlayHammerHitEffect(pChar);
-
-	if(!g_Config.m_SndGame || GameClient()->m_SuppressEvents)
-		return;
-
-	const int SoundId = WeaponFireSound(pChar->GetActiveWeapon());
-	if(SoundId < 0)
-		return;
-	if(SoundId == SOUND_GUN_FIRE && !g_Config.m_SndGun)
-		return;
-
-	GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SoundId, 1.0f, pChar->Core()->m_Pos);
-}
-
-void CFastPractice::MaybePlayHammerHitEffect(CCharacter *pChar)
-{
-	if(!pChar || pChar->GetActiveWeapon() != WEAPON_HAMMER)
-		return;
-	if(pChar->Core()->m_HammerHitDisabled)
-		return;
-
-	vec2 Direction = vec2((float)pChar->LatestInput()->m_TargetX, (float)pChar->LatestInput()->m_TargetY);
-	if(length(Direction) < 0.001f)
-		Direction = vec2((float)std::max(1, pChar->Core()->m_Direction), 0.0f);
-	else
-		Direction = normalize(Direction);
-
-	const vec2 ProjStartPos = pChar->m_Pos + Direction * pChar->GetProximityRadius() * 0.75f;
-	CEntity *apEnts[MAX_CLIENTS];
-	const int Num = m_PracticeWorld.FindEntities(ProjStartPos, pChar->GetProximityRadius() * 0.5f, apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-	for(int i = 0; i < Num; ++i)
-	{
-		auto *pTarget = static_cast<CCharacter *>(apEnts[i]);
-		if(!pTarget || pTarget == pChar || !pChar->CanCollide(pTarget->GetCid()))
-			continue;
-
-		vec2 HitPos = ProjStartPos;
-		if(length(pTarget->m_Pos - ProjStartPos) > 0.0f)
-			HitPos = pTarget->m_Pos - normalize(pTarget->m_Pos - ProjStartPos) * pChar->GetProximityRadius() * 0.5f;
-
-		BestClientPlayHammerHit(GameClient(), HitPos, 1.0f, 1.0f, pChar->GetCid());
-		break;
-	}
-}
-
-
-void CFastPractice::CaptureFrozenTargets()
-{
-	m_aFrozenTargetValid.fill(false);
-	const int aIds[] = {GameClient()->m_Snap.m_LocalClientId, GameClient()->m_aLocalIds[0], GameClient()->m_aLocalIds[1], m_EnableLocalClientId, m_EnableDummyClientId};
-	for(int ClientId : aIds)
-	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			continue;
-		const int Slot = (ClientId == GameClient()->m_aLocalIds[1]) ? 1 : 0;
-		const CNetObj_PlayerInput &Input = GameClient()->m_Controls.m_aInputData[Slot];
-		int TargetX = Input.m_TargetX;
-		int TargetY = Input.m_TargetY;
-		if(TargetX == 0 && TargetY == 0)
-		{
-			TargetX = 1;
-			TargetY = 0;
-		}
-		m_aFrozenTarget[ClientId] = ivec2(TargetX, TargetY);
-		m_aFrozenTargetValid[ClientId] = true;
-	}
+	mem_copy(&Source, pData, sizeof(Source));
+	if(!Playing())
+		Source = LocalSpectating() ? m_aSpectatorInputs[Conn] : m_aServerInputs[Conn];
+	StoreInput(Source, Conn, Client()->PredGameTick(g_Config.m_ClDummy));
+	mem_copy(pData, &m_aServerInputs[Conn], sizeof(Source));
 }
 
 void CFastPractice::ResetStoredInputs()
 {
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-	{
-		m_aNextStoredInput[Dummy] = 0;
-		for(int i = 0; i < INPUT_HISTORY_SIZE; i++)
-			m_aaStoredInputs[Dummy][i] = {};
-	}
+	for(auto &aHistory : m_aaStoredInputs)
+		for(auto &Slot : aHistory)
+			Slot = {};
 }
 
-void CFastPractice::StoreNeutralInput(bool Dummy, int Tick)
+void CFastPractice::StoreInput(const CNetObj_PlayerInput &Input, int Conn, int Tick)
 {
-	CNetObj_PlayerInput Neutral{};
-	BuildNeutralInput(Neutral, Dummy, true);
-	const int Index = Dummy ? 1 : 0;
-	SStoredInput &Slot = m_aaStoredInputs[Index][m_aNextStoredInput[Index] % INPUT_HISTORY_SIZE];
-	Slot.m_Input = Neutral;
-	Slot.m_Tick = Tick;
-	m_aNextStoredInput[Index] = (m_aNextStoredInput[Index] + 1) % INPUT_HISTORY_SIZE;
+	if(Tick >= 0)
+		m_aaStoredInputs[Conn][Tick % INPUT_HISTORY_SIZE] = {Input, Tick};
 }
 
-void CFastPractice::StoreInput(const CNetObj_PlayerInput &Input, bool Dummy)
+CNetObj_PlayerInput CFastPractice::StoredInput(int Tick, int Conn) const
 {
-	const int Index = Dummy ? 1 : 0;
-	const int Tick = Client()->PredGameTick(g_Config.m_ClDummy);
-	SStoredInput &Slot = m_aaStoredInputs[Index][m_aNextStoredInput[Index] % INPUT_HISTORY_SIZE];
-	Slot.m_Input = Input;
-	Slot.m_Tick = Tick;
-	m_aNextStoredInput[Index] = (m_aNextStoredInput[Index] + 1) % INPUT_HISTORY_SIZE;
+	for(int Offset = 0; Offset < INPUT_HISTORY_SIZE && Offset <= Tick; ++Offset)
+	{
+		const auto &Slot = m_aaStoredInputs[Conn][(Tick - Offset) % INPUT_HISTORY_SIZE];
+		if(Slot.m_Tick == Tick - Offset)
+			return Slot.m_Input;
+	}
+	return m_aServerInputs[Conn];
 }
 
-const CNetObj_PlayerInput *CFastPractice::GetStoredInput(int Tick, bool Dummy) const
+void CFastPractice::BuildNeutralInput(CNetObj_PlayerInput &OutInput, bool Dummy) const
 {
-	const int Index = Dummy ? 1 : 0;
-	const SStoredInput *pBest = nullptr;
-	for(int i = 0; i < INPUT_HISTORY_SIZE; i++)
-	{
-		const SStoredInput &Slot = m_aaStoredInputs[Index][i];
-		if(Slot.m_Tick >= 0 && Slot.m_Tick <= Tick && (!pBest || pBest->m_Tick < Slot.m_Tick))
-			pBest = &Slot;
-	}
-	return pBest ? &pBest->m_Input : nullptr;
-}
-
-void CFastPractice::BuildLiveInput(CNetObj_PlayerInput &OutInput, bool Dummy) const
-{
-	const int Slot = Dummy ? (!g_Config.m_ClDummy) : g_Config.m_ClDummy;
-	OutInput = GameClient()->m_Controls.m_aInputData[Slot];
-	if(OutInput.m_TargetX == 0 && OutInput.m_TargetY == 0)
-	{
-		OutInput.m_TargetX = 1;
-		OutInput.m_TargetY = 0;
-	}
-}
-
-void CFastPractice::BuildNeutralInput(CNetObj_PlayerInput &OutInput, bool Dummy, bool UseFrozenTarget) const
-{
-	CNetObj_PlayerInput Source{};
-	BuildLiveInput(Source, Dummy);
-	OutInput = {};
-	OutInput.m_Direction = 0;
-	OutInput.m_Jump = 0;
-	OutInput.m_Hook = 0;
-	OutInput.m_WantedWeapon = 0;
-	OutInput.m_PlayerFlags = PLAYERFLAG_PLAYING;
-
-	int ClientId = GameClient()->m_aLocalIds[Dummy ? !g_Config.m_ClDummy : g_Config.m_ClDummy];
-	if(!Dummy && ClientId < 0)
-		ClientId = GameClient()->m_Snap.m_LocalClientId;
-
-	const int Slot = g_Config.m_ClDummy ^ (int)Dummy;
-	if(Slot >= 0 && Slot < NUM_DUMMIES && m_aHasServerLockedTargets[Slot])
-	{
-		OutInput.m_Fire = m_aServerLockedFire[Slot];
-		OutInput.m_NextWeapon = m_aServerLockedNextWeapon[Slot];
-		OutInput.m_PrevWeapon = m_aServerLockedPrevWeapon[Slot];
-		OutInput.m_TargetX = m_aServerLockedTargets[Slot].x;
-		OutInput.m_TargetY = m_aServerLockedTargets[Slot].y;
-	}
-	else
-	{
-		OutInput.m_Fire = ReleasedFireState(Source.m_Fire);
-		OutInput.m_NextWeapon = Source.m_NextWeapon & INPUT_STATE_MASK;
-		OutInput.m_PrevWeapon = Source.m_PrevWeapon & INPUT_STATE_MASK;
-		if(UseFrozenTarget && ClientId >= 0 && ClientId < MAX_CLIENTS && m_aFrozenTargetValid[ClientId])
-		{
-			OutInput.m_TargetX = m_aFrozenTarget[ClientId].x;
-			OutInput.m_TargetY = m_aFrozenTarget[ClientId].y;
-		}
-		else
-		{
-			OutInput.m_TargetX = Source.m_TargetX;
-			OutInput.m_TargetY = Source.m_TargetY;
-		}
-	}
-	if(OutInput.m_TargetX == 0 && OutInput.m_TargetY == 0)
-		OutInput.m_TargetX = 1;
+	OutInput = m_aServerInputs[g_Config.m_ClDummy ^ (int)Dummy];
 }
 
 void CFastPractice::FillRenderCharacter(CCharacter *pChar, CNetObj_Character &Out) const
 {
-	pChar->GetCore().Write(&Out);
+	Out = {};
+	pChar->Core()->Write(&Out);
 	Out.m_Tick = pChar->GameWorld()->GameTick();
 	Out.m_Weapon = pChar->GetActiveWeapon();
 	Out.m_AttackTick = pChar->GetAttackTick();
-	Out.m_PlayerFlags = PLAYERFLAG_PLAYING;
-
-	const int ClientId = pChar->GetCid();
-	int SnapEmote = EMOTE_NORMAL;
-	if(ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-		SnapEmote = GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Emote;
-
-	if(pChar->Core()->m_DeepFrozen)
+	Out.m_PlayerFlags = pChar->LatestInput()->m_PlayerFlags;
+	const int Conn = pChar->GetCid() == ControlledPracticeId() ? g_Config.m_ClDummy : !g_Config.m_ClDummy;
+	Out.m_AmmoCount = in_range(Out.m_Weapon, NUM_WEAPONS - 1) ? std::max(0, pChar->GetWeaponAmmo(Out.m_Weapon)) : 0;
+	Out.m_Health = m_aHealth[Conn];
+	Out.m_Armor = m_aArmor[Conn];
+	const auto &Core = *pChar->Core();
+	if(IsPaused(pChar->GetCid()))
+		Out.m_Emote = Core.m_DeepFrozen || pChar->m_FreezeTime > 0 ? EMOTE_NORMAL : EMOTE_BLINK;
+	else if(pChar->m_PracticePainEnd >= Out.m_Tick || Core.m_DeepFrozen || Core.m_LiveFrozen)
 		Out.m_Emote = EMOTE_PAIN;
-	else if(pChar->m_FreezeTime > 0 || pChar->Core()->m_FreezeEnd != 0 || pChar->Core()->m_LiveFrozen)
+	else if(pChar->m_FreezeTime > 0 || Core.m_FreezeEnd != 0)
 		Out.m_Emote = EMOTE_BLINK;
 	else
-		Out.m_Emote = SnapEmote;
+		Out.m_Emote = EMOTE_NORMAL;
 }
 
 void CFastPractice::SeedPredictionHistory()
 {
 	const int BaseTick = m_PracticeWorld.GameTick();
-	for(const int ClientId : {m_EnableLocalClientId, m_EnableDummyClientId})
+	for(const int ClientId : m_aPracticeIds)
 	{
 		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 			continue;
@@ -1397,16 +1063,14 @@ void CFastPractice::CacheRegularPredictedCore(int ClientId, const CCharacterCore
 void CFastPractice::RepublishCachedCores() const
 {
 	const int ControlledId = ControlledPracticeId();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	for(const int ClientId : m_aPracticeIds)
 	{
-		if(!IsPracticeParticipant(ClientId) || !m_aPublishedValid[ClientId])
+		if(ClientId < 0 || !m_aPublishedValid[ClientId])
 			continue;
 		CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
 		ClientData.m_Predicted = m_aPublishedPredicted[ClientId];
 		ClientData.m_PrevPredicted = m_aPublishedPrevPredicted[ClientId];
 		ClientData.m_RegularPredicted = m_aPublishedRegularPredicted[ClientId];
-		ClientData.m_Solo = m_aPublishedPredicted[ClientId].m_Solo;
-		GameClient()->m_Teams.SetSolo(ClientId, m_aPublishedPredicted[ClientId].m_Solo);
 		if(ClientId == ControlledId)
 		{
 			GameClient()->m_PredictedChar = m_aPublishedPredicted[ClientId];
@@ -1431,41 +1095,61 @@ void CFastPractice::PublishParticipantCores(int LocalClientId, int DummyClientId
 	RepublishCachedCores();
 }
 
-void CFastPractice::StorePredictionState(int Tick, int FinalTickRegular, int FinalTickOthers, int FinalTickSelf)
+void CFastPractice::StorePredictionState(CGameWorld &World, bool Preview)
 {
-	(void)FinalTickOthers;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	const int Tick = World.GameTick();
+	for(const int Id : m_aPracticeIds)
 	{
-		if(!IsPracticeParticipant(ClientId))
-			continue;
-		CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId);
+		auto *pChar = World.GetCharacterById(Id);
 		if(!pChar)
 			continue;
 
-		if(Tick == FinalTickSelf || Tick == FinalTickRegular)
-			CachePredictedCore(ClientId, pChar->GetCore());
-		if(Tick == FinalTickRegular)
-			CacheRegularPredictedCore(ClientId, pChar->GetCore());
-
-		GameClient()->m_aClients[ClientId].m_aPredPos[Tick % 200] = pChar->Core()->m_Pos;
-		GameClient()->m_aClients[ClientId].m_aPredTick[Tick % 200] = Tick;
-
-		if(Tick > FinalTickRegular)
+		auto &Data = GameClient()->m_aClients[Id];
+		Data.m_aPredPos[Tick % 200] = pChar->Core()->m_Pos;
+		Data.m_aPredTick[Tick % 200] = Tick;
+		CachePredictedCore(Id, pChar->GetCore());
+		if(Preview)
 		{
-			FillRenderCharacter(pChar, m_aFastRenderCur[ClientId]);
-			m_aFastRenderValid[ClientId] = true;
+			FillRenderCharacter(pChar, m_aFastRenderCur[Id]);
+			m_aFastRenderValid[Id] = true;
 		}
+		else
+			CacheRegularPredictedCore(Id, pChar->GetCore());
 	}
-	RepublishCachedCores();
 }
 
-bool CFastPractice::GetFastInputRenderCharacter(int ClientId, CNetObj_Character &Prev, CNetObj_Character &Cur) const
+void CFastPractice::UpdateCharacterView(int ClientId)
 {
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !m_aFastRenderValid[ClientId])
-		return false;
-	Prev = m_aFastRenderPrev[ClientId];
-	Cur = m_aFastRenderCur[ClientId];
-	return true;
+	const int Conn = ClientId == ControlledPracticeId() ? g_Config.m_ClDummy : !g_Config.m_ClDummy;
+	auto &View = GameClient()->m_aPracticeViews[Conn];
+	auto *pChar = m_PracticeWorld.GetCharacterById(ClientId);
+	auto *pPrev = m_PracticePrevWorld.GetCharacterById(ClientId);
+	View = {};
+	if(!pChar)
+		return;
+	View.m_Active = !IsSpecCharacter(ClientId);
+	if(m_aFastRenderValid[ClientId] && Playing())
+	{
+		View.m_Prev = m_aFastRenderPrev[ClientId];
+		View.m_Cur = m_aFastRenderCur[ClientId];
+	}
+	else
+	{
+		FillRenderCharacter(pPrev ? pPrev : pChar, View.m_Prev);
+		FillRenderCharacter(pChar, View.m_Cur);
+	}
+	const auto &Core = GameClient()->m_aClients[ClientId].m_Predicted;
+	View.m_HasExtendedData = View.m_HasExtendedDisplayInfo = true;
+	auto &Extended = View.m_ExtendedData;
+	Extended.m_TargetX = Core.m_Input.m_TargetX;
+	Extended.m_TargetY = Core.m_Input.m_TargetY;
+	Extended.m_FreezeStart = Core.m_FreezeStart;
+	Extended.m_FreezeEnd = Core.m_FreezeEnd;
+	Extended.m_Jumps = Core.m_Jumps;
+	Extended.m_JumpedTotal = Core.m_JumpedTotal;
+	Extended.m_TeleCheckpoint = pChar->m_TeleCheckpoint;
+	Extended.m_Flags = CHARACTERFLAG_PRACTICE_MODE;
+	Extended.m_StrongWeakId = pChar->TypePrev() ? 1 : 0;
 }
 
 bool CFastPractice::GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const
@@ -1489,41 +1173,129 @@ bool CFastPractice::GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const
 	return BcInputs::TryGetPredPos(Game, ClientId, Tick, Intra, MaxTick, Pos);
 }
 
-bool CFastPractice::IsDeathTile(const CCharacter *pChar) const
+bool CFastPractice::IsDeathTile(CCharacter *pChar) const
 {
-	if(!pChar || !Collision())
-		return false;
-	const vec2 Pos = pChar->Core()->m_Pos;
-	const float Radius = pChar->GetProximityRadius() / 3.0f;
-	const int Index = Collision()->GetPureMapIndex(Pos);
-	if(Index >= 0 && (Collision()->GetTileIndex(Index) == TILE_DEATH || Collision()->GetFrontTileIndex(Index) == TILE_DEATH))
+	const vec2 Pos = pChar->GetPos();
+	if(pChar->GameLayerClipped(Pos))
 		return true;
-	for(const vec2 Offset : {vec2(Radius, 0), vec2(-Radius, 0), vec2(0, Radius), vec2(0, -Radius)})
-	{
-		const int Corner = Collision()->GetPureMapIndex(Pos + Offset);
-		if(Corner >= 0 && (Collision()->GetTileIndex(Corner) == TILE_DEATH || Collision()->GetFrontTileIndex(Corner) == TILE_DEATH))
-			return true;
-	}
+	if(pChar->IsSuper() || pChar->Core()->m_Invincible || (pChar->Team() && m_aPracticeRaceState[pChar->GetCid()].m_FinishTick >= 0))
+		return false;
+
+	const float Radius = pChar->GetProximityRadius() / 3.0f;
+	for(float X : {Pos.x - Radius, Pos.x + Radius})
+		for(float Y : {Pos.y - Radius, Pos.y + Radius})
+			if(m_Collision.GetCollisionAt(X, Y) == TILE_DEATH || m_Collision.GetFrontCollisionAt(X, Y) == TILE_DEATH)
+				return true;
 	return false;
 }
 
-void CFastPractice::ResetCharacterToSaved(int ClientId, CCharacter *pChar, int Tick)
+bool CFastPractice::HandleDeath(CCharacter *pChar)
 {
-	if(!pChar || ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-	vec2 SavedPos = pChar->Core()->m_Pos;
-	if(m_aSafePosValid[ClientId])
-		SavedPos = m_aSafePos[ClientId];
-	else if(m_aSafePosValid[ClientId] == false && m_aPracticeCommandState[ClientId].m_HasRescueAuto)
-		SavedPos = m_aPracticeCommandState[ClientId].m_RescueAutoPos;
-	else if(m_aSpawnPosValid[ClientId])
-		SavedPos = m_aSpawnPos[ClientId];
+	if(!IsDeathTile(pChar))
+		return false;
+	ResetCharacterToSaved(pChar->GetCid(), pChar, pChar->GameWorld() != &m_PracticeWorld);
+	return true;
+}
 
-	StoreLastDeathPosition(ClientId, pChar->Core()->m_Pos);
-	if(!GameClient()->m_SuppressEvents)
-		GameClient()->m_Effects.PlayerSpawn(pChar->Core()->m_Pos, 1.0f, 0.6f);
-	TeleportCharacter(pChar, SavedPos);
-	(void)Tick;
+void CFastPractice::ResetCharacterToSaved(int ClientId, CCharacter *pChar, bool Preview)
+{
+	const auto &State = m_aPracticeCommandState[ClientId];
+	const vec2 SavedPos = State.m_HasRescueAuto ? State.m_RescueAutoPos : m_aSpawnPos[ClientId];
+	if(!Preview)
+	{
+		StoreLastDeathPosition(ClientId, pChar->Core()->m_Pos);
+		if(!GameClient()->m_SuppressEvents)
+			GameClient()->m_Effects.PlayerSpawn(pChar->Core()->m_Pos, 1.0f, 0.6f);
+	}
+	NormalizeCharacterAfterReset(pChar, SavedPos);
+}
+
+void CFastPractice::HandleTeleport(CCharacter *pChar, int Index)
+{
+	if(pChar->IsSuper() || pChar->Core()->m_Invincible)
+		return;
+
+	const bool Legacy = g_Config.m_SvOldTeleportHook || g_Config.m_SvOldTeleportWeapons;
+	const int Normal = Legacy ? 0 : m_Collision.IsTeleport(Index);
+	const int Evil = m_Collision.IsEvilTeleport(Index);
+	const bool CheckEvil = m_Collision.IsCheckEvilTeleport(Index);
+	const bool Check = CheckEvil || m_Collision.IsCheckTeleport(Index);
+	const std::vector<vec2> *pvExits = nullptr;
+	if(Normal || Evil)
+		pvExits = &m_Collision.TeleOuts((Normal ? Normal : Evil) - 1);
+	else if(Check)
+	{
+		pvExits = &m_vSpawns;
+		for(int k = std::min(pChar->m_TeleCheckpoint, 255) - 1; k >= 0; --k)
+		{
+			const auto &vExits = m_Collision.TeleCheckOuts(k);
+			if(!vExits.empty())
+			{
+				pvExits = &vExits;
+				break;
+			}
+		}
+	}
+	if(!pvExits || pvExits->empty())
+		return;
+
+	auto *pWorld = pChar->GameWorld();
+	CCharacterCore Core = pChar->GetCore();
+	Core.m_Pos = (*pvExits)[pWorld->m_Core.RandomOr0((int)pvExits->size())];
+	const bool ResetVelocity = CheckEvil || (Evil && !Legacy);
+	if(ResetVelocity)
+		Core.m_Vel = vec2(0, 0);
+	pChar->SetCore(Core);
+	if(!g_Config.m_SvTeleportHoldHook && (Check || !Legacy))
+	{
+		pChar->ResetHook();
+		if(ResetVelocity)
+			pWorld->ReleaseHooked(pChar->GetCid());
+	}
+	if(!Check && !Legacy && g_Config.m_SvTeleportLoseWeapons)
+	{
+		GivePracticeWeapon(pChar, -1, true);
+		EnsureActiveWeaponIsValid(pChar);
+	}
+}
+
+bool CFastPractice::TeleGunTile(vec2 Pos, int Weapon, bool &Blue) const
+{
+	const int Index = m_Collision.GetPureMapIndex(Pos);
+	const int Front = m_Collision.GetFrontTileIndex(Index);
+	const int Delay = m_Collision.GetSwitchDelay(Index);
+	const int WeaponDelay = Weapon == WEAPON_GUN ? 1 : Weapon == WEAPON_GRENADE ? 2 :
+										      3;
+	const int Switch = Delay == 0 || Delay == WeaponDelay ? m_Collision.GetSwitchType(Index) : TILE_AIR;
+	Blue = Front == TILE_ALLOW_BLUE_TELE_GUN || Switch == TILE_ALLOW_BLUE_TELE_GUN;
+	return Blue || Front == TILE_ALLOW_TELE_GUN || Switch == TILE_ALLOW_TELE_GUN;
+}
+
+void CFastPractice::QueueTeleGun(CCharacter *pChar, vec2 Pos, vec2 PrevPos, bool PlayerHit, bool Blue) const
+{
+	const auto TryPosition = [&](vec2 Candidate) {
+		if(m_Collision.TestBox(Candidate, CCharacterCore::PhysicalSizeVec2()))
+			return false;
+		pChar->m_TeleGunPos = Candidate;
+		pChar->m_IsBlueTeleGunTeleport = Blue;
+		pChar->m_TeleGunTeleport = true;
+		return true;
+	};
+	if(PlayerHit)
+	{
+		for(int Distance = 5; Distance >= -1; --Distance)
+			if(TryPosition(Pos - vec2(0, Distance)))
+				return;
+		return;
+	}
+	for(int k = 0; k < 16 && m_Collision.CheckPoint(Pos) && PrevPos != Pos; ++k)
+		Pos -= normalize(PrevPos - Pos);
+	const vec2 Rounded(round_to_int(Pos.x), round_to_int(Pos.y));
+	const vec2 Offset((int)Rounded.x % 32, (int)Rounded.y % 32);
+	const vec2 Center = Rounded - Offset + vec2(16, 16);
+	const vec2 Safe = Center + vec2(Offset.x < 16 ? -2 : 1, Offset.y < 16 ? -2 : 1);
+	if(!TryPosition(vec2(Safe.x, Pos.y)) && !TryPosition(vec2(Pos.x, Safe.y)))
+		TryPosition(Safe);
 }
 
 void CFastPractice::PlayCoreEvents(CCharacter *pChar, int Tick)
@@ -1554,341 +1326,161 @@ void CFastPractice::PlayCoreEvents(CCharacter *pChar, int Tick)
 	}
 }
 
+void CFastPractice::AdvanceWorld(CGameWorld &World, int Tick, bool Preview)
+{
+	const int Conn = g_Config.m_ClDummy;
+	auto *pLocal = World.GetCharacterById(ControlledPracticeId());
+	auto *pPartner = World.GetCharacterById(PartnerPracticeId());
+	World.m_LocalClientId = pLocal->GetCid();
+	CNetObj_PlayerInput Input = StoredInput(Tick, Conn);
+	CNetObj_PlayerInput PartnerInput = StoredInput(Tick, !Conn);
+	if(Spectating())
+	{
+		const auto &aInputs = LocalSpectating() ? m_aSpectatorInputs : m_aServerInputs;
+		Input = aInputs[Conn];
+		PartnerInput = aInputs[!Conn];
+	}
+	else if(Preview)
+	{
+		Input = GameClient()->IsCloudInputMode() ? GameClient()->m_CloudInput.Input(Conn) : GameClient()->FastInput(Conn);
+		CNetObj_PlayerInput FastPartner{};
+		if(g_Config.m_BcInputs != BC_INPUTS_SAIKO && !GameClient()->m_NextInput.IsActive() &&
+			GameClient()->GetDummyFastInput(FastPartner, &PartnerInput, pPartner, Conn, !Conn))
+			PartnerInput = FastPartner;
+	}
+
+	if(pPartner && !Spectating() && g_Config.m_ClDummyHammer)
+	{
+		const vec2 Dir = pLocal->Core()->m_Pos - pPartner->Core()->m_Pos;
+		PartnerInput.m_TargetX = (int)Dir.x;
+		PartnerInput.m_TargetY = (int)Dir.y;
+	}
+
+	for(auto *pChar : {pLocal, pPartner})
+	{
+		if(!pChar)
+			continue;
+		const int Id = pChar->GetCid();
+		CachePrevPredictedCore(Id, pChar->GetCore());
+		if(Preview)
+			FillRenderCharacter(pChar, m_aFastRenderPrev[Id]);
+		else if(!IsSpecCharacter(Id))
+			UpdatePracticeRaceState(Id, pChar, Tick);
+	}
+
+	if(!Preview && m_WantSpec && !m_SpecCharacter && pLocal->IsGrounded() && pLocal->GetPos() == pLocal->m_PrevPos)
+	{
+		pLocal->ResetHook();
+		World.ReleaseHooked(pLocal->GetCid());
+		m_SpecCharacter = true;
+	}
+	const bool Detached = IsSpecCharacter(pLocal->GetCid());
+	const bool LocalFirst = !pLocal->TypePrev();
+	if(Detached)
+	{
+		World.RemoveEntity(pLocal);
+		World.RemoveCharacter(pLocal);
+	}
+	const bool PartnerFirst = pPartner && pPartner->GetCid() < pLocal->GetCid();
+	if(PartnerFirst)
+		pPartner->OnDirectInput(&PartnerInput);
+	if(!Detached)
+		pLocal->OnDirectInput(&Input);
+	if(pPartner && !PartnerFirst)
+		pPartner->OnDirectInput(&PartnerInput);
+
+	World.m_GameTick = Tick;
+	if(!Detached)
+		pLocal->OnPredictedInput(&Input);
+	if(pPartner)
+		pPartner->OnPredictedInput(&PartnerInput);
+	World.Tick();
+	if(Detached)
+		World.InsertEntity(pLocal, !LocalFirst);
+	StorePredictionState(World, Preview);
+	if(Preview)
+		return;
+
+	for(auto *pChar : {pLocal, pPartner})
+	{
+		if(!pChar || IsSpecCharacter(pChar->GetCid()))
+			continue;
+		const auto &Before = m_aPublishedPrevPredicted[pChar->GetCid()];
+		if(Before.m_FreezeEnd == 0 && pChar->Core()->m_FreezeEnd != 0)
+			GameClient()->m_Lightning.OnFreeze(pChar->GetCid(), pChar->GetPos());
+		TrackSafeRescuePosition(pChar->GetCid(), pChar);
+		PlayCoreEvents(pChar, Tick);
+	}
+	if(!GameClient()->m_SuppressEvents)
+		GameClient()->HandlePredictedEvents(Tick, World);
+	World.m_PredictedEvents.clear();
+	UpdateFreezeSkinDebounce();
+}
+
 void CFastPractice::TickPracticeWorld()
 {
-	if(!Active())
+	const int Tick = Client()->PredGameTick(g_Config.m_ClDummy);
+	if(Tick <= 0)
 		return;
-
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
+	const int Delta = Tick - m_PracticeWorld.GameTick();
+	if(GameClient()->IsWorldPaused() || Delta > Client()->GameTickSpeed() * 3 || Delta < -Client()->GameTickSpeed())
 	{
-		Disable();
-		return;
-	}
-
-	CCharacter *pLocalChar = m_PracticeWorld.GetCharacterById(LocalClientId);
-	if(!pLocalChar)
-	{
-		m_NeedsRebuild = true;
-		return;
-	}
-
-	CCharacter *pDummyChar = (m_RequireDummy && DummyClientId >= 0) ? m_PracticeWorld.GetCharacterById(DummyClientId) : nullptr;
-	if(m_RequireDummy && !pDummyChar)
-	{
-		m_NeedsRebuild = true;
-		return;
-	}
-
-	const bool CloudInputMode = GameClient()->IsCloudInputMode();
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	const bool MeowClientInputMode = GameClient()->IsMeowClientInputMode();
-	m_SnowHookLogic = false;
-	if(!Spectating && GameClient()->m_SnowInput.IsActive())
-	{
-		const auto HasHookInteraction = [](const CCharacter *pChar) {
-			return pChar && ((pChar->Core()->m_HookState != HOOK_IDLE && pChar->Core()->m_HookState != HOOK_RETRACTED) ||
-						pChar->Core()->HookedPlayer() >= 0);
-		};
-		m_SnowHookLogic = HasHookInteraction(pLocalChar) || HasHookInteraction(pDummyChar) ||
-				  HasHookInteraction(m_PracticePrevWorld.GetCharacterById(LocalClientId)) ||
-				  HasHookInteraction(m_PracticePrevWorld.GetCharacterById(DummyClientId));
-	}
-	const float FastInputOffsetTicks = (CloudInputMode || Spectating) ? 0.0f : BcInputs::EffectiveOffsetTicks();
-	const int FastInputTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.SelfTickOffset() : MeowClientInputMode ? GameClient()->MeowClientSelfTicks(m_SnowHookLogic) :
-																	  BcInputs::PredictionTicks(FastInputOffsetTicks));
-	const int FastInputOthersTicks = Spectating ? 0 : (CloudInputMode ? GameClient()->m_CloudInput.OthersTickOffset() : MeowClientInputMode ? GameClient()->MeowClientOthersTicks(m_SnowHookLogic) :
-																		  (BcInputs::AnyOthers() ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0));
-	const int FinalTickRegular = Client()->PredGameTick(g_Config.m_ClDummy);
-	const int FinalTickSelf = FinalTickRegular + FastInputTicks;
-	const int FinalTickOthers = FinalTickRegular + FastInputOthersTicks;
-	const bool FastInputOverrun = FinalTickSelf > FinalTickRegular;
-
-	if(m_PracticeWorld.GameTick() > FinalTickRegular || FinalTickRegular - m_PracticeWorld.GameTick() > Client()->GameTickSpeed() * 3)
-	{
-		m_NeedsRebuild = true;
-		return;
-	}
-
-	if(FastInputOverrun)
-		std::fill(std::begin(m_aFastRenderValid), std::end(m_aFastRenderValid), false);
-
-	const int LocalTee = g_Config.m_ClDummy ^ GameClient()->m_IsDummySwapping;
-	const int LocalInputConn = 0;
-	const int DummyInputConn = m_RequireDummy ? 1 : -1;
-	const int BaseGameTick = m_PracticeWorld.GameTick();
-
-	CGameWorld RegularWorld;
-	bool HasRegularWorld = false;
-	std::vector<STrackedProjectile> vTrackedExplosiveBefore;
-	std::vector<STrackedProjectile> vTrackedExplosiveAfter;
-
-	SyncPracticeWorldConfig(m_PracticeWorld);
-	if(FastInputOverrun && BaseGameTick == FinalTickRegular)
-	{
-		StorePredictionState(FinalTickRegular, FinalTickRegular, FinalTickOthers, FinalTickSelf);
-		RegularWorld.CopyWorldClean(&m_PracticeWorld);
-		SyncPracticeWorldConfig(RegularWorld);
-		HasRegularWorld = true;
-	}
-
-	for(int Tick = BaseGameTick + 1; Tick <= FinalTickSelf; Tick++)
-	{
-		pLocalChar = m_PracticeWorld.GetCharacterById(LocalClientId);
-		pDummyChar = (m_RequireDummy && DummyClientId >= 0) ? m_PracticeWorld.GetCharacterById(DummyClientId) : nullptr;
-		if(!pLocalChar || (m_RequireDummy && !pDummyChar))
-		{
-			Disable();
-			return;
-		}
-
-		if(Tick == FinalTickRegular)
-		{
-			m_PracticePrevWorld.CopyWorldClean(&m_PracticeWorld);
-			SyncPracticeWorldConfig(m_PracticePrevWorld);
-			for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-			{
-				if(!IsPracticeParticipant(ClientId))
-					continue;
-				if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId))
-				{
-					CachePrevPredictedCore(ClientId, pChar->GetCore());
-					FillRenderCharacter(pChar, m_aFastRenderPrev[ClientId]);
-				}
-			}
-		}
-
-		if(Tick > FinalTickRegular)
-		{
-			for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-			{
-				if(!IsPracticeParticipant(ClientId))
-					continue;
-				if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(ClientId))
-				{
-					CachePrevPredictedCore(ClientId, pChar->GetCore());
-					FillRenderCharacter(pChar, m_aFastRenderPrev[ClientId]);
-				}
-			}
-		}
-
-		const CNetObj_PlayerInput *pInputData = GetStoredInput(Tick, GameClient()->m_IsDummySwapping != 0);
-		const CNetObj_PlayerInput *pDummyInputData = !pDummyChar ? nullptr : GetStoredInput(Tick, (GameClient()->m_IsDummySwapping ^ 1) != 0);
-		CNetObj_PlayerInput LiveInput{};
-		CNetObj_PlayerInput LiveDummyInput{};
-		CNetObj_PlayerInput LocalNeutralizedInput{};
-		CNetObj_PlayerInput DummyNeutralizedInput{};
-		CNetObj_PlayerInput DummyFastInput{};
-
-		if(Spectating)
-		{
-			BuildNeutralInput(LiveInput, GameClient()->m_IsDummySwapping != 0, true);
-			pInputData = &LiveInput;
-			if(pDummyChar)
-			{
-				BuildNeutralInput(LiveDummyInput, (GameClient()->m_IsDummySwapping ^ 1) != 0, true);
-				pDummyInputData = &LiveDummyInput;
-			}
-		}
-		else
-		{
-			if(!pInputData)
-			{
-				BuildLiveInput(LiveInput, GameClient()->m_IsDummySwapping != 0);
-				pInputData = &LiveInput;
-			}
-			if(pDummyChar && !pDummyInputData)
-			{
-				BuildLiveInput(LiveDummyInput, (GameClient()->m_IsDummySwapping ^ 1) != 0);
-				pDummyInputData = &LiveDummyInput;
-			}
-
-			if(FastInputTicks > 0 && Tick > FinalTickRegular)
-			{
-				pInputData = CloudInputMode ? &GameClient()->m_CloudInput.Input(LocalTee) : &GameClient()->FastInput(LocalTee);
-				if(MeowClientInputMode && !GameClient()->m_NextInput.IsActive() && GameClient()->GetDummyFastInput(DummyFastInput, pDummyInputData, pDummyChar, LocalTee, LocalTee ^ 1))
-					pDummyInputData = &DummyFastInput;
-			}
-		}
-		const bool SuppressTransitionTick = Tick == BaseGameTick + 1 && (m_SuppressFireOnNextPredictTick || GameClient()->m_IsDummySwapping);
-		const bool SuppressCooldownTick = m_InputSuppressTicks > 0;
-		if(SuppressTransitionTick || SuppressCooldownTick)
-		{
-			if(pInputData)
-			{
-				LocalNeutralizedInput = *pInputData;
-				LocalNeutralizedInput.m_Fire = ReleasedFireState(pLocalChar->LatestInput()->m_Fire);
-				LocalNeutralizedInput.m_WantedWeapon = 0;
-				LocalNeutralizedInput.m_NextWeapon = 0;
-				LocalNeutralizedInput.m_PrevWeapon = 0;
-				pInputData = &LocalNeutralizedInput;
-			}
-			if(pDummyInputData)
-			{
-				DummyNeutralizedInput = *pDummyInputData;
-				DummyNeutralizedInput.m_Fire = ReleasedFireState(pDummyChar->LatestInput()->m_Fire);
-				DummyNeutralizedInput.m_WantedWeapon = 0;
-				DummyNeutralizedInput.m_NextWeapon = 0;
-				DummyNeutralizedInput.m_PrevWeapon = 0;
-				pDummyInputData = &DummyNeutralizedInput;
-			}
-			if(m_InputSuppressTicks > 0)
-				m_InputSuppressTicks--;
-			m_SuppressFireOnNextPredictTick = false;
-		}
-
-		if(pDummyChar && g_Config.m_ClDummyHammer)
-		{
-			DummyNeutralizedInput = pDummyInputData ? *pDummyInputData : CNetObj_PlayerInput{};
-			pDummyInputData = &DummyNeutralizedInput;
-			const vec2 Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
-			DummyNeutralizedInput.m_TargetX = (int)Dir.x;
-			DummyNeutralizedInput.m_TargetY = (int)Dir.y;
-			if(DummyNeutralizedInput.m_TargetX == 0 && DummyNeutralizedInput.m_TargetY == 0)
-				DummyNeutralizedInput.m_TargetY = -1;
-		}
-
-		const bool DummyFirst = pInputData && pDummyInputData && pDummyChar && pDummyChar->GetCid() < pLocalChar->GetCid();
-		const bool RegularTick = Tick <= FinalTickRegular;
-		const bool PredictEvents = m_PracticeWorld.m_WorldConfig.m_PredictEvents;
-		if(!RegularTick)
-			m_PracticeWorld.m_WorldConfig.m_PredictEvents = false;
-
-		pLocalChar->m_CanMoveInFreeze = false;
-		if(pDummyChar)
-			pDummyChar->m_CanMoveInFreeze = false;
-		if(g_Config.m_ClPredictFreeze == 2 && FinalTickRegular - 1 - FinalTickRegular % 2 <= Tick)
-			pLocalChar->m_CanMoveInFreeze = true;
-
-		CollectTrackedProjectiles(m_PracticeWorld, LocalClientId, DummyClientId, vTrackedExplosiveBefore);
-
-		if(DummyFirst && pDummyInputData)
-			pDummyChar->OnDirectInput(pDummyInputData);
-		if(pInputData)
-			pLocalChar->OnDirectInput(pInputData);
-		if(pDummyInputData && !DummyFirst)
-			pDummyChar->OnDirectInput(pDummyInputData);
-
 		m_PracticeWorld.m_GameTick = Tick;
-		UpdatePracticeRaceState(LocalClientId, pLocalChar, Tick);
-		if(pDummyChar)
-			UpdatePracticeRaceState(DummyClientId, pDummyChar, Tick);
-		if(pInputData)
-			pLocalChar->OnPredictedInput(pInputData);
-		if(pDummyInputData)
-			pDummyChar->OnPredictedInput(pDummyInputData);
-		m_PracticeWorld.Tick();
-		m_PracticeWorld.m_WorldConfig.m_PredictEvents = PredictEvents;
-
-		if(Tick == FinalTickRegular)
-		{
-			for(auto *pPrevProj = (CProjectile *)m_PracticePrevWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pPrevProj; pPrevProj = (CProjectile *)pPrevProj->TypeNext())
-			{
-				if(pPrevProj->m_DestroyTick >= 0)
-					continue;
-				const CProjectileData PrevData = pPrevProj->GetData();
-				bool Found = false;
-				for(auto *pCurProj = (CProjectile *)m_PracticeWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pCurProj; pCurProj = (CProjectile *)pCurProj->TypeNext())
-				{
-					const CProjectileData CurData = pCurProj->GetData();
-					if(SameProjectile(
-						   STrackedProjectile{PrevData.m_Owner, PrevData.m_StartTick, PrevData.m_Type, PrevData.m_TuneZone, PrevData.m_StartPos, PrevData.m_StartVel},
-						   STrackedProjectile{CurData.m_Owner, CurData.m_StartTick, CurData.m_Type, CurData.m_TuneZone, CurData.m_StartPos, CurData.m_StartVel}))
-					{
-						Found = true;
-						break;
-					}
-				}
-				if(!Found)
-					pPrevProj->m_DestroyTick = Tick;
-			}
-		}
-
-		TrackSafeRescuePosition(LocalClientId, pLocalChar);
-		if(pDummyChar)
-			TrackSafeRescuePosition(DummyClientId, pDummyChar);
-		if(IsSafeRescuePosition(pLocalChar->Core()->m_Pos, pLocalChar->GetProximityRadius()))
-		{
-			m_aSafePos[LocalClientId] = pLocalChar->Core()->m_Pos;
-			m_aSafePosValid[LocalClientId] = true;
-		}
-
-		if(RegularTick)
-		{
-			PlayCoreEvents(pLocalChar, Tick);
-			PlayCoreEvents(pDummyChar, Tick);
-
-			auto ResetIfDead = [&](int ClientId, CCharacter *pChar) {
-				if(!pChar || !IsDeathTile(pChar))
-					return;
-				ResetCharacterToSaved(ClientId, pChar, Tick);
-			};
-			ResetIfDead(LocalClientId, pLocalChar);
-			if(pDummyChar)
-				ResetIfDead(DummyClientId, pDummyChar);
-			pLocalChar = m_PracticeWorld.GetCharacterById(LocalClientId);
-			pDummyChar = (m_RequireDummy && DummyClientId >= 0) ? m_PracticeWorld.GetCharacterById(DummyClientId) : nullptr;
-		}
-
-		CollectTrackedProjectiles(m_PracticeWorld, LocalClientId, DummyClientId, vTrackedExplosiveAfter);
-		for(const auto &TrackedProj : vTrackedExplosiveBefore)
-		{
-			const bool StillExists = std::any_of(vTrackedExplosiveAfter.begin(), vTrackedExplosiveAfter.end(), [&](const STrackedProjectile &Candidate) {
-				return SameProjectile(TrackedProj, Candidate);
-			});
-			if(StillExists)
-				continue;
-			const int TickSpeed = Client()->GameTickSpeed();
-			const int TuneZone = std::clamp(TrackedProj.m_TuneZone, 0, TuneZone::NUM - 1);
-			const CTuningParams *pTuning = GameClient()->GetTuning(TuneZone);
-			vec2 PrevPos = CalcTrackedProjectilePos(TrackedProj, Tick - 1, TickSpeed, pTuning);
-			vec2 CurPos = CalcTrackedProjectilePos(TrackedProj, Tick, TickSpeed, pTuning);
-			vec2 ImpactPos = CurPos;
-			Collision()->IntersectLine(PrevPos, CurPos, &ImpactPos, nullptr);
-			if(!GameClient()->m_SuppressEvents)
-				GameClient()->m_Effects.Explosion(ImpactPos, 1.0f);
-			if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
-				GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
-		}
-
-		TrackFireSound(LocalClientId, pLocalChar);
-		if(pDummyChar)
-			TrackFireSound(DummyClientId, pDummyChar);
-
-		StorePredictionState(Tick, FinalTickRegular, FinalTickOthers, FinalTickSelf);
-
-		if(RegularTick && Tick == FinalTickRegular)
-		{
-			RegularWorld.CopyWorldClean(&m_PracticeWorld);
-			SyncPracticeWorldConfig(RegularWorld);
-			HasRegularWorld = true;
-		}
-
-		if(Tick > GameClient()->m_aLastNewPredictedTick[LocalInputConn] && Tick <= FinalTickRegular)
-		{
-			GameClient()->m_aLastNewPredictedTick[LocalInputConn] = Tick;
-			GameClient()->m_NewPredictedTick = true;
-		}
-		if(pDummyChar && DummyInputConn >= 0 && Tick > GameClient()->m_aLastNewPredictedTick[DummyInputConn])
-			GameClient()->m_aLastNewPredictedTick[DummyInputConn] = Tick;
+		InvalidateBufferedInputState();
+		FinishMutation();
+		return;
 	}
+	if(Delta < 0)
+		return;
 
-	if(FastInputOverrun && HasRegularWorld)
+	for(int Next = m_PracticeWorld.GameTick() + 1; Next <= Tick; ++Next)
 	{
-		m_PracticeWorld.CopyWorldClean(&RegularWorld);
-		SyncPracticeWorldConfig(m_PracticeWorld);
+		if(Next == Tick)
+			m_PracticePrevWorld.CopyWorldClean(&m_PracticeWorld);
+		AdvanceWorld(m_PracticeWorld, Next, false);
 	}
-	if(!FastInputOverrun)
-		std::fill(std::begin(m_aFastRenderValid), std::end(m_aFastRenderValid), false);
 
-	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
-	GameClient()->m_PredictedTick = FinalTickRegular;
-	if(GameClient()->m_NewPredictedTick)
-		GameClient()->m_Ghost.OnNewPredictedSnapshot();
-	m_LastResolvedLocalClientId = LocalClientId;
-	m_LastResolvedDummyClientId = DummyClientId;
+	m_aFastRenderValid.fill(false);
+	m_SnowHookLogic = false;
+	if(Playing() && GameClient()->m_SnowInput.IsActive())
+	{
+		for(const int Id : m_aPracticeIds)
+			for(auto *pWorld : {&m_PracticeWorld, &m_PracticePrevWorld})
+				if(auto *pChar = pWorld->GetCharacterById(Id))
+				{
+					const auto &Core = *pChar->Core();
+					m_SnowHookLogic |= (Core.m_HookState != HOOK_IDLE && Core.m_HookState != HOOK_RETRACTED) || Core.HookedPlayer() >= 0;
+				}
+	}
+	int ExtraTicks = 0;
+	if(Playing())
+	{
+		if(GameClient()->IsCloudInputMode())
+			ExtraTicks = GameClient()->m_CloudInput.SelfTickOffset();
+		else if(GameClient()->IsMeowClientInputMode())
+			ExtraTicks = GameClient()->MeowClientSelfTicks(m_SnowHookLogic);
+		else
+			ExtraTicks = BcInputs::PredictionTicks(BcInputs::EffectiveOffsetTicks());
+	}
+	if(ExtraTicks > 0)
+	{
+		m_PreviewWorld.CopyWorldClean(&m_PracticeWorld);
+		m_PreviewRandom = m_Random;
+		m_PreviewWorld.m_Core.m_pPrng = &m_PreviewRandom;
+		m_PreviewWorld.m_pFastPractice = this;
+		m_PreviewWorld.m_WorldConfig.m_PredictEvents = false;
+		for(int Offset = 1; Offset <= ExtraTicks; ++Offset)
+			AdvanceWorld(m_PreviewWorld, Tick + Offset, true);
+	}
+	else if(Delta == 0)
+	{
+		for(const int Id : m_aPracticeIds)
+			if(auto *pPrev = m_PracticePrevWorld.GetCharacterById(Id))
+				CachePrevPredictedCore(Id, pPrev->GetCore());
+		StorePredictionState(m_PracticeWorld, false);
+	}
+	RepublishCachedCores();
+	GameClient()->m_PredictedTick = Tick;
 }
 
 void CFastPractice::SyncFromPrediction()
@@ -1896,125 +1488,14 @@ void CFastPractice::SyncFromPrediction()
 	if(!m_Enabled)
 		return;
 
-	if(Client()->State() != IClient::STATE_ONLINE)
-	{
-		Disable();
+	const int Id = ControlledPracticeId();
+	if(Client()->State() != IClient::STATE_ONLINE || Id < 0 || GameClient()->m_aLocalIds[g_Config.m_ClDummy] != Id ||
+		!m_PracticeWorld.GetCharacterById(Id))
 		return;
-	}
 
-	if(m_LastClDummy != g_Config.m_ClDummy)
-	{
-		CaptureServerLockedTargets();
-		CaptureFrozenTargets();
-		m_LastClDummy = g_Config.m_ClDummy;
-		m_SuppressFireOnNextPredictTick = true;
-		m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
-		ReleaseBufferedInputState();
-	}
-
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
-	{
-		GameClient()->m_PredictedDummyId = -1;
-
-		int LocalClientId = -1;
-		int DummyClientId = -1;
-		if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
-		{
-			UpdateGhostData();
-			return;
-		}
-
-		if(m_NeedsRebuild || !m_Ready)
-		{
-			if(!Rebuild())
-			{
-				Disable();
-				return;
-			}
-		}
-
-		auto &Pending = m_aPracticeCommandState[LocalClientId];
-		const bool HasPendingTeleport = Pending.m_HasPendingTeleport;
-		const vec2 PendingTeleportPos = Pending.m_PendingTeleportPos;
-		auto ApplyPendingTeleport = [&]() {
-			if(!HasPendingTeleport)
-				return;
-			if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(LocalClientId))
-			{
-				ApplyPracticeTeleport(LocalClientId, pChar, ClampToPracticePlayableBounds(PendingTeleportPos));
-				FinishMutation(LocalClientId, DummyClientId, pChar, false);
-			}
-		};
-
-		ApplyPendingTeleport();
-		TickPracticeWorld();
-		if(m_NeedsRebuild)
-		{
-			if(!Rebuild())
-			{
-				Disable();
-				return;
-			}
-			ApplyPendingTeleport();
-			TickPracticeWorld();
-		}
-		Pending.m_HasPendingTeleport = false;
-		RepublishCachedCores();
-		UpdateFreezeSkinDebounce();
-		UpdateGhostData();
-		return;
-	}
-
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
-	{
-		Disable();
-		return;
-	}
-
-	if(m_NeedsRebuild || !m_Ready)
-	{
-		if(!Rebuild())
-		{
-			Disable();
-			return;
-		}
-	}
-
-	auto &Pending = m_aPracticeCommandState[LocalClientId];
-	const bool HasPendingTeleport = Pending.m_HasPendingTeleport;
-	const vec2 PendingTeleportPos = Pending.m_PendingTeleportPos;
-	auto ApplyPendingTeleport = [&]() {
-		if(!HasPendingTeleport)
-			return;
-		if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(LocalClientId))
-		{
-			ApplyPracticeTeleport(LocalClientId, pChar, ClampToPracticePlayableBounds(PendingTeleportPos));
-			FinishMutation(LocalClientId, DummyClientId, pChar, false);
-		}
-	};
-
-	ApplyPendingTeleport();
-
+	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
 	TickPracticeWorld();
-	if(m_NeedsRebuild)
-	{
-		if(!Rebuild())
-		{
-			Disable();
-			return;
-		}
-		ApplyPendingTeleport();
-		TickPracticeWorld();
-	}
-	Pending.m_HasPendingTeleport = false;
-	RepublishCachedCores();
-	UpdateFreezeSkinDebounce();
-	UpdateGhostData();
 }
-
-
 
 void CFastPractice::UpdateGhostForClientId(int ClientId, SGhostData &Ghost)
 {
@@ -2043,36 +1524,31 @@ void CFastPractice::UpdateGhostForClientId(int ClientId, SGhostData &Ghost)
 
 void CFastPractice::UpdateGhostData()
 {
-	if(m_Enabled)
-	{
-		UpdateGhostForClientId(m_EnableLocalClientId, m_MainGhost);
-		UpdateGhostForClientId(m_EnableDummyClientId, m_DummyGhost);
-	}
-	else
-	{
-		UpdateGhostForClientId(GameClient()->m_aLocalIds[0], m_MainGhost);
-		UpdateGhostForClientId(GameClient()->m_aLocalIds[1], m_DummyGhost);
-	}
+	UpdateGhostForClientId(m_aPracticeIds[IClient::CONN_MAIN], m_MainGhost);
+	UpdateGhostForClientId(m_aPracticeIds[IClient::CONN_DUMMY], m_DummyGhost);
 }
 
 void CFastPractice::OnNewSnapshot()
 {
-	UpdateGhostData();
-
 	if(!m_Enabled)
 		return;
-
-	if(Client()->State() != IClient::STATE_ONLINE)
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 	{
-		Disable();
-		return;
+		if(m_aPracticeIds[Conn] >= 0 || (Conn == IClient::CONN_DUMMY && !Client()->DummyConnected()))
+			continue;
+		const int Id = GameClient()->m_aLocalIds[Conn];
+		if(Id >= 0 && Id < MAX_CLIENTS && !IsPracticeParticipant(Id) && !GameClient()->m_aClients[Id].m_Paused && InitParticipant(Id, Conn))
+		{
+			m_aPracticeIds[Conn] = Id;
+			PrunePracticeWorld(m_PracticeWorld);
+			InvalidateBufferedInputState();
+			FinishMutation();
+		}
 	}
-
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS))
-		GameClient()->m_PredictedDummyId = -1;
-	else
-		GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
-
+	if(m_SpectatorId >= 0 && !IsPracticeParticipant(m_SpectatorId) && !GameClient()->m_Snap.m_aCharacters[m_SpectatorId].m_Active)
+		m_SpectatorId = SPEC_FREEVIEW;
+	UpdateGhostData();
+	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
 	RepublishCachedCores();
 }
 
@@ -2197,7 +1673,7 @@ bool CFastPractice::ParseCoordinateToken(const char *pToken, float Base, float &
 		return false;
 
 	Out = (Relative ? Base : 0.0f) + Parsed * 32.0f;
-	return true;
+	return std::isfinite(Out);
 }
 
 int CFastPractice::FindClientByName(const char *pName) const
@@ -2216,73 +1692,33 @@ int CFastPractice::FindClientByName(const char *pName) const
 	return -1;
 }
 
-void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags) const
+void CFastPractice::NormalizeCharacterAfterReset(CCharacter *pChar, vec2 Pos) const
 {
-	if(!pChar)
-		return;
-
-	CCharacterCore Core = pChar->GetCore();
-	Core.m_Vel = vec2(0.0f, 0.0f);
-	Core.m_Jumped = 0;
-	Core.m_JumpedTotal = 0;
-	Core.m_HookState = HOOK_RETRACTED;
-	Core.m_HookPos = Core.m_Pos;
-	Core.m_HookDir = vec2(0.0f, 0.0f);
-	Core.m_HookTick = 0;
-	Core.m_NewHook = false;
-	Core.SetHookedPlayer(-1);
-	Core.m_AttachedPlayers.clear();
-	if(!KeepFreezeFlags)
-	{
-		Core.m_DeepFrozen = false;
-		Core.m_LiveFrozen = false;
-		Core.m_IsInFreeze = false;
-		Core.m_FreezeEnd = 0;
-	}
-	pChar->SetCore(Core);
-	pChar->m_Pos = Core.m_Pos;
-	pChar->m_PrevPos = Core.m_Pos;
-	pChar->m_PrevPrevPos = Core.m_Pos;
+	pChar->m_PracticePainEnd = -1;
+	pChar->m_TeleGunTeleport = false;
+	pChar->GameWorld()->ReleaseHooked(pChar->GetCid());
 	pChar->ResetHook();
-	pChar->ResetVelocity();
-	if(!KeepFreezeFlags)
-	{
-		pChar->Unfreeze();
-		pChar->m_FreezeTime = 0;
-	}
-	pChar->m_CanMoveInFreeze = false;
+	CCharacterCore Core = pChar->GetCore();
+	Core.m_DeepFrozen = false;
+	Core.m_LiveFrozen = false;
+	Core.m_IsInFreeze = false;
+	Core.m_FreezeStart = 0;
+	Core.m_FreezeEnd = 0;
+	pChar->SetCore(Core);
+	TeleportCharacter(pChar, Pos);
 	pChar->m_FrozenLastTick = false;
-
-	CNetObj_PlayerInput NeutralInput = {};
-	NeutralInput.m_TargetY = -1;
-	pChar->SetInput(&NeutralInput);
-	pChar->ResetInput();
-}
-
-void CFastPractice::NormalizeWeaponSelectionInput(CCharacter *pChar) const
-{
-	if(!pChar)
-		return;
-
-	CNetObj_PlayerInput Input = *pChar->LatestInput();
-	Input.m_WantedWeapon = 0;
-	Input.m_NextWeapon = 0;
-	Input.m_PrevWeapon = 0;
-	pChar->SetInput(&Input);
 }
 
 void CFastPractice::TeleportCharacter(CCharacter *pChar, const vec2 &Pos) const
 {
-	if(!pChar)
-		return;
-
 	CCharacterCore Core = pChar->GetCore();
 	Core.m_Pos = Pos;
+	Core.m_Jumped = 0;
+	Core.m_JumpedTotal = 0;
 	pChar->SetCore(Core);
-	pChar->m_Pos = Pos;
-	pChar->m_PrevPos = Pos;
-	pChar->m_PrevPrevPos = Pos;
-	NormalizeCharacterAfterReset(pChar, false);
+	pChar->m_Pos = pChar->m_PrevPos = pChar->m_PrevPrevPos = Pos;
+	pChar->ResetVelocity();
+	pChar->Unfreeze();
 }
 
 void CFastPractice::SaveTeleportHistory(int ClientId, const vec2 &CurrentPos, const vec2 &TargetPos)
@@ -2291,13 +1727,16 @@ void CFastPractice::SaveTeleportHistory(int ClientId, const vec2 &CurrentPos, co
 	StoreLastDeathPosition(ClientId, CurrentPos);
 }
 
-void CFastPractice::ApplyPracticeTeleport(int ClientId, CCharacter *pChar, const vec2 &TargetPos)
+void CFastPractice::ApplyPracticeTeleport(int ClientId, CCharacter *pChar, vec2 TargetPos, bool Rescue)
 {
 	if(!pChar)
 		return;
 
 	SaveTeleportHistory(ClientId, pChar->Core()->m_Pos, TargetPos);
-	TeleportCharacter(pChar, TargetPos);
+	if(Rescue)
+		NormalizeCharacterAfterReset(pChar, TargetPos);
+	else
+		TeleportCharacter(pChar, TargetPos);
 }
 
 void CFastPractice::GivePracticeWeapon(CCharacter *pChar, int Weapon, bool Remove) const
@@ -2421,19 +1860,17 @@ bool CFastPractice::IsSafeRescuePosition(const vec2 &Pos, float ProximityRadius)
 	};
 	for(const vec2 &SamplePos : aSamplePoints)
 	{
-		const int X = round_to_int(SamplePos.x);
-		const int Y = round_to_int(SamplePos.y);
-		if(!IsSafeRescueTile(Collision()->GetTile(X, Y)) ||
-			!IsSafeRescueTile(Collision()->GetFrontTile(X, Y)))
+		const int Index = m_Collision.GetPureMapIndex(SamplePos);
+		if(!IsSafeRescueTile(m_Collision.GetTileIndex(Index)) ||
+			!IsSafeRescueTile(m_Collision.GetFrontTileIndex(Index)) ||
+			!IsSafeRescueTile(m_Collision.GetSwitchType(Index)))
 		{
 			return false;
 		}
 	}
 
-	const bool Grounded =
-		Collision()->CheckPoint(Pos.x + HalfSize, Pos.y + HalfSize + 5.0f) ||
-		Collision()->CheckPoint(Pos.x - HalfSize, Pos.y + HalfSize + 5.0f);
-	return Grounded;
+	return m_Collision.IsOnGround(Pos, ProximityRadius) ||
+	       (m_Collision.GetMoveRestrictions(Pos + vec2(0, HalfSize + 4), 0.0f) & CANTMOVE_DOWN) != 0;
 }
 
 void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
@@ -2448,48 +1885,19 @@ void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
 		return;
 
 	auto &State = m_aPracticeCommandState[ClientId];
-	if(!State.m_vSafePositions.empty() && distance(State.m_vSafePositions.front(), Pos) < 48.0f)
-		return;
-
-	State.m_vSafePositions.push_front(Pos);
-	if((int)State.m_vSafePositions.size() > SPracticeCommandState::MAX_SAFE_POSITIONS)
-		State.m_vSafePositions.pop_back();
 	State.m_HasRescueAuto = true;
 	State.m_RescueAutoPos = Pos;
 }
 
-void CFastPractice::FinishMutation(int LocalClientId, int DummyClientId, CCharacter *pChar, bool WeaponsMutated)
+void CFastPractice::FinishMutation()
 {
-	if(WeaponsMutated)
-	{
-		NormalizeWeaponSelectionInput(pChar);
-		if(m_RequireDummy && DummyClientId >= 0)
-			NormalizeWeaponSelectionInput(m_PracticeWorld.GetCharacterById(DummyClientId));
-	}
-
-	auto SyncFireAfterMutation = [&](CCharacter *pTarget, bool Dummy) {
-		if(!pTarget)
-			return;
-		CNetObj_PlayerInput Live{};
-		BuildLiveInput(Live, Dummy);
-		CNetObj_PlayerInput Input = *pTarget->LatestInput();
-		Input.m_Fire = ReleasedFireState(Live.m_Fire);
-		Input.m_WantedWeapon = 0;
-		Input.m_NextWeapon = 0;
-		Input.m_PrevWeapon = 0;
-		pTarget->SetInput(&Input);
-		pTarget->ResetInput();
-	};
-	SyncFireAfterMutation(pChar, GameClient()->m_IsDummySwapping != 0);
-	if(m_RequireDummy && DummyClientId >= 0)
-		SyncFireAfterMutation(m_PracticeWorld.GetCharacterById(DummyClientId), (GameClient()->m_IsDummySwapping ^ 1) != 0);
-
-	m_SuppressFireOnNextPredictTick = true;
-	m_InputSuppressTicks = std::max(m_InputSuppressTicks, 2);
+	m_aFastRenderValid.fill(false);
 	m_PracticePrevWorld.CopyWorldClean(&m_PracticeWorld);
-	SyncPracticeWorldConfig(m_PracticePrevWorld);
-	StorePredictionState(m_PracticeWorld.GameTick(), m_PracticeWorld.GameTick(), m_PracticeWorld.GameTick(), m_PracticeWorld.GameTick());
-	PublishParticipantCores(LocalClientId, DummyClientId);
+	SeedPredictionHistory();
+	PublishParticipantCores(ControlledPracticeId(), PartnerPracticeId());
+	for(const int Id : m_aPracticeIds)
+		if(Id >= 0)
+			UpdateCharacterView(Id);
 	GameClient()->m_PredictedTick = m_PracticeWorld.GameTick();
 }
 
@@ -2568,7 +1976,7 @@ bool CFastPractice::ExecutePracticeRescueCommand(int LocalClientId, CCharacter *
 		}
 		else if(State.m_HasRescueManual && IsSafeRescuePosition(State.m_RescueManualPos, pChar->GetProximityRadius()))
 		{
-			ApplyPracticeTeleport(LocalClientId, pChar, State.m_RescueManualPos);
+			ApplyPracticeTeleport(LocalClientId, pChar, State.m_RescueManualPos, true);
 		}
 		else
 		{
@@ -2579,10 +1987,10 @@ bool CFastPractice::ExecutePracticeRescueCommand(int LocalClientId, CCharacter *
 
 	if(State.m_HasRescueAuto && IsSafeRescuePosition(State.m_RescueAutoPos, pChar->GetProximityRadius()))
 	{
-		ApplyPracticeTeleport(LocalClientId, pChar, State.m_RescueAutoPos);
+		ApplyPracticeTeleport(LocalClientId, pChar, State.m_RescueAutoPos, true);
 		return true;
 	}
-	if(IsSafeRescuePosition(CurrentPos, pChar->GetProximityRadius()))
+	if(!Frozen && IsSafeRescuePosition(CurrentPos, pChar->GetProximityRadius()))
 	{
 		TrackSafeRescuePosition(LocalClientId, pChar);
 		EchoPractice("safe position updated");
@@ -2621,33 +2029,25 @@ bool CFastPractice::ExecutePracticeTeleportCommand(int LocalClientId, CCharacter
 
 	if(Cmd == "tp" || Cmd == "teleport" || Cmd == "tc" || Cmd == "telecursor")
 	{
-		vec2 Target = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
-		if(Cmd == "tc" || Cmd == "telecursor")
-		{
-			Target = GameClient()->m_Camera.m_Center;
-
-			const vec2 CursorTarget = vec2((float)pChar->Core()->m_Input.m_TargetX, (float)pChar->Core()->m_Input.m_TargetY);
-			vec2 TargetCameraOffset(0.0f, 0.0f);
-			const float CursorLength = length(CursorTarget);
-			if(CursorLength > 0.0001f)
-			{
-				const float OffsetAmount = std::max(CursorLength - (float)GameClient()->m_Camera.Deadzone(), 0.0f) * ((float)GameClient()->m_Camera.FollowFactor() / 100.0f);
-				TargetCameraOffset = normalize_pre_length(CursorTarget, CursorLength) * OffsetAmount;
-			}
-
-			Target = pChar->Core()->m_Pos + (CursorTarget - TargetCameraOffset) * GameClient()->m_Camera.m_Zoom + TargetCameraOffset;
-		}
-
+		vec2 Target = Spectating() ? GameClient()->m_Camera.m_Center : GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
 		if(vArgs.size() > 1)
 		{
 			const int TargetId = FindClientByName(vArgs[1].c_str());
-			if(TargetId < 0 || !GameClient()->m_Snap.m_aCharacters[TargetId].m_Active)
+			if(auto *pTarget = m_PracticeWorld.GetCharacterById(TargetId))
+				Target = pTarget->GetPos();
+			else if(TargetId >= 0 && GameClient()->m_Snap.m_aCharacters[TargetId].m_Active)
+			{
+				const auto &Snap = GameClient()->m_Snap.m_aCharacters[TargetId].m_Cur;
+				Target = vec2(Snap.m_X, Snap.m_Y);
+			}
+			else
 			{
 				EchoPractice("no player with this name found");
 				return true;
 			}
-			Target = vec2((float)GameClient()->m_Snap.m_aCharacters[TargetId].m_Cur.m_X, (float)GameClient()->m_Snap.m_aCharacters[TargetId].m_Cur.m_Y);
 		}
+		else if(Cmd == "tc" || Cmd == "telecursor")
+			Target = GameClient()->m_Controls.CursorWorldPos();
 
 		ApplyPracticeTeleport(LocalClientId, pChar, ClampToPracticePlayableBounds(Target));
 		return true;
@@ -2661,14 +2061,15 @@ bool CFastPractice::ExecutePracticeTeleportCommand(int LocalClientId, CCharacter
 			return true;
 		}
 
+		const vec2 Base = Spectating() ? GameClient()->m_Camera.m_Center : pChar->GetPos();
 		float X = 0.0f;
 		float Y = 0.0f;
-		if(!ParseCoordinateToken(vArgs[1].c_str(), pChar->Core()->m_Pos.x, X))
+		if(!ParseCoordinateToken(vArgs[1].c_str(), Base.x, X))
 		{
 			EchoPractice("invalid X coordinate");
 			return true;
 		}
-		if(!ParseCoordinateToken(vArgs[2].c_str(), pChar->Core()->m_Pos.y, Y))
+		if(!ParseCoordinateToken(vArgs[2].c_str(), Base.y, Y))
 		{
 			EchoPractice("invalid Y coordinate");
 			return true;
@@ -2688,20 +2089,22 @@ bool CFastPractice::ExecutePracticeTeleportCommand(int LocalClientId, CCharacter
 	}
 
 	int TeleIndex = 0;
-	if(!str_toint(vArgs[1].c_str(), &TeleIndex) || TeleIndex <= 0)
+	if(!str_toint(vArgs[1].c_str(), &TeleIndex) || TeleIndex <= 0 || TeleIndex > 255)
 	{
 		EchoPractice("invalid teleporter index");
 		return true;
 	}
 
-	const auto &vTeleOuts = Cmd == "totele" ? Collision()->TeleOuts(TeleIndex - 1) : Collision()->TeleCheckOuts(TeleIndex - 1);
+	const auto &vTeleOuts = Cmd == "totele" ? m_Collision.TeleOuts(TeleIndex - 1) : m_Collision.TeleCheckOuts(TeleIndex - 1);
 	if(vTeleOuts.empty())
 	{
 		EchoPractice("there is no teleporter with that index on the map");
 		return true;
 	}
 
-	ApplyPracticeTeleport(LocalClientId, pChar, vTeleOuts[0]);
+	if(Cmd == "totelecp")
+		pChar->m_TeleCheckpoint = TeleIndex;
+	ApplyPracticeTeleport(LocalClientId, pChar, vTeleOuts[m_PracticeWorld.m_Core.RandomOr0((int)vTeleOuts.size())]);
 	return true;
 }
 
@@ -2728,7 +2131,6 @@ bool CFastPractice::ExecutePracticeStateCommand(CCharacter *pChar, const std::st
 			pChar->SetCore(Core);
 			pChar->Unfreeze();
 		}
-		NormalizeCharacterAfterReset(pChar, Cmd == "deep");
 		return true;
 	}
 
@@ -2739,7 +2141,6 @@ bool CFastPractice::ExecutePracticeStateCommand(CCharacter *pChar, const std::st
 		pChar->SetCore(Core);
 		if(Cmd == "unlivefreeze")
 			pChar->Unfreeze();
-		NormalizeCharacterAfterReset(pChar, Cmd == "livefreeze");
 		return true;
 	}
 
@@ -2755,7 +2156,7 @@ bool CFastPractice::ExecutePracticeStateCommand(CCharacter *pChar, const std::st
 	return false;
 }
 
-bool CFastPractice::ExecutePracticeWeaponCommand(CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs, bool &WeaponsMutated)
+bool CFastPractice::ExecutePracticeWeaponCommand(CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs)
 {
 	if(Cmd == "shotgun" || Cmd == "grenade" || Cmd == "laser" || Cmd == "rifle" || Cmd == "unshotgun" || Cmd == "ungrenade" || Cmd == "unlaser" || Cmd == "unrifle" || Cmd == "weapons" || Cmd == "unweapons")
 	{
@@ -2776,7 +2177,7 @@ bool CFastPractice::ExecutePracticeWeaponCommand(CCharacter *pChar, const std::s
 		else if(Cmd == "unweapons")
 			GivePracticeWeapon(pChar, -1, true);
 		EnsureActiveWeaponIsValid(pChar);
-		WeaponsMutated = true;
+
 		return true;
 	}
 
@@ -2798,7 +2199,7 @@ bool CFastPractice::ExecutePracticeWeaponCommand(CCharacter *pChar, const std::s
 
 	GivePracticeWeapon(pChar, WeaponId, Cmd == "removeweapon");
 	EnsureActiveWeaponIsValid(pChar);
-	WeaponsMutated = true;
+
 	return true;
 }
 
@@ -2944,22 +2345,16 @@ bool CFastPractice::ExecutePracticeHitOthersCommand(CCharacter *pChar, const std
 	return true;
 }
 
-bool CFastPractice::ExecutePracticeCommand(int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs, bool &WeaponsMutated)
+bool CFastPractice::ExecutePracticeCommand(int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs)
 {
-	WeaponsMutated = false;
-	if(vArgs.empty() || vArgs[0].size() < 2 || vArgs[0][0] != '/')
-		return false;
-
-	const std::string Cmd = LowercaseCopy(vArgs[0].substr(1));
-	if(ExecutePracticeMetaCommand(Cmd))
-		return true;
+	const std::string &Cmd = vArgs[0];
 	if(ExecutePracticeRescueCommand(LocalClientId, pChar, Cmd, vArgs))
 		return true;
 	if(ExecutePracticeTeleportCommand(LocalClientId, pChar, Cmd, vArgs))
 		return true;
 	if(ExecutePracticeStateCommand(pChar, Cmd))
 		return true;
-	if(ExecutePracticeWeaponCommand(pChar, Cmd, vArgs, WeaponsMutated))
+	if(ExecutePracticeWeaponCommand(pChar, Cmd, vArgs))
 		return true;
 	if(ExecutePracticeMovementCommand(LocalClientId, pChar, Cmd, vArgs))
 		return true;
@@ -2972,87 +2367,128 @@ bool CFastPractice::ExecutePracticeCommand(int LocalClientId, CCharacter *pChar,
 	return false;
 }
 
+void CFastPractice::SetSpectating(bool Active, int Target, bool WantSpec)
+{
+	if(Active != m_LocalSpectating)
+	{
+		if(Active)
+		{
+			m_SpectatorConn = g_Config.m_ClDummy;
+			m_aSpectatorInputs = m_aServerInputs;
+			for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+			{
+				if(auto *pChar = m_PracticeWorld.GetCharacterById(m_aPracticeIds[Conn]))
+				{
+					auto &Input = m_aSpectatorInputs[Conn];
+					Input.m_TargetX = pChar->LatestInput()->m_TargetX;
+					Input.m_TargetY = pChar->LatestInput()->m_TargetY;
+					if(Conn == m_SpectatorConn)
+					{
+						const vec2 Aim = GameClient()->m_Controls.m_aMousePos[Conn];
+						if(length(Aim) >= 1.0f)
+						{
+							Input.m_TargetX = (int)Aim.x;
+							Input.m_TargetY = (int)Aim.y;
+						}
+					}
+				}
+			}
+		}
+		else
+			GameClient()->m_Camera.RestorePracticeCursor(m_SpectatorConn);
+		m_LocalSpectating = Active;
+		InvalidateBufferedInputState();
+	}
+	m_WantSpec = Active && WantSpec;
+	if(!m_WantSpec)
+		m_SpecCharacter = false;
+	m_SpectatorId = Active ? Target : SPEC_FREEVIEW;
+	UpdateSpectatorView();
+}
+
+bool CFastPractice::SelectSpectator(int ClientId)
+{
+	if(!Active())
+		return false;
+	if(!LocalSpectating() && Spectating())
+		SetSpectating(true, SPEC_FREEVIEW);
+	if(LocalSpectating() && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS &&
+								      (IsPracticeParticipant(ClientId) || GameClient()->m_Snap.m_aCharacters[ClientId].m_Active))))
+		SetSpectating(true, ClientId, m_WantSpec);
+	return true;
+}
+
+void CFastPractice::UpdateSpectatorView()
+{
+	if(!LocalSpectating())
+		return;
+	auto &View = GameClient()->m_PracticeSpecInfo;
+	View = {};
+	View.m_Active = true;
+	View.m_SpectatorId = m_SpectatorId;
+	View.m_Zoom = 1.0f;
+	View.m_UsePosition = m_SpectatorId >= 0;
+	if(View.m_UsePosition)
+		View.m_Position = GameClient()->m_aClients[m_SpectatorId].m_RenderPos;
+}
+
+bool CFastPractice::ConsumeCursorTeleport(int Conn, vec2 Pos)
+{
+	if(!Active())
+		return false;
+	const int Id = m_aPracticeIds[Conn];
+	if(auto *pChar = m_PracticeWorld.GetCharacterById(Id))
+	{
+		ApplyPracticeTeleport(Id, pChar, ClampToPracticePlayableBounds(Pos));
+		FinishMutation();
+	}
+	else
+		EchoPractice("practice character is not available");
+	return true;
+}
+
 bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 {
 	(void)Team;
-	if(!m_Enabled || !pLine || pLine[0] != '/')
+	if(!Active() || !pLine || pLine[0] != '/')
 		return false;
 
 	std::vector<std::string> vArgs;
-	if(!ParseCommandArgs(pLine, vArgs))
+	const char *pCommand = str_skip_whitespaces_const(pLine + 1);
+	if(!ParseCommandArgs(pCommand, vArgs))
 		return false;
 
-	int LocalClientId = -1;
-	int DummyClientId = -1;
-	if(!ResolvePracticeRoles(LocalClientId, DummyClientId))
+	vArgs[0] = LowercaseCopy(vArgs[0]);
+	const std::string &Cmd = vArgs[0];
+	if(ExecutePracticeMetaCommand(Cmd))
+		return true;
+	const bool Spec = Cmd == "spec" || Cmd == "spectate" || Cmd == "pause";
+	if(vArgs.size() > 2 && (Spec || Cmd == "tp" || Cmd == "teleport" || Cmd == "tc" || Cmd == "telecursor"))
 	{
-		Disable();
+		const char *pName = str_skip_whitespaces_const(str_skip_to_whitespace_const(pCommand));
+		vArgs[1] = pName;
+		vArgs[1].erase(vArgs[1].find_last_not_of(" \t") + 1);
+	}
+	if(Spec)
+	{
+		const int Target = vArgs.size() > 1 ? FindClientByName(vArgs[1].c_str()) : SPEC_FREEVIEW;
+		if(vArgs.size() > 1 && (Target < 0 || (!IsPracticeParticipant(Target) && !GameClient()->m_Snap.m_aCharacters[Target].m_Active)))
+			EchoPractice("no player with this name found");
+		else
+			SetSpectating(!LocalSpectating() || (Target >= 0 && (Target != m_SpectatorId || m_WantSpec != (Cmd != "pause"))), Target, Cmd != "pause");
 		return true;
 	}
 
-	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active ||
-				(GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
-	if(Spectating && !vArgs.empty() && vArgs[0].size() >= 2 && vArgs[0][0] == '/')
-	{
-		const std::string Cmd = LowercaseCopy(vArgs[0].substr(1));
-		vec2 Target = GameClient()->m_Camera.m_Center;
-		bool IsTeleport = false;
-		if(Cmd == "tc" || Cmd == "telecursor")
-		{
-			IsTeleport = true;
-		}
-		else if(Cmd == "tp" || Cmd == "teleport")
-		{
-			IsTeleport = true;
-			if(vArgs.size() > 1)
-			{
-				const int TargetId = FindClientByName(vArgs[1].c_str());
-				if(TargetId < 0 || !GameClient()->m_Snap.m_aCharacters[TargetId].m_Active)
-				{
-					EchoPractice("no player with this name found");
-					return true;
-				}
-				Target = vec2((float)GameClient()->m_Snap.m_aCharacters[TargetId].m_Cur.m_X, (float)GameClient()->m_Snap.m_aCharacters[TargetId].m_Cur.m_Y);
-			}
-		}
-
-		if(IsTeleport)
-		{
-			Target = ClampToPracticePlayableBounds(Target);
-			auto &State = m_aPracticeCommandState[LocalClientId];
-			State.m_HasPendingTeleport = true;
-			State.m_PendingTeleportPos = Target;
-			if(CCharacter *pChar = m_PracticeWorld.GetCharacterById(LocalClientId))
-			{
-				ApplyPracticeTeleport(LocalClientId, pChar, Target);
-				FinishMutation(LocalClientId, DummyClientId, pChar, false);
-			}
-			return true;
-		}
-	}
-
-	CCharacter *pBaseChar = m_PracticeWorld.GetCharacterById(LocalClientId);
-	if(!pBaseChar)
+	const int Id = ControlledPracticeId();
+	auto *pChar = m_PracticeWorld.GetCharacterById(Id);
+	if(!pChar)
 	{
 		EchoPractice("practice character is not available");
 		return true;
 	}
-
-	bool WeaponsMutated = false;
-	const bool Consumed = ExecutePracticeCommand(LocalClientId, pBaseChar, vArgs, WeaponsMutated);
-	if(!Consumed)
+	if(!ExecutePracticeCommand(Id, pChar, vArgs))
 		return false;
-	if(!m_Enabled)
-		return true;
-	FinishMutation(LocalClientId, DummyClientId, pBaseChar, WeaponsMutated);
-
-	if(m_RequireDummy && DummyClientId >= 0 && !m_PracticeWorld.GetCharacterById(DummyClientId))
-	{
-		Disable();
-		return true;
-	}
-
-	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
+	FinishMutation();
 	return true;
 }
 

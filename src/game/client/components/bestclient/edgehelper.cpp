@@ -138,7 +138,7 @@ void CEdgeHelper::RenderEdgeHelper(bool ForcePreview)
 		m_PosX = 53;
 	else
 	{
-		const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
+		const int ClientId = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
 		m_PosX = GetPositionEdgeHelper(ClientId, g_Config.m_ClDummy);
 	}
 
@@ -159,14 +159,16 @@ int CEdgeHelper::GetPositionEdgeHelper(int ClientId, int Conn) const
 	{
 		Position = GameClient()->m_Camera.m_Center.x / 32.0f;
 	}
+	else if(GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+		Position = GameClient()->m_aClients[ClientId].m_RenderPos.x / 32.0f;
 	else if(ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_SpecCharPresent)
 	{
 		Position = GameClient()->m_aClients[ClientId].m_SpecChar.x / 32.0f;
 	}
-	else if(ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
+	else if(ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->ViewCharacter(ClientId).m_Active)
 	{
-		const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-		const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
+		const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev;
+		const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
 		const float IntraTick = Client()->IntraGameTick(Conn);
 		Position = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick).x / 32.0f;
 	}

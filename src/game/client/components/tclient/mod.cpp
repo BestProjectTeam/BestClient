@@ -125,7 +125,7 @@ void CMod::OnRender()
 		for(const auto &Player : GameClient()->m_aClients)
 		{
 			const int ClientId = Player.ClientId();
-			const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
+			const auto &Char = GameClient()->ViewCharacter(ClientId); // bestclient
 			if(!Char.m_Active || !Player.m_Active)
 				continue;
 			if(Player.m_Team < 0)
@@ -140,7 +140,7 @@ void CMod::OnRender()
 
 			RenderHitbox(Player.m_RenderPos, Alpha);
 
-			if(g_Config.m_TcShowPlayerHitBoxes > 1)
+			if(g_Config.m_TcShowPlayerHitBoxes > 1 && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
 			{
 				// From CPlayers::RenderPlayer
 				vec2 ShadowPosition = mix(

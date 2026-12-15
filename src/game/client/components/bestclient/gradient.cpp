@@ -93,7 +93,7 @@ bool CBcGradient::AppliesTo(int ClientId, const CGameClient *pGameClient)
 	bool Own = false;
 	if(pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
-		Own = ClientId == (pGameClient->m_Snap.m_SpecInfo.m_Active ? pGameClient->m_Snap.m_SpecInfo.m_SpectatorId : pGameClient->m_Snap.m_LocalClientId);
+		Own = ClientId == (pGameClient->ViewSpecInfo().m_Active ? pGameClient->ViewSpecInfo().m_SpectatorId : pGameClient->m_Snap.m_LocalClientId);
 	}
 	else
 	{
@@ -317,7 +317,7 @@ void CBcGradient::OnRender()
 	const float Phase = AnimatePhase(Client()->GlobalTime());
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		if(!GameClient()->m_Snap.m_aCharacters[i].m_Active || !AppliesTo(i, GameClient()))
+		if(!GameClient()->ViewCharacter(i).m_Active || !AppliesTo(i, GameClient()))
 			continue;
 
 		GameClient()->m_aClients[i].UpdateRenderInfo();

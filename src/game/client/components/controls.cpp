@@ -170,7 +170,7 @@ void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 {
 	CInputState *pState = (CInputState *)pUserData;
 
-	if(pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->ViewSpecInfo().m_Active) // bestclient
 		return;
 
 	// bestclient
@@ -189,7 +189,7 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 {
 	CInputState *pState = (CInputState *)pUserData;
 
-	if((pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->m_Snap.m_SpecInfo.m_Active) || pState->m_pControls->GameClient()->m_Spectator.IsActive())
+	if((pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->ViewSpecInfo().m_Active) || pState->m_pControls->GameClient()->m_Spectator.IsActive()) // bestclient
 		return;
 
 	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
@@ -326,6 +326,10 @@ void CControls::ConTpDummyToCursor(IConsole::IResult *pResult, void *pUserData)
 
 vec2 CControls::CursorWorldPos() const
 {
+	// bestclient
+	if(GameClient()->m_FastPractice.LocalSpectating() && !GameClient()->ViewSpecInfo().m_UsePosition && GameClient()->m_Camera.CamType() == CCamera::CAMTYPE_SPEC)
+		return m_aMousePos[g_Config.m_ClDummy];
+	// bestclient
 	const vec2 Center = GameClient()->m_Camera.m_Center;
 	const vec2 TargetPos = m_aTargetPos[g_Config.m_ClDummy];
 	return Center + (TargetPos - Center) * GameClient()->m_Camera.m_Zoom;
@@ -334,6 +338,10 @@ vec2 CControls::CursorWorldPos() const
 void CControls::SendPracticeTeleportToCursor(int Conn)
 {
 	const vec2 CursorPos = CursorWorldPos();
+	// bestclient
+	if(GameClient()->m_FastPractice.ConsumeCursorTeleport(Conn, CursorPos))
+		return;
+	// bestclient
 	CNetMsg_Cl_PracticeTeleport Msg;
 	Msg.m_X = round_to_int(CursorPos.x);
 	Msg.m_Y = round_to_int(CursorPos.y);
@@ -345,7 +353,7 @@ void CControls::OnMessage(int Msg, void *pRawMsg)
 	if(Msg == NETMSGTYPE_SV_WEAPONPICKUP)
 	{
 		CNetMsg_Sv_WeaponPickup *pMsg = (CNetMsg_Sv_WeaponPickup *)pRawMsg;
-		if(g_Config.m_ClAutoswitchWeapons)
+		if(g_Config.m_ClAutoswitchWeapons && !GameClient()->m_FastPractice.Active()) // bestclient
 			m_aInputData[g_Config.m_ClDummy].m_WantedWeapon = pMsg->m_Weapon + 1;
 		// We don't really know ammo count, until we'll switch to that weapon, but any non-zero count will suffice here
 		m_aAmmoCount[std::max(0, pMsg->m_Weapon % NUM_WEAPONS)] = 10;
@@ -422,7 +430,7 @@ int CControls::SnapInput(int *pData)
 		// set the target anyway though so that we can keep seeing our surroundings,
 		// even if chat or menu are activated
 		vec2 Pos = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
-		if(g_Config.m_TcScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(g_Config.m_TcScaleMouseDistance && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
 			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
 			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
@@ -453,7 +461,7 @@ int CControls::SnapInput(int *pData)
 		m_FastInputFireAction = false;
 		GameClient()->m_SnowInput.ResetActions(); // bestclient
 
-		if(g_Config.m_TcScaleMouseDistance && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(g_Config.m_TcScaleMouseDistance && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
 			const int MaxDistance = g_Config.m_ClDyncam ? g_Config.m_ClDyncamMaxDistance : g_Config.m_ClMouseMaxDistance;
 			if(MaxDistance > 5 && MaxDistance < 1000) // Don't scale if angle bind or reduces precision
@@ -479,7 +487,7 @@ int CControls::SnapInput(int *pData)
 			CNetObj_PlayerInput *pDummyInput = &GameClient()->m_DummyInput;
 
 			// Don't copy any input to dummy when spectating others
-			if(!GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
+			if(!GameClient()->ViewSpecInfo().m_Active || GameClient()->ViewSpecInfo().m_SpectatorId < 0) // bestclient
 			{
 				pDummyInput->m_Direction = m_aInputData[g_Config.m_ClDummy].m_Direction;
 				pDummyInput->m_Hook = m_aInputData[g_Config.m_ClDummy].m_Hook;
@@ -571,7 +579,7 @@ void CControls::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	if(g_Config.m_ClAutoswitchWeaponsOutOfAmmo && !GameClient()->m_GameInfo.m_UnlimitedAmmo && GameClient()->m_Snap.m_pLocalCharacter)
+	if(g_Config.m_ClAutoswitchWeaponsOutOfAmmo && !GameClient()->m_GameInfo.m_UnlimitedAmmo && GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_FastPractice.Active()) // bestclient
 	{
 		// Keep track of ammo count, we know weapon ammo only when we switch to that weapon, this is tracked on server and protocol does not track that
 		m_aAmmoCount[std::max(0, GameClient()->m_Snap.m_pLocalCharacter->m_Weapon % NUM_WEAPONS)] = GameClient()->m_Snap.m_pLocalCharacter->m_AmmoCount;
@@ -595,16 +603,16 @@ void CControls::OnRender()
 	}
 
 	// update target pos
-	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		// make sure to compensate for smooth dyncam to ensure the cursor stays still in world space if zoomed
 		vec2 DyncamOffsetDelta = GameClient()->m_Camera.m_DyncamTargetCameraOffset - GameClient()->m_Camera.m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
 		float Zoom = GameClient()->m_Camera.m_Zoom;
 		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_LocalCharacterPos + m_aMousePos[g_Config.m_ClDummy] - DyncamOffsetDelta + DyncamOffsetDelta / Zoom;
 	}
-	else if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
+	else if(GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_UsePosition) // bestclient
 	{
-		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_Snap.m_SpecInfo.m_Position + m_aMousePos[g_Config.m_ClDummy];
+		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->ViewSpecInfo().m_Position + m_aMousePos[g_Config.m_ClDummy]; // bestclient
 	}
 	else
 	{
@@ -619,7 +627,7 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 		return false;
 	// bestclient
 
-	if(CursorType == IInput::CURSOR_JOYSTICK && g_Config.m_InpControllerAbsolute && GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(CursorType == IInput::CURSOR_JOYSTICK && g_Config.m_InpControllerAbsolute && GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		vec2 AbsoluteDirection;
 		if(Input()->GetActiveJoystick()->Absolute(&AbsoluteDirection.x, &AbsoluteDirection.y))
@@ -650,7 +658,7 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 		}
 	}
 
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
+	if(GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_SpectatorId < 0) // bestclient
 		Factor *= GameClient()->m_Camera.m_Zoom;
 
 	// bestclient
@@ -664,7 +672,7 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 void CControls::ClampMousePos()
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
+	if(GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_SpectatorId < 0) // bestclient
 	{
 		m_aMousePos[g_Config.m_ClDummy].x = std::clamp(m_aMousePos[g_Config.m_ClDummy].x, -201.0f * 32, (Collision()->GetWidth() + 201.0f) * 32.0f);
 		m_aMousePos[g_Config.m_ClDummy].y = std::clamp(m_aMousePos[g_Config.m_ClDummy].y, -201.0f * 32, (Collision()->GetHeight() + 201.0f) * 32.0f);

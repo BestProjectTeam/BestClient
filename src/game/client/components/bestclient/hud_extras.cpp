@@ -21,21 +21,23 @@ bool HudExtras::HasPlayerBelowOnSameX(CGameClient *pGameClient, int ClientId, co
 
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
-		if(i == ClientId || !pGameClient->m_aClients[i].m_Active || !pGameClient->m_Snap.m_aCharacters[i].m_Active)
+		if(i == ClientId || !pGameClient->m_aClients[i].m_Active || !pGameClient->ViewCharacter(i).m_Active)
 			continue;
 		if(pGameClient->m_Snap.m_apPlayerInfos[i] && pGameClient->m_Snap.m_apPlayerInfos[i]->m_Team == TEAM_SPECTATORS)
 			continue;
 
 		vec2 OtherPos;
-		if(pGameClient->m_aClients[i].m_SpecCharPresent)
+		if(pGameClient->m_FastPractice.IsPracticeParticipant(i))
+			OtherPos = pGameClient->m_aClients[i].m_RenderPos / 32.0f;
+		else if(pGameClient->m_aClients[i].m_SpecCharPresent)
 		{
 			OtherPos = pGameClient->m_aClients[i].m_SpecChar / 32.0f;
 		}
 		else
 		{
 			const int Conn = (i == pGameClient->m_aLocalIds[1]) ? 1 : 0;
-			const CNetObj_Character *pPrevChar = &pGameClient->m_Snap.m_aCharacters[i].m_Prev;
-			const CNetObj_Character *pCurChar = &pGameClient->m_Snap.m_aCharacters[i].m_Cur;
+			const CNetObj_Character *pPrevChar = &pGameClient->ViewCharacter(i).m_Prev;
+			const CNetObj_Character *pCurChar = &pGameClient->ViewCharacter(i).m_Cur;
 			const float IntraTick = pGameClient->Client()->IntraGameTick(Conn);
 			OtherPos = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick) / 32.0f;
 		}
@@ -52,13 +54,13 @@ int HudExtras::GetCheckpointId(CGameClient *pGameClient)
 		return -1;
 
 	int PlayerId = pGameClient->m_Snap.m_LocalClientId;
-	if(pGameClient->m_Snap.m_SpecInfo.m_Active && pGameClient->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
-		PlayerId = pGameClient->m_Snap.m_SpecInfo.m_SpectatorId;
+	if(pGameClient->ViewSpecInfo().m_Active && pGameClient->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW)
+		PlayerId = pGameClient->ViewSpecInfo().m_SpectatorId;
 
 	if(PlayerId < 0 || PlayerId >= MAX_CLIENTS)
 		return -1;
 
-	const auto &Char = pGameClient->m_Snap.m_aCharacters[PlayerId];
+	const auto &Char = pGameClient->ViewCharacter(PlayerId);
 	if(!Char.m_Active || !Char.m_HasExtendedData)
 		return -1;
 	return Char.m_ExtendedData.m_TeleCheckpoint;
@@ -74,7 +76,7 @@ void HudExtras::RenderPlayerBelowIndicator(CGameClient *pGameClient, IGraphics *
 		return;
 	}
 
-	const int ClientId = pGameClient->m_Snap.m_SpecInfo.m_Active ? pGameClient->m_Snap.m_SpecInfo.m_SpectatorId : pGameClient->m_Snap.m_LocalClientId;
+	const int ClientId = pGameClient->ViewSpecInfo().m_Active ? pGameClient->ViewSpecInfo().m_SpectatorId : pGameClient->m_Snap.m_LocalClientId;
 	bool Active = false;
 	if(ClientId >= 0 && ClientId < MAX_CLIENTS)
 	{
@@ -83,6 +85,8 @@ void HudExtras::RenderPlayerBelowIndicator(CGameClient *pGameClient, IGraphics *
 		{
 			Pos = pGameClient->m_Camera.m_Center / 32.0f;
 		}
+		else if(pGameClient->m_FastPractice.IsPracticeParticipant(ClientId))
+			Pos = pGameClient->m_aClients[ClientId].m_RenderPos / 32.0f;
 		else if(pGameClient->m_aClients[ClientId].m_SpecCharPresent)
 		{
 			Pos = pGameClient->m_aClients[ClientId].m_SpecChar / 32.0f;
@@ -90,8 +94,8 @@ void HudExtras::RenderPlayerBelowIndicator(CGameClient *pGameClient, IGraphics *
 		else
 		{
 			const int Conn = g_Config.m_ClDummy;
-			const CNetObj_Character *pPrevChar = &pGameClient->m_Snap.m_aCharacters[ClientId].m_Prev;
-			const CNetObj_Character *pCurChar = &pGameClient->m_Snap.m_aCharacters[ClientId].m_Cur;
+			const CNetObj_Character *pPrevChar = &pGameClient->ViewCharacter(ClientId).m_Prev;
+			const CNetObj_Character *pCurChar = &pGameClient->ViewCharacter(ClientId).m_Cur;
 			const float IntraTick = pGameClient->Client()->IntraGameTick(Conn);
 			Pos = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick) / 32.0f;
 		}

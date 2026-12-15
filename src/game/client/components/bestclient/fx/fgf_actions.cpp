@@ -144,7 +144,7 @@ void CFgfActions::UpdateSlot(int Dummy, float Passed, ColorRGBA Main, ColorRGBA 
 	CSlot &Slot = m_aSlots[Dummy];
 	const int ClientId = GameClient()->m_aLocalIds[Dummy];
 	const bool Duplicate = Dummy == 1 && ClientId == GameClient()->m_aLocalIds[0];
-	if(!in_range(ClientId, MAX_CLIENTS - 1) || !BcIsOwnTee(GameClient(), ClientId) || Duplicate || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
+	if(!in_range(ClientId, MAX_CLIENTS - 1) || !BcIsOwnTee(GameClient(), ClientId) || Duplicate || !GameClient()->ViewCharacter(ClientId).m_Active)
 	{
 		Slot = CSlot();
 		return;
@@ -157,10 +157,10 @@ void CFgfActions::UpdateSlot(int Dummy, float Passed, ColorRGBA Main, ColorRGBA 
 	}
 
 	const CGameClient::CClientData &Client = GameClient()->m_aClients[ClientId];
-	const CGameClient::CSnapState::CCharacterInfo &Snap = GameClient()->m_Snap.m_aCharacters[ClientId];
+	const CGameClient::CSnapState::CCharacterInfo &Snap = GameClient()->ViewCharacter(ClientId);
 	const vec2 Pos = Client.m_RenderPos;
 
-	CCharacter *pPredicted = GameClient()->Predict() ? GameClient()->m_PredictedWorld.GetCharacterById(ClientId) : nullptr;
+	CCharacter *pPredicted = !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->Predict() ? GameClient()->m_PredictedWorld.GetCharacterById(ClientId) : nullptr;
 
 	int JumpedTotal = Snap.m_HasExtendedData ? Snap.m_ExtendedData.m_JumpedTotal : -1;
 	if(pPredicted)
@@ -182,7 +182,8 @@ void CFgfActions::UpdateSlot(int Dummy, float Passed, ColorRGBA Main, ColorRGBA 
 
 	const CNetObj_Character &Cur = Client.m_RenderCur;
 	const bool Holding = (g_Config.m_BcHookTether || g_Config.m_BcHookLassoBox) && Cur.m_HookState == HOOK_GRABBED &&
-			     in_range(Cur.m_HookedPlayer, MAX_CLIENTS - 1) && GameClient()->m_Snap.m_aCharacters[Cur.m_HookedPlayer].m_Active;
+			     in_range(Cur.m_HookedPlayer, MAX_CLIENTS - 1) && GameClient()->ViewCharacter(Cur.m_HookedPlayer).m_Active &&
+			     GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) == GameClient()->m_FastPractice.IsPracticeParticipant(Cur.m_HookedPlayer);
 	if(Holding)
 	{
 		const vec2 TargetPos = GameClient()->m_aClients[Cur.m_HookedPlayer].m_RenderPos;
@@ -397,7 +398,7 @@ void CFgfActions::OnRender()
 		for(int i = 0; i < m_NumSlashes; i++)
 		{
 			const CSlash &Slash = m_aSlashes[i];
-			if(!GameClient()->m_Snap.m_aCharacters[Slash.m_ClientId].m_Active)
+			if(!GameClient()->ViewCharacter(Slash.m_ClientId).m_Active)
 				continue;
 			const vec2 Center = GameClient()->m_aClients[Slash.m_ClientId].m_RenderPos;
 			const float Swing = EaseOut(Slash.m_Age / SLASH_SWING_TIME);

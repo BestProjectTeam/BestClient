@@ -287,7 +287,7 @@ void CFgfIceWard::OnRender()
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CWard &Ward = m_aWards[i];
-		const CGameClient::CSnapState::CCharacterInfo &Character = GameClient()->m_Snap.m_aCharacters[i];
+		const CGameClient::CSnapState::CCharacterInfo &Character = GameClient()->ViewCharacter(i);
 		if(!BcIsOwnTee(GameClient(), i) || !Character.m_Active)
 		{
 			m_aNumStrands[i] = 0;
@@ -295,8 +295,10 @@ void CFgfIceWard::OnRender()
 			continue;
 		}
 
-		const bool Frozen = (Character.m_HasExtendedData && Character.m_ExtendedData.m_FreezeEnd != 0) ||
-				    (GameClient()->m_aClients[i].m_RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN) != 0;
+		const bool Frozen = GameClient()->m_FastPractice.IsPracticeParticipant(i) ?
+					    GameClient()->ViewFrozen(i) || GameClient()->m_aClients[i].m_Predicted.m_LiveFrozen :
+					    (Character.m_HasExtendedData && Character.m_ExtendedData.m_FreezeEnd != 0) ||
+						    (GameClient()->m_aClients[i].m_RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN) != 0;
 
 		const vec2 Pos = GameClient()->m_aClients[i].m_RenderPos;
 		float Strongest = 0.0f;

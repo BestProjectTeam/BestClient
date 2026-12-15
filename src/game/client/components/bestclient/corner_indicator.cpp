@@ -19,14 +19,17 @@
 
 namespace
 {
-bool IsFrozen(const CGameClient::CClientData &Client, int CurTick)
-{
-	return Client.m_DeepFrozen || Client.m_LiveFrozen || (Client.m_FreezeEnd != 0 && Client.m_FreezeEnd > CurTick);
-}
+	bool IsFrozen(const CGameClient *pGameClient, int Id, int CurTick)
+	{
+		if(pGameClient->m_FastPractice.IsPracticeParticipant(Id))
+			return pGameClient->ViewFrozen(Id) || pGameClient->m_aClients[Id].m_Predicted.m_LiveFrozen;
+		const auto &Client = pGameClient->m_aClients[Id];
+		return Client.m_DeepFrozen || Client.m_LiveFrozen || (Client.m_FreezeEnd != 0 && Client.m_FreezeEnd > CurTick);
+	}
 
 bool RenderLivePlayerIcon(CGameClient *pGameClient, int ClientId, vec2 Pos, float Size, float Alpha, const CTeeRenderInfo *pRenderInfoOverride)
 {
-	if(!in_range(ClientId, MAX_CLIENTS - 1) || !pGameClient->m_Snap.m_apPlayerInfos[ClientId] || !pGameClient->m_Snap.m_aCharacters[ClientId].m_Active)
+	if(!in_range(ClientId, MAX_CLIENTS - 1) || !pGameClient->m_Snap.m_apPlayerInfos[ClientId] || !pGameClient->ViewCharacter(ClientId).m_Active)
 		return false;
 
 	CTeeRenderInfo RenderInfo = pRenderInfoOverride ? *pRenderInfoOverride : pGameClient->m_BestClient.TeeRenderInfoForClient(ClientId);
@@ -50,7 +53,7 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 		return;
 
 	const int LocalId = pGameClient->m_Snap.m_LocalClientId;
-	if(LocalId < 0 || pGameClient->m_Snap.m_SpecInfo.m_Active || !pGameClient->m_Snap.m_aCharacters[LocalId].m_Active)
+	if(LocalId < 0 || pGameClient->ViewSpecInfo().m_Active || !pGameClient->ViewCharacter(LocalId).m_Active)
 		return;
 
 	const int LocalTeam = pGameClient->m_Teams.Team(LocalId);
@@ -58,7 +61,7 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 		return;
 
 	const int CurTick = pGameClient->Client()->GameTick(g_Config.m_ClDummy);
-	const bool LocalAlive = !IsFrozen(pGameClient->m_aClients[LocalId], CurTick);
+	const bool LocalAlive = !IsFrozen(pGameClient, LocalId, CurTick);
 
 	struct SIndicatorEntry
 	{
@@ -73,13 +76,13 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 	{
 		if(i == LocalId || !pGameClient->m_Snap.m_apPlayerInfos[i] || pGameClient->m_Teams.Team(i) != LocalTeam)
 			continue;
-		if(!pGameClient->m_Snap.m_aCharacters[i].m_Active)
+		if(!pGameClient->ViewCharacter(i).m_Active)
 			continue;
 
 		SIndicatorEntry Entry;
 		Entry.m_ClientId = i;
 		Entry.m_Pos = pGameClient->m_aClients[i].m_RenderPos;
-		Entry.m_Frozen = IsFrozen(pGameClient->m_aClients[i], CurTick);
+		Entry.m_Frozen = IsFrozen(pGameClient, i, CurTick);
 		if(!Entry.m_Frozen)
 			AnyOtherAlive = true;
 		aIndicators[Num++] = Entry;

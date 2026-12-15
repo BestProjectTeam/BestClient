@@ -35,6 +35,12 @@ private:
 	int m_EvalTick;
 	int m_Owner;
 	bool m_ZeroEnergyBounceInLastTick;
+	// bestclient
+	bool m_WasTele = false;
+	vec2 m_TelePos{};
+	bool m_TeleportCancelled = false;
+	bool m_IsBlueTeleport = false;
+	// bestclient
 
 	// DDRace
 

@@ -11,6 +11,8 @@
 
 bool CTrails::ShouldPredictPlayer(int ClientId)
 {
+	if(GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
+		return true; // bestclient
 	if(!GameClient()->Predict())
 		return false;
 	CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
@@ -59,7 +61,7 @@ void CTrails::OnRender()
 		if(!Local && !ZoomAllowed)
 			continue;
 
-		if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
+		if(!GameClient()->ViewCharacter(ClientId).m_Active) // bestclient
 		{
 			if(m_HistoryValid[ClientId])
 				ClearHistory(ClientId);
@@ -100,8 +102,8 @@ void CTrails::OnRender()
 			IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
 		}
 
-		const vec2 CurServerPos = vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y);
-		const vec2 PrevServerPos = vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y);
+		const vec2 CurServerPos = vec2(GameClient()->ViewCharacter(ClientId).m_Cur.m_X, GameClient()->ViewCharacter(ClientId).m_Cur.m_Y); // bestclient
+		const vec2 PrevServerPos = vec2(GameClient()->ViewCharacter(ClientId).m_Prev.m_X, GameClient()->ViewCharacter(ClientId).m_Prev.m_Y); // bestclient
 		m_History[ClientId][GameTick % 200] = {
 			mix(PrevServerPos, CurServerPos, IntraTick),
 			GameTick,

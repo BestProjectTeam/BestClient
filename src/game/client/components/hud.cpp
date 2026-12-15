@@ -213,6 +213,7 @@ void CHud::RenderGameTimer()
 			Time = (Client()->GameTick(g_Config.m_ClDummy) - GameClient()->m_Snap.m_pGameInfoObj->m_RoundStartTick) / Client()->GameTickSpeed();
 		}
 
+		GameClient()->m_FastPractice.ApplyRaceTime(Time); // bestclient
 		str_time((int64_t)Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
 		float FontSize = 10.0f;
 		static float s_TextWidthM = TextRender()->TextWidth(FontSize, "00:00", -1, -1.0f);
@@ -590,16 +591,16 @@ void CHud::RenderTextInfo()
 		float OffsetY = 3.0f;
 
 		int PlayerId = GameClient()->m_Snap.m_LocalClientId;
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-			PlayerId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+		if(GameClient()->ViewSpecInfo().m_Active) // bestclient
+			PlayerId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
-		if(g_Config.m_ClShowhudDDRace && GameClient()->m_Snap.m_aCharacters[PlayerId].m_HasExtendedData && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		if(g_Config.m_ClShowhudDDRace && PlayerId >= 0 && GameClient()->ViewCharacter(PlayerId).m_HasExtendedData && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 			OffsetY += 50.0f;
-		else if(g_Config.m_ClShowhudHealthAmmo && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		else if(g_Config.m_ClShowhudHealthAmmo && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 			OffsetY += 27.0f;
 
 		vec2 Pos;
-		if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
+		if(PlayerId < 0 || GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW) // bestclient
 			Pos = vec2(GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].x, GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].y);
 		else
 			Pos = GameClient()->m_aClients[PlayerId].m_RenderPos;
@@ -610,23 +611,23 @@ void CHud::RenderTextInfo()
 		OffsetY += TextHeight;
 		str_format(aBuf, sizeof(aBuf), "Y: %.2f", Pos.y / 32.0f);
 		TextRender()->Text(4, OffsetY, FontSize, aBuf, -1.0f);
-		if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+		if(PlayerId >= 0 && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 		{
 			OffsetY += TextHeight;
 			str_format(aBuf, sizeof(aBuf), "Angle: %d", GameClient()->m_aClients[PlayerId].m_RenderCur.m_Angle);
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 
 			OffsetY += TextHeight;
-			str_format(aBuf, sizeof(aBuf), "VelY: %.2f", GameClient()->m_Snap.m_aCharacters[PlayerId].m_Cur.m_VelY / 256.0f * 50.0f / 32.0f);
+			str_format(aBuf, sizeof(aBuf), "VelY: %.2f", GameClient()->ViewCharacter(PlayerId).m_Cur.m_VelY / 256.0f * 50.0f / 32.0f); // bestclient
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 
 			OffsetY += TextHeight;
 
-			str_format(aBuf, sizeof(aBuf), "VelX: %.2f", GameClient()->m_Snap.m_aCharacters[PlayerId].m_Cur.m_VelX / 256.0f * 50.0f / 32.0f);
+			str_format(aBuf, sizeof(aBuf), "VelX: %.2f", GameClient()->ViewCharacter(PlayerId).m_Cur.m_VelX / 256.0f * 50.0f / 32.0f); // bestclient
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 		}
 	}
-	if(g_Config.m_TcRenderCursorSpec && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
+	if(g_Config.m_TcRenderCursorSpec && GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW) // bestclient
 	{
 		int CurWeapon = 1;
 		Graphics()->SetColor(1.f, 1.f, 1.f, g_Config.m_TcRenderCursorSpecAlpha / 100.0f);
@@ -705,10 +706,13 @@ void CHud::RenderCursor()
 	CScreenRect ScreenRect = Graphics()->MapScreenToWorld(Center.x, Center.y, 100.0f, 100.0f, 100.0f, 0, 0, Graphics()->ScreenAspect(), 1.0f);
 	Graphics()->MapScreen(ScreenRect);
 
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_pLocalCharacter)
+	// bestclient
+	const auto &Practice = GameClient()->m_FastPractice;
+	const int CursorId = Practice.Active() ? Practice.ControlledPracticeId() : GameClient()->m_Snap.m_LocalClientId;
+	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && CursorId >= 0 && (Practice.Active() ? Practice.Playing() : GameClient()->ViewLocalCharacter() != nullptr)) // bestclient
 	{
-		// Render local cursor
-		CurWeapon = std::max(0, GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Predicted.m_ActiveWeapon);
+		CurWeapon = std::max(0, GameClient()->m_aClients[CursorId].m_Predicted.m_ActiveWeapon);
+		// bestclient
 		TargetPos = GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy];
 	}
 	else
@@ -722,7 +726,7 @@ void CHud::RenderCursor()
 			return;
 		}
 
-		bool RenderSpecCursor = (GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW) || Client()->State() == IClient::STATE_DEMOPLAYBACK;
+		bool RenderSpecCursor = (GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) || Client()->State() == IClient::STATE_DEMOPLAYBACK; // bestclient
 
 		if(!RenderSpecCursor)
 		{
@@ -742,7 +746,7 @@ void CHud::RenderCursor()
 		});
 
 		CurWeapon = std::max(0, GameClient()->m_CursorInfo.Weapon() % NUM_WEAPONS);
-		SpectatedCursorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId; // bestclient
+		SpectatedCursorId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 		TargetPos = ScreenPos / ClampFactor + Center;
 		if(ClampFactor != 1.0f)
 			Alpha /= 2.0f;
@@ -967,7 +971,7 @@ void CHud::RenderPlayerState(const int ClientId)
 	if(g_Config.m_ClShowhudJumpsIndicator)
 	{
 		int AvailableJumpsToDisplay;
-		if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+		if(GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo) // bestclient
 		{
 			const bool Grounded = Collision()->IsOnGround(vec2(pPlayer->m_X, pPlayer->m_Y), CCharacterCore::PhysicalSize());
 			int UsedJumps = pCharacter->m_JumpedTotal;
@@ -1002,7 +1006,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		}
 		else
 		{
-			TotalJumpsToDisplay = AvailableJumpsToDisplay = absolute(std::clamp(GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Jumps, -10, 10)); // bestclient
+			TotalJumpsToDisplay = AvailableJumpsToDisplay = absolute(std::clamp(GameClient()->ViewCharacter(ClientId).m_ExtendedData.m_Jumps, -10, 10)); // bestclient
 		}
 
 		// render available and used jumps
@@ -1051,7 +1055,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		{
 			const int Max = g_pData->m_Weapons.m_Ninja.m_Duration * Client()->GameTickSpeed() / 1000;
 			float NinjaProgress = std::clamp(pCharacter->m_Ninja.m_ActivationTick + g_pData->m_Weapons.m_Ninja.m_Duration * Client()->GameTickSpeed() / 1000 - Client()->GameTick(g_Config.m_ClDummy), 0, Max) / (float)Max;
-			if(NinjaProgress > 0.0f && GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+			if(NinjaProgress > 0.0f && GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo) // bestclient
 			{
 				// bestclient
 				RenderNinjaBarPos(x, y - 12, 6.f, 24.f, NinjaProgress, Alpha);
@@ -1180,19 +1184,19 @@ void CHud::RenderPlayerState(const int ClientId)
 	{
 		y += 12;
 	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_LOCK_MODE)
+	if(GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo && GameClient()->ViewCharacter(ClientId).m_ExtendedData.m_Flags & CHARACTERFLAG_LOCK_MODE) // bestclient
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudLockMode);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_LockModeOffset, x, y);
 		x += 12;
 	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_PRACTICE_MODE)
+	if(GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo && GameClient()->ViewCharacter(ClientId).m_ExtendedData.m_Flags & CHARACTERFLAG_PRACTICE_MODE) // bestclient
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudPracticeMode);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_PracticeModeOffset, x, y);
 		x += 12;
 	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_TEAM0_MODE)
+	if(GameClient()->ViewCharacter(ClientId).m_HasExtendedDisplayInfo && GameClient()->ViewCharacter(ClientId).m_ExtendedData.m_Flags & CHARACTERFLAG_TEAM0_MODE) // bestclient
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeam0Mode);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_Team0ModeOffset, x, y);
@@ -1573,7 +1577,8 @@ inline float CHud::GetMovementInformationBoxHeight() const
 	// bestclient
 	const bool ShowCheckpoint = g_Config.m_BcShowCorrectCheckpoint != 0;
 	// bestclient
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW || (GameClient()->m_Snap.m_SpecInfo.m_SpectatorId >= 0 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < MAX_CLIENTS && GameClient()->m_aClients[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId].m_SpecCharPresent)))
+	const int Id = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : SPEC_FREEVIEW; // bestclient
+	if(GameClient()->ViewSpecInfo().m_Active && (Id == SPEC_FREEVIEW || (in_range(Id, MAX_CLIENTS - 1) && !GameClient()->m_FastPractice.IsPracticeParticipant(Id) && GameClient()->m_aClients[Id].m_SpecCharPresent))) // bestclient
 	{
 		float BoxHeight = g_Config.m_ClShowhudPlayerPosition ? 3.0f * MOVEMENT_INFORMATION_LINE_HEIGHT + 2.0f : 0.0f;
 		// bestclient
@@ -1645,15 +1650,15 @@ CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn) 
 	{
 		Out.m_Pos = GameClient()->m_Camera.m_Center / 32.0f;
 	}
-	else if(GameClient()->m_aClients[ClientId].m_SpecCharPresent)
+	else if(!GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->m_aClients[ClientId].m_SpecCharPresent) // bestclient
 	{
 		Out.m_Pos = GameClient()->m_aClients[ClientId].m_SpecChar / 32.0f;
 	}
 	else
 	{
-		const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-		const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-		const float IntraTick = Client()->IntraGameTick(Conn);
+		const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev; // bestclient
+		const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
+		const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? Client()->PredIntraGameTick(Conn) : Client()->IntraGameTick(Conn); // bestclient
 
 		// To make the player position relative to blocks we need to divide by the block size
 		Out.m_Pos = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick) / 32.0f;
@@ -1702,8 +1707,8 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_MOVEMENT_INFO);
 	// bestclient
 
-	const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
-	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_SpecCharPresent));
+	const int ClientId = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient
+	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->m_aClients[ClientId].m_SpecCharPresent)); // bestclient
 	// bestclient
 	const bool ShowCheckpoint = g_Config.m_BcShowCorrectCheckpoint != 0;
 	// bestclient
@@ -1734,9 +1739,9 @@ void CHud::RenderMovementInformation(bool ForcePreview)
 	{
 		int DummyClientId = -1;
 
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
-			const int SpectId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+			const int SpectId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
 			if(SpectId == GameClient()->m_aLocalIds[0])
 			{
@@ -1940,9 +1945,9 @@ void CHud::RenderSpectatorHud()
 	{
 		str_copy(aBuf, Localize("Multi-View"));
 	}
-	else if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW)
+	else if(GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW) // bestclient
 	{
-		const auto &Player = GameClient()->m_aClients[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId];
+		const auto &Player = GameClient()->m_aClients[GameClient()->ViewSpecInfo().m_SpectatorId]; // bestclient
 		if(g_Config.m_ClShowIds)
 			str_format(aBuf, sizeof(aBuf), Localize("Following %d: %s", "Spectating"), Player.ClientId(), Player.m_aName);
 		else
@@ -2027,8 +2032,8 @@ CUIRect CHud::GetMovementInformationRect(bool ForcePreview) const
 	if(!HudLayout::IsEnabled(HudLayout::MODULE_MOVEMENT_INFO))
 		return {0.0f, 0.0f, 0.0f, 0.0f};
 
-	const int ClientId = GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId;
-	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_SpecCharPresent));
+	const int ClientId = GameClient()->ViewSpecInfo().m_Active ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient
+	const bool PosOnly = !ForcePreview && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) && GameClient()->m_aClients[ClientId].m_SpecCharPresent)); // bestclient
 	const bool ShowCheckpoint = g_Config.m_BcShowCorrectCheckpoint != 0;
 	if(!ForcePreview && !g_Config.m_ClShowhudPlayerPosition && (PosOnly || (!g_Config.m_ClShowhudPlayerSpeed && !g_Config.m_ClShowhudPlayerAngle)) && !ShowCheckpoint)
 		return {0.0f, 0.0f, 0.0f, 0.0f};
@@ -2075,10 +2080,10 @@ void CHud::GetFrozenTeamCounts(int &NumInTeam, int &NumFrozen, int &LocalTeamId,
 	LocalTeamId = 0;
 	if(pNumUnfreezing)
 		*pNumUnfreezing = 0;
-	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId >= 0)
+	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewSpecInfo().m_SpectatorId >= 0) // bestclient
 	{
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active == 1 && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != -1)
-			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId);
+		if(GameClient()->ViewSpecInfo().m_Active == 1 && GameClient()->ViewSpecInfo().m_SpectatorId != -1) // bestclient
+			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->ViewSpecInfo().m_SpectatorId); // bestclient
 		else
 			LocalTeamId = GameClient()->m_Teams.Team(GameClient()->m_Snap.m_LocalClientId);
 	}
@@ -2089,7 +2094,7 @@ void CHud::GetFrozenTeamCounts(int &NumInTeam, int &NumFrozen, int &LocalTeamId,
 		if(GameClient()->m_Teams.Team(i) == LocalTeamId)
 		{
 			NumInTeam++;
-			if(GameClient()->m_aClients[i].m_FreezeEnd > 0 || GameClient()->m_aClients[i].m_DeepFrozen)
+			if(GameClient()->ViewFrozen(i)) // bestclient
 			{
 				NumFrozen++;
 				if(pNumUnfreezing && !GameClient()->m_aClients[i].m_RegularPredicted.m_IsInFreeze)
@@ -2262,7 +2267,7 @@ void CHud::RenderFrozenHud(bool ForcePreview)
 			if(!PreviewTee && GameClient()->m_Teams.Team(i) != LocalTeamId)
 				continue;
 
-			bool Frozen = PreviewTee ? (i < NumFrozen) : (GameClient()->m_aClients[i].m_FreezeEnd > 0 || GameClient()->m_aClients[i].m_DeepFrozen);
+			bool Frozen = PreviewTee ? (i < NumFrozen) : (GameClient()->ViewFrozen(i)); // bestclient
 			CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(PreviewTee ? PreviewClientId : i); // bestclient
 			if(Frozen && !g_Config.m_TcShowFrozenHudSkins)
 				TeeInfo = FreezeInfo;
@@ -2305,20 +2310,20 @@ void CHud::OnNewSnapshot()
 		return;
 
 	int ClientId = -1;
-	if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
+	if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewLocalCharacter() && !GameClient()->ViewSpecInfo().m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)) // bestclient
 		ClientId = GameClient()->m_Snap.m_LocalClientId;
-	else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		ClientId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	else if(GameClient()->ViewSpecInfo().m_Active) // bestclient
+		ClientId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
 	if(ClientId == -1)
 		return;
 
-	const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev;
-	const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
+	const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(ClientId).m_Prev; // bestclient
+	const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(ClientId).m_Cur;
+	const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy); // bestclient
 	ivec2 Vel = mix(ivec2(pPrevChar->m_VelX, pPrevChar->m_VelY), ivec2(pCurChar->m_VelX, pCurChar->m_VelY), IntraTick);
 
-	CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
+	CCharacter *pChar = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GetCharacterById(ClientId) : GameClient()->m_PredictedWorld.GetCharacterById(ClientId); // bestclient
 	if(pChar && pChar->IsGrounded())
 		Vel.y = 0;
 
@@ -2384,13 +2389,13 @@ void CHud::OnRender()
 		}
 		// bestclient
 
-		if(GameClient()->m_Snap.m_pLocalCharacter && !GameClient()->m_Snap.m_SpecInfo.m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
+		if(GameClient()->m_Snap.m_LocalClientId >= 0 && GameClient()->ViewLocalCharacter() && !GameClient()->ViewSpecInfo().m_Active && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)) // bestclient
 		{
 			if(g_Config.m_ClShowhudHealthAmmo)
 			{
-				RenderAmmoHealthAndArmor(GameClient()->m_Snap.m_pLocalCharacter);
+				RenderAmmoHealthAndArmor(GameClient()->ViewLocalCharacter()); // bestclient
 			}
-			if(!HudEditorActive && GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace) // bestclient
+			if(!HudEditorActive && GameClient()->ViewCharacter(GameClient()->m_Snap.m_LocalClientId).m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace) // bestclient
 			{
 				RenderPlayerState(GameClient()->m_Snap.m_LocalClientId);
 			}
@@ -2402,15 +2407,15 @@ void CHud::OnRender()
 			// bestclient
 			RenderDDRaceEffects();
 		}
-		else if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+		else if(GameClient()->ViewSpecInfo().m_Active) // bestclient
 		{
-			int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+			int SpectatorId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 			if(SpectatorId != SPEC_FREEVIEW && g_Config.m_ClShowhudHealthAmmo)
 			{
-				RenderAmmoHealthAndArmor(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
+				RenderAmmoHealthAndArmor(&GameClient()->ViewCharacter(SpectatorId).m_Cur); // bestclient
 			}
 			if(!HudEditorActive && SpectatorId != SPEC_FREEVIEW && // bestclient
-				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
+				GameClient()->ViewCharacter(SpectatorId).m_HasExtendedData && // bestclient
 				g_Config.m_ClShowhudDDRace &&
 				(!GameClient()->m_MultiViewActivated || GameClient()->m_MultiViewShowHud) &&
 				GameClient()->m_GameInfo.m_HudDDRace)
@@ -2511,6 +2516,10 @@ void CHud::OnMessage(int MsgType, void *pRawMsg)
 
 void CHud::RenderDDRaceEffects()
 {
+	// bestclient
+	if(GameClient()->m_FastPractice.Active())
+		return;
+	// bestclient
 	if(m_DDRaceTime)
 	{
 		char aBuf[64];

@@ -78,9 +78,9 @@ bool CJellyTee::IsEnabledFor(int ClientId) const
 	}
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
-		if(!GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		if(!GameClient()->ViewSpecInfo().m_Active && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			return true;
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == ClientId)
+		if(GameClient()->ViewSpecInfo().m_Active && GameClient()->ViewSpecInfo().m_SpectatorId == ClientId)
 			return true;
 	}
 

@@ -69,7 +69,7 @@ void CLightning::OnNewSnapshot()
 		const CGameClient::CSnapState::CCharacterInfo &Character = GameClient()->m_Snap.m_aCharacters[i];
 		if(!Character.m_Active || !Character.m_HasExtendedData || !Character.m_pPrevExtendedData)
 			continue;
-		if(!BcIsOwnTee(GameClient(), i))
+		if(GameClient()->m_FastPractice.IsPracticeParticipant(i) || !BcIsOwnTee(GameClient(), i))
 			continue;
 		if(Character.m_pPrevExtendedData->m_FreezeEnd != 0 || Character.m_ExtendedData.m_FreezeEnd == 0)
 			continue;
@@ -77,10 +77,18 @@ void CLightning::OnNewSnapshot()
 		const vec2 Pos = mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y),
 			vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y),
 			Client()->IntraGameTick(g_Config.m_ClDummy));
-		Strike(Pos, GameClient()->IsOtherTeam(i) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f, i == GameClient()->m_Snap.m_LocalClientId);
-		if(i == GameClient()->m_Snap.m_LocalClientId && g_Config.m_BcFreezeLightningShake > 0)
-			AddShake(g_Config.m_BcFreezeLightningShake / 100.0f * 14.0f);
+		OnFreeze(i, Pos);
 	}
+}
+
+void CLightning::OnFreeze(int Id, vec2 Pos)
+{
+	if(!g_Config.m_BcFreezeLightning || GameClient()->m_SuppressEvents || BcFxSuppressed(GameClient()) || !BcIsOwnTee(GameClient(), Id))
+		return;
+	const bool Local = Id == GameClient()->m_Snap.m_LocalClientId;
+	Strike(Pos, GameClient()->IsOtherTeam(Id) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f, Local);
+	if(Local && g_Config.m_BcFreezeLightningShake > 0)
+		AddShake(g_Config.m_BcFreezeLightningShake / 100.0f * 14.0f);
 }
 
 CLightning::CPalette CLightning::Palette()

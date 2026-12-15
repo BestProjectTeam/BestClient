@@ -20,7 +20,7 @@ static float DistanceBetweenTwoPoints(vec2 Src, vec2 Dst)
 void CPlayerIndicator::OnRender()
 {
 	// Don't render if we can't find our own tee
-	if(GameClient()->m_Snap.m_LocalClientId == -1 || !GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_Active)
+	if(GameClient()->m_Snap.m_LocalClientId == -1 || !GameClient()->ViewCharacter(GameClient()->m_Snap.m_LocalClientId).m_Active) // bestclient
 		return;
 
 	// Don't render if not race gamemode or in demo
@@ -45,10 +45,10 @@ void CPlayerIndicator::OnRender()
 			CCharacterCore *pOtherCharacter = &GameClient()->m_aClients[i].m_Predicted;
 			if(
 				OtherTee.m_Team == GameClient()->m_aClients[GameClient()->m_Snap.m_LocalClientId].m_Team &&
-				!OtherTee.m_Spec &&
-				GameClient()->m_Snap.m_aCharacters[i].m_Active)
+				(!OtherTee.m_Spec || GameClient()->m_FastPractice.IsPracticeParticipant(i)) && // bestclient
+				GameClient()->ViewCharacter(i).m_Active) // bestclient
 			{
-				if(g_Config.m_TcPlayerIndicatorFreeze && !(OtherTee.m_FreezeEnd > 0 || OtherTee.m_DeepFrozen))
+				if(g_Config.m_TcPlayerIndicatorFreeze && !GameClient()->ViewFrozen(i)) // bestclient
 					continue;
 
 				// Hide tees on our screen if the config is set to do so
@@ -68,7 +68,7 @@ void CPlayerIndicator::OnRender()
 				vec2 IndicatorPos(Norm.x * Offset + Position.x, Norm.y * Offset + Position.y);
 				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 				float Alpha = g_Config.m_TcIndicatorOpacity / 100.0f;
-				if(OtherTee.m_FreezeEnd > 0 || OtherTee.m_DeepFrozen)
+				if(GameClient()->ViewFrozen(i)) // bestclient
 				{
 					// check if player is frozen or is getting saved
 					if(pOtherCharacter->m_IsInFreeze == 0)

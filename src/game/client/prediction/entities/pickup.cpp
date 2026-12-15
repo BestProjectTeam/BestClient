@@ -6,6 +6,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/bestclient/fast_practice.h> // bestclient
 #include <game/client/pickup_data.h>
 #include <game/collision.h>
 #include <game/mapitems.h>
@@ -126,6 +127,10 @@ void CPickup::Tick()
 				if(m_Subtype >= 0 && m_Subtype < NUM_WEAPONS && (!pChr->GetWeaponGot(m_Subtype) || pChr->GetWeaponAmmo(m_Subtype) != -1))
 				{
 					pChr->GiveWeapon(m_Subtype);
+					// bestclient
+					if(GameWorld()->m_pFastPractice)
+						GameWorld()->m_pFastPractice->OnWeaponPickup(pChr, m_Subtype);
+					// bestclient
 
 					if(GameWorld()->m_WorldConfig.m_IsDDRace && GameWorld()->m_WorldConfig.m_PredictDDRace)
 					{

@@ -262,11 +262,11 @@ void CScoreboard::RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFont
 	}
 	else
 	{
-		if(GameClient()->m_Snap.m_SpecInfo.m_Active &&
-			GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW &&
-			GameClient()->m_Snap.m_apPlayerInfos[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId])
+		if(GameClient()->ViewSpecInfo().m_Active && // bestclient
+			GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW && // bestclient
+			GameClient()->m_Snap.m_apPlayerInfos[GameClient()->ViewSpecInfo().m_SpectatorId]) // bestclient
 		{
-			str_format(aScore, sizeof(aScore), "%d", GameClient()->m_Snap.m_apPlayerInfos[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId]->m_Score);
+			str_format(aScore, sizeof(aScore), "%d", GameClient()->m_Snap.m_apPlayerInfos[GameClient()->ViewSpecInfo().m_SpectatorId]->m_Score); // bestclient
 		}
 		else if(GameClient()->m_Snap.m_pLocalInfo)
 		{
@@ -743,9 +743,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			PrevDDTeam = DDTeam;
 
 			// background so it's easy to find the local player or the followed one in spectator mode
-			if((!GameClient()->m_Snap.m_SpecInfo.m_Active && pInfo->m_Local) ||
-				(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW && pInfo->m_Local) ||
-				(GameClient()->m_Snap.m_SpecInfo.m_Active && pInfo->m_ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId))
+			if((!GameClient()->ViewSpecInfo().m_Active && pInfo->m_Local) || // bestclient
+				(GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW && pInfo->m_Local) || // bestclient
+				(GameClient()->ViewSpecInfo().m_Active && pInfo->m_ClientId == GameClient()->ViewSpecInfo().m_SpectatorId)) // bestclient
 			{
 				Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), IGraphics::CORNER_ALL, RoundRadius);
 			}
@@ -1434,7 +1434,7 @@ bool CScoreboard::IsActive() const
 		return true;
 
 	const CNetObj_GameInfo *pGameInfoObj = GameClient()->m_Snap.m_pGameInfoObj;
-	if(GameClient()->m_Snap.m_pLocalInfo && !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->m_Snap.m_pLocalInfo && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		// we are not a spectator, check if we are dead and the game isn't paused
 		if(!GameClient()->m_Snap.m_pLocalCharacter && g_Config.m_ClScoreboardOnDeath &&
@@ -1601,7 +1601,7 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 		// bestclient
 	}
 
-	bool IsSpectating = pScoreboard->GameClient()->m_Snap.m_SpecInfo.m_Active && pScoreboard->GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == pPopupContext->m_ClientId;
+	bool IsSpectating = pScoreboard->GameClient()->ViewSpecInfo().m_Active && pScoreboard->GameClient()->ViewSpecInfo().m_SpectatorId == pPopupContext->m_ClientId; // bestclient
 	ColorRGBA SpectateButtonColor = ColorRGBA(1.0f, 1.0f, 1.0f, (IsSpectating ? 0.25f : 0.5f) * pUi->ButtonColorMul(&pPopupContext->m_SpectateButton));
 	if(!pPopupContext->m_IsSpectating)
 	{
@@ -1618,7 +1618,7 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 			}
 			else
 			{
-				if(pScoreboard->GameClient()->m_Snap.m_SpecInfo.m_Active)
+				if(pScoreboard->GameClient()->ViewSpecInfo().m_Active) // bestclient
 				{
 					pScoreboard->GameClient()->m_Spectator.Spectate(pPopupContext->m_ClientId);
 				}

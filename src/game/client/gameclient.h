@@ -220,7 +220,10 @@ class CGameClient : public IGameClient
 {
 public:
 	friend class CTClient;
-	friend class CFastPractice; // bestclient
+	// bestclient
+	friend class CFastPractice;
+	void EvolveCharacter(CNetObj_Character *pCharacter, int Tick);
+	// bestclient
 	friend class CDemoTeeEditor; // bestclient
 
 	// all components
@@ -584,6 +587,14 @@ public:
 	};
 
 	CSnapState m_Snap;
+	// bestclient
+	CSnapState::CSpectateInfo m_PracticeSpecInfo{};
+	CSnapState::CCharacterInfo m_aPracticeViews[NUM_DUMMIES]{};
+	const CSnapState::CCharacterInfo &ViewCharacter(int Id) const;
+	const CNetObj_Character *ViewLocalCharacter() const;
+	bool ViewFrozen(int Id) const;
+	const CSnapState::CSpectateInfo &ViewSpecInfo() const;
+	// bestclient
 	int m_aLocalTuneZone[NUM_DUMMIES]; // current tunezone (0-255)
 	bool m_aReceivedTuning[NUM_DUMMIES]; // was tuning message received after zone change
 	int m_aExpectingTuningForZone[NUM_DUMMIES]; // tunezone changed, waiting for tuning for that zone
@@ -1182,7 +1193,7 @@ private:
 	void UpdatePrediction();
 	void UpdateSpectatorCursor();
 	void UpdateRenderedCharacters();
-	void HandlePredictedEvents(int Tick);
+	void HandlePredictedEvents(int Tick, CGameWorld &World); // bestclient
 
 	void OnInput(const IInput::CEvent &Event);
 

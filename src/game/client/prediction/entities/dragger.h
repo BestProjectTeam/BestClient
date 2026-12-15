@@ -21,6 +21,10 @@ public:
 	CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
 	bool Match(CDragger *pDragger);
 	void Read(const CLaserData *pData);
+	// bestclient
+	int TargetId() const { return m_TargetId; }
+	int Subtype() const { return (int(m_Strength) - 1) * 2 + m_IgnoreWalls; }
+	// bestclient
 	float GetStrength() const { return m_Strength; }
 
 	void Tick() override;

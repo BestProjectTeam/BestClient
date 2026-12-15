@@ -10,6 +10,7 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/bestclient/ego_tiles_prediction.h> // bestclient
+#include <game/client/components/bestclient/fast_practice.h> // bestclient
 #include <game/collision.h>
 #include <game/mapitems.h>
 
@@ -678,6 +679,10 @@ void CCharacter::TickDeferred()
 
 bool CCharacter::TakeDamage(vec2 Force, int Dmg, int From, int Weapon)
 {
+	// bestclient
+	if(Dmg && GameWorld()->m_pFastPractice)
+		m_PracticePainEnd = GameWorld()->GameTick() + GameWorld()->GameTickSpeed() / 2;
+	// bestclient
 	vec2 Temp = m_Core.m_Vel + Force;
 	m_Core.m_Vel = ClampVel(m_MoveRestrictions, Temp);
 	return true;
@@ -1089,75 +1094,8 @@ void CCharacter::HandleTiles(int Index)
 	}
 
 	// bestclient
-	if(!GameWorld()->m_WorldConfig.m_PredictTeleports)
-		return;
-
-	if(m_Core.m_Super || m_Core.m_Invincible)
-		return;
-
-	if(MapIndex != Collision()->GetMapIndex(m_Pos))
-		return;
-
-	const auto TeleportTo = [&](const vec2 &TelePos, bool ResetVelocity, bool ReleaseHooked) {
-		m_Core.m_Pos = TelePos;
-		if(ResetVelocity)
-			m_Core.m_Vel = vec2(0.0f, 0.0f);
-		if(!g_Config.m_SvTeleportHoldHook)
-		{
-			ResetHook();
-			if(ReleaseHooked)
-				GameWorld()->ReleaseHooked(GetCid());
-		}
-		m_Pos = m_Core.m_Pos;
-		m_PrevPos = m_Core.m_Pos;
-		m_PrevPrevPos = m_Core.m_Pos;
-	};
-
-	const int Teleport = Collision()->IsTeleport(MapIndex);
-	if(!g_Config.m_SvOldTeleportHook && !g_Config.m_SvOldTeleportWeapons && Teleport > 0 && !Collision()->TeleOuts(Teleport - 1).empty())
-	{
-		const auto &vTeleOuts = Collision()->TeleOuts(Teleport - 1);
-		const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleOuts.size());
-		TeleportTo(vTeleOuts[TeleOut], false, false);
-		return;
-	}
-
-	const int EvilTeleport = Collision()->IsEvilTeleport(MapIndex);
-	if(EvilTeleport > 0 && !Collision()->TeleOuts(EvilTeleport - 1).empty())
-	{
-		const auto &vTeleOuts = Collision()->TeleOuts(EvilTeleport - 1);
-		const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleOuts.size());
-		TeleportTo(vTeleOuts[TeleOut], !g_Config.m_SvOldTeleportHook && !g_Config.m_SvOldTeleportWeapons, !g_Config.m_SvOldTeleportHook && !g_Config.m_SvOldTeleportWeapons);
-		return;
-	}
-
-	if(Collision()->IsCheckEvilTeleport(MapIndex))
-	{
-		for(int k = m_TeleCheckpoint - 1; k >= 0; k--)
-		{
-			if(Collision()->TeleCheckOuts(k).empty())
-				continue;
-			const auto &vTeleCheckOuts = Collision()->TeleCheckOuts(k);
-			const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleCheckOuts.size());
-			TeleportTo(vTeleCheckOuts[TeleOut], true, true);
-			return;
-		}
-		return;
-	}
-
-	if(Collision()->IsCheckTeleport(MapIndex))
-	{
-		for(int k = m_TeleCheckpoint - 1; k >= 0; k--)
-		{
-			if(Collision()->TeleCheckOuts(k).empty())
-				continue;
-			const auto &vTeleCheckOuts = Collision()->TeleCheckOuts(k);
-			const int TeleOut = GameWorld()->m_Core.RandomOr0((int)vTeleCheckOuts.size());
-			TeleportTo(vTeleCheckOuts[TeleOut], false, false);
-			return;
-		}
-		return;
-	}
+	if(GameWorld()->m_pFastPractice)
+		GameWorld()->m_pFastPractice->HandleTeleport(this, MapIndex);
 	// bestclient
 }
 
@@ -1275,6 +1213,10 @@ void CCharacter::DDRacePostCoreTick()
 	}
 
 	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
+	// bestclient
+	if(GameWorld()->m_pFastPractice && GameWorld()->m_pFastPractice->HandleDeath(this))
+		return;
+	// bestclient
 	HandleSkippableTiles(CurrentIndex);
 
 	// bestclient
@@ -1293,6 +1235,16 @@ void CCharacter::DDRacePostCoreTick()
 	{
 		HandleTiles(CurrentIndex);
 	}
+	// bestclient
+	if(m_TeleGunTeleport)
+	{
+		m_Core.m_Pos = m_TeleGunPos;
+		if(!m_IsBlueTeleGunTeleport)
+			ResetVelocity();
+		GameWorld()->CreatePredictedSound(m_TeleGunPos, SOUND_WEAPON_SPAWN, GetCid());
+		m_TeleGunTeleport = false;
+	}
+	// bestclient
 }
 
 bool CCharacter::Freeze(int Seconds)

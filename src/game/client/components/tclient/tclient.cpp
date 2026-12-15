@@ -335,7 +335,7 @@ void CTClient::SpecId(int ClientId)
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		GameClient()->m_Spectator.Spectate(ClientId);
 		return;

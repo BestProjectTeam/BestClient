@@ -277,7 +277,7 @@ void CChatBubbles::ExpireBubbles(int ClientId)
 
 void CChatBubbles::RenderChatBubbles(int ClientId)
 {
-	if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
+	if(!GameClient()->ViewCharacter(ClientId).m_Active)
 		return;
 	if(!g_Config.m_BcChatBubblesSelf && ClientId == GameClient()->m_Snap.m_LocalClientId)
 		return;

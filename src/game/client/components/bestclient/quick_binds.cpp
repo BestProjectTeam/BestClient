@@ -167,7 +167,7 @@ void CQuickBinds::ConGotoFinishCursor(IConsole::IResult *pResult, void *pUserDat
 
 void CQuickBinds::GotoTeleCursor()
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW || !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW || !GameClient()->ViewSpecInfo().m_Active)
 	{
 		GameClient()->Echo("You're not in freeview spectating");
 		return;
@@ -293,7 +293,7 @@ void CQuickBinds::GotoTeleCursor()
 
 void CQuickBinds::GotoFinishCursor()
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW || !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW || !GameClient()->ViewSpecInfo().m_Active)
 	{
 		GameClient()->Echo("You're not in freeview spectating");
 		return;

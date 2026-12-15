@@ -58,7 +58,7 @@ void CRainbow::OnRender()
 
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
+		if(!GameClient()->ViewCharacter(i).m_Active) // bestclient
 			continue;
 		// check if local player
 		bool Local = GameClient()->m_Snap.m_LocalClientId == i;

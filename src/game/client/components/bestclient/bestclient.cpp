@@ -356,13 +356,13 @@ int CBestClient::HudFramesPerSecond(float FrameTimeAverage)
 
 void CBestClient::UpdateGoresMode()
 {
-	if(!g_Config.m_BcGoresMode || !GameClient()->m_Snap.m_pLocalCharacter)
+	if(!g_Config.m_BcGoresMode || !GameClient()->ViewLocalCharacter())
 	{
 		m_GoresHeavyWeapon = false;
 		return;
 	}
 
-	const int CurWeapon = GameClient()->m_Snap.m_pLocalCharacter->m_Weapon;
+	const int CurWeapon = GameClient()->ViewLocalCharacter()->m_Weapon;
 	m_GoresHeavyWeapon = CurWeapon == WEAPON_GRENADE || CurWeapon == WEAPON_LASER || CurWeapon == WEAPON_SHOTGUN;
 	if(g_Config.m_BcGoresModeDisableIfWeapons && m_GoresHeavyWeapon)
 		return;
@@ -698,8 +698,8 @@ void CBestClient::UpdateDynamicCamera()
 	const auto &Snap = GameClient()->m_Snap;
 	const int Width = Graphics()->ScreenWidth();
 	const int Height = Graphics()->ScreenHeight();
-	if(!g_Config.m_BcDynamicCamera || Client()->State() != IClient::STATE_ONLINE || Snap.m_SpecInfo.m_Active || !GameClient()->m_Camera.ZoomAllowed() ||
-		!Snap.m_pLocalCharacter || Snap.m_LocalClientId < 0 || Width <= 0 || Height <= 0)
+	if(!g_Config.m_BcDynamicCamera || Client()->State() != IClient::STATE_ONLINE || GameClient()->ViewSpecInfo().m_Active || !GameClient()->m_Camera.ZoomAllowed() ||
+		!GameClient()->ViewLocalCharacter() || Snap.m_LocalClientId < 0 || Width <= 0 || Height <= 0)
 	{
 		m_DynamicCameraClientId = -1;
 		m_DynamicCameraAngle = 0.0f;
@@ -712,7 +712,7 @@ void CBestClient::UpdateDynamicCamera()
 		m_DynamicCameraAngle = 0.0f;
 	}
 
-	float VelocityX = Snap.m_pLocalCharacter->m_VelX / 256.0f;
+	float VelocityX = GameClient()->ViewLocalCharacter()->m_VelX / 256.0f;
 	if(GameClient()->Predict())
 		VelocityX = GameClient()->m_PredictedChar.m_Vel.x;
 	if(GameClient()->IsWorldPaused())
@@ -846,7 +846,7 @@ void CBestClient::UpdateSpecMovedNotify()
 		return;
 	}
 
-	if(!GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(!GameClient()->ViewSpecInfo().m_Active)
 	{
 		m_SpecMovedActiveTick = -1;
 		m_SpecMovedNotifyTime = -999.0f;
@@ -860,7 +860,7 @@ void CBestClient::UpdateSpecMovedNotify()
 		return;
 	}
 
-	const auto &CharInfo = GameClient()->m_Snap.m_aCharacters[LocalId];
+	const auto &CharInfo = GameClient()->ViewCharacter(LocalId);
 	if(!CharInfo.m_Active)
 	{
 		m_SpecMovedActiveTick = -1;
@@ -890,7 +890,7 @@ void CBestClient::UpdateSpecMovedNotify()
 
 void CBestClient::RenderSpecMovedNotify()
 {
-	if(!g_Config.m_BcSpecMovedNotify || !GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(!g_Config.m_BcSpecMovedNotify || !GameClient()->ViewSpecInfo().m_Active)
 		return;
 
 	constexpr float Duration = 2.5f;
@@ -943,7 +943,7 @@ void BestClientRenderRealHitbox(IGraphics *pGraphics, CGameClient *pGameClient, 
 {
 	if(!pGraphics || !pGameClient || !g_Config.m_BcShowRealHitbox)
 		return;
-	if(ClientId < 0 || pGameClient->m_Snap.m_SpecInfo.m_Active)
+	if(ClientId < 0 || pGameClient->ViewSpecInfo().m_Active)
 		return;
 	if(ClientId != pGameClient->m_aLocalIds[g_Config.m_ClDummy])
 		return;
@@ -1364,4 +1364,41 @@ int CGameClient::MeowClientOthersTicks(bool SnowHookLogic) const
 	if(m_NextInput.IsActive())
 		return m_NextInput.OthersTickOffset();
 	return 0;
+}
+
+const CGameClient::CSnapState::CSpectateInfo &CGameClient::ViewSpecInfo() const
+{
+	return m_FastPractice.LocalSpectating() ? m_PracticeSpecInfo : m_Snap.m_SpecInfo;
+}
+
+void CCamera::RestorePracticeCursor(int Conn)
+{
+	if(m_CamType != CAMTYPE_SPEC)
+		return;
+	auto &Controls = GameClient()->m_Controls;
+	Controls.m_aMousePos[Conn] = m_aLastPos[Conn];
+	Controls.m_aMouseInputType[Conn] = CControls::EMouseInputType::AUTOMATED;
+	m_CamType = CAMTYPE_PLAYER;
+}
+
+const CGameClient::CSnapState::CCharacterInfo &CGameClient::ViewCharacter(int Id) const
+{
+	if(m_FastPractice.IsPracticeParticipant(Id))
+		return m_aPracticeViews[Id == m_FastPractice.ControlledPracticeId() ? g_Config.m_ClDummy : !g_Config.m_ClDummy];
+	return m_Snap.m_aCharacters[Id];
+}
+
+const CNetObj_Character *CGameClient::ViewLocalCharacter() const
+{
+	if(!m_FastPractice.Active())
+		return m_Snap.m_pLocalCharacter;
+	return m_FastPractice.Playing() ? &ViewCharacter(m_FastPractice.ControlledPracticeId()).m_Cur : nullptr;
+}
+
+bool CGameClient::ViewFrozen(int Id) const
+{
+	const auto &Data = m_aClients[Id];
+	if(m_FastPractice.IsPracticeParticipant(Id))
+		return Data.m_Predicted.m_FreezeEnd != 0 || Data.m_Predicted.m_DeepFrozen;
+	return Data.m_FreezeEnd > 0 || Data.m_DeepFrozen;
 }

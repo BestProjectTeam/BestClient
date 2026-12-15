@@ -175,6 +175,7 @@ class CChat : public CComponent
 	struct CHistoryEntry
 	{
 		int m_Team;
+		bool m_LocalPractice; // bestclient
 		char m_aText[1];
 	};
 	CHistoryEntry *m_pHistoryEntry;

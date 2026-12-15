@@ -315,7 +315,7 @@ namespace
 		if(pGameClient == nullptr || !in_range(TrackedClientId, 0, MAX_CLIENTS - 1))
 			return false;
 
-		const auto &Character = pGameClient->m_Snap.m_aCharacters[TrackedClientId];
+		const auto &Character = pGameClient->ViewCharacter(TrackedClientId);
 		if(!Character.m_Active)
 			return false;
 
@@ -770,18 +770,18 @@ int CKeystrokes::GetTrackedClientId() const
 {
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
-		if(!GameClient()->m_Snap.m_SpecInfo.m_Active &&
+		if(!GameClient()->ViewSpecInfo().m_Active &&
 			in_range(GameClient()->m_Snap.m_LocalClientId, 0, MAX_CLIENTS - 1) &&
-			GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_Active)
+			GameClient()->ViewCharacter(GameClient()->m_Snap.m_LocalClientId).m_Active)
 			return GameClient()->m_Snap.m_LocalClientId;
 		if(GameClient()->m_DemoSpecId > SPEC_FREEVIEW && GameClient()->m_DemoSpecId < MAX_CLIENTS)
 			return GameClient()->m_DemoSpecId;
 	}
 
-	if(!GameClient()->m_Snap.m_SpecInfo.m_Active)
+	if(!GameClient()->ViewSpecInfo().m_Active)
 		return -1;
 
-	const int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	const int SpectatorId = GameClient()->ViewSpecInfo().m_SpectatorId;
 	if(SpectatorId <= SPEC_FREEVIEW || SpectatorId >= MAX_CLIENTS)
 		return -1;
 
@@ -813,11 +813,11 @@ void CKeystrokes::RenderKeyboardInternal(bool ForcePreview, bool IgnoreModuleEna
 	const int TrackedClientId = ForcePreview ? -1 : GetTrackedClientId();
 	const bool HasTrackedPlayer = TrackedClientId >= 0;
 	const CNetObj_PlayerInput *pTrackedInput = ForcePreview ? nullptr : GetTrackedInput();
-	const CNetObj_Character *pTrackedCharacter = HasTrackedPlayer && GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Active ?
-							     &GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Cur :
+	const CNetObj_Character *pTrackedCharacter = HasTrackedPlayer && GameClient()->ViewCharacter(TrackedClientId).m_Active ?
+							     &GameClient()->ViewCharacter(TrackedClientId).m_Cur :
 							     nullptr;
-	const CNetObj_Character *pPrevTrackedCharacter = HasTrackedPlayer && GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Active ?
-								 &GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Prev :
+	const CNetObj_Character *pPrevTrackedCharacter = HasTrackedPlayer && GameClient()->ViewCharacter(TrackedClientId).m_Active ?
+								 &GameClient()->ViewCharacter(TrackedClientId).m_Prev :
 								 nullptr;
 
 	if(IsKeystrokesMinecraftStyle())
@@ -907,11 +907,11 @@ void CKeystrokes::RenderMouseInternal(bool ForcePreview, bool IgnoreModuleEnable
 	const int TrackedClientId = ForcePreview ? -1 : GetTrackedClientId();
 	const bool HasTrackedPlayer = TrackedClientId >= 0;
 	const CNetObj_PlayerInput *pTrackedInput = ForcePreview ? nullptr : GetTrackedInput();
-	const CNetObj_Character *pTrackedCharacter = HasTrackedPlayer && GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Active ?
-							     &GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Cur :
+	const CNetObj_Character *pTrackedCharacter = HasTrackedPlayer && GameClient()->ViewCharacter(TrackedClientId).m_Active ?
+							     &GameClient()->ViewCharacter(TrackedClientId).m_Cur :
 							     nullptr;
-	const CNetObj_Character *pPrevTrackedCharacter = HasTrackedPlayer && GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Active ?
-								 &GameClient()->m_Snap.m_aCharacters[TrackedClientId].m_Prev :
+	const CNetObj_Character *pPrevTrackedCharacter = HasTrackedPlayer && GameClient()->ViewCharacter(TrackedClientId).m_Active ?
+								 &GameClient()->ViewCharacter(TrackedClientId).m_Prev :
 								 nullptr;
 	if(!ForcePreview)
 	{

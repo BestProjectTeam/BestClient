@@ -1650,9 +1650,12 @@ void CChat::OnRender()
 	if(m_PendingChatCounter > 0 && m_LastChatSend + time_freq() < time())
 	{
 		CHistoryEntry *pEntry = m_History.Last();
-		for(int i = m_PendingChatCounter - 1; pEntry; --i, pEntry = m_History.Prev(pEntry))
+		// bestclient
+		int Pending = m_PendingChatCounter;
+		for(; pEntry; pEntry = m_History.Prev(pEntry))
 		{
-			if(i == 0)
+			if(!pEntry->m_LocalPractice && --Pending == 0)
+			// bestclient
 			{
 				SendChat(pEntry->m_Team, pEntry->m_aText);
 				break;
@@ -2079,28 +2082,8 @@ void CChat::SendChatQueued(const char *pLine)
 	char aConvertedLine[MAX_CHAT_LENGTH];
 	if(CChatQoL::TryConvertWrongLayoutSlashCommand(*this, pLine, aConvertedLine, sizeof(aConvertedLine)))
 		pLine = aConvertedLine;
+	SendTranslatedChatQueued(m_Mode == MODE_ALL ? 0 : 1, pLine);
 	// bestclient
-
-	bool AddEntry = false;
-
-	if(m_LastChatSend + time_freq() < time())
-	{
-		SendChat(m_Mode == MODE_ALL ? 0 : 1, pLine);
-		AddEntry = true;
-	}
-	else if(m_PendingChatCounter < 3)
-	{
-		++m_PendingChatCounter;
-		AddEntry = true;
-	}
-
-	if(AddEntry)
-	{
-		const int Length = str_length(pLine);
-		CHistoryEntry *pEntry = m_History.Allocate(sizeof(CHistoryEntry) + Length);
-		pEntry->m_Team = m_Mode == MODE_ALL ? 0 : 1;
-		str_copy(pEntry->m_aText, pLine, Length + 1);
-	}
 }
 
 // bestclient
@@ -2109,13 +2092,14 @@ void CChat::SendTranslatedChatQueued(int Team, const char *pLine)
 	if(!pLine || *str_utf8_skip_whitespaces(pLine) == '\0')
 		return;
 
-	bool AddEntry = false;
-	if(m_LastChatSend + time_freq() < time())
+	const bool LocalPractice = GameClient()->m_FastPractice.ConsumePracticeChatCommand(Team, pLine);
+	bool AddEntry = LocalPractice;
+	if(!LocalPractice && m_LastChatSend + time_freq() < time())
 	{
 		SendChat(Team, pLine);
 		AddEntry = true;
 	}
-	else if(m_PendingChatCounter < 3)
+	else if(!LocalPractice && m_PendingChatCounter < 3)
 	{
 		++m_PendingChatCounter;
 		AddEntry = true;
@@ -2126,6 +2110,7 @@ void CChat::SendTranslatedChatQueued(int Team, const char *pLine)
 		const int Length = str_length(pLine);
 		CHistoryEntry *pEntry = m_History.Allocate(sizeof(CHistoryEntry) + Length);
 		pEntry->m_Team = Team;
+		pEntry->m_LocalPractice = LocalPractice;
 		str_copy(pEntry->m_aText, pLine, Length + 1);
 	}
 }

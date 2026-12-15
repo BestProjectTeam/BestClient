@@ -2,18 +2,23 @@
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_FAST_PRACTICE_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_FAST_PRACTICE_H
 
-#include <engine/console.h>
 #include <engine/client/enums.h>
+#include <engine/console.h>
 
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/laser_data.h>
+#include <game/client/pickup_data.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/collision.h>
 #include <game/gamecore.h>
 #include <game/mapitems.h>
+#include <game/prng.h>
 
 #include <array>
-#include <deque>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,7 +36,7 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 
 	bool Enabled() const { return m_Enabled; }
-	bool Active() const { return m_Enabled && m_Ready; }
+	bool Active() const { return m_Enabled; }
 	bool CanEnable() const;
 	void Toggle();
 	void Enable();
@@ -41,14 +46,26 @@ public:
 	void ResetPracticeToAnchor();
 
 	void PrepareInputForSend(int *pData, int Size, bool Dummy);
-	void BuildNeutralInput(CNetObj_PlayerInput &OutInput, bool Dummy, bool UseFrozenTarget = true) const;
+	void BuildNeutralInput(CNetObj_PlayerInput &OutInput, bool Dummy) const;
 	void SyncFromPrediction();
-	bool ForcePredictWeapons() const;
-	bool ForcePredictGrenade() const;
-	bool ForcePredictGunfire() const;
-	bool ForcePredictPlayers() const;
-	bool HasPracticePickup(vec2 Pos, int Type, int Subtype);
-	bool UsingMapDoors() const { return m_MapEntitiesReady; }
+	bool HandleDeath(CCharacter *pChar);
+	void HandleTeleport(CCharacter *pChar, int Index);
+	bool TeleGunTile(vec2 Pos, int Weapon, bool &Blue) const;
+	void QueueTeleGun(CCharacter *pChar, vec2 Pos, vec2 PrevPos, bool PlayerHit, bool Blue) const;
+	bool Playing() const;
+	bool Spectating() const;
+	bool IsPaused(int Id) const { return LocalSpectating() && Id >= 0 && Id == m_aPracticeIds[m_SpectatorConn]; }
+	bool IsSpecCharacter(int Id) const { return IsPaused(Id) && m_SpecCharacter; }
+	bool LocalSpectating() const { return Active() && m_LocalSpectating; }
+	void OnWeaponPickup(CCharacter *pChar, int Weapon);
+	void OnDummySwap();
+	void OnDummyDisconnect();
+	bool SelectSpectator(int ClientId);
+	void UpdateSpectatorView();
+	bool ConsumeCursorTeleport(int Conn, vec2 Pos);
+	bool HasPracticePickup(int Id, const CPickupData &Data);
+	bool HasMapDoor(const CLaserData &Data) const;
+	bool HasDragger(int Id, const CLaserData &Data);
 	void RenderMapDoors();
 	void InvalidateBufferedInputState();
 	bool IsPracticeParticipant(int ClientId) const;
@@ -56,14 +73,15 @@ public:
 	int ControlledPracticeId() const;
 	int PartnerPracticeId() const;
 	int CurrentPracticeDummyId() const;
-	bool GetLocalRaceState(SLocalRaceState &State) const;
+	bool GetRaceState(int ClientId, SLocalRaceState &State) const;
+	void ApplyRaceTime(int &Seconds) const;
 
 	CGameWorld &PracticeWorld() { return m_PracticeWorld; }
 	CGameWorld &PracticePrevWorld() { return m_PracticePrevWorld; }
 	const CGameWorld &PracticeWorld() const { return m_PracticeWorld; }
 	const CGameWorld &PracticePrevWorld() const { return m_PracticePrevWorld; }
 
-	bool GetFastInputRenderCharacter(int ClientId, CNetObj_Character &Prev, CNetObj_Character &Cur) const;
+	void UpdateCharacterView(int ClientId);
 	bool GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const;
 
 	void OnReset() override;
@@ -97,46 +115,24 @@ private:
 		vec2 m_HookPos = vec2(0.0f, 0.0f);
 	};
 
-	struct SAnchorData
-	{
-		bool m_Valid = false;
-		int m_ClientId = -1;
-		CNetObj_Character m_Char = {};
-		CNetObj_DDNetCharacter m_DDNet = {};
-		bool m_HasDDNet = false;
-	};
-
 	struct SPracticeCommandState
 	{
-		static constexpr int MAX_SAFE_POSITIONS = 256;
 		bool m_RescueManual = false;
 		bool m_HasRescueAuto = false;
 		bool m_HasRescueManual = false;
 		bool m_HasLastTeleport = false;
 		bool m_HasLastDeath = false;
-		bool m_HasPendingTeleport = false;
-		vec2 m_PendingTeleportPos = vec2(0.0f, 0.0f);
 		bool m_InvincibleAddedEndlessJump = false;
 		vec2 m_RescueAutoPos = vec2(0.0f, 0.0f);
 		vec2 m_RescueManualPos = vec2(0.0f, 0.0f);
 		vec2 m_LastTeleportPos = vec2(0.0f, 0.0f);
 		vec2 m_LastDeathPos = vec2(0.0f, 0.0f);
-		std::deque<vec2> m_vSafePositions;
 	};
 
 	struct SPracticeRaceState
 	{
 		int m_StartTick = -1;
-		bool m_Finished = false;
-	};
-
-	struct SMapPickup
-	{
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-		int m_Type = 0;
-		int m_Subtype = 0;
-		int m_Number = 0;
-		int m_Flags = 0;
+		int m_FinishTick = -1;
 	};
 
 	struct SMapDoor
@@ -147,30 +143,24 @@ private:
 	};
 
 	bool m_Enabled = false;
-	bool m_Ready = false;
-	bool m_NeedsRebuild = false;
-	bool m_RequireDummy = false;
-	int m_EnableLocalClientId = -1;
-	int m_EnableDummyClientId = -1;
-	bool m_HasDummyAnchor = false;
-	bool m_SuppressFireOnNextPredictTick = false;
-	int m_InputSuppressTicks = 0;
-	int m_LastClDummy = 0;
-	int m_LastResolvedLocalClientId = -1;
-	int m_LastResolvedDummyClientId = -1;
-	std::array<ivec2, NUM_DUMMIES> m_aServerLockedTargets{};
-	std::array<int, NUM_DUMMIES> m_aServerLockedFire{};
-	std::array<int, NUM_DUMMIES> m_aServerLockedNextWeapon{};
-	std::array<int, NUM_DUMMIES> m_aServerLockedPrevWeapon{};
-	std::array<bool, NUM_DUMMIES> m_aHasServerLockedTargets{};
-	std::array<ivec2, MAX_CLIENTS> m_aFrozenTarget{};
-	std::array<bool, MAX_CLIENTS> m_aFrozenTargetValid{};
+	int m_DummyCopyMoves = 0;
+	int m_DummyHammer = 0;
+	int m_DummyControl = 0;
+	int m_DummyFire = 0;
+	int m_DummyHook = 0;
+	int m_DummyJump = 0;
+	bool m_LocalSpectating = false;
+	bool m_WantSpec = false;
+	bool m_SpecCharacter = false;
+	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aSpectatorInputs{};
+	int m_SpectatorId = -1;
+	int m_SpectatorConn = 0;
+	std::array<int, NUM_DUMMIES> m_aPracticeIds{-1, -1};
+	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aServerInputs{};
 	std::array<vec2, MAX_CLIENTS> m_aSpawnPos{};
-	std::array<bool, MAX_CLIENTS> m_aSpawnPosValid{};
-	std::array<vec2, MAX_CLIENTS> m_aSafePos{};
-	std::array<bool, MAX_CLIENTS> m_aSafePosValid{};
+	std::array<int, NUM_DUMMIES> m_aHealth{};
+	std::array<int, NUM_DUMMIES> m_aArmor{};
 	SStoredInput m_aaStoredInputs[NUM_DUMMIES][INPUT_HISTORY_SIZE]{};
-	int m_aNextStoredInput[NUM_DUMMIES]{};
 	CNetObj_Character m_aFastRenderPrev[MAX_CLIENTS]{};
 	CNetObj_Character m_aFastRenderCur[MAX_CLIENTS]{};
 	std::array<bool, MAX_CLIENTS> m_aFastRenderValid{};
@@ -183,20 +173,27 @@ private:
 
 	SGhostData m_MainGhost;
 	SGhostData m_DummyGhost;
-	SAnchorData m_MainAnchor;
-	SAnchorData m_DummyAnchor;
-	std::array<int, MAX_CLIENTS> m_aLastAttackTick{};
 	std::array<int, MAX_CLIENTS> m_aFreezeSkinTicks{};
 	int m_LastFreezeSkinDebounceTick = -1;
 	std::array<SPracticeCommandState, MAX_CLIENTS> m_aPracticeCommandState{};
 	std::array<SPracticeRaceState, MAX_CLIENTS> m_aPracticeRaceState{};
 
+	CCollision m_Collision;
+	std::array<CTuningParams, TuneZone::NUM> m_aTuning;
+	CPrng m_Random;
+	CPrng m_PreviewRandom;
 	CGameWorld m_PracticeWorld;
+	CGameWorld m_PreviewWorld;
 	CGameWorld m_PracticePrevWorld;
 	bool m_MapEntitiesReady = false;
-	std::vector<SMapPickup> m_vMapPickups;
+	std::vector<CPickupData> m_vMapPickups;
 	std::vector<SMapDoor> m_vMapDoors;
-	std::vector<CDoorTile> m_vExtraDoorTiles;
+	std::vector<vec2> m_vSpawns;
+	std::vector<CLaserData> m_vDraggers;
+	using TMoverPoint = std::pair<int, int>;
+	std::map<TMoverPoint, std::set<TMoverPoint>> m_MoverPaths;
+	void IndexMover(vec2 Origin);
+	bool MatchesOrigin(vec2 Origin, vec2 Pos) const;
 
 	static constexpr int FREEZE_SKIN_DEBOUNCE_TICKS = 3;
 
@@ -205,44 +202,37 @@ private:
 	void ResetPracticeState();
 	void ClearMapEntities();
 	void BuildMapEntities();
-	void SpawnMapPickups(CGameWorld &World) const;
+	void SpawnMapEntities(CGameWorld &World) const;
 	void ResetCommandState();
 	void ResetPracticeRaceStates();
 	void UpdatePracticeRaceState(int ClientId, const CCharacter *pChar, int Tick);
 	void SyncPracticeWorldConfig(CGameWorld &World);
-	bool ResolvePracticeRoles(int &LocalClientId, int &DummyClientId) const;
-	int CurrentLocalPracticeId() const;
 	void UpdateGhostData();
 	void UpdateGhostForClientId(int ClientId, SGhostData &Ghost);
-	void CaptureAnchorsFromSnapshot();
-	bool ApplyAnchorToCharacter(CGameWorld &World, const SAnchorData &Anchor) const;
-	bool Rebuild();
+	void Rebuild();
+	bool InitParticipant(int Id, int Conn);
+	void RefreshFastInputs();
 	void PrunePracticeWorld(CGameWorld &World) const;
-	void ResetAttackTickHistory();
-	void TrackFireSound(int ClientId, CCharacter *pChar);
-	static int WeaponFireSound(int Weapon);
-	void MaybePlayHammerHitEffect(CCharacter *pChar);
 	void UpdateFreezeSkinDebounce();
 	void RenderGhost(const SGhostData &Ghost, float Alpha) const;
 	void ReleaseBufferedInputState();
-	void CaptureServerLockedTargets();
-	void CaptureFrozenTargets();
+	void CaptureServerInputs();
 	void ResetStoredInputs();
-	void StoreNeutralInput(bool Dummy, int Tick);
-	void StoreInput(const CNetObj_PlayerInput &Input, bool Dummy);
-	const CNetObj_PlayerInput *GetStoredInput(int Tick, bool Dummy) const;
-	void BuildLiveInput(CNetObj_PlayerInput &OutInput, bool Dummy) const;
+	void StoreInput(const CNetObj_PlayerInput &Input, int Conn, int Tick);
+	CNetObj_PlayerInput StoredInput(int Tick, int Conn) const;
+	void SetSpectating(bool Active, int Target, bool WantSpec = false);
+	void AdvanceWorld(CGameWorld &World, int Tick, bool Preview);
 	void TickPracticeWorld();
-	void StorePredictionState(int Tick, int FinalTickRegular, int FinalTickOthers, int FinalTickSelf);
+	void StorePredictionState(CGameWorld &World, bool Preview);
 	void SeedPredictionHistory();
 	void CachePredictedCore(int ClientId, const CCharacterCore &Core);
 	void CachePrevPredictedCore(int ClientId, const CCharacterCore &Core);
 	void CacheRegularPredictedCore(int ClientId, const CCharacterCore &Core);
 	void RepublishCachedCores() const;
-	void FinishMutation(int LocalClientId, int DummyClientId, CCharacter *pChar, bool WeaponsMutated);
+	void FinishMutation();
 	void FillRenderCharacter(CCharacter *pChar, CNetObj_Character &Out) const;
-	bool IsDeathTile(const CCharacter *pChar) const;
-	void ResetCharacterToSaved(int ClientId, CCharacter *pChar, int Tick);
+	bool IsDeathTile(CCharacter *pChar) const;
+	void ResetCharacterToSaved(int ClientId, CCharacter *pChar, bool Preview);
 	void PlayCoreEvents(CCharacter *pChar, int Tick);
 	void PublishParticipantCores(int LocalClientId, int DummyClientId);
 
@@ -251,11 +241,10 @@ private:
 	static bool ParseCommandArgs(const char *pLine, std::vector<std::string> &vArgs);
 	static bool ParseCoordinateToken(const char *pToken, float Base, float &Out);
 	int FindClientByName(const char *pName) const;
-	void NormalizeCharacterAfterReset(CCharacter *pChar, bool KeepFreezeFlags) const;
-	void NormalizeWeaponSelectionInput(CCharacter *pChar) const;
+	void NormalizeCharacterAfterReset(CCharacter *pChar, vec2 Pos) const;
 	void TeleportCharacter(CCharacter *pChar, const vec2 &Pos) const;
 	void SaveTeleportHistory(int ClientId, const vec2 &CurrentPos, const vec2 &TargetPos);
-	void ApplyPracticeTeleport(int ClientId, CCharacter *pChar, const vec2 &TargetPos);
+	void ApplyPracticeTeleport(int ClientId, CCharacter *pChar, vec2 TargetPos, bool Rescue = false);
 	void GivePracticeWeapon(CCharacter *pChar, int Weapon, bool Remove) const;
 	void EnsureActiveWeaponIsValid(CCharacter *pChar) const;
 	void TogglePracticeHit(CCharacter *pChar, int Weapon) const;
@@ -269,12 +258,12 @@ private:
 	bool ExecutePracticeRescueCommand(int LocalClientId, CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs);
 	bool ExecutePracticeTeleportCommand(int LocalClientId, CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs);
 	bool ExecutePracticeStateCommand(CCharacter *pChar, const std::string &Cmd);
-	bool ExecutePracticeWeaponCommand(CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs, bool &WeaponsMutated);
+	bool ExecutePracticeWeaponCommand(CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs);
 	bool ExecutePracticeMovementCommand(int LocalClientId, CCharacter *pChar, const std::string &Cmd, const std::vector<std::string> &vArgs);
 	bool ExecutePracticeInvincibleCommand(int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs);
 	bool ExecutePracticeCollisionCommand(CCharacter *pChar, const std::string &Cmd);
 	bool ExecutePracticeHitOthersCommand(CCharacter *pChar, const std::vector<std::string> &vArgs);
-	bool ExecutePracticeCommand(int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs, bool &WeaponsMutated);
+	bool ExecutePracticeCommand(int LocalClientId, CCharacter *pChar, const std::vector<std::string> &vArgs);
 };
 
 #endif

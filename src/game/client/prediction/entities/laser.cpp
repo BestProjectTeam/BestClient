@@ -8,6 +8,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/bestclient/fast_practice.h> // bestclient
 #include <game/client/laser_data.h>
 #include <game/collision.h>
 #include <game/mapitems.h>
@@ -36,7 +37,7 @@ bool CLaser::HitCharacter(vec2 From, vec2 To)
 	vec2 At;
 	CCharacter *pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
 	CCharacter *pHit;
-	bool DontHitSelf = (GameWorld()->m_WorldConfig.m_OldLaser || !GameWorld()->m_WorldConfig.m_IsDDRace) || (m_Bounces == 0);
+	bool DontHitSelf = (GameWorld()->m_WorldConfig.m_OldLaser || !GameWorld()->m_WorldConfig.m_IsDDRace) || (m_Bounces == 0 && !m_WasTele); // bestclient
 
 	if(pOwnerChar ? (!pOwnerChar->LaserHitDisabled() && m_Type == WEAPON_LASER) || (!pOwnerChar->ShotgunHitDisabled() && m_Type == WEAPON_SHOTGUN) : g_Config.m_SvHit)
 		pHit = GameWorld()->IntersectCharacter(m_Pos, To, 0.f, At, DontHitSelf ? pOwnerChar : nullptr, m_Owner);
@@ -89,6 +90,10 @@ bool CLaser::HitCharacter(vec2 From, vec2 To)
 	else if(m_Type == WEAPON_LASER)
 	{
 		pHit->Unfreeze();
+		// bestclient
+		if(GameWorld()->m_pFastPractice && pOwnerChar && pOwnerChar->Core()->m_HasTelegunLaser && !m_TeleportCancelled)
+			GameWorld()->m_pFastPractice->QueueTeleGun(pOwnerChar, pHit->GetPos(), From, true, m_IsBlueTeleport);
+		// bestclient
 	}
 	return true;
 }
@@ -102,13 +107,19 @@ void CLaser::DoBounce()
 		m_MarkedForDestroy = true;
 		return;
 	}
+	// bestclient
+	auto *pPractice = GameWorld()->m_pFastPractice;
+	if(m_WasTele)
+		m_Pos = m_TelePos;
+	int TeleNumber = 0;
+	// bestclient
 	m_PrevPos = m_Pos;
 	vec2 Coltile;
 
 	int Res;
 	vec2 To = m_Pos + m_Dir * m_Energy;
 
-	Res = Collision()->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To);
+	Res = Collision()->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To, pPractice ? &TeleNumber : nullptr); // bestclient
 
 	if(Res)
 	{
@@ -147,13 +158,32 @@ void CLaser::DoBounce()
 			}
 			m_ZeroEnergyBounceInLastTick = Distance == 0.0f;
 
-			m_Bounces++;
+			// bestclient
+			m_WasTele = Res == TILE_TELEINWEAPON && TeleNumber > 0 && !Collision()->TeleOuts(TeleNumber - 1).empty();
+			if(m_WasTele)
+			{
+				const auto &vExits = Collision()->TeleOuts(TeleNumber - 1);
+				m_TelePos = vExits[GameWorld()->m_Core.RandomOr0((int)vExits.size())];
+			}
+			else
+				m_Bounces++;
+			// bestclient
 
 			int BounceNum = GetTuning(m_TuneZone)->m_LaserBounceNum;
 
 			if(m_Bounces > BounceNum)
 				m_Energy = -1;
 
+			// bestclient
+			if(pPractice && m_Type == WEAPON_LASER)
+			{
+				auto *pOwner = GameWorld()->GetCharacterById(m_Owner);
+				if(m_Energy <= 0 && !m_TeleportCancelled && pOwner && pOwner->Core()->m_HasTelegunLaser)
+					pPractice->QueueTeleGun(pOwner, m_Pos, m_From, false, m_IsBlueTeleport);
+				else if(!m_WasTele)
+					m_TeleportCancelled = !pPractice->TeleGunTile(Coltile, m_Type, m_IsBlueTeleport);
+			}
+			// bestclient
 			GameWorld()->CreatePredictedSound(m_Pos, SOUND_LASER_BOUNCE, m_Id);
 		}
 	}
@@ -164,6 +194,14 @@ void CLaser::DoBounce()
 			m_From = m_Pos;
 			m_Pos = To;
 			m_Energy = -1;
+			// bestclient
+			if(pPractice && !m_TeleportCancelled && m_Type == WEAPON_LASER)
+			{
+				auto *pOwner = GameWorld()->GetCharacterById(m_Owner);
+				if(pOwner && pOwner->Core()->m_HasTelegunLaser)
+					pPractice->QueueTeleGun(pOwner, m_Pos, m_From, false, m_IsBlueTeleport);
+			}
+			// bestclient
 		}
 	}
 }

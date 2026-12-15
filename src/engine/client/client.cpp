@@ -1005,6 +1005,15 @@ const void *CClient::SnapFindItem(int SnapId, int Type, int Id) const
 	return m_aapSnapshots[g_Config.m_ClDummy][SnapId]->m_pAltSnap->FindItem(Type, Id);
 }
 
+// bestclient
+const void *CClient::SnapFindCurrentItem(int Conn, int Type, int Id) const
+{
+	if(Conn < 0 || Conn >= NUM_DUMMIES || !m_aapSnapshots[Conn][SNAP_CURRENT])
+		return nullptr;
+	return m_aapSnapshots[Conn][SNAP_CURRENT]->m_pAltSnap->FindItem(Type, Id);
+}
+// bestclient
+
 int CClient::SnapNumItems(int SnapId) const
 {
 	dbg_assert(SnapId >= 0 && SnapId < NUM_SNAPSHOT_TYPES, "invalid SnapId");

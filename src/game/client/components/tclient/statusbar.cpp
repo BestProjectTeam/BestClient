@@ -59,18 +59,18 @@ float CStatusBar::GetDurationWidth(int Duration)
 
 float CStatusBar::AngleWidth()
 {
-	if(GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
+	if(m_PlayerId < 0 || GameClient()->ViewSpecInfo().m_SpectatorId == SPEC_FREEVIEW) // bestclient
 		return 0.0f;
 
 	return TextRender()->TextWidth(m_FontSize, "000.00");
 }
 void CStatusBar::AngleRender()
 {
-	CNetObj_Character *pCharacter = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_Cur;
+	const CNetObj_Character *pCharacter = &GameClient()->ViewCharacter(m_PlayerId).m_Cur; // bestclient
 	float Angle = 0.0f;
-	if(GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_HasExtendedDisplayInfo)
+	if(GameClient()->ViewCharacter(m_PlayerId).m_HasExtendedDisplayInfo) // bestclient
 	{
-		CNetObj_DDNetCharacter *pExtendedData = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_ExtendedData;
+		const CNetObj_DDNetCharacter *pExtendedData = &GameClient()->ViewCharacter(m_PlayerId).m_ExtendedData; // bestclient
 		Angle = atan2f(pExtendedData->m_TargetY, pExtendedData->m_TargetX);
 	}
 	else
@@ -84,7 +84,7 @@ void CStatusBar::AngleRender()
 
 float CStatusBar::PingWidth()
 {
-	if(!GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId])
+	if(m_PlayerId < 0 || !GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId]) // bestclient
 		return 0.0f;
 
 	return TextRender()->TextWidth(m_FontSize, "0000");
@@ -141,6 +141,7 @@ void CStatusBar::RaceTimeRender()
 		RaceTime = (Client()->GameTick(g_Config.m_ClDummy) + GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer) / Client()->GameTickSpeed();
 	else
 		RaceTime = (Client()->GameTick(g_Config.m_ClDummy) - GameClient()->m_Snap.m_pGameInfoObj->m_RoundStartTick) / Client()->GameTickSpeed();
+	GameClient()->m_FastPractice.ApplyRaceTime(RaceTime); // bestclient
 	m_CurrentRaceTime = RaceTime;
 	char aTimeBuf[64];
 	str_time((int64_t)RaceTime * 100, ETimeFormat::DAYS, aTimeBuf, sizeof(aTimeBuf));
@@ -169,16 +170,16 @@ void CStatusBar::FPSRender()
 
 float CStatusBar::PositionWidth()
 {
-	if(!GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId])
+	if(m_PlayerId < 0 || !GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId]) // bestclient
 		return 0.0f;
 
 	return TextRender()->TextWidth(m_FontSize, "-0000.00, -0000.00");
 }
 void CStatusBar::PositionRender()
 {
-	const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_Prev;
-	const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_Cur;
-	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
+	const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(m_PlayerId).m_Prev; // bestclient
+	const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(m_PlayerId).m_Cur; // bestclient
+	const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(m_PlayerId) ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy); // bestclient
 	// To make the player position relative to blocks we need to divide by the block size
 	const vec2 Pos = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pCurChar->m_X, pCurChar->m_Y), IntraTick) / 32.0f;
 	char aBuf[32];
@@ -188,16 +189,16 @@ void CStatusBar::PositionRender()
 
 float CStatusBar::VelocityWidth()
 {
-	if(!GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId])
+	if(m_PlayerId < 0 || !GameClient()->m_Snap.m_apPlayerInfos[m_PlayerId]) // bestclient
 		return 0.0f;
 
 	return TextRender()->TextWidth(m_FontSize, "+00.00, +00.00");
 }
 void CStatusBar::VelocityRender()
 {
-	const CNetObj_Character *pPrevChar = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_Prev;
-	const CNetObj_Character *pCurChar = &GameClient()->m_Snap.m_aCharacters[m_PlayerId].m_Cur;
-	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
+	const CNetObj_Character *pPrevChar = &GameClient()->ViewCharacter(m_PlayerId).m_Prev; // bestclient
+	const CNetObj_Character *pCurChar = &GameClient()->ViewCharacter(m_PlayerId).m_Cur; // bestclient
+	const float IntraTick = GameClient()->m_FastPractice.IsPracticeParticipant(m_PlayerId) ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy); // bestclient
 	const vec2 Vel = mix(vec2(pPrevChar->m_VelX, pPrevChar->m_VelY), vec2(pCurChar->m_VelX, pCurChar->m_VelY), IntraTick);
 	float VelspeedX = Vel.x / 256.0f * Client()->GameTickSpeed();
 	if(Vel.x >= -1 && Vel.x <= 1)
@@ -304,8 +305,8 @@ void CStatusBar::OnRender()
 		return;
 
 	m_PlayerId = GameClient()->m_Snap.m_LocalClientId;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-		m_PlayerId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+	if(GameClient()->ViewSpecInfo().m_Active) // bestclient
+		m_PlayerId = GameClient()->ViewSpecInfo().m_SpectatorId; // bestclient
 
 	UpdateStatusBarSize();
 

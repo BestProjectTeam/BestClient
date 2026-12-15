@@ -58,6 +58,7 @@ public:
 
 	int SnapInput(int *pData);
 	void ClampMousePos();
+	vec2 CursorWorldPos() const; // bestclient
 	void ResetInput(int Dummy);
 	bool CheckNewInput();
 	CNetObj_PlayerInput FastInputSnapshot(int Dummy) const; // bestclient
@@ -93,7 +94,6 @@ private:
 	static void ConKeyInputNextPrevWeapon(IConsole::IResult *pResult, void *pUserData);
 	static void ConTpToCursor(IConsole::IResult *pResult, void *pUserData);
 	static void ConTpDummyToCursor(IConsole::IResult *pResult, void *pUserData);
-	vec2 CursorWorldPos() const;
 	void SendPracticeTeleportToCursor(int Conn);
 };
 #endif

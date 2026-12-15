@@ -78,6 +78,12 @@ public:
 	vec2 m_PrevPos;
 	vec2 m_PrevPrevPos;
 	int m_TeleCheckpoint;
+	// bestclient
+	int m_PracticePainEnd = -1;
+	bool m_TeleGunTeleport = false;
+	bool m_IsBlueTeleGunTeleport = false;
+	vec2 m_TeleGunPos{};
+	// bestclient
 
 	int m_TileIndex;
 	int m_TileFIndex;
