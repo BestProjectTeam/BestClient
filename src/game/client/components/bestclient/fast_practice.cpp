@@ -88,6 +88,7 @@ void CFastPractice::ResetPracticeState()
 	m_LocalSpectating = false;
 	m_WantSpec = m_SpecCharacter = false;
 	m_SpectatorId = SPEC_FREEVIEW;
+	m_SpectatorWaitTick = -1;
 	m_aPracticeIds.fill(-1);
 	m_aFastRenderValid.fill(false);
 	m_aPublishedValid.fill(false);
@@ -756,6 +757,7 @@ bool CFastPractice::InitParticipant(int Id, int Conn)
 	const auto &Core = *pChar->Core();
 	pChar->SetSolo(Core.m_Solo);
 	pChar->m_CanMoveInFreeze = false;
+	m_aPracticeCommandState[Id].m_InvincibleAddedEndlessJump = false;
 	m_aHealth[Conn] = Character.m_Health;
 	m_aArmor[Conn] = Character.m_Armor;
 	m_aPracticeRaceState[Id] = {};
@@ -1545,8 +1547,24 @@ void CFastPractice::OnNewSnapshot()
 			FinishMutation();
 		}
 	}
-	if(m_SpectatorId >= 0 && !IsPracticeParticipant(m_SpectatorId) && !GameClient()->m_Snap.m_aCharacters[m_SpectatorId].m_Active)
-		m_SpectatorId = SPEC_FREEVIEW;
+	if(m_SpectatorId >= 0)
+	{
+		if(!CanSpectate(m_SpectatorId))
+			SetSpectating(true, SPEC_FREEVIEW, m_WantSpec);
+		else if(HasSpectatorPosition(m_SpectatorId))
+			m_SpectatorWaitTick = -1;
+		else
+		{
+			const int Tick = Client()->GameTick(m_SpectatorConn);
+			if(m_SpectatorWaitTick < 0)
+				m_SpectatorWaitTick = Tick;
+			else if(Tick - m_SpectatorWaitTick >= 3 * Client()->GameTickSpeed())
+			{
+				EchoPractice("player position is not available");
+				SetSpectating(true, SPEC_FREEVIEW, m_WantSpec);
+			}
+		}
+	}
 	UpdateGhostData();
 	GameClient()->m_PredictedDummyId = CurrentPracticeDummyId();
 	RepublishCachedCores();
@@ -1916,7 +1934,10 @@ bool CFastPractice::ExecutePracticeMetaCommand(const std::string &Cmd)
 	}
 	if(Cmd == "practicecmdlist")
 	{
-		EchoPractice("available commands: /r /back /rescuemode /tp /teleport /tpxy /lasttp /tc /telecursor /totele /totelecp /solo /unsolo /deep /undeep /livefreeze /unlivefreeze /shotgun /grenade /laser /rifle /unshotgun /ungrenade /unlaser /unrifle /weapons /unweapons /addweapon /removeweapon /jetpack /unjetpack /infjump /uninfjump /setjumps /ninja /unninja /endless /unendless /invincible /collision /hookcollision /hitothers /practice /unpractice");
+		EchoPractice("available commands: /practice /unpractice /practicecmdlist /kill /spec /spectate /pause /r /rescue /back /rescuemode");
+		EchoPractice("/tp /teleport /tpxy /lasttp /tc /telecursor /totele /totelecp /solo /unsolo /deep /undeep /livefreeze /unlivefreeze");
+		EchoPractice("/shotgun /grenade /laser /rifle /unshotgun /ungrenade /unlaser /unrifle /weapons /unweapons /addweapon /removeweapon /ninja /unninja");
+		EchoPractice("/jetpack /unjetpack /infjump /uninfjump /setjumps /endless /unendless /invincible /invisbl /invinsbl /collision /hookcollision /hitothers");
 		return true;
 	}
 	if(Cmd == "kill")
@@ -2270,6 +2291,9 @@ bool CFastPractice::ExecutePracticeInvincibleCommand(int LocalClientId, CCharact
 		Invincible = !Core.m_Invincible;
 	}
 
+	if(Invincible == Core.m_Invincible)
+		return true;
+
 	if(Invincible)
 	{
 		pChar->SetSuper(false);
@@ -2278,15 +2302,8 @@ bool CFastPractice::ExecutePracticeInvincibleCommand(int LocalClientId, CCharact
 		Core.m_LiveFrozen = false;
 		Core.m_IsInFreeze = false;
 		Core.m_FreezeEnd = 0;
-		if(!Core.m_EndlessJump)
-		{
-			Core.m_EndlessJump = true;
-			State.m_InvincibleAddedEndlessJump = true;
-		}
-		else
-		{
-			State.m_InvincibleAddedEndlessJump = false;
-		}
+		State.m_InvincibleAddedEndlessJump = !Core.m_EndlessJump;
+		Core.m_EndlessJump = true;
 		pChar->SetCore(Core);
 		pChar->Unfreeze();
 		pChar->m_FreezeTime = 0;
@@ -2367,6 +2384,47 @@ bool CFastPractice::ExecutePracticeCommand(int LocalClientId, CCharacter *pChar,
 	return false;
 }
 
+bool CFastPractice::CanSpectate(int Id) const
+{
+	if(Id < 0 || Id >= MAX_CLIENTS)
+		return false;
+	const auto *pInfo = GameClient()->m_Snap.m_apPlayerInfos[Id];
+	return IsPracticeParticipant(Id) || (pInfo && pInfo->m_Team != TEAM_SPECTATORS);
+}
+
+bool CFastPractice::HasSpectatorPosition(int Id) const
+{
+	return IsPracticeParticipant(Id) || GameClient()->m_Snap.m_aCharacters[Id].m_Active || GameClient()->m_aClients[Id].m_SpecCharPresent;
+}
+
+ivec2 CFastPractice::SpectatorViewOffset(int Conn, ivec2 Previous) const
+{
+	if(!LocalSpectating() || Conn != m_SpectatorConn || !GameClient()->m_GameInfo.m_AllowZoom ||
+		!CanSpectate(m_SpectatorId) || IsPracticeParticipant(m_SpectatorId))
+		return {};
+
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Target = Snap.m_aCharacters[m_SpectatorId];
+	const ivec2 MapSize(Collision()->GetWidth() * 32, Collision()->GetHeight() * 32);
+	if(!HasSpectatorPosition(m_SpectatorId))
+		return MapSize;
+	if(!Snap.m_pLocalCharacter && !Snap.m_pSpectatorInfo)
+		return Previous;
+
+	const vec2 Origin = Snap.m_pLocalCharacter ? vec2(Snap.m_pLocalCharacter->m_X, Snap.m_pLocalCharacter->m_Y) : vec2(Snap.m_pSpectatorInfo->m_X, Snap.m_pSpectatorInfo->m_Y);
+	const vec2 Pos = Target.m_Active ? vec2(Target.m_Cur.m_X, Target.m_Cur.m_Y) : GameClient()->m_aClients[m_SpectatorId].m_SpecChar;
+	constexpr int Step = 16 * 32;
+	for(int Axis = 0; Axis < 2; ++Axis)
+	{
+		const float Distance = std::min(std::abs(Pos[Axis] - Origin[Axis]), (float)MapSize[Axis]);
+		if(Distance <= Step / 4)
+			Previous[Axis] = 0;
+		else if(Distance > Previous[Axis] + Step / 2 || Distance + Step < Previous[Axis])
+			Previous[Axis] = std::min((int)std::ceil(Distance / Step) * Step, MapSize[Axis]);
+	}
+	return Previous;
+}
+
 void CFastPractice::SetSpectating(bool Active, int Target, bool WantSpec)
 {
 	if(Active != m_LocalSpectating)
@@ -2403,6 +2461,7 @@ void CFastPractice::SetSpectating(bool Active, int Target, bool WantSpec)
 	if(!m_WantSpec)
 		m_SpecCharacter = false;
 	m_SpectatorId = Active ? Target : SPEC_FREEVIEW;
+	m_SpectatorWaitTick = -1;
 	UpdateSpectatorView();
 }
 
@@ -2412,8 +2471,7 @@ bool CFastPractice::SelectSpectator(int ClientId)
 		return false;
 	if(!LocalSpectating() && Spectating())
 		SetSpectating(true, SPEC_FREEVIEW);
-	if(LocalSpectating() && (ClientId == SPEC_FREEVIEW || (ClientId >= 0 && ClientId < MAX_CLIENTS &&
-								      (IsPracticeParticipant(ClientId) || GameClient()->m_Snap.m_aCharacters[ClientId].m_Active))))
+	if(LocalSpectating() && (ClientId == SPEC_FREEVIEW || CanSpectate(ClientId)))
 		SetSpectating(true, ClientId, m_WantSpec);
 	return true;
 }
@@ -2425,11 +2483,14 @@ void CFastPractice::UpdateSpectatorView()
 	auto &View = GameClient()->m_PracticeSpecInfo;
 	View = {};
 	View.m_Active = true;
-	View.m_SpectatorId = m_SpectatorId;
+	View.m_SpectatorId = SPEC_FREEVIEW;
 	View.m_Zoom = 1.0f;
-	View.m_UsePosition = m_SpectatorId >= 0;
-	if(View.m_UsePosition)
-		View.m_Position = GameClient()->m_aClients[m_SpectatorId].m_RenderPos;
+	if(m_SpectatorId < 0 || !HasSpectatorPosition(m_SpectatorId))
+		return;
+	const auto &Target = GameClient()->m_aClients[m_SpectatorId];
+	View.m_SpectatorId = m_SpectatorId;
+	View.m_UsePosition = true;
+	View.m_Position = !IsPracticeParticipant(m_SpectatorId) && !GameClient()->m_Snap.m_aCharacters[m_SpectatorId].m_Active ? Target.m_SpecChar : Target.m_RenderPos;
 }
 
 bool CFastPractice::ConsumeCursorTeleport(int Conn, vec2 Pos)
@@ -2472,8 +2533,10 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 	if(Spec)
 	{
 		const int Target = vArgs.size() > 1 ? FindClientByName(vArgs[1].c_str()) : SPEC_FREEVIEW;
-		if(vArgs.size() > 1 && (Target < 0 || (!IsPracticeParticipant(Target) && !GameClient()->m_Snap.m_aCharacters[Target].m_Active)))
+		if(vArgs.size() > 1 && Target < 0)
 			EchoPractice("no player with this name found");
+		else if(Target >= 0 && !CanSpectate(Target))
+			EchoPractice("cannot spectate this player");
 		else
 			SetSpectating(!LocalSpectating() || (Target >= 0 && (Target != m_SpectatorId || m_WantSpec != (Cmd != "pause"))), Target, Cmd != "pause");
 		return true;

@@ -62,6 +62,7 @@ public:
 	void OnDummyDisconnect();
 	bool SelectSpectator(int ClientId);
 	void UpdateSpectatorView();
+	ivec2 SpectatorViewOffset(int Conn, ivec2 Previous) const;
 	bool ConsumeCursorTeleport(int Conn, vec2 Pos);
 	bool HasPracticePickup(int Id, const CPickupData &Data);
 	bool HasMapDoor(const CLaserData &Data) const;
@@ -155,6 +156,7 @@ private:
 	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aSpectatorInputs{};
 	int m_SpectatorId = -1;
 	int m_SpectatorConn = 0;
+	int m_SpectatorWaitTick = -1;
 	std::array<int, NUM_DUMMIES> m_aPracticeIds{-1, -1};
 	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aServerInputs{};
 	std::array<vec2, MAX_CLIENTS> m_aSpawnPos{};
@@ -220,6 +222,8 @@ private:
 	void ResetStoredInputs();
 	void StoreInput(const CNetObj_PlayerInput &Input, int Conn, int Tick);
 	CNetObj_PlayerInput StoredInput(int Tick, int Conn) const;
+	bool CanSpectate(int Id) const;
+	bool HasSpectatorPosition(int Id) const;
 	void SetSpectating(bool Active, int Target, bool WantSpec = false);
 	void AdvanceWorld(CGameWorld &World, int Tick, bool Preview);
 	void TickPracticeWorld();

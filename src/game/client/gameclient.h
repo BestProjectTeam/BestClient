@@ -1212,6 +1212,7 @@ private:
 	CTuningParams *TuningList() { return m_aTuningList; }
 
 	float m_LastShowDistanceZoom;
+	ivec2 m_aLastPracticeViewOffset[NUM_DUMMIES]{}; // bestclient
 	float m_LastZoom;
 	float m_LastScreenAspect;
 	float m_LastDeadzone;
