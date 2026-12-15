@@ -913,7 +913,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			}
 			else
 			{
-				CTeeRenderInfo TeeInfo = ClientData.m_RenderInfo;
+				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(pInfo->m_ClientId); // bestclient
 				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), pInfo->m_ClientId) ? Client()->LocalTime() : -1.0f; // bestclient
 				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size *= TeeSizeMod;

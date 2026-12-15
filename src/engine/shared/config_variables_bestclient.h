@@ -7,6 +7,10 @@
 #define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Save, Desc) ;
 #endif
 
+// Client-side skin
+MACRO_CONFIG_STR(BcPlayerClientSideSkin, bc_player_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the player")
+MACRO_CONFIG_STR(BcDummyClientSideSkin, bc_dummy_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the dummy")
+
 // Frozen skin
 MACRO_CONFIG_STR(BcFrozenSkin, bc_frozen_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Skin to show on frozen players, empty keeps the default behavior")
 MACRO_CONFIG_INT(BcFrozenSkinDarken, bc_frozen_skin_darken, 0, 0, 70, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Darken the frozen skin override (0 - normal, 70 - max darkened)")

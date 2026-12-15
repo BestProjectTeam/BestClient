@@ -257,7 +257,7 @@ void CEmoticon::OnRender()
 		Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, s_InnerCircleRadius * aAnimationPhase[2], 64);
 		Graphics()->QuadsEnd();
 
-		CTeeRenderInfo TeeInfo = GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_RenderInfo;
+		CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(GameClient()->m_aLocalIds[g_Config.m_ClDummy]); // bestclient
 
 		for(int Emote = 0; Emote < NUM_EMOTES; Emote++)
 		{

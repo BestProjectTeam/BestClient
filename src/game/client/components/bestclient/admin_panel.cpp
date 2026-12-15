@@ -742,7 +742,7 @@ void CAdminPanel::RenderPlayersTab(CUIRect View)
 
 			CUIRect TeeRect, Label;
 			Item.m_Rect.VSplitLeft(Item.m_Rect.h, &TeeRect, &Label);
-			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[aPlayerIds[i]].m_RenderInfo;
+			CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(aPlayerIds[i]);
 			TeeInfo.m_Size = TeeRect.h;
 
 			const CAnimState *pIdleState = CAnimState::GetIdle();

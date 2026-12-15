@@ -29,7 +29,7 @@ bool RenderLivePlayerIcon(CGameClient *pGameClient, int ClientId, vec2 Pos, floa
 	if(!in_range(ClientId, MAX_CLIENTS - 1) || !pGameClient->m_Snap.m_apPlayerInfos[ClientId] || !pGameClient->m_Snap.m_aCharacters[ClientId].m_Active)
 		return false;
 
-	CTeeRenderInfo RenderInfo = pRenderInfoOverride ? *pRenderInfoOverride : pGameClient->m_aClients[ClientId].m_RenderInfo;
+	CTeeRenderInfo RenderInfo = pRenderInfoOverride ? *pRenderInfoOverride : pGameClient->m_BestClient.TeeRenderInfoForClient(ClientId);
 	RenderInfo.m_Size = Size;
 	const CNetObj_Character &Player = pGameClient->m_aClients[ClientId].m_RenderCur;
 	const CNetObj_Character &Prev = pGameClient->m_aClients[ClientId].m_RenderPrev;
@@ -168,7 +168,7 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 		}
 
 		const int ClientId = aIndicators[i].m_ClientId;
-		CTeeRenderInfo TeeInfo = pGameClient->m_aClients[ClientId].m_RenderInfo;
+		CTeeRenderInfo TeeInfo = pGameClient->m_BestClient.TeeRenderInfoForClient(ClientId);
 		if(g_Config.m_BcCornerIndicatorNinjaFrozen && aIndicators[i].m_Frozen)
 		{
 			const auto &pNinja = pGameClient->m_Players.NinjaTeeRenderInfo();

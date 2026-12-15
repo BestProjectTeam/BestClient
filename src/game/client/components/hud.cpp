@@ -375,7 +375,7 @@ void CHud::RenderScoreHud(bool ForcePreview)
 						NameTextSize,
 						pName);
 
-					CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+					CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
 					TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
 					TeeInfo.m_EnchantmentPreview = true; // bestclient
 					TeeInfo.m_Size = ScoreSingleBoxHeight;
@@ -486,7 +486,7 @@ void CHud::RenderScoreHud(bool ForcePreview)
 					NameTextSize,
 					pName);
 
-				CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Id].m_RenderInfo;
+				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
 				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
 				TeeInfo.m_EnchantmentPreview = true; // bestclient
 				TeeInfo.m_Size = ScoreSingleBoxHeight;
@@ -2263,7 +2263,7 @@ void CHud::RenderFrozenHud(bool ForcePreview)
 				continue;
 
 			bool Frozen = PreviewTee ? (i < NumFrozen) : (GameClient()->m_aClients[i].m_FreezeEnd > 0 || GameClient()->m_aClients[i].m_DeepFrozen);
-			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[PreviewTee ? PreviewClientId : i].m_RenderInfo;
+			CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(PreviewTee ? PreviewClientId : i); // bestclient
 			if(Frozen && !g_Config.m_TcShowFrozenHudSkins)
 				TeeInfo = FreezeInfo;
 			if(Overflow && Frozen && OverflowIndex == 0)

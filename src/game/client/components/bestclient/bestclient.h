@@ -24,6 +24,7 @@ class IHttpRequest;
 class IConfigManager;
 class IStorage;
 
+class CManagedTeeRenderInfo;
 class CTeeRenderInfo;
 
 constexpr float BESTCLIENT_LOCAL_HAMMER_HIT_RADIUS = 120.0f;
@@ -102,6 +103,10 @@ public:
 	CAnimatedSkin &AnimatedSkin() { return m_AnimatedSkin; }
 	IGraphics::CTextureHandle SpectatedCursorTexture(int ClientId, int Weapon);
 
+	int ClientSideSkinSlot(int ClientId) const;
+	void ApplyClientSideSkinForSlot(CTeeRenderInfo &RenderInfo, int Slot);
+	CTeeRenderInfo TeeRenderInfoForClient(int ClientId);
+	CTeeRenderInfo TeeRenderInfoForEvent(const CManagedTeeRenderInfo &Info);
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);
 
 	void EnsureAudioDefaultPack();

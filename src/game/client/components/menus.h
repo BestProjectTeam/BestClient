@@ -694,6 +694,7 @@ protected:
 	// bestclient
 	static float FrozenSkinSettingsHeight();
 	void RenderFrozenSkinSettings(CUIRect &View);
+	void RenderClientSideSkinSettings(const CUIRect &View); // bestclient
 	struct SPopupVoiceModerationContext
 	{
 		CMenus *m_pMenus;

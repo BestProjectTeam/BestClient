@@ -1271,7 +1271,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 		if(LineAuthor.m_Active)
 		{
 			CurrentLine.m_Friend = LineAuthor.m_Friend;
-			CurrentLine.m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(LineAuthor);
+			CurrentLine.m_pManagedTeeRenderInfo = GameClient()->CreateManagedTeeRenderInfo(LineAuthor, ClientId); // bestclient
 		}
 	}
 
@@ -1935,7 +1935,7 @@ void CChat::OnRender()
 		{
 			if(!g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
 			{
-				CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+				CTeeRenderInfo TeeRenderInfo = GameClient()->m_BestClient.TeeRenderInfoForEvent(*Line.m_pManagedTeeRenderInfo); // bestclient
 				const int TeeSize = MessageTeeSize();
 				TeeRenderInfo.m_Size = TeeSize;
 

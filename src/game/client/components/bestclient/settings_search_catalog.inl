@@ -1,3 +1,4 @@
+	{"Client-side skin", SETTINGS_NAV_LEAF_TEE, "Tee", &g_Config.m_BcPlayerClientSideSkin, nullptr},
 	{"Training", SETTINGS_NAV_LEAF_BC_TRAINING, "Training", &g_Config.m_UiSettingsPage, nullptr},
 
 	{"Enchantment", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcEnchantment, nullptr},

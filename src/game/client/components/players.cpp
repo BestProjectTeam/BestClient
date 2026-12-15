@@ -1318,7 +1318,7 @@ void CPlayers::OnRender()
 		if(!IsPlayerInfoAvailable(i))
 			continue;
 
-		aRenderInfo[i] = GameClient()->m_aClients[i].m_RenderInfo;
+		aRenderInfo[i] = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 		aRenderInfo[i].m_TeeRenderFlags = 0;
 
 		bool Frozen = false;

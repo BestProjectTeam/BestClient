@@ -66,7 +66,7 @@ void CPlayerIndicator::OnRender()
 				}
 
 				vec2 IndicatorPos(Norm.x * Offset + Position.x, Norm.y * Offset + Position.y);
-				CTeeRenderInfo TeeInfo = OtherTee.m_RenderInfo;
+				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 				float Alpha = g_Config.m_TcIndicatorOpacity / 100.0f;
 				if(OtherTee.m_FreezeEnd > 0 || OtherTee.m_DeepFrozen)
 				{

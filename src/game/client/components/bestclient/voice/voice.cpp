@@ -1775,7 +1775,7 @@ void CVoiceChat::RenderHudTalkingIndicator(float HudWidth, float HudHeight, bool
 				str_copy(aName, ClientData.m_aName, sizeof(aName));
 				if(ClientData.m_RenderInfo.Valid())
 				{
-					CTeeRenderInfo TeeInfo = ClientData.m_RenderInfo;
+					CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Entry.m_ClientId);
 					TeeInfo.m_Size = AvatarSize;
 					RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(AvatarX + AvatarSize * 0.5f, AvatarY + AvatarSize * 0.5f));
 				}
@@ -1866,7 +1866,7 @@ void CVoiceChat::RenderHudTalkingIndicator(float HudWidth, float HudHeight, bool
 			str_copy(aName, ClientData.m_aName, sizeof(aName));
 			if(ClientData.m_RenderInfo.Valid())
 			{
-				CTeeRenderInfo TeeInfo = ClientData.m_RenderInfo;
+				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Entry.m_ClientId);
 				TeeInfo.m_Size = AvatarSize;
 				RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(AvatarX + AvatarSize * 0.5f, AvatarY + AvatarSize * 0.5f));
 			}

@@ -1912,7 +1912,7 @@ void CMenus::RenderSettingsTClientWarList(CUIRect MainView)
 		}
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 
-		CTeeRenderInfo TeeInfo = Client.m_RenderInfo;
+		CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(i); // bestclient
 		TeeInfo.m_Size = 25.0f;
 		RenderTeeCute(CAnimState::GetIdle(), &TeeInfo, 0, vec2(1.0f, 0.0f), TeeRect.Center() + vec2(-1.0f, 2.5f), true);
 	}

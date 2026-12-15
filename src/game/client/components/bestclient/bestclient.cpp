@@ -49,8 +49,6 @@
 #include <unistd.h>
 #endif
 
-static const int FROZEN_SKIN_MAX_DARKEN = 70;
-
 bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon)
 {
 	if(!g_Config.m_BcEnchantment || ClientId < 0 || !(Weapon ? g_Config.m_BcEnchantmentWeapon : g_Config.m_BcEnchantmentSkin))
@@ -1024,6 +1022,53 @@ void BestClientRenderRushieIcon(IGraphics *pGraphics, const CUIRect &Rect)
 	BestClientRenderIndicatorImage(pGraphics, Rect, IMAGE_BCRUSHIEICON);
 }
 
+int CBestClient::ClientSideSkinSlot(int ClientId) const
+{
+	if(!in_range(ClientId, MAX_CLIENTS - 1) || Client()->State() != IClient::STATE_ONLINE || Client()->IsSixup())
+		return -1;
+
+	if(ClientId == GameClient()->m_aLocalIds[0])
+		return 0;
+	return ClientId == GameClient()->m_aLocalIds[1] ? 1 : -1;
+}
+
+void CBestClient::ApplyClientSideSkinForSlot(CTeeRenderInfo &RenderInfo, int Slot)
+{
+	if(Slot < 0 || Client()->IsSixup())
+		return;
+
+	const char *pSkinName = Slot == 0 ? g_Config.m_BcPlayerClientSideSkin : g_Config.m_BcDummyClientSideSkin;
+	if(pSkinName[0] == '\0')
+		return;
+
+	if(const CSkin *pSkin = GameClient()->m_Skins.FindOrNullptr(pSkinName))
+		RenderInfo.Apply(pSkin);
+}
+
+CTeeRenderInfo CBestClient::TeeRenderInfoForClient(int ClientId)
+{
+	if(!in_range(ClientId, MAX_CLIENTS - 1))
+		return {};
+
+	CTeeRenderInfo Info = GameClient()->m_aClients[ClientId].m_RenderInfo;
+	ApplyClientSideSkinForSlot(Info, ClientSideSkinSlot(ClientId));
+	return Info;
+}
+
+CTeeRenderInfo CBestClient::TeeRenderInfoForEvent(const CManagedTeeRenderInfo &Info)
+{
+	CTeeRenderInfo RenderInfo = Info.TeeRenderInfo();
+	ApplyClientSideSkinForSlot(RenderInfo, Info.ClientSideSkinSlot());
+	return RenderInfo;
+}
+
+std::shared_ptr<CManagedTeeRenderInfo> CGameClient::CreateManagedTeeRenderInfo(const CClientData &Client, int ClientId)
+{
+	auto pInfo = CreateManagedTeeRenderInfo(Client.m_RenderInfo, Client.ToSkinDescriptor());
+	pInfo->m_ClientSideSkinSlot = m_BestClient.ClientSideSkinSlot(ClientId);
+	return pInfo;
+}
+
 bool CBestClient::ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen)
 {
 	if(!Frozen || g_Config.m_BcFrozenSkin[0] == '\0' || GameClient()->m_GameInfo.m_NoSkinChangeForFrozen)
@@ -1040,61 +1085,6 @@ bool CBestClient::ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen)
 	RenderInfo.m_ColorBody = ColorRGBA(Brightness, Brightness, Brightness);
 	RenderInfo.m_ColorFeet = ColorRGBA(Brightness, Brightness, Brightness);
 	return true;
-}
-
-float CMenus::FrozenSkinSettingsHeight()
-{
-	return 2.0f + 20.0f + 20.0f + 2.0f + 40.0f;
-}
-
-void CMenus::RenderFrozenSkinSettings(CUIRect &View)
-{
-	CUIRect Label, Button;
-
-	bool UnknownSkin = false;
-	if(g_Config.m_BcFrozenSkin[0] != '\0')
-	{
-		const CSkins::CSkinContainer *pSkinContainer = GameClient()->m_Skins.FindContainerOrNullptr(g_Config.m_BcFrozenSkin);
-		UnknownSkin = pSkinContainer == nullptr ||
-			      pSkinContainer->State() == CSkins::CSkinContainer::EState::NOT_FOUND ||
-			      pSkinContainer->State() == CSkins::CSkinContainer::EState::ERROR;
-	}
-
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(20.0f, &Label, &View);
-	if(UnknownSkin)
-		TextRender()->TextColor(ColorRGBA(1.0f, 0.35f, 0.35f, 1.0f));
-	Ui()->DoLabel(&Label, Localize("Frozen skin"), 14.0f, TEXTALIGN_ML);
-	TextRender()->TextColor(TextRender()->DefaultTextColor());
-
-	View.HSplitTop(20.0f, &Button, &View);
-	static CLineInput s_FrozenSkinInput(g_Config.m_BcFrozenSkin, sizeof(g_Config.m_BcFrozenSkin));
-	Ui()->DoClearableEditBox(&s_FrozenSkinInput, &Button, 14.0f);
-	Ui()->DoToolTip(&s_FrozenSkinInput, &Button, Localize("Skin to show on frozen players, empty keeps the default behavior"));
-
-	View.HSplitTop(2.0f, nullptr, &View);
-	View.HSplitTop(40.0f, &Button, &View);
-
-	CUIRect ValueLabel, ScrollBar;
-	Button.HSplitMid(&ValueLabel, &ScrollBar);
-
-	char aBuf[64];
-	char aValueBuf[32];
-	// bestclient
-	if(BestClientUiTheme::IsNewScrollbar())
-	{
-		str_format(aValueBuf, sizeof(aValueBuf), "%d%%", g_Config.m_BcFrozenSkinDarken);
-		str_copy(aBuf, Localize("Darken"));
-	}
-	else
-		str_format(aBuf, sizeof(aBuf), "%s: %d%%", Localize("Darken"), g_Config.m_BcFrozenSkinDarken);
-	// bestclient
-
-	g_Config.m_BcFrozenSkinDarken = CUi::ms_LinearScrollbarScale.ToAbsolute(
-		Ui()->DoScrollbarH(&g_Config.m_BcFrozenSkinDarken, &ScrollBar, CUi::ms_LinearScrollbarScale.ToRelative(g_Config.m_BcFrozenSkinDarken, 0, FROZEN_SKIN_MAX_DARKEN), nullptr, BestClientUiTheme::IsNewScrollbar() ? aValueBuf : nullptr),
-		0, FROZEN_SKIN_MAX_DARKEN);
-
-	Ui()->DoLabel(&ValueLabel, aBuf, ValueLabel.h * CUi::ms_FontmodHeight * 0.8f, TEXTALIGN_ML);
 }
 
 void CBestClient::EnsureAudioDefaultPack()

@@ -1584,6 +1584,7 @@ void CNamePlates::RenderNamePlatePreview(vec2 Position, int Dummy)
 		TeeRenderInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClDummySkin));
 		TeeRenderInfo.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
 	}
+	GameClient()->m_BestClient.ApplyClientSideSkinForSlot(TeeRenderInfo, Dummy); // bestclient
 	TeeRenderInfo.m_Size = 64.0f;
 
 	// bestclient

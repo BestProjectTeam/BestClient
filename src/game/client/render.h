@@ -199,6 +199,7 @@ class CManagedTeeRenderInfo
 	CTeeRenderInfo m_TeeRenderInfo;
 	CSkinDescriptor m_SkinDescriptor;
 	std::function<void()> m_RefreshCallback = nullptr;
+	int m_ClientSideSkinSlot = -1; // bestclient
 
 public:
 	CManagedTeeRenderInfo(const CTeeRenderInfo &TeeRenderInfo, const CSkinDescriptor &SkinDescriptor) :
@@ -210,6 +211,7 @@ public:
 	CTeeRenderInfo &TeeRenderInfo() { return m_TeeRenderInfo; }
 	const CTeeRenderInfo &TeeRenderInfo() const { return m_TeeRenderInfo; }
 	const CSkinDescriptor &SkinDescriptor() const { return m_SkinDescriptor; }
+	int ClientSideSkinSlot() const { return m_ClientSideSkinSlot; } // bestclient
 	void SetRefreshCallback(const std::function<void()> &RefreshCallback) { m_RefreshCallback = RefreshCallback; }
 };
 

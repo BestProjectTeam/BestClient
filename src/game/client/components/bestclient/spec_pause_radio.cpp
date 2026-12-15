@@ -226,7 +226,7 @@ void CSpecPauseRadio::OnRender()
 	const int LocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
 	if(LocalId >= 0 && LocalId < MAX_CLIENTS)
 	{
-		PauseTeeInfo = GameClient()->m_aClients[LocalId].m_RenderInfo;
+		PauseTeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(LocalId);
 	}
 	else
 	{
@@ -236,6 +236,7 @@ void CSpecPauseRadio::OnRender()
 			g_Config.m_ClDummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor,
 			g_Config.m_ClDummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody,
 			g_Config.m_ClDummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet);
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(PauseTeeInfo, g_Config.m_ClDummy);
 	}
 	PauseTeeInfo.m_Size = m_SelectedType == SPEC_PAUSE_PAUSE ? SELECTED_TEE_SIZE : TEE_SIZE;
 

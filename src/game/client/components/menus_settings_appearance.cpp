@@ -758,11 +758,13 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 		CTeeRenderInfo OwnSkinInfo;
 		OwnSkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
 		OwnSkinInfo.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(OwnSkinInfo, 0); // bestclient
 		OwnSkinInfo.m_Size = 50.0f;
 
 		CTeeRenderInfo DummySkinInfo;
 		DummySkinInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClDummySkin));
 		DummySkinInfo.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(DummySkinInfo, 1); // bestclient
 		DummySkinInfo.m_Size = 50.0f;
 
 		vec2 TeeRenderPos, DummyRenderPos;
@@ -1001,6 +1003,7 @@ void CMenus::DoLaserPreview(const CUIRect *pRect, const ColorHSLA LaserOutlineCo
 		CTeeRenderInfo TeeRenderInfo;
 		TeeRenderInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
 		TeeRenderInfo.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(TeeRenderInfo, 0); // bestclient
 		TeeRenderInfo.m_Size = 64.0f;
 		RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeRenderInfo, EMOTE_NORMAL, vec2(-1, 0), Pos);
 		break;
@@ -1011,7 +1014,10 @@ void CMenus::DoLaserPreview(const CUIRect *pRect, const ColorHSLA LaserOutlineCo
 		if(g_Config.m_ClShowNinja)
 			TeeRenderInfo.Apply(GameClient()->m_Skins.Find("x_ninja"));
 		else
+		{ // bestclient
 			TeeRenderInfo.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
+			GameClient()->m_BestClient.ApplyClientSideSkinForSlot(TeeRenderInfo, 0);
+		} // bestclient
 		TeeRenderInfo.m_TeeRenderFlags = TEE_EFFECT_FROZEN;
 		TeeRenderInfo.m_Size = 64.0f;
 		TeeRenderInfo.m_ColorBody = ColorRGBA(1, 1, 1);

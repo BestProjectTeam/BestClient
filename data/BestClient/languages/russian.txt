@@ -23,6 +23,10 @@ Choose Better UI
 == Выбрать улучшенный UI
 
 [BestClient]
+Client-side skin
+== Локальный скин
+
+[BestClient]
 Chat Media
 == Чат-медиа
 

@@ -54,7 +54,7 @@ static std::vector<int> gs_vFiltered;
 
 static const char *CatalogText(const SEntry &Entry, const char *pText)
 {
-	if(pText && GroupForLeaf(Entry.m_Leaf) == SETTINGS_NAV_GROUP_BESTCLIENT)
+	if(pText && (GroupForLeaf(Entry.m_Leaf) == SETTINGS_NAV_GROUP_BESTCLIENT || Entry.m_Leaf == SETTINGS_NAV_LEAF_TEE))
 		return BcLocalize(pText);
 	return Localize(pText);
 }
@@ -63,6 +63,7 @@ static const char *LeafLabel(int Leaf)
 {
 	switch(Leaf)
 	{
+	case SETTINGS_NAV_LEAF_TEE: return Localize("Tee");
 	case SETTINGS_NAV_LEAF_TC_SETTINGS: return TCLocalize("Settings");
 	case SETTINGS_NAV_LEAF_TC_BIND_WHEEL: return TCLocalize("Bind Wheel");
 	case SETTINGS_NAV_LEAF_TC_WAR_LIST: return TCLocalize("War List");
@@ -83,6 +84,8 @@ static const char *LeafLabel(int Leaf)
 
 static const char *GroupLabel(int Leaf)
 {
+	if(GroupForLeaf(Leaf) == SETTINGS_NAV_GROUP_DDNET)
+		return Localize("DDNet");
 	if(GroupForLeaf(Leaf) == SETTINGS_NAV_GROUP_TCLIENT)
 		return TCLocalize("TClient");
 	return Localize("BestClient");
@@ -106,7 +109,7 @@ static bool EntryMatches(const SEntry &Entry, const char *pQuery)
 	return str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pQuery) || str_utf8_find_nocase(Entry.m_pName, pQuery);
 }
 
-static void RebuildFilter()
+static void RebuildFilter(bool Sixup)
 {
 	gs_vFiltered.clear();
 	const char *pQuery = gs_SearchInput.GetString();
@@ -114,7 +117,8 @@ static void RebuildFilter()
 		return;
 	for(int i = 0; i < (int)std::size(gs_aCatalog); ++i)
 	{
-		if(EntryMatches(gs_aCatalog[i], pQuery))
+		const SEntry &Entry = gs_aCatalog[i];
+		if((!Sixup || Entry.m_Leaf != SETTINGS_NAV_LEAF_TEE) && EntryMatches(Entry, pQuery))
 			gs_vFiltered.push_back(i);
 	}
 }
@@ -192,7 +196,7 @@ static CUi::EPopupMenuFunctionResult PopupRender(void *pContext, CUIRect View, b
 	List.HSplitTop(6.0f, nullptr, &List);
 
 	DoDarkSearchEdit(pUi, &gs_SearchInput, &SearchBar, 13.0f, Active && !pGameClient->m_GameConsole.IsActive());
-	RebuildFilter();
+	RebuildFilter(pGameClient->Client()->IsSixup());
 
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollbarThickness = 10.0f;

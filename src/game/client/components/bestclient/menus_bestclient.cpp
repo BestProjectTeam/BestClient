@@ -63,6 +63,71 @@ enum
 static int s_CurBestClientTab = BESTCLIENT_TAB_VISUALS;
 static bool s_ShowBestClientFun = false;
 
+float CMenus::FrozenSkinSettingsHeight()
+{
+	return 2.0f + 20.0f + 20.0f + 2.0f + 20.0f;
+}
+
+void CMenus::RenderFrozenSkinSettings(CUIRect &View)
+{
+	constexpr int MaxDarken = 70;
+	CUIRect Label, Button;
+
+	bool UnknownSkin = false;
+	if(g_Config.m_BcFrozenSkin[0] != '\0')
+	{
+		const CSkins::CSkinContainer *pSkinContainer = GameClient()->m_Skins.FindContainerOrNullptr(g_Config.m_BcFrozenSkin);
+		UnknownSkin = pSkinContainer == nullptr ||
+			      pSkinContainer->State() == CSkins::CSkinContainer::EState::NOT_FOUND ||
+			      pSkinContainer->State() == CSkins::CSkinContainer::EState::ERROR;
+	}
+
+	View.HSplitTop(2.0f, nullptr, &View);
+	View.HSplitTop(20.0f, &Label, &View);
+	if(UnknownSkin)
+		TextRender()->TextColor(ColorRGBA(1.0f, 0.35f, 0.35f, 1.0f));
+	Ui()->DoLabel(&Label, Localize("Frozen skin"), 14.0f, TEXTALIGN_ML);
+	TextRender()->TextColor(TextRender()->DefaultTextColor());
+
+	View.HSplitTop(20.0f, &Button, &View);
+	static CLineInput s_FrozenSkinInput(g_Config.m_BcFrozenSkin, sizeof(g_Config.m_BcFrozenSkin));
+	Ui()->DoClearableEditBox(&s_FrozenSkinInput, &Button, 14.0f);
+	Ui()->DoToolTip(&s_FrozenSkinInput, &Button, Localize("Skin to show on frozen players, empty keeps the default behavior"));
+
+	View.HSplitTop(2.0f, nullptr, &View);
+	CUIRect ScrollBar, ValueLabel;
+	View.HSplitTop(20.0f, &ScrollBar, &View);
+
+	const bool NewScrollbar = BestClientUiTheme::IsNewScrollbar();
+	if(!NewScrollbar)
+		ScrollBar.VSplitRight(35.0f, &ScrollBar, &ValueLabel);
+
+	char aValueBuf[32];
+	str_format(aValueBuf, sizeof(aValueBuf), "%d%%", g_Config.m_BcFrozenSkinDarken);
+	g_Config.m_BcFrozenSkinDarken = CUi::ms_LinearScrollbarScale.ToAbsolute(
+		Ui()->DoScrollbarH(&g_Config.m_BcFrozenSkinDarken, &ScrollBar, CUi::ms_LinearScrollbarScale.ToRelative(g_Config.m_BcFrozenSkinDarken, 0, MaxDarken), nullptr, NewScrollbar ? aValueBuf : nullptr),
+		0, MaxDarken);
+
+	if(!NewScrollbar)
+	{
+		str_format(aValueBuf, sizeof(aValueBuf), "%d%%", g_Config.m_BcFrozenSkinDarken);
+		Ui()->DoLabel(&ValueLabel, aValueBuf, ValueLabel.h * CUi::ms_FontmodHeight * 0.8f, TEXTALIGN_MR);
+	}
+}
+
+void CMenus::RenderClientSideSkinSettings(const CUIRect &View)
+{
+	static CLineInput s_PlayerSkinInput(g_Config.m_BcPlayerClientSideSkin, sizeof(g_Config.m_BcPlayerClientSideSkin));
+	static CLineInput s_DummySkinInput(g_Config.m_BcDummyClientSideSkin, sizeof(g_Config.m_BcDummyClientSideSkin));
+	CLineInput &SkinInput = m_Dummy ? s_DummySkinInput : s_PlayerSkinInput;
+
+	CUIRect Label, Input;
+	View.HSplitMid(&Label, &Input);
+	BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcPlayerClientSideSkin, &View);
+	Ui()->DoLabel(&Label, BcLocalize("Client-side skin"), 14.0f, TEXTALIGN_ML);
+	Ui()->DoClearableEditBox(&SkinInput, &Input, 14.0f);
+}
+
 void CMenus::SetBestClientSettingsTab(int Tab)
 {
 	if(Tab < BESTCLIENT_TAB_VISUALS || Tab >= NUM_BESTCLIENT_TABS)
@@ -984,11 +1049,12 @@ void CMenus::RenderAnimatedSkinSettings(CUIRect View)
 	CTeeRenderInfo Tee;
 	const int MainId = GameClient()->m_aLocalIds[0];
 	if(Client()->State() == IClient::STATE_ONLINE && in_range(MainId, MAX_CLIENTS - 1) && GameClient()->m_aClients[MainId].m_Active)
-		Tee = GameClient()->m_aClients[MainId].m_RenderInfo;
+		Tee = GameClient()->m_BestClient.TeeRenderInfoForClient(MainId);
 	else
 	{
 		Tee.Apply(GameClient()->m_Skins.Find(g_Config.m_ClPlayerSkin));
 		Tee.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+		GameClient()->m_BestClient.ApplyClientSideSkinForSlot(Tee, 0);
 	}
 	Tee.m_Size = 86.0f;
 	static char s_DragId;
@@ -6482,6 +6548,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 				Skin.ApplyColors(g_Config.m_ClDummyUseCustomColor, g_Config.m_ClDummyColorBody, g_Config.m_ClDummyColorFeet);
 			else
 				Skin.ApplyColors(g_Config.m_ClPlayerUseCustomColor, g_Config.m_ClPlayerColorBody, g_Config.m_ClPlayerColorFeet);
+			GameClient()->m_BestClient.ApplyClientSideSkinForSlot(Skin, Dummy);
 			Skin.m_Size = std::max(12.0f, Scale * 1.9f);
 			if(Dummy && Show.m_Dummy->m_Hold)
 				CUIRect{Pos.x - Scale * 0.7f, Pos.y - Scale, Scale * 1.4f, Scale * 1.5f}.Draw(ColorRGBA(0xb9eaff).WithAlpha(0.4f), IGraphics::CORNER_ALL, 4);

@@ -2083,7 +2083,7 @@ void CFastPractice::RenderGhost(const SGhostData &Ghost, float Alpha) const
 	if(!GameClient()->m_aClients[Ghost.m_ClientId].m_Active)
 		return;
 
-	CTeeRenderInfo TeeInfo = GameClient()->m_aClients[Ghost.m_ClientId].m_RenderInfo;
+	CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Ghost.m_ClientId);
 	vec2 Dir = Ghost.m_Direction;
 	if(length(Dir) < 0.001f)
 		Dir = vec2(1.0f, 0.0f);
