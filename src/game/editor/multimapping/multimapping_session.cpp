@@ -25,8 +25,10 @@
 #include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/sound.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 using namespace MultiMappingProtocol;
 
@@ -424,14 +426,20 @@ void CMultiMappingSession::QueueFrame(const std::vector<uint8_t> &vPayload)
 		if(!IsLive() || m_ApplyingRemote)
 			return;
 		if(vPayload.size() > 32 * 1024 * 1024 || m_PendingBytes + vPayload.size() > 64 * 1024 * 1024 || m_PendingEdits.size() >= 65536)
-			return Fail("Unacknowledged edit limit reached");
+		{
+			Fail("Unacknowledged edit limit reached");
+			return;
+		}
 		m_PendingEdits.push_back({m_Revision, vPayload});
 		m_PendingBytes += vPayload.size();
 		m_StructuralEdits += ChangesIndices(vPayload.data());
 		return;
 	}
 	if(vPayload.size() > 32 * 1024 * 1024 || m_vSendBuf.size() - m_SendBufOffset + vPayload.size() + 4 > 64 * 1024 * 1024)
-		return Fail("Send buffer overflow");
+	{
+		Fail("Send buffer overflow");
+		return;
+	}
 	uint32_t Size = (uint32_t)vPayload.size();
 	m_vSendBuf.push_back((Size >> 24) & 0xFF);
 	m_vSendBuf.push_back((Size >> 16) & 0xFF);
@@ -496,10 +504,16 @@ void CMultiMappingSession::RunHistory()
 	m_HistoryRequested = false;
 	m_EndHistory = true;
 	if(!pAction || (pHistory != &pMap->m_EditorHistory && pHistory != &pMap->m_EnvelopeEditorHistory && pHistory != &pMap->m_ServerSettingsHistory))
-		return PushLog("Undo/Redo skipped: history changed");
+	{
+		PushLog("Undo/Redo skipped: history changed");
+		return;
+	}
 	const auto &Actions = Undo ? pHistory->m_vpUndoActions : pHistory->m_vpRedoActions;
 	if(Actions.empty() || Actions.back() != pAction || !m_PendingEdits.empty() || m_EnvDirty || Editor()->Input()->KeyIsPressed(KEY_MOUSE_1))
-		return PushLog("Undo/Redo skipped: edits in progress");
+	{
+		PushLog("Undo/Redo skipped: edits in progress");
+		return;
+	}
 	bool Modified = false;
 	m_ExecutingHistory = true;
 	for(int i = 0; i < std::abs(Steps) && IsLive() && !Actions.empty(); ++i)
@@ -712,7 +726,10 @@ void CMultiMappingSession::ReceiveEdit(const uint8_t *pData, int Size, bool Stru
 {
 	m_LastRemoteRevision = m_Revision;
 	if(m_PendingEdits.empty() || (!Structural && !m_StructuralEdits))
-		return HandleMessage(pData, Size);
+	{
+		HandleMessage(pData, Size);
+		return;
+	}
 	std::vector<uint8_t> vRemote(pData, pData + Size);
 	if(Structural)
 		m_SentEdits = 0;
@@ -873,7 +890,7 @@ void CMultiMappingSession::SendCursor(float WorldX, float WorldY)
 
 void CMultiMappingSession::FlushEdits()
 {
-	auto Batches = std::move(m_TileBatches);
+	auto Batches = std::exchange(m_TileBatches, {});
 	for(const auto &Entry : Batches)
 	{
 		if(!Entry.second.Data().empty())
@@ -977,7 +994,10 @@ void CMultiMappingSession::ProcessNetwork()
 			return;
 		}
 		if(!net_would_block())
-			return Fail("Receive failed");
+		{
+			Fail("Receive failed");
+			return;
+		}
 		break;
 	}
 
@@ -990,7 +1010,10 @@ void CMultiMappingSession::ProcessNetwork()
 				  (static_cast<uint32_t>(m_vRecvBuf[Offset + 2]) << 8) |
 				  static_cast<uint32_t>(m_vRecvBuf[Offset + 3]);
 		if(MsgLen < MULTIMAPPING_HEADER_SIZE || MsgLen > 32 * 1024 * 1024 + 15)
-			return Fail("Invalid packet size");
+		{
+			Fail("Invalid packet size");
+			return;
+		}
 		if(Offset + 4 + (int)MsgLen > m_RecvBufLen)
 			break; // wait for more data
 		const auto *pMessage = m_vRecvBuf.data() + Offset + 4;
@@ -1020,22 +1043,22 @@ void CMultiMappingSession::ProcessNetwork()
 
 static void WriteQuad(std::vector<uint8_t> &v, const CQuad &q)
 {
-	for(int i = 0; i < 5; i++)
+	for(const auto &Point : q.m_aPoints)
 	{
-		MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].x);
-		MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].y);
+		MultiMappingProtocol::WriteS32(v, Point.x);
+		MultiMappingProtocol::WriteS32(v, Point.y);
 	}
-	for(int i = 0; i < 4; i++)
+	for(const auto &Color : q.m_aColors)
 	{
-		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].r);
-		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].g);
-		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].b);
-		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].a);
+		MultiMappingProtocol::WriteS32(v, Color.r);
+		MultiMappingProtocol::WriteS32(v, Color.g);
+		MultiMappingProtocol::WriteS32(v, Color.b);
+		MultiMappingProtocol::WriteS32(v, Color.a);
 	}
-	for(int i = 0; i < 4; i++)
+	for(const auto &Texcoord : q.m_aTexcoords)
 	{
-		MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].x);
-		MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].y);
+		MultiMappingProtocol::WriteS32(v, Texcoord.x);
+		MultiMappingProtocol::WriteS32(v, Texcoord.y);
 	}
 	MultiMappingProtocol::WriteS32(v, q.m_PosEnv);
 	MultiMappingProtocol::WriteS32(v, q.m_PosEnvOffset);
@@ -1045,22 +1068,22 @@ static void WriteQuad(std::vector<uint8_t> &v, const CQuad &q)
 
 static bool ReadQuad(MultiMappingProtocol::CPacketReader &r, CQuad &q)
 {
-	for(int i = 0; i < 5; i++)
+	for(auto &Point : q.m_aPoints)
 	{
-		q.m_aPoints[i].x = r.ReadS32();
-		q.m_aPoints[i].y = r.ReadS32();
+		Point.x = r.ReadS32();
+		Point.y = r.ReadS32();
 	}
-	for(int i = 0; i < 4; i++)
+	for(auto &Color : q.m_aColors)
 	{
-		q.m_aColors[i].r = r.ReadS32();
-		q.m_aColors[i].g = r.ReadS32();
-		q.m_aColors[i].b = r.ReadS32();
-		q.m_aColors[i].a = r.ReadS32();
+		Color.r = r.ReadS32();
+		Color.g = r.ReadS32();
+		Color.b = r.ReadS32();
+		Color.a = r.ReadS32();
 	}
-	for(int i = 0; i < 4; i++)
+	for(auto &Texcoord : q.m_aTexcoords)
 	{
-		q.m_aTexcoords[i].x = r.ReadS32();
-		q.m_aTexcoords[i].y = r.ReadS32();
+		Texcoord.x = r.ReadS32();
+		Texcoord.y = r.ReadS32();
 	}
 	q.m_PosEnv = r.ReadS32();
 	q.m_PosEnvOffset = r.ReadS32();
@@ -1109,7 +1132,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	CPacketReader Reader(pData, Size);
 	EPacketType Type;
 	if(!Reader.ValidateHeader(&Type))
-		return Fail("Incompatible MultiMapping protocol");
+	{
+		Fail("Incompatible MultiMapping protocol");
+		return;
+	}
 
 	m_LastServerPacketTime = time_get();
 
@@ -1259,7 +1285,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_HISTORY_BEGIN:
 		if(!m_HistoryRequested || Reader.Remaining() != 8 || Reader.ReadU64() != m_Revision)
-			return Fail("Unexpected history revision");
+		{
+			Fail("Unexpected history revision");
+			return;
+		}
 		RunHistory();
 		FeedEdits();
 		break;
@@ -1268,12 +1297,18 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	{
 		const uint64_t Revision = Reader.ReadU64();
 		if(Revision != m_Revision + 1)
-			return Fail("Edit sequence gap");
+		{
+			Fail("Edit sequence gap");
+			return;
+		}
 		m_Revision = Revision;
 		if(Type == PACKET_EVENT)
 		{
 			if(Size < 21 || !IsEdit(pData[19]))
-				return Fail("Invalid room edit");
+			{
+				Fail("Invalid room edit");
+				return;
+			}
 			m_RemoteEvent = true;
 			ReceiveEdit(pData + 15, Size - 15, pData[14] != 0);
 			m_RemoteEvent = false;
@@ -1281,7 +1316,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		else
 		{
 			if(!m_SentEdits || m_PendingEdits.empty())
-				return Fail("Unexpected edit acknowledgement");
+			{
+				Fail("Unexpected edit acknowledgement");
+				return;
+			}
 			auto Edit = std::move(m_PendingEdits.front());
 			m_PendingEdits.pop_front();
 			--m_SentEdits;
@@ -1302,7 +1340,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	case PACKET_CAUGHT_UP:
 	{
 		if(!m_Replaying || !Reader.HasBytes(8))
-			return Fail("Unexpected snapshot completion");
+		{
+			Fail("Unexpected snapshot completion");
+			return;
+		}
 		m_Revision = Reader.ReadU64();
 		m_LastRemoteRevision = m_Revision;
 		m_Replaying = false;
@@ -1322,10 +1363,16 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		{
 			const int Length = Reader.ReadU16();
 			if(Length < 6 || !Reader.HasBytes(Length))
-				return Fail("Malformed quad batch");
+			{
+				Fail("Malformed quad batch");
+				return;
+			}
 			const auto *pQuad = pData + Size - Reader.Remaining();
 			if(pQuad[4] < PACKET_QUAD_ADD || pQuad[4] > PACKET_QUAD_POINT_PROP)
-				return Fail("Invalid quad operation");
+			{
+				Fail("Invalid quad operation");
+				return;
+			}
 			HandleMessage(pQuad, Length);
 			if(!m_Socket)
 				return;
@@ -1367,7 +1414,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		const int Other = Type == PACKET_ENVELOPE_MOVE ? Reader.ReadS32() : Index;
 		const int Count = (int)pMap->m_vpEnvelopes.size();
 		if(Index < 0 || Index >= Count || Other < 0 || Other >= Count)
-			return Fail("Invalid envelope index");
+		{
+			Fail("Invalid envelope index");
+			return;
+		}
 		int &Selected = pMap->m_SelectedEnvelope;
 		m_ApplyingRemote = true;
 		if(Type == PACKET_ENVELOPE_DELETE)
@@ -1416,7 +1466,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			pMap->m_SelectedQuadEnvelope = -1;
 		}
 		else if(Index == (int)vpEnvelopes.size())
-			return Fail("Missing envelope");
+		{
+			Fail("Missing envelope");
+			return;
+		}
 		auto &Envelope = *vpEnvelopes[Index];
 		if(Envelope.GetChannels() != Channels)
 			break;
@@ -1827,11 +1880,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int DataSize = Reader.ReadS32();
 		// check if image with this name already exists
-		for(const auto &pImg : Editor()->Map()->m_vpImages)
-		{
-			if(!str_comp(pImg->m_aName, aName))
-				goto skip_add_image;
-		}
+		if(std::ranges::any_of(Editor()->Map()->m_vpImages, [&aName](const auto &pImage) {
+			   return str_comp(pImage->m_aName, aName) == 0;
+		   }))
+			break;
 		if(External)
 		{
 			// external image РІР‚вЂќ load from local mapres/
@@ -1887,7 +1939,6 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 				m_ApplyingRemote = false;
 			}
 		}
-	skip_add_image:;
 		break;
 	}
 	case PACKET_STRUCT_DEL_IMAGE:
@@ -1979,11 +2030,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(DataSize <= 0 || !Reader.HasBytes(DataSize))
 			break;
 		// skip if sound with this name already exists
-		for(const auto &pSnd : Editor()->Map()->m_vpSounds)
-		{
-			if(!str_comp(pSnd->m_aName, aName))
-				goto skip_add_sound;
-		}
+		if(std::ranges::any_of(Editor()->Map()->m_vpSounds, [&aName](const auto &pSound) {
+			   return str_comp(pSound->m_aName, aName) == 0;
+		   }))
+			break;
 		{
 			void *pSoundData = malloc(DataSize);
 			if(!pSoundData)
@@ -2005,7 +2055,6 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			Editor()->Map()->OnModify();
 			m_ApplyingRemote = false;
 		}
-	skip_add_sound:;
 		break;
 	}
 	case PACKET_STRUCT_DEL_SOUND:
@@ -2216,10 +2265,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		int LayerIdx = Reader.ReadS32();
 		int QuadIdx = Reader.ReadS32();
 		CPoint aPoints[5];
-		for(int i = 0; i < 5; i++)
+		for(auto &Point : aPoints)
 		{
-			aPoints[i].x = Reader.ReadS32();
-			aPoints[i].y = Reader.ReadS32();
+			Point.x = Reader.ReadS32();
+			Point.y = Reader.ReadS32();
 		}
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
@@ -2243,12 +2292,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		int LayerIdx = Reader.ReadS32();
 		int QuadIdx = Reader.ReadS32();
 		CColor aColors[4];
-		for(int i = 0; i < 4; i++)
+		for(auto &Color : aColors)
 		{
-			aColors[i].r = Reader.ReadS32();
-			aColors[i].g = Reader.ReadS32();
-			aColors[i].b = Reader.ReadS32();
-			aColors[i].a = Reader.ReadS32();
+			Color.r = Reader.ReadS32();
+			Color.g = Reader.ReadS32();
+			Color.b = Reader.ReadS32();
+			Color.a = Reader.ReadS32();
 		}
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
@@ -2412,7 +2461,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		const int CmdIdx = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
 		if(CmdIdx < 0 || CmdIdx > (int)vSettings.size())
-			return Fail("Invalid setting insertion index");
+		{
+			Fail("Invalid setting insertion index");
+			return;
+		}
 		int Len = Reader.ReadU16();
 		if(!Reader.HasBytes(Len))
 			break;
@@ -2533,24 +2585,36 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		m_MapTransferActive = false;
 		dbg_msg("multimapping", "MAP_END: received %d / %d bytes", m_MapTransferReceived, m_MapTransferTotal);
 		if(m_MapTransferReceived != m_MapTransferTotal)
-			return Fail("Incomplete map");
+		{
+			Fail("Incomplete map");
+			return;
+		}
 
 		// Save to temp file and load
 		char aTmpPath[512];
 		str_format(aTmpPath, sizeof(aTmpPath), "maps/multimapping_recv_%s", m_aMapTransferName);
 		IOHANDLE File = Editor()->Storage()->OpenFile(aTmpPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 		if(!File)
-			return Fail("Map write failed");
+		{
+			Fail("Map write failed");
+			return;
+		}
 		const auto Written = io_write(File, m_vMapTransferBuf.data(), (unsigned)m_vMapTransferBuf.size());
 		const int CloseResult = io_close(File);
 		std::vector<uint8_t>().swap(m_vMapTransferBuf);
 		if(Written != (unsigned)m_MapTransferTotal || CloseResult != 0)
-			return Fail("Map write failed");
+		{
+			Fail("Map write failed");
+			return;
+		}
 		m_ApplyingRemote = true;
 		const bool Loaded = Editor()->Load(aTmpPath, IStorage::TYPE_SAVE);
 		m_ApplyingRemote = false;
 		if(!Loaded)
-			return Fail("Map load failed");
+		{
+			Fail("Map load failed");
+			return;
+		}
 		InvalidateLayerCache();
 		m_Replaying = true;
 		m_MapReady = false;
@@ -2667,7 +2731,7 @@ bool CMultiMappingSession::FindGroupAndLayer(const void *pLayerPtr, int &GroupId
 	if(!m_LayerCacheValid)
 	{
 		m_LayerIndexCache.clear();
-		auto &vGroups = Editor()->Map()->m_vpGroups;
+		const auto &vGroups = Editor()->Map()->m_vpGroups;
 		for(int g = 0; g < (int)vGroups.size(); g++)
 		{
 			auto &vLayers = vGroups[g]->m_vpLayers;
@@ -3592,20 +3656,27 @@ void CMultiMappingSession::UpdateTransfers()
 		static const char *s_pTmpPath = "multimapping_transfer_tmp.map";
 		IOHANDLE File = Editor()->Storage()->OpenFile(s_pTmpPath, IOFLAG_READ, IStorage::TYPE_SAVE);
 		if(!File)
-			return Fail("Map save failed");
+		{
+			Fail("Map save failed");
+			return;
+		}
 		const int64_t Size = io_length(File);
 		if(Size < 8 || Size > 50 * 1024 * 1024)
 		{
 			io_close(File);
 			Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
-			return Fail("Invalid map size");
+			Fail("Invalid map size");
+			return;
 		}
 		std::vector<uint8_t> vData(Size);
 		const auto Read = io_read(File, vData.data(), (unsigned)Size);
 		io_close(File);
 		Editor()->Storage()->RemoveFile(s_pTmpPath, IStorage::TYPE_SAVE);
 		if(Read != Size)
-			return Fail("Map read failed");
+		{
+			Fail("Map read failed");
+			return;
+		}
 		const char *pFilename = Editor()->Map()->m_aFilename;
 		const char *pBaseName = pFilename[0] ? pFilename : "untitled.map";
 		for(const char *p = pBaseName; *p; p++)
@@ -3764,7 +3835,10 @@ void CMultiMappingSession::StartMapTransfer(uint8_t TargetSlot)
 	if(TargetSlot == 0xff)
 		RememberEnvelopes();
 	if(!Editor()->Save(s_pTmpPath))
-		return Fail("Map save failed");
+	{
+		Fail("Map save failed");
+		return;
+	}
 	std::vector<uint8_t> v;
 	WriteHeader(v, PACKET_SNAPSHOT);
 	WriteU8(v, TargetSlot);
@@ -3836,13 +3910,16 @@ void CMultiMappingSession::NotifyEnvelopeMove(int From, int To)
 void CMultiMappingSession::UpdateEnvelopeCache(int Index, int Other, bool Move)
 {
 	if(Index < 0 || Index >= (int)m_vEnvelopes.size() || (Move && (Other < 0 || Other >= (int)m_vEnvelopes.size())))
-		return RememberEnvelopes();
+	{
+		RememberEnvelopes();
+		return;
+	}
 	if(Move)
 	{
 		auto v = std::move(m_vEnvelopes[Index]);
 		m_vEnvelopes.erase(m_vEnvelopes.begin() + Index);
 		m_vEnvelopes.insert(m_vEnvelopes.begin() + Other, std::move(v));
-		auto *pOrder = m_vEnvelopeOrder[Index];
+		const auto *pOrder = m_vEnvelopeOrder[Index];
 		m_vEnvelopeOrder.erase(m_vEnvelopeOrder.begin() + Index);
 		m_vEnvelopeOrder.insert(m_vEnvelopeOrder.begin() + Other, pOrder);
 	}
@@ -3913,7 +3990,8 @@ void CMultiMappingSession::TriggerEnvelopeResync()
 	if(vpEnvelopes.size() < m_vEnvelopeOrder.size() ||
 		!std::equal(m_vEnvelopeOrder.begin(), m_vEnvelopeOrder.end(), vpEnvelopes.begin(), [](const void *pOld, const auto &pNew) { return pOld == pNew.get(); }))
 	{
-		return Fail("Unexpected envelope order");
+		Fail("Unexpected envelope order");
+		return;
 	}
 	for(size_t i = 0; i < vpEnvelopes.size(); ++i)
 	{
@@ -4094,8 +4172,8 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingJoin(void *
 	static CLineInput s_CodeInput;
 	s_CodeInput.SetBuffer(pSession->m_aJoinCodeInput, sizeof(pSession->m_aJoinCodeInput));
 
-	bool bConnecting = pSession->m_State == STATE_CONNECTING;
-	if(bConnecting)
+	const bool Connecting = pSession->m_State == STATE_CONNECTING;
+	if(Connecting)
 		pEditor->Ui()->DoLabel(&Slot, pSession->m_aJoinCodeInput, 10.0f, TEXTALIGN_ML);
 	else
 		pEditor->DoEditBox(&s_CodeInput, &Slot, 10.0f);
@@ -4104,7 +4182,7 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMappingJoin(void *
 	static int s_ConnectButton = 0;
 	View.HSplitTop(14.0f, &Slot, &View);
 
-	if(bConnecting)
+	if(Connecting)
 	{
 		pEditor->Ui()->DoLabel(&Slot, "Connecting...", 10.0f, TEXTALIGN_MC);
 	}
@@ -4293,8 +4371,8 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 		pEditor->Ui()->DoLabel(&CodeRect, aCodeLabel, 10.0f, TEXTALIGN_ML);
 
 		static int s_CopyButton = 0;
-		bool bJustCopied = (time_get() - s_CopiedTime) < time_freq();
-		if(pEditor->DoButton_Editor(&s_CopyButton, bJustCopied ? "Copied!" : "Copy", bJustCopied ? 1 : 0, &CopyRect, BUTTONFLAG_LEFT, "Copy room code to clipboard."))
+		const bool JustCopied = (time_get() - s_CopiedTime) < time_freq();
+		if(pEditor->DoButton_Editor(&s_CopyButton, JustCopied ? "Copied!" : "Copy", JustCopied ? 1 : 0, &CopyRect, BUTTONFLAG_LEFT, "Copy room code to clipboard."))
 		{
 			pEditor->Input()->SetClipboardText(pSession->m_aRoomCode);
 			s_CopiedTime = time_get();
