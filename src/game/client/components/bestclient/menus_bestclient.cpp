@@ -2401,7 +2401,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		}
 		if(ResetClicked)
 		{
-			Enabled = Weapon ? DefaultConfig::BcEnchantmentWeapon : DefaultConfig::BcEnchantmentSkin;
+			constexpr int aEnabledDefaults[] = {DefaultConfig::BcEnchantmentSkin, DefaultConfig::BcEnchantmentWeapon};
+			Enabled = aEnabledDefaults[Weapon];
 			Players = DefaultConfig::BcEnchantmentPlayers;
 			Color = DefaultConfig::BcEnchantmentColor;
 			Pattern = DefaultConfig::BcEnchantmentPattern;

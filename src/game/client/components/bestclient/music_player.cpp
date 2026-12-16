@@ -9,6 +9,7 @@
 
 #include <base/color.h>
 #include <base/dbg.h>
+#include <base/lock.h>
 #include <base/math.h>
 #include <base/str.h>
 #include <base/time.h>
@@ -2878,7 +2879,7 @@ public:
 			m_Thread.join();
 	}
 
-	void Reset()
+	void Reset() REQUIRES(!&m_Mutex)
 	{
 		if(m_Shutdown.load(std::memory_order_relaxed))
 			return;
@@ -2889,7 +2890,7 @@ public:
 		m_Cv.notify_one();
 	}
 
-	void Submit(SVisualizerLevelInput Input)
+	void Submit(SVisualizerLevelInput Input) REQUIRES(!&m_Mutex)
 	{
 		if(m_Shutdown.load(std::memory_order_relaxed))
 			return;
@@ -3017,7 +3018,7 @@ public:
 		Stop();
 	}
 
-	void Stop()
+	void Stop() REQUIRES(!&m_Mutex)
 	{
 		{
 			std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -3030,7 +3031,7 @@ public:
 			m_Thread.join();
 	}
 
-	void SendCommand(EProviderCommand Cmd)
+	void SendCommand(EProviderCommand Cmd) REQUIRES(!&m_Mutex)
 	{
 		{
 			std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -3041,7 +3042,7 @@ public:
 		m_Cv.notify_all();
 	}
 
-	bool TryDequeueSnapshot(SNowPlayingSnapshot &Out)
+	bool TryDequeueSnapshot(SNowPlayingSnapshot &Out) REQUIRES(!&m_SnapshotMutex)
 	{
 		std::lock_guard<std::mutex> Lock(m_SnapshotMutex);
 		if(!m_HasNewSnapshot)
@@ -3052,7 +3053,7 @@ public:
 	}
 
 private:
-	void ThreadMain()
+	void ThreadMain() REQUIRES(!&m_SnapshotMutex)
 	{
 		std::unique_ptr<IMusicPlaybackProvider> pProvider;
 #if defined(CONF_PLATFORM_LINUX)

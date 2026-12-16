@@ -10,9 +10,9 @@
 #include <engine/shared/config.h>
 
 #if defined(CONF_FAMILY_WINDOWS)
-#include <TlHelp32.h>
-#include <Windows.h>
-#include <processthreadsapi.h>
+#include <windows.h>
+// Windows types must be declared before including tlhelp32.h.
+#include <tlhelp32.h>
 
 static bool IsDiscordProcessName(const wchar_t *pProcessName)
 {

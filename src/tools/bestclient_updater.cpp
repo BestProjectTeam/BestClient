@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
-#include <shellapi.h>
 #include <windows.h>
+// Windows types must be declared before including shellapi.h.
+#include <shellapi.h>
 #include <wingdi.h>
 #include <winuser.h>
 #include <zlib.h>
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -35,7 +37,7 @@ static wchar_t g_aStatus[256] = L"Starting...";
 static void SetStatus(const wchar_t *pText)
 {
 	EnterCriticalSection(&g_Lock);
-	wcsncpy_s(g_aStatus, pText, _TRUNCATE);
+	wcsncpy_s(g_aStatus, std::size(g_aStatus), pText, _TRUNCATE);
 	LeaveCriticalSection(&g_Lock);
 	if(g_hWnd)
 		PostMessage(g_hWnd, WM_WORKER_TICK, 0, 0);
@@ -426,7 +428,7 @@ static bool InstallFile(const wchar_t *pSrc, const wchar_t *pDst)
 	wchar_t aOld[MAX_PATH] = L"";
 	if(Attr != INVALID_FILE_ATTRIBUTES && !(Attr & FILE_ATTRIBUTE_DIRECTORY))
 	{
-		_snwprintf_s(aOld, _TRUNCATE, L"%ls%ls", pDst, k_OldSuffix);
+		_snwprintf_s(aOld, std::size(aOld), _TRUNCATE, L"%ls%ls", pDst, k_OldSuffix);
 		DeleteFileW(aOld);
 
 		SetFileAttributesW(pDst, FILE_ATTRIBUTE_NORMAL);
@@ -585,7 +587,7 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 	SetPercent(8);
 
 	wchar_t aExtract[MAX_PATH];
-	_snwprintf_s(aExtract, _TRUNCATE, L"%ls\\update\\extract", pA->aInstallDir);
+	_snwprintf_s(aExtract, std::size(aExtract), _TRUNCATE, L"%ls\\update\\extract", pA->aInstallDir);
 	DeleteTree(aExtract);
 	if(!CreateDirectoryW(aExtract, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
 	{
@@ -607,7 +609,7 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 	SetPercent(50);
 
 	wchar_t aCopyRoot[MAX_PATH];
-	wcscpy_s(aCopyRoot, aExtract);
+	wcscpy_s(aCopyRoot, std::size(aCopyRoot), aExtract);
 	{
 		std::wstring Search(aExtract);
 		Search += L"\\*";
@@ -623,7 +625,7 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 					continue;
 				++N;
 				if(N == 1)
-					wcscpy_s(aFirst, Fd.cFileName);
+					wcscpy_s(aFirst, std::size(aFirst), Fd.cFileName);
 			} while(FindNextFileW(h, &Fd));
 			FindClose(h);
 
@@ -633,20 +635,20 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 				Sub += L"\\";
 				Sub += aFirst;
 				if(GetFileAttributesW(Sub.c_str()) & FILE_ATTRIBUTE_DIRECTORY)
-					wcscpy_s(aCopyRoot, Sub.c_str());
+					wcscpy_s(aCopyRoot, std::size(aCopyRoot), Sub.c_str());
 			}
 		}
 	}
 
 	SetStatus(L"Backing up settings...");
 	wchar_t aBackup[MAX_PATH];
-	_snwprintf_s(aBackup, _TRUNCATE, L"%ls\\update\\backup_%lu", pA->aInstallDir, pA->Pid);
+	_snwprintf_s(aBackup, std::size(aBackup), _TRUNCATE, L"%ls\\update\\backup_%lu", pA->aInstallDir, pA->Pid);
 	DeleteTree(aBackup);
 	for(const wchar_t *pRel : k_aUserDirs)
 	{
 		wchar_t aSrc[MAX_PATH], aDst[MAX_PATH];
-		_snwprintf_s(aSrc, _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
-		_snwprintf_s(aDst, _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
+		_snwprintf_s(aSrc, std::size(aSrc), _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
+		_snwprintf_s(aDst, std::size(aDst), _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
 		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES)
 			CopyTree(aSrc, aDst);
 	}
@@ -668,8 +670,8 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 	for(const wchar_t *pRel : k_aUserDirs)
 	{
 		wchar_t aSrc[MAX_PATH], aDst[MAX_PATH];
-		_snwprintf_s(aSrc, _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
-		_snwprintf_s(aDst, _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
+		_snwprintf_s(aSrc, std::size(aSrc), _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
+		_snwprintf_s(aDst, std::size(aDst), _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
 		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES)
 			CopyTree(aSrc, aDst);
 	}
@@ -812,7 +814,7 @@ static void Paint(HWND hWnd)
 		HFONT Old = (HFONT)SelectObject(Mem, F);
 		SetTextColor(Mem, g_Failed ? C_ERROR : C_TITLE);
 		wchar_t aBuf[8];
-		_snwprintf_s(aBuf, _TRUNCATE, L"%d%%", Pct);
+		_snwprintf_s(aBuf, std::size(aBuf), _TRUNCATE, L"%d%%", Pct);
 		RECT R = {BarR + 6, BarT, Rc.right - 4, BarB};
 		DrawTextW(Mem, aBuf, -1, &R, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 		SelectObject(Mem, Old);
@@ -825,7 +827,7 @@ static void Paint(HWND hWnd)
 		SetTextColor(Mem, g_Failed ? C_ERROR : C_DIM);
 		EnterCriticalSection(&g_Lock);
 		wchar_t aStatus[256];
-		wcscpy_s(aStatus, g_aStatus);
+		wcscpy_s(aStatus, std::size(aStatus), g_aStatus);
 		LeaveCriticalSection(&g_Lock);
 		RECT R = {BarL, BarB + 10, Rc.right - BarL, BarB + 36};
 		DrawTextW(Mem, aStatus, -1, &R, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -888,9 +890,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int)
 
 	auto *pArgs = new WorkerArgs();
 	pArgs->Pid = (DWORD)_wtol(ppArgv[1]);
-	wcscpy_s(pArgs->aArchive, ppArgv[2]);
-	wcscpy_s(pArgs->aInstallDir, ppArgv[3]);
-	wcscpy_s(pArgs->aExePath, ppArgv[4]);
+	wcscpy_s(pArgs->aArchive, std::size(pArgs->aArchive), ppArgv[2]);
+	wcscpy_s(pArgs->aInstallDir, std::size(pArgs->aInstallDir), ppArgv[3]);
+	wcscpy_s(pArgs->aExePath, std::size(pArgs->aExePath), ppArgv[4]);
 	LocalFree(ppArgv);
 
 	WNDCLASSEXW Wc = {};

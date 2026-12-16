@@ -41,6 +41,79 @@
 #include <limits>
 #include <unordered_set>
 
+namespace BestClientVoice
+{
+	template<size_t Capacity>
+	size_t CFixedSampleRingBuffer<Capacity>::PushBack(const int16_t *pData, size_t Count)
+	{
+		if(Count == 0 || pData == nullptr || Capacity == 0)
+			return 0;
+
+		if(Count >= Capacity)
+		{
+			pData += Count - Capacity;
+			Count = Capacity;
+			Clear();
+		}
+
+		const size_t Overflow = m_Size + Count > Capacity ? m_Size + Count - Capacity : 0;
+		if(Overflow > 0)
+			DiscardFront(Overflow);
+
+		size_t Tail = (m_Head + m_Size) % Capacity;
+		size_t Remaining = Count;
+		size_t Offset = 0;
+		while(Remaining > 0)
+		{
+			const size_t Chunk = std::min(Remaining, Capacity - Tail);
+			for(size_t i = 0; i < Chunk; ++i)
+				m_aData[Tail + i] = pData[Offset + i];
+			Tail = (Tail + Chunk) % Capacity;
+			Offset += Chunk;
+			Remaining -= Chunk;
+		}
+		m_Size += Count;
+		return Overflow;
+	}
+
+	template<size_t Capacity>
+	size_t CFixedSampleRingBuffer<Capacity>::PopFront(int16_t *pDst, size_t Count)
+	{
+		if(Count == 0 || pDst == nullptr)
+			return 0;
+		const size_t Actual = std::min(Count, m_Size);
+		for(size_t i = 0; i < Actual; ++i)
+			pDst[i] = m_aData[(m_Head + i) % Capacity];
+		DiscardFront(Actual);
+		return Actual;
+	}
+
+	template<size_t Capacity>
+	size_t CFixedSampleRingBuffer<Capacity>::DiscardFront(size_t Count)
+	{
+		const size_t Actual = std::min(Count, m_Size);
+		m_Head = (m_Head + Actual) % Capacity;
+		m_Size -= Actual;
+		return Actual;
+	}
+
+	template<size_t Capacity>
+	void CFixedSampleRingBuffer<Capacity>::Clear()
+	{
+		m_Head = 0;
+		m_Size = 0;
+	}
+
+	template<size_t Capacity>
+	size_t CFixedSampleRingBuffer<Capacity>::Size() const
+	{
+		return m_Size;
+	}
+
+	template class CFixedSampleRingBuffer<FRAME_SIZE * 8>;
+	template class CFixedSampleRingBuffer<SAMPLE_RATE * 2>;
+}
+
 namespace
 {
 	constexpr int CAPTURE_READ_SAMPLES = 4096;

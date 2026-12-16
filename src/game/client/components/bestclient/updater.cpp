@@ -36,7 +36,6 @@ static bool StrEndsWithNoCase(const char *pStr, const char *pSuffix)
 }
 
 static constexpr const char *GITHUB_RELEASES_URL = "https://api.github.com/repos/BestProjectTeam/BestClient/releases?per_page=10";
-static constexpr const char *GITHUB_LATEST_RELEASE_URL = "https://github.com/BestProjectTeam/BestClient/releases/latest";
 #if defined(CONF_PLATFORM_LINUX)
 static constexpr const char *UPDATE_ARCHIVE_PATH = "update/bestclient-release.tar.xz";
 #else
@@ -484,7 +483,7 @@ void CUpdater::CheckForUpdate()
 
 #if !defined(CONF_FAMILY_WINDOWS) && !defined(CONF_PLATFORM_LINUX)
 	if(m_pClient)
-		m_pClient->ViewLink(GITHUB_LATEST_RELEASE_URL);
+		m_pClient->ViewLink("https://github.com/BestProjectTeam/BestClient/releases/latest");
 	return;
 #endif
 

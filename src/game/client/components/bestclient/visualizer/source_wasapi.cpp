@@ -56,6 +56,8 @@ constexpr T maximum(T a, T b, T c)
 #define NOBITMAP
 #endif
 #define IStorage BCVisualizerIStorage
+#include <windows.h>
+// Windows types must be declared before including the audio and process APIs.
 #include <audioclient.h>
 #include <audioclientactivationparams.h>
 #include <audiopolicy.h>
@@ -65,7 +67,6 @@ constexpr T maximum(T a, T b, T c)
 #include <mmreg.h>
 #include <propsys.h>
 #include <tlhelp32.h>
-#include <windows.h>
 #undef IStorage
 #if defined(BC_VISUALIZER_DEFINED_NOBITMAP)
 #undef BC_VISUALIZER_DEFINED_NOBITMAP
@@ -107,13 +108,13 @@ namespace BestClientVisualizer
 
 	namespace
 	{
+#if BC_VISUALIZER_HAS_WASAPI
 		constexpr int WASAPI_ANALYZE_FRAMES = 1024;
 		constexpr float AUDIBLE_SESSION_PEAK_THRESHOLD = 0.00025f;
 		constexpr auto AUDIBLE_SESSION_GRACE = std::chrono::milliseconds(1200);
 		constexpr auto SESSION_SCAN_INTERVAL = std::chrono::milliseconds(450);
 		constexpr auto CAPTURE_INIT_COOLDOWN = std::chrono::milliseconds(1250);
 
-#if BC_VISUALIZER_HAS_WASAPI
 		class CProcessLoopbackActivationHandler final : public IActivateAudioInterfaceCompletionHandler, public IAgileObject
 		{
 		public:
