@@ -2,7 +2,16 @@
 #include <base/sphore.h>
 #include <base/thread.h>
 
+#include <engine/external/readerwriterqueue/ReaderWriterQueue.h>
+
+#include <game/client/components/bestclient/visualizer/types.h>
+
 #include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
 
 static void Nothing(void *pUser)
 {
@@ -109,15 +118,6 @@ TEST(Thread, RequestPreciseWakeups)
 	thread_wait(pThread);
 }
 
-#include <engine/external/readerwriterqueue/ReaderWriterQueue.h>
-
-#include <memory>
-#include <thread>
-
-#if defined(_MSC_VER)
-#include <intrin.h>
-#endif
-
 TEST(Thread, ReaderWriterQueueSingleThreaded)
 {
 	moodycamel::ReaderWriterQueue<std::unique_ptr<int>> Queue(16);
@@ -161,66 +161,52 @@ TEST(Thread, ReaderWriterQueueMultiThreadedSPSC)
 	EXPECT_EQ(Received, Count);
 }
 
-TEST(Thread, SeqlockVisualizerConcurrentReadWrite)
+TEST(Thread, VisualizerFrameQueueConcurrentReadWrite)
 {
-	constexpr int NumBars = 32;
-	constexpr int Iterations = 50000;
-	std::atomic<uint32_t> Seq{0};
-	std::array<float, NumBars> SharedData{};
-	SharedData.fill(0.0f);
-	std::atomic<bool> Running{true};
+	using namespace BestClientVisualizer;
+	constexpr int Count = 20000;
+	moodycamel::ReaderWriterQueue<SVisualizerFrame> Queue(8);
+	std::atomic<bool> Stop{false};
 
-	std::thread Writer([&]() {
-		for(int i = 1; i <= Iterations; ++i)
+	std::thread Producer([&]() {
+		for(int Index = 0; Index < Count; ++Index)
 		{
-			Seq.fetch_add(1, std::memory_order_release);
-			for(int j = 0; j < NumBars; ++j)
-				SharedData[j] = static_cast<float>(i);
-			Seq.fetch_add(1, std::memory_order_release);
+			SVisualizerFrame Frame;
+			Frame.m_Peak = static_cast<float>(Index);
+			Frame.m_Rms = static_cast<float>(Index * 2);
+			Frame.m_SampleRate = Index % 2 == 0 ? 44100 : 48000;
+			for(int Band = 0; Band < MAX_VISUALIZER_BANDS; ++Band)
+				Frame.m_aBands[Band] = static_cast<float>(Index + Band);
+			while(!Queue.try_enqueue(Frame))
+			{
+				if(Stop.load(std::memory_order_relaxed))
+					return;
+				std::this_thread::yield();
+			}
 		}
-		Running.store(false, std::memory_order_release);
 	});
 
-	int SuccessfulReads = 0;
-	while(Running.load(std::memory_order_acquire))
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	int Received = 0;
+	while(Received < Count && std::chrono::steady_clock::now() < Deadline)
 	{
-		std::array<float, NumBars> LocalCopy{};
-		uint32_t Seq1 = 0;
-		uint32_t Seq2 = 0;
-		do
+		SVisualizerFrame Frame;
+		if(!Queue.try_dequeue(Frame))
 		{
-			Seq1 = Seq.load(std::memory_order_acquire);
-			int Spins = 0;
-			while(Seq1 & 1)
-			{
-				if(++Spins > 32)
-				{
-					std::this_thread::yield();
-					break;
-				}
-#if defined(_MSC_VER)
-				_mm_pause();
-#elif defined(__x86_64__) || defined(__i386__)
-				__builtin_ia32_pause();
-#else
-				std::atomic_thread_fence(std::memory_order_relaxed);
-#endif
-				Seq1 = Seq.load(std::memory_order_acquire);
-			}
-			LocalCopy = SharedData;
-			std::atomic_thread_fence(std::memory_order_acquire);
-			Seq2 = Seq.load(std::memory_order_acquire);
-		} while(Seq1 != Seq2);
-
-		// Verify no torn reads
-		const float First = LocalCopy[0];
-		for(int j = 1; j < NumBars; ++j)
-		{
-			EXPECT_EQ(LocalCopy[j], First);
+			std::this_thread::yield();
+			continue;
 		}
-		++SuccessfulReads;
+		EXPECT_EQ(Frame.m_Peak, static_cast<float>(Received));
+		EXPECT_EQ(Frame.m_Rms, static_cast<float>(Received * 2));
+		EXPECT_EQ(Frame.m_SampleRate, Received % 2 == 0 ? 44100 : 48000);
+		for(int Band = 0; Band < MAX_VISUALIZER_BANDS; ++Band)
+			EXPECT_EQ(Frame.m_aBands[Band], static_cast<float>(Received + Band));
+		++Received;
 	}
 
-	Writer.join();
-	EXPECT_GT(SuccessfulReads, 0);
+	Stop.store(true, std::memory_order_relaxed);
+	Producer.join();
+	EXPECT_EQ(Received, Count);
+	SVisualizerFrame Frame;
+	EXPECT_FALSE(Queue.try_dequeue(Frame));
 }
