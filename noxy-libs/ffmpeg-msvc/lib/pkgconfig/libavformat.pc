@@ -5,8 +5,8 @@ includedir=/c/ffmpeg-msvc/include
 
 Name: libavformat
 Description: FFmpeg container format library
-Version: 62.6.103
-Requires: libavcodec >= 62.21.100, libswresample >= 6.2.100, libavutil >= 60.19.101
+Version: 62.12.104
+Requires: libavcodec >= 62.28.104, libswresample >= 6.3.104, libavutil >= 60.26.104
 Requires.private: 
 Conflicts:
 Libs: -L${libdir}  -lavformat ws2_32.lib

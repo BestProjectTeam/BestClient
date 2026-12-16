@@ -5,8 +5,8 @@ includedir=/c/ffmpeg-msvc/include
 
 Name: libswscale
 Description: FFmpeg image rescaling library
-Version: 9.3.100
-Requires: libavutil >= 60.19.101
+Version: 9.5.104
+Requires: libavutil >= 60.26.104
 Requires.private: 
 Conflicts:
 Libs: -L${libdir}  -lswscale 

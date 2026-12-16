@@ -5,8 +5,8 @@ includedir=/c/ffmpeg-msvc/include
 
 Name: libswresample
 Description: FFmpeg audio resampling library
-Version: 6.2.100
-Requires: libavutil >= 60.19.101
+Version: 6.3.104
+Requires: libavutil >= 60.26.104
 Requires.private: 
 Conflicts:
 Libs: -L${libdir}  -lswresample 

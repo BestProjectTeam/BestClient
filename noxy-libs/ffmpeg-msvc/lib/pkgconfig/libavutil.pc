@@ -5,7 +5,7 @@ includedir=/c/ffmpeg-msvc/include
 
 Name: libavutil
 Description: FFmpeg utility library
-Version: 60.19.101
+Version: 60.26.104
 Requires: 
 Requires.private: 
 Conflicts:
