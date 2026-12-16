@@ -6,18 +6,17 @@
 
 #include <game/client/gameclient.h>
 
+#include <algorithm>
+
 inline bool BcIsOwnTee(const CGameClient *pGameClient, int ClientId)
 {
 	if(pGameClient == nullptr || ClientId < 0)
 		return false;
 	if(ClientId == pGameClient->m_Snap.m_LocalClientId)
 		return true;
-	for(int LocalId : pGameClient->m_aLocalIds)
-	{
-		if(ClientId == LocalId)
-			return true;
-	}
-	return false;
+	return std::ranges::any_of(pGameClient->m_aLocalIds, [ClientId](int LocalId) {
+		return ClientId == LocalId;
+	});
 }
 
 inline bool BcFxSuppressed(const CGameClient *pGameClient)
