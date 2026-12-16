@@ -770,8 +770,8 @@ bool CMenuMediaBackground::Render(float ScreenWidth, float ScreenHeight, const S
 
 		const float TextureAspect = m_Width > 0 && m_Height > 0 ? (float)m_Width / (float)m_Height : 1.0f;
 		const float TargetAspect = TargetHeight > 0.0f ? TargetWidth / TargetHeight : 1.0f;
-		float DrawW = TargetWidth;
-		float DrawH = TargetHeight;
+		float DrawW;
+		float DrawH;
 		if(TextureAspect > TargetAspect)
 		{
 			DrawH = TargetHeight;

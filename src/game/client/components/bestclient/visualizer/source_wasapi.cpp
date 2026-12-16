@@ -10,25 +10,25 @@
 #include <algorithm>
 
 template<typename T>
-constexpr T minimum(T a, T b)
+static constexpr T minimum(T a, T b)
 {
 	return (std::min)(a, b);
 }
 
 template<typename T>
-constexpr T maximum(T a, T b)
+static constexpr T maximum(T a, T b)
 {
 	return (std::max)(a, b);
 }
 
 template<typename T>
-constexpr T minimum(T a, T b, T c)
+static constexpr T minimum(T a, T b, T c)
 {
 	return (std::min)(a, (std::min)(b, c));
 }
 
 template<typename T>
-constexpr T maximum(T a, T b, T c)
+static constexpr T maximum(T a, T b, T c)
 {
 	return (std::max)(a, (std::max)(b, c));
 }

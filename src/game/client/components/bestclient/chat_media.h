@@ -125,7 +125,7 @@ public:
 	void OnChatLineAdded(CChat &Chat, SChatMediaLine &Media, const char *pText);
 	void Update(CChat &Chat);
 	bool OnChatInput(CChat &Chat, const IInput::CEvent &Event);
-	void PrepareLineLayout(SChatMediaLine &Media, int OffsetType, float LineWidth, float MaxPreviewHeight, float FontSize, float TextHeight, float &TotalHeight);
+	void PrepareLineLayout(SChatMediaLine &Media, int OffsetType, float LineWidth, float MaxPreviewHeight, float FontSize, float TextHeight, float &TotalHeight) const;
 	std::string BuildVisibleMessageText(const SChatMediaLine &Media, const char *pText, bool UseMediaLabelWhenEmpty) const;
 	bool ShouldDisplayMediaSlot(const SChatMediaLine &Media) const;
 	bool ShouldHideMediaPreview(const SChatMediaLine &Media) const;

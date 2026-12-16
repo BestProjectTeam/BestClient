@@ -204,7 +204,8 @@ static int WorkerThreadFn(void *pData)
 	const pid_t Child = fork();
 	if(Child == 0)
 	{
-		chdir(pArgs->m_InstallDir.c_str());
+		if(chdir(pArgs->m_InstallDir.c_str()) != 0)
+			_exit(1);
 		char *apArgv[] = {(char *)pArgs->m_ExePath.c_str(), nullptr};
 		execvp(pArgs->m_ExePath.c_str(), apArgv);
 		_exit(1);

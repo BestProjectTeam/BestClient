@@ -171,7 +171,7 @@ namespace
 
 	void WriteVoiceString(std::vector<uint8_t> &vOut, const char *pStr, int MaxLen = 128)
 	{
-		int Len = (int)str_length(pStr);
+		int Len = str_length(pStr);
 		if(Len > MaxLen)
 			Len = MaxLen;
 		BestClientVoice::WriteU16(vOut, (uint16_t)Len);
@@ -2537,7 +2537,7 @@ void CVoiceChat::SendHelloResponse(NETSOCKET Socket, const uint8_t *pNonce, cons
 	if(!Socket || !m_HasServerAddr)
 		return;
 
-	const std::string AuthKey = VoiceAuthKey();
+	const std::string &AuthKey = VoiceAuthKey();
 
 	std::vector<uint8_t> vHmacInput;
 	vHmacInput.reserve(BestClientVoice::CHALLENGE_NONCE_SIZE + vHelloPayload.size());
@@ -3356,7 +3356,7 @@ void CVoiceChat::ProcessCapture()
 			PeakBeforeLimiter = std::max(PeakBeforeLimiter, absolute(Scaled));
 		}
 		const int TargetPeak = 30000;
-		const float RequiredLimiterScale = (PeakBeforeLimiter > TargetPeak && PeakBeforeLimiter > 0) ? (TargetPeak / (float)PeakBeforeLimiter) : 1.0f;
+		const float RequiredLimiterScale = PeakBeforeLimiter > TargetPeak ? (TargetPeak / (float)PeakBeforeLimiter) : 1.0f;
 		if(RequiredLimiterScale < m_MicLimiterGain)
 			m_MicLimiterGain = mix(m_MicLimiterGain, RequiredLimiterScale, 0.45f);
 		else
@@ -3387,8 +3387,8 @@ void CVoiceChat::ProcessCapture()
 		}
 
 		int64_t AvgLevel = 0;
-		for(int i = 0; i < BestClientVoice::FRAME_SIZE; ++i)
-			AvgLevel += absolute(aFrame[i]);
+		for(const int16_t Sample : aFrame)
+			AvgLevel += absolute(Sample);
 		AvgLevel /= BestClientVoice::FRAME_SIZE;
 		const float LevelLinear = std::clamp((float)AvgLevel / 32767.0f, 0.0f, 1.0f);
 		const float PeakLinear = std::clamp((float)Peak / 32767.0f, 0.0f, 1.0f);
@@ -3436,7 +3436,7 @@ void CVoiceChat::ProcessCapture()
 		{
 			const float VadThreshold = std::clamp(g_Config.m_BcVoiceChatVadThreshold / 100.0f, 0.0f, 1.0f);
 			const int VadReleaseMs = std::clamp(g_Config.m_BcVoiceChatVadReleaseDelayMs, 0, 1000);
-			const int64_t VadReleaseTicks = (int64_t)time_freq() * VadReleaseMs / 1000;
+			const int64_t VadReleaseTicks = time_freq() * VadReleaseMs / 1000;
 			const bool Trigger = VadThreshold <= 0.0f || PeakLinear >= VadThreshold;
 
 			if(Trigger)
@@ -3575,9 +3575,8 @@ void CVoiceChat::ProcessPlayback()
 			break;
 
 		int64_t Peak = 0;
-		for(int i = 0; i < BestClientVoice::FRAME_SIZE * 2; ++i)
+		for(const int64_t Sample : aMix)
 		{
-			const int64_t Sample = aMix[i];
 			const int64_t Abs = Sample < 0 ? -Sample : Sample;
 			Peak = std::max<int64_t>(Peak, Abs);
 		}
@@ -3815,12 +3814,9 @@ bool CVoiceChat::HasPendingPlaybackAudio() const
 {
 	if(g_Config.m_BcVoiceChatMicCheck && m_MicMonitorPcm.Size() > 0)
 		return true;
-	for(const auto &PeerPair : m_Peers)
-	{
-		if(PeerPair.second.m_DecodedPcm.Size() > 0)
-			return true;
-	}
-	return false;
+	return std::ranges::any_of(m_Peers, [](const auto &PeerPair) {
+		return PeerPair.second.m_DecodedPcm.Size() > 0;
+	});
 }
 
 bool CVoiceChat::ShouldKeepVoicePipelineActive() const
@@ -4002,13 +3998,9 @@ bool CVoiceChat::IsClientTalking(int ClientId) const
 	if(!NameKey.empty() && m_MutedNameKeys.find(NameKey) != m_MutedNameKeys.end())
 		return false;
 
-	for(const STalkingEntry &Entry : m_vTalkingEntries)
-	{
-		if(!Entry.m_IsLocal && Entry.m_ClientId == ClientId)
-			return true;
-	}
-
-	return false;
+	return std::ranges::any_of(m_vTalkingEntries, [ClientId](const STalkingEntry &Entry) {
+		return !Entry.m_IsLocal && Entry.m_ClientId == ClientId;
+	});
 }
 
 bool CVoiceChat::IsNameMuted(const char *pName) const

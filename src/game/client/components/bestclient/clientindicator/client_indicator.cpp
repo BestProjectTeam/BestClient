@@ -19,10 +19,11 @@
 #include <engine/serverbrowser.h>
 #include <engine/shared/bestclient_indicator_protocol.h>
 #include <engine/shared/config.h>
-#include <engine/shared/indicator_signature.h>
 #include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
 #include <engine/shared/network.h>
+
+#include <generated/engine/shared/indicator_signature.h>
 
 #include <game/client/gameclient.h>
 

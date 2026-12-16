@@ -13,19 +13,20 @@
 #include <functional>
 #include <vector>
 
+extern void (*BCGradient_ApplyEverythingHook)(CTextCursor *pCursor, const char *pText, int Length);
 void (*BCGradient_ApplyEverythingHook)(CTextCursor *pCursor, const char *pText, int Length) = nullptr;
 
 namespace
 {
-	static CBcGradient *s_pActiveGradient = nullptr;
-	static CGameClient *s_pGameClient = nullptr;
+	CBcGradient *s_pActiveGradient = nullptr;
+	CGameClient *s_pGameClient = nullptr;
 
-	static ColorRGBA ConfigColor(unsigned ConfigValue)
+	ColorRGBA ConfigColor(unsigned ConfigValue)
 	{
 		return color_cast<ColorRGBA>(ColorHSLA(ConfigValue, true));
 	}
 
-	static void CollectCustomColors(std::vector<ColorRGBA> &vColors)
+	void CollectCustomColors(std::vector<ColorRGBA> &vColors)
 	{
 		vColors.clear();
 		const int Count = std::clamp(g_Config.m_BcNameplateGradientColorCount, 2, 4);
@@ -37,7 +38,7 @@ namespace
 			vColors.push_back(ConfigColor(g_Config.m_BcNameplateGradientColor4));
 	}
 
-	static ColorRGBA SampleColorStops(const std::vector<ColorRGBA> &vColors, float Position)
+	ColorRGBA SampleColorStops(const std::vector<ColorRGBA> &vColors, float Position)
 	{
 		if(vColors.empty())
 			return ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
@@ -61,7 +62,7 @@ namespace
 			1.0f);
 	}
 
-	static std::vector<STextColorSplit> BuildMultiColorSplits(const char *pText, const std::function<ColorRGBA(float)> &SampleColor)
+	std::vector<STextColorSplit> BuildMultiColorSplits(const char *pText, const std::function<ColorRGBA(float)> &SampleColor)
 	{
 		std::vector<STextColorSplit> vSplits;
 		size_t Size, Count;

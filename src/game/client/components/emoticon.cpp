@@ -97,13 +97,13 @@ void CEmoticon::OnRender()
 
 	// bestclient
 	const float WheelScale = std::clamp(g_Config.m_BcWheelScale / 100.0f, 0.5f, 1.0f);
-	const float s_InnerMouseLimitRadius = 40.0f * WheelScale;
-	const float s_InnerOuterMouseBoundaryRadius = 110.0f * WheelScale;
-	const float s_OuterMouseLimitRadius = 170.0f * WheelScale;
-	const float s_InnerItemRadius = 70.0f * WheelScale;
-	const float s_OuterItemRadius = 150.0f * WheelScale;
-	const float s_InnerCircleRadius = 100.0f * WheelScale;
-	const float s_OuterCircleRadius = 190.0f * WheelScale;
+	const float InnerMouseLimitRadius = 40.0f * WheelScale;
+	const float InnerOuterMouseBoundaryRadius = 110.0f * WheelScale;
+	const float OuterMouseLimitRadius = 170.0f * WheelScale;
+	const float InnerItemRadius = 70.0f * WheelScale;
+	const float OuterItemRadius = 150.0f * WheelScale;
+	const float InnerCircleRadius = 100.0f * WheelScale;
+	const float OuterCircleRadius = 190.0f * WheelScale;
 	// bestclient
 
 	const float AnimationTime = (float)g_Config.m_TcAnimateWheelTime / 1000.0f;
@@ -167,11 +167,11 @@ void CEmoticon::OnRender()
 	{
 		const vec2 TouchPos = (m_TouchState.m_PrimaryPosition - vec2(0.5f, 0.5f)) * Screen.Size();
 		const float TouchCenterDistance = length(TouchPos);
-		if(TouchCenterDistance <= s_OuterMouseLimitRadius)
+		if(TouchCenterDistance <= OuterMouseLimitRadius)
 		{
 			m_SelectorMouse = TouchPos;
 		}
-		else if(TouchCenterDistance > s_OuterCircleRadius)
+		else if(TouchCenterDistance > OuterCircleRadius)
 		{
 			m_TouchPressedOutside = true;
 		}
@@ -195,16 +195,16 @@ void CEmoticon::OnRender()
 		aAnimationPhase[4] = aAnimationPhase[3] * aAnimationPhase[3];
 	}
 
-	if(length(m_SelectorMouse) > s_OuterMouseLimitRadius)
-		m_SelectorMouse = normalize(m_SelectorMouse) * s_OuterMouseLimitRadius;
+	if(length(m_SelectorMouse) > OuterMouseLimitRadius)
+		m_SelectorMouse = normalize(m_SelectorMouse) * OuterMouseLimitRadius;
 
 	const float SelectorAngle = angle(m_SelectorMouse);
 
 	m_SelectedEmote = -1;
 	m_SelectedEyeEmote = -1;
-	if(length(m_SelectorMouse) > s_InnerOuterMouseBoundaryRadius)
+	if(length(m_SelectorMouse) > InnerOuterMouseBoundaryRadius)
 		m_SelectedEmote = PositiveMod(std::round(SelectorAngle / (2.0f * pi) * (float)NUM_EMOTICONS), NUM_EMOTICONS);
-	else if(length(m_SelectorMouse) > s_InnerMouseLimitRadius)
+	else if(length(m_SelectorMouse) > InnerMouseLimitRadius)
 		m_SelectedEyeEmote = PositiveMod(std::round(SelectorAngle / (2.0f * pi) * (float)NUM_EMOTES), NUM_EMOTES);
 
 	if(m_SelectedEmote != -1)
@@ -227,7 +227,7 @@ void CEmoticon::OnRender()
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
 	Graphics()->SetColor(0.0f, 0.0f, 0.0f, 0.3f * aAnimationPhase[0]);
-	Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, s_OuterCircleRadius * aAnimationPhase[0], 64);
+	Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, OuterCircleRadius * aAnimationPhase[0], 64);
 	Graphics()->QuadsEnd();
 
 	Graphics()->WrapClamp();
@@ -240,7 +240,7 @@ void CEmoticon::OnRender()
 		Graphics()->TextureSet(GameClient()->m_EmoticonsSkin.m_aSpriteEmoticons[Emote]);
 		Graphics()->QuadsSetSubset(0, 0, 1, 1);
 		Graphics()->QuadsBegin();
-		const vec2 Nudge = direction(Angle) * s_OuterItemRadius * aAnimationPhase[1];
+		const vec2 Nudge = direction(Angle) * OuterItemRadius * aAnimationPhase[1];
 		const float Phase = ItemAnimationTime == 0.0f ? (Emote == m_SelectedEmote ? 1.0f : 0.0f) : QuadEaseInOut(m_aAnimationTimeEmotes[Emote] / ItemAnimationTime);
 		const float Size = (50.0f + Phase * 30.0f) * aAnimationPhase[1];
 		IGraphics::CQuadItem QuadItem(ScreenCenter.x + Nudge.x, ScreenCenter.y + Nudge.y, Size * aAnimationPhase[1], Size * aAnimationPhase[1]);
@@ -254,7 +254,7 @@ void CEmoticon::OnRender()
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();
 		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.3f * aAnimationPhase[2]);
-		Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, s_InnerCircleRadius * aAnimationPhase[2], 64);
+		Graphics()->DrawCircle(ScreenCenter.x, ScreenCenter.y, InnerCircleRadius * aAnimationPhase[2], 64);
 		Graphics()->QuadsEnd();
 
 		CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(GameClient()->m_aLocalIds[g_Config.m_ClDummy]); // bestclient
@@ -265,7 +265,7 @@ void CEmoticon::OnRender()
 			if(Angle > pi)
 				Angle -= 2.0f * pi;
 
-			const vec2 Nudge = direction(Angle) * s_InnerItemRadius * aAnimationPhase[3];
+			const vec2 Nudge = direction(Angle) * InnerItemRadius * aAnimationPhase[3];
 			const float Phase = ItemAnimationTime == 0.0f ? (Emote == m_SelectedEyeEmote ? 1.0f : 0.0f) : QuadEaseInOut(m_aAnimationTimeEyeEmotes[Emote] / ItemAnimationTime);
 			TeeInfo.m_Size = (48.0f + Phase * 18.0f) * aAnimationPhase[3];
 			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Emote, vec2(-1.0f, 0.0f), ScreenCenter + Nudge, aAnimationPhase[3]);

@@ -1,7 +1,7 @@
 /* Copyright © 2026 BestProject Team */
-#include <cmath>
-
 #include <game/client/components/bestclient/motion_blur.h>
+
+#include <cmath>
 
 void CCommandProcessorFragment_OpenGL3_3::EnsureMotionBlurTexture()
 {
@@ -119,7 +119,7 @@ void CCommandProcessorFragment_OpenGL3_3::RenderMotionBlurGL()
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
 	}
-	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 
 	glBindTexture(GL_TEXTURE_2D, State.m_aTexture[WriteIndex]);

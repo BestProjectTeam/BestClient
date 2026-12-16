@@ -920,7 +920,7 @@ public:
 			m_NextSlot = (m_NextSlot + 1) % MAX_CLIENTS;
 			const SPeer &Peer = m_aPeers[Slot];
 			if(Peer.m_Hash.empty() || Peer.m_LastDraw == 0 || Now - Peer.m_LastDraw > RECENT_DRAW ||
-				IsLocal(Game, Slot) || m_Cache.count(Peer.m_Hash))
+				IsLocal(Game, Slot) || m_Cache.contains(Peer.m_Hash))
 				continue;
 			const auto Retry = m_Retry.find(Peer.m_Hash);
 			if(Retry != m_Retry.end())

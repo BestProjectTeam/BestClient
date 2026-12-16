@@ -1,5 +1,7 @@
 #include <engine/discord.h>
 
+#include <game/client/components/bestclient/discord_rpc.h> // bestclient
+
 class CDiscordStub : public IDiscord
 {
 	void Update(bool Enabled) override {}

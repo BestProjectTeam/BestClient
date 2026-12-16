@@ -760,9 +760,9 @@ void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const 
 		return;
 	if(ClientId == GameClient()->m_Snap.m_LocalClientId)
 		return;
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+	for(int LocalId : GameClient()->m_aLocalIds)
 	{
-		if(ClientId == GameClient()->m_aLocalIds[Dummy])
+		if(ClientId == LocalId)
 			return;
 	}
 
@@ -928,9 +928,9 @@ float BestClientTeeRenderSize(const CGameClient *pGameClient, int ClientId)
 {
 	if(ClientId >= 0)
 	{
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+		for(int LocalId : pGameClient->m_aLocalIds)
 		{
-			if(pGameClient->m_aLocalIds[Dummy] == ClientId)
+			if(LocalId == ClientId)
 				return 64.0f * g_Config.m_TcTeeScale / 100.0f;
 		}
 	}

@@ -159,7 +159,7 @@ public:
 	void RenderSpectatorCountPreview() { RenderSpectatorCount(true); }
 	CUIRect GetDummyActionsHudEditorRect() const { return GetDummyActionsRect(true); }
 	void RenderDummyActionsPreview() { RenderDummyActions(true); }
-	CUIRect GetMovementInformationHudEditorRect() { return GetMovementInformationRect(true); }
+	CUIRect GetMovementInformationHudEditorRect() const { return GetMovementInformationRect(true); }
 	void RenderMovementInformationPreview() { RenderMovementInformation(true); }
 	CUIRect GetLocalTimeHudEditorRect() const { return GetLocalTimeRect(true); }
 	void RenderLocalTimePreview() { RenderLocalTime(true); }

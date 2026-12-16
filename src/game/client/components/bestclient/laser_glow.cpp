@@ -139,21 +139,21 @@ void CWeaponVfx::RenderLaser(vec2 From, vec2 Pos, const ColorRGBA &OuterColor, c
 		const float WaveSpeed = 14.0f;
 		const float WaveAmp = (3.8f + NormPower * 2.5f) * WidthScale;
 
-		for(int wave = 0; wave < 2; ++wave)
+		for(int Wave = 0; Wave < 2; ++Wave)
 		{
-			const float WaveSign = (wave == 0) ? 1.0f : -1.0f;
-			const float PhaseOffset = wave * pi;
+			const float WaveSign = (Wave == 0) ? 1.0f : -1.0f;
+			const float PhaseOffset = Wave * pi;
 
 			for(int i = 0; i < WaveSegments; ++i)
 			{
 				const float t0 = (float)i / (float)WaveSegments;
 				const float t1 = (float)(i + 1) / (float)WaveSegments;
 
-				const float d0 = t0 * Len;
-				const float d1 = t1 * Len;
+				const float D0 = t0 * Len;
+				const float D1 = t1 * Len;
 
-				const float Offset0 = std::sin((d0 / WaveLength) * 2.0f * pi - GlobalTime * WaveSpeed + PhaseOffset) * WaveAmp * WaveSign;
-				const float Offset1 = std::sin((d1 / WaveLength) * 2.0f * pi - GlobalTime * WaveSpeed + PhaseOffset) * WaveAmp * WaveSign;
+				const float Offset0 = std::sin((D0 / WaveLength) * 2.0f * pi - GlobalTime * WaveSpeed + PhaseOffset) * WaveAmp * WaveSign;
+				const float Offset1 = std::sin((D1 / WaveLength) * 2.0f * pi - GlobalTime * WaveSpeed + PhaseOffset) * WaveAmp * WaveSign;
 
 				const vec2 p0 = mix(From, Pos, t0) + Normal * Offset0;
 				const vec2 p1 = mix(From, Pos, t1) + Normal * Offset1;
@@ -282,11 +282,11 @@ void CWeaponVfx::RenderLaserRings(vec2 Pos, const ColorRGBA &Color, float PowerS
 	{
 		const float aRadii[4] = {5.0f, 10.0f, 16.0f, 22.0f};
 		const float aAlphas[4] = {0.50f, 0.32f, 0.18f, 0.08f};
-		for(int ring = 0; ring < 4; ++ring)
+		for(int Ring = 0; Ring < 4; ++Ring)
 		{
-			const float R = aRadii[ring] * NormPower;
-			const float Thickness = (1.2f + ring * 0.25f) * NormPower;
-			const float Alpha = BaseAlpha * aAlphas[ring];
+			const float R = aRadii[Ring] * NormPower;
+			const float Thickness = (1.2f + Ring * 0.25f) * NormPower;
+			const float Alpha = BaseAlpha * aAlphas[Ring];
 			Graphics()->SetColor(Color.WithAlpha(Alpha));
 
 			DrawRing(R, Thickness, 32);
@@ -295,9 +295,9 @@ void CWeaponVfx::RenderLaserRings(vec2 Pos, const ColorRGBA &Color, float PowerS
 	else if(Mode == MODE_PULSE)
 	{
 		const float Phase = fmod(TicksHead * 0.08f, 1.0f);
-		for(int ring = 0; ring < 3; ++ring)
+		for(int Ring = 0; Ring < 3; ++Ring)
 		{
-			const float RingPhase = fmod(Phase + ring * 0.33f, 1.0f);
+			const float RingPhase = fmod(Phase + Ring * 0.33f, 1.0f);
 			const float R = (3.0f + RingPhase * 20.0f) * NormPower;
 			const float Thickness = 1.3f * NormPower;
 			const float Alpha = BaseAlpha * (1.0f - RingPhase) * 0.45f;
@@ -311,14 +311,14 @@ void CWeaponVfx::RenderLaserRings(vec2 Pos, const ColorRGBA &Color, float PowerS
 		const float Shimmer = 0.88f + 0.12f * std::sin(TicksHead * 0.35f);
 		const ColorRGBA CyanGold = BlendCol(Color, ColorRGBA(0.75f, 0.96f, 1.0f, 1.0f), 0.65f);
 		const float aRadii[3] = {6.0f, 13.0f, 21.0f};
-		for(int ring = 0; ring < 3; ++ring)
+		for(int Ring = 0; Ring < 3; ++Ring)
 		{
-			const float R = aRadii[ring] * NormPower * Shimmer;
-			const float Thickness = (1.2f + ring * 0.3f) * NormPower;
-			const float Alpha = BaseAlpha * (0.38f / (float)(ring + 1));
+			const float R = aRadii[Ring] * NormPower * Shimmer;
+			const float Thickness = (1.2f + Ring * 0.3f) * NormPower;
+			const float Alpha = BaseAlpha * (0.38f / (float)(Ring + 1));
 			Graphics()->SetColor(CyanGold.WithAlpha(Alpha));
 
-			DrawRing(R, Thickness, 8 + ring * 4);
+			DrawRing(R, Thickness, 8 + Ring * 4);
 		}
 	}
 	else if(Mode == MODE_PRISM)
@@ -330,13 +330,13 @@ void CWeaponVfx::RenderLaserRings(vec2 Pos, const ColorRGBA &Color, float PowerS
 			ColorRGBA(0.10f, 0.85f, 0.95f, 1.0f),
 			ColorRGBA(0.95f, 0.20f, 0.50f, 1.0f)};
 		const float aRadii[4] = {6.0f, 12.0f, 18.0f, 24.0f};
-		for(int ring = 0; ring < 4; ++ring)
+		for(int Ring = 0; Ring < 4; ++Ring)
 		{
-			const float HueShift = fmod(Phase + ring * 0.25f, 1.0f);
-			const ColorRGBA PrismColor = BlendCol(aPrismCols[ring], color_cast<ColorRGBA>(ColorHSLA(HueShift, 1.0f, 0.65f)), 0.4f);
-			const float R = aRadii[ring] * NormPower;
-			const float Thickness = (1.2f + ring * 0.2f) * NormPower;
-			const float Alpha = BaseAlpha * (0.35f - ring * 0.06f);
+			const float HueShift = fmod(Phase + Ring * 0.25f, 1.0f);
+			const ColorRGBA PrismColor = BlendCol(aPrismCols[Ring], color_cast<ColorRGBA>(ColorHSLA(HueShift, 1.0f, 0.65f)), 0.4f);
+			const float R = aRadii[Ring] * NormPower;
+			const float Thickness = (1.2f + Ring * 0.2f) * NormPower;
+			const float Alpha = BaseAlpha * (0.35f - Ring * 0.06f);
 			Graphics()->SetColor(PrismColor.WithAlpha(Alpha));
 
 			DrawRing(R, Thickness, 32);

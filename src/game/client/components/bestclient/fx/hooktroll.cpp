@@ -136,9 +136,9 @@ void CHookTroll::DrawSplat(vec2 Center, vec2 Normal, float Radius, float Seed, f
 		float aWidths[6];
 		for(int i = 0; i < 6; i++)
 		{
-			const float u = i / 5.0f;
-			aTendril[i] = Center + direction(a + std::sin(u * 3.0f + t) * 0.25f) * (Radius * 0.8f + Reach * u);
-			aWidths[i] = Radius * 0.16f * (1.0f - u * 0.85f);
+			const float U = i / 5.0f;
+			aTendril[i] = Center + direction(a + std::sin(U * 3.0f + t) * 0.25f) * (Radius * 0.8f + Reach * U);
+			aWidths[i] = Radius * 0.16f * (1.0f - U * 0.85f);
 		}
 		DrawGoo(aTendril, aWidths, 6, Alpha);
 	}

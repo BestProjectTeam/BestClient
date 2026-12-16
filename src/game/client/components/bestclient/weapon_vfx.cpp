@@ -30,28 +30,28 @@ void CWeaponVfx::OnInit()
 
 void CWeaponVfx::OnReset()
 {
-	for(int i = 0; i < MAX_SHOCKWAVES; ++i)
-		m_aShockwaves[i].m_Active = false;
+	for(auto &Shockwave : m_aShockwaves)
+		Shockwave.m_Active = false;
 
-	for(int i = 0; i < MAX_DEBRIS; ++i)
-		m_aDebris[i].m_Active = false;
+	for(auto &Debris : m_aDebris)
+		Debris.m_Active = false;
 
-	for(int i = 0; i < MAX_FLASHES; ++i)
-		m_aFlashes[i].m_Active = false;
+	for(auto &Flash : m_aFlashes)
+		Flash.m_Active = false;
 
-	for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
-		m_aNukePuffs[i].m_Active = false;
+	for(auto &NukePuff : m_aNukePuffs)
+		NukePuff.m_Active = false;
 
-	for(int i = 0; i < MAX_BLACK_HOLES; ++i)
-		m_aBlackHoles[i].m_Active = false;
+	for(auto &BlackHole : m_aBlackHoles)
+		BlackHole.m_Active = false;
 
-	for(int i = 0; i < MAX_QUASARS; ++i)
-		m_aQuasars[i].m_Active = false;
+	for(auto &Quasar : m_aQuasars)
+		Quasar.m_Active = false;
 
-	for(int i = 0; i < MAX_RECENT_EXPLOSIONS; ++i)
+	for(auto &RecentExplosion : m_aRecentExplosions)
 	{
-		m_aRecentExplosions[i].m_Pos = vec2(0.0f, 0.0f);
-		m_aRecentExplosions[i].m_TimeMs = 0;
+		RecentExplosion.m_Pos = vec2(0.0f, 0.0f);
+		RecentExplosion.m_TimeMs = 0;
 	}
 	m_RecentExplosionIndex = 0;
 	m_ShakeIntensity = m_ShakeDuration = m_ShakeTimer = m_ShakeTime = 0.0f;
@@ -102,48 +102,48 @@ void CWeaponVfx::UpdateSimulation(float Dt)
 	if(Dt <= 0.0f)
 		return;
 
-	for(int i = 0; i < MAX_SHOCKWAVES; ++i)
+	for(auto &Shockwave : m_aShockwaves)
 	{
-		if(!m_aShockwaves[i].m_Active)
+		if(!Shockwave.m_Active)
 			continue;
 
-		m_aShockwaves[i].m_Life += Dt;
-		if(m_aShockwaves[i].m_Life >= m_aShockwaves[i].m_MaxLife)
+		Shockwave.m_Life += Dt;
+		if(Shockwave.m_Life >= Shockwave.m_MaxLife)
 		{
-			m_aShockwaves[i].m_Active = false;
+			Shockwave.m_Active = false;
 		}
 	}
 
-	for(int i = 0; i < MAX_FLASHES; ++i)
+	for(auto &Flash : m_aFlashes)
 	{
-		if(!m_aFlashes[i].m_Active)
+		if(!Flash.m_Active)
 			continue;
 
-		m_aFlashes[i].m_Life += Dt;
-		if(m_aFlashes[i].m_Life >= m_aFlashes[i].m_MaxLife)
+		Flash.m_Life += Dt;
+		if(Flash.m_Life >= Flash.m_MaxLife)
 		{
-			m_aFlashes[i].m_Active = false;
+			Flash.m_Active = false;
 		}
 	}
 
-	for(int i = 0; i < MAX_DEBRIS; ++i)
+	for(auto &Debris : m_aDebris)
 	{
-		if(!m_aDebris[i].m_Active)
+		if(!Debris.m_Active)
 			continue;
 
-		m_aDebris[i].m_Life += Dt;
-		if(m_aDebris[i].m_Life >= m_aDebris[i].m_MaxLife)
+		Debris.m_Life += Dt;
+		if(Debris.m_Life >= Debris.m_MaxLife)
 		{
-			m_aDebris[i].m_Active = false;
+			Debris.m_Active = false;
 			continue;
 		}
 
-		m_aDebris[i].m_Vel.y += 820.0f * Dt;
-		m_aDebris[i].m_Vel *= std::pow(0.92f, Dt * 60.0f);
-		m_aDebris[i].m_Rot += m_aDebris[i].m_RotSpeed * Dt;
+		Debris.m_Vel.y += 820.0f * Dt;
+		Debris.m_Vel *= std::pow(0.92f, Dt * 60.0f);
+		Debris.m_Rot += Debris.m_RotSpeed * Dt;
 
-		vec2 Pos = m_aDebris[i].m_Pos;
-		vec2 NewPos = Pos + m_aDebris[i].m_Vel * Dt;
+		vec2 Pos = Debris.m_Pos;
+		vec2 NewPos = Pos + Debris.m_Vel * Dt;
 
 		if(Collision()->CheckPoint(NewPos))
 		{
@@ -151,89 +151,89 @@ void CWeaponVfx::UpdateSimulation(float Dt)
 			const bool HitY = Collision()->CheckPoint(vec2(Pos.x, NewPos.y));
 
 			if(HitX)
-				m_aDebris[i].m_Vel.x = -m_aDebris[i].m_Vel.x * 0.55f;
+				Debris.m_Vel.x = -Debris.m_Vel.x * 0.55f;
 			if(HitY)
-				m_aDebris[i].m_Vel.y = -m_aDebris[i].m_Vel.y * 0.55f;
+				Debris.m_Vel.y = -Debris.m_Vel.y * 0.55f;
 			if(!HitX && !HitY)
-				m_aDebris[i].m_Vel = -m_aDebris[i].m_Vel * 0.55f;
+				Debris.m_Vel = -Debris.m_Vel * 0.55f;
 
-			NewPos = Pos + m_aDebris[i].m_Vel * Dt;
+			NewPos = Pos + Debris.m_Vel * Dt;
 		}
 
-		m_aDebris[i].m_Pos = NewPos;
+		Debris.m_Pos = NewPos;
 	}
 
-	for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+	for(auto &NukePuff : m_aNukePuffs)
 	{
-		if(!m_aNukePuffs[i].m_Active)
+		if(!NukePuff.m_Active)
 			continue;
 
-		m_aNukePuffs[i].m_Life += Dt;
-		if(m_aNukePuffs[i].m_Life >= m_aNukePuffs[i].m_MaxLife)
+		NukePuff.m_Life += Dt;
+		if(NukePuff.m_Life >= NukePuff.m_MaxLife)
 		{
-			m_aNukePuffs[i].m_Active = false;
+			NukePuff.m_Active = false;
 			continue;
 		}
 
-		if(m_aNukePuffs[i].m_OrbitRadius > 0.0f)
+		if(NukePuff.m_OrbitRadius > 0.0f)
 		{
-			m_aNukePuffs[i].m_OrbitAngle += m_aNukePuffs[i].m_OrbitSpeed * Dt;
-			if(m_aNukePuffs[i].m_StackLevel == 3)
+			NukePuff.m_OrbitAngle += NukePuff.m_OrbitSpeed * Dt;
+			if(NukePuff.m_StackLevel == 3)
 			{
-				m_aNukePuffs[i].m_OrbitRadius = std::max(20.0f, m_aNukePuffs[i].m_OrbitRadius - 10.0f * Dt);
+				NukePuff.m_OrbitRadius = std::max(20.0f, NukePuff.m_OrbitRadius - 10.0f * Dt);
 			}
-			m_aNukePuffs[i].m_Pos = m_aNukePuffs[i].m_OriginPos + vec2(std::cos(m_aNukePuffs[i].m_OrbitAngle), std::sin(m_aNukePuffs[i].m_OrbitAngle)) * m_aNukePuffs[i].m_OrbitRadius;
+			NukePuff.m_Pos = NukePuff.m_OriginPos + vec2(std::cos(NukePuff.m_OrbitAngle), std::sin(NukePuff.m_OrbitAngle)) * NukePuff.m_OrbitRadius;
 		}
-		else if(m_aNukePuffs[i].m_Layer == 3)
+		else if(NukePuff.m_Layer == 3)
 		{
-			m_aNukePuffs[i].m_Vel.y += 620.0f * Dt;
-			m_aNukePuffs[i].m_Vel *= std::pow(0.96f, Dt * 60.0f);
-			m_aNukePuffs[i].m_Pos += m_aNukePuffs[i].m_Vel * Dt;
+			NukePuff.m_Vel.y += 620.0f * Dt;
+			NukePuff.m_Vel *= std::pow(0.96f, Dt * 60.0f);
+			NukePuff.m_Pos += NukePuff.m_Vel * Dt;
 		}
 		else
 		{
-			m_aNukePuffs[i].m_Vel.y -= 45.0f * Dt;
-			m_aNukePuffs[i].m_Vel *= std::pow(0.92f, Dt * 60.0f);
-			m_aNukePuffs[i].m_Pos += m_aNukePuffs[i].m_Vel * Dt;
+			NukePuff.m_Vel.y -= 45.0f * Dt;
+			NukePuff.m_Vel *= std::pow(0.92f, Dt * 60.0f);
+			NukePuff.m_Pos += NukePuff.m_Vel * Dt;
 		}
 
-		m_aNukePuffs[i].m_Rot += m_aNukePuffs[i].m_RotSpeed * Dt;
+		NukePuff.m_Rot += NukePuff.m_RotSpeed * Dt;
 	}
 
-	for(int i = 0; i < MAX_BLACK_HOLES; ++i)
+	for(auto &BlackHole : m_aBlackHoles)
 	{
-		if(!m_aBlackHoles[i].m_Active)
+		if(!BlackHole.m_Active)
 			continue;
 
-		m_aBlackHoles[i].m_Life += Dt;
-		m_aBlackHoles[i].m_SpinAngle += 2.2f * Dt;
+		BlackHole.m_Life += Dt;
+		BlackHole.m_SpinAngle += 2.2f * Dt;
 
-		if(m_aBlackHoles[i].m_Life < m_aBlackHoles[i].m_MaxLife)
+		if(BlackHole.m_Life < BlackHole.m_MaxLife)
 		{
-			AddShake(3.0f * m_aBlackHoles[i].m_Scale * m_aBlackHoles[i].m_Alpha, 0.2f, m_aBlackHoles[i].m_Pos);
+			AddShake(3.0f * BlackHole.m_Scale * BlackHole.m_Alpha, 0.2f, BlackHole.m_Pos);
 		}
 		else
 		{
-			m_aBlackHoles[i].m_Active = false;
+			BlackHole.m_Active = false;
 
-			CreateShockwave(m_aBlackHoles[i].m_Pos, 650.0f * m_aBlackHoles[i].m_Scale, 0.55f, ColorRGBA(0.95f, 0.35f, 1.0f, 0.90f * m_aBlackHoles[i].m_Alpha));
+			CreateShockwave(BlackHole.m_Pos, 650.0f * BlackHole.m_Scale, 0.55f, ColorRGBA(0.95f, 0.35f, 1.0f, 0.90f * BlackHole.m_Alpha));
 		}
 	}
 
-	for(int i = 0; i < MAX_QUASARS; ++i)
+	for(auto &Quasar : m_aQuasars)
 	{
-		if(!m_aQuasars[i].m_Active)
+		if(!Quasar.m_Active)
 			continue;
 
-		m_aQuasars[i].m_Life += Dt;
+		Quasar.m_Life += Dt;
 
-		if(m_aQuasars[i].m_Life < m_aQuasars[i].m_MaxLife)
+		if(Quasar.m_Life < Quasar.m_MaxLife)
 		{
-			AddShake(5.5f * m_aQuasars[i].m_Scale * m_aQuasars[i].m_Alpha, 0.25f, m_aQuasars[i].m_Pos);
+			AddShake(5.5f * Quasar.m_Scale * Quasar.m_Alpha, 0.25f, Quasar.m_Pos);
 		}
 		else
 		{
-			m_aQuasars[i].m_Active = false;
+			Quasar.m_Active = false;
 		}
 	}
 }
@@ -242,9 +242,8 @@ void CWeaponVfx::RenderActiveVfx() const
 {
 	const float GlobalTime = (float)m_EffectTime;
 
-	for(int s = 0; s < MAX_SHOCKWAVES; ++s)
+	for(const auto &Ring : m_aShockwaves)
 	{
-		const auto &Ring = m_aShockwaves[s];
 		if(!Ring.m_Active)
 			continue;
 
@@ -280,20 +279,20 @@ void CWeaponVfx::RenderActiveVfx() const
 			for(int c = 0; c < 3; ++c)
 			{
 				const float CurR = BaseRadius * aRadiiMultipliers[c];
-				const float R_in = std::max(0.1f, CurR - Thickness * 0.45f);
-				const float R_out = CurR + Thickness * 0.45f;
+				const float RIn = std::max(0.1f, CurR - Thickness * 0.45f);
+				const float ROut = CurR + Thickness * 0.45f;
 				Graphics()->SetColor(aChromaticCols[c].WithAlpha(Alpha * 0.75f));
 
 				for(int i = 0; i < Segments; ++i)
 				{
 					const float a0 = i * Step;
 					const float a1 = (i + 1) * Step;
-					const vec2 p0_in = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_in;
-					const vec2 p0_out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out;
-					const vec2 p1_in = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_in;
-					const vec2 p1_out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out;
+					const vec2 P0In = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * RIn;
+					const vec2 P0Out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut;
+					const vec2 P1In = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * RIn;
+					const vec2 P1Out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut;
 
-					IGraphics::CFreeformItem Freeform(p0_in, p0_out, p1_in, p1_out);
+					IGraphics::CFreeformItem Freeform(P0In, P0Out, P1In, P1Out);
 					Graphics()->QuadsDrawFreeform(&Freeform, 1);
 				}
 			}
@@ -301,20 +300,20 @@ void CWeaponVfx::RenderActiveVfx() const
 		}
 		case MODE_PULSE:
 		{
-			const float R_in = std::max(0.1f, BaseRadius - Thickness * 0.5f);
-			const float R_out = BaseRadius + Thickness * 0.5f;
+			const float RIn = std::max(0.1f, BaseRadius - Thickness * 0.5f);
+			const float ROut = BaseRadius + Thickness * 0.5f;
 			Graphics()->SetColor(Ring.m_Color.WithAlpha(Alpha));
 
 			for(int i = 0; i < Segments; ++i)
 			{
 				const float a0 = i * Step;
 				const float a1 = (i + 1) * Step;
-				const vec2 p0_in = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_in;
-				const vec2 p0_out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out;
-				const vec2 p1_in = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_in;
-				const vec2 p1_out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out;
+				const vec2 P0In = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * RIn;
+				const vec2 P0Out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut;
+				const vec2 P1In = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * RIn;
+				const vec2 P1Out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut;
 
-				IGraphics::CFreeformItem Freeform(p0_in, p0_out, p1_in, p1_out);
+				IGraphics::CFreeformItem Freeform(P0In, P0Out, P1In, P1Out);
 				Graphics()->QuadsDrawFreeform(&Freeform, 1);
 			}
 
@@ -344,55 +343,55 @@ void CWeaponVfx::RenderActiveVfx() const
 		{
 			const int PolySides = 10;
 			const float PolyStep = 2.0f * pi / (float)PolySides;
-			const float R_in = std::max(0.1f, BaseRadius - Thickness * 0.6f);
-			const float R_out = BaseRadius + Thickness * 0.6f;
+			const float RIn = std::max(0.1f, BaseRadius - Thickness * 0.6f);
+			const float ROut = BaseRadius + Thickness * 0.6f;
 			Graphics()->SetColor(Ring.m_Color.WithAlpha(Alpha * 0.90f));
 
 			for(int i = 0; i < PolySides; ++i)
 			{
 				const float a0 = i * PolyStep;
 				const float a1 = (i + 1) * PolyStep;
-				const vec2 p0_in = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_in;
-				const vec2 p0_out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out;
-				const vec2 p1_in = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_in;
-				const vec2 p1_out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out;
+				const vec2 P0In = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * RIn;
+				const vec2 P0Out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut;
+				const vec2 P1In = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * RIn;
+				const vec2 P1Out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut;
 
-				IGraphics::CFreeformItem Freeform(p0_in, p0_out, p1_in, p1_out);
+				IGraphics::CFreeformItem Freeform(P0In, P0Out, P1In, P1Out);
 				Graphics()->QuadsDrawFreeform(&Freeform, 1);
 			}
 			break;
 		}
 		default:
 		{
-			const float R_in = std::max(0.1f, BaseRadius - Thickness * 0.5f);
-			const float R_out = BaseRadius + Thickness * 0.5f;
+			const float RIn = std::max(0.1f, BaseRadius - Thickness * 0.5f);
+			const float ROut = BaseRadius + Thickness * 0.5f;
 			Graphics()->SetColor(Ring.m_Color.WithAlpha(Alpha));
 
 			for(int i = 0; i < Segments; ++i)
 			{
 				const float a0 = i * Step;
 				const float a1 = (i + 1) * Step;
-				const vec2 p0_in = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_in;
-				const vec2 p0_out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out;
-				const vec2 p1_in = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_in;
-				const vec2 p1_out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out;
+				const vec2 P0In = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * RIn;
+				const vec2 P0Out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut;
+				const vec2 P1In = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * RIn;
+				const vec2 P1Out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut;
 
-				IGraphics::CFreeformItem Freeform(p0_in, p0_out, p1_in, p1_out);
+				IGraphics::CFreeformItem Freeform(P0In, P0Out, P1In, P1Out);
 				Graphics()->QuadsDrawFreeform(&Freeform, 1);
 			}
 
-			const float R_out2 = BaseRadius + Thickness * 1.35f;
+			const float ROut2 = BaseRadius + Thickness * 1.35f;
 			Graphics()->SetColor(Ring.m_Color.WithAlpha(Alpha * 0.35f));
 			for(int i = 0; i < Segments; ++i)
 			{
 				const float a0 = i * Step;
 				const float a1 = (i + 1) * Step;
-				const vec2 p0_in = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out;
-				const vec2 p0_out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * R_out2;
-				const vec2 p1_in = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out;
-				const vec2 p1_out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * R_out2;
+				const vec2 P0In = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut;
+				const vec2 P0Out = Ring.m_Pos + vec2(std::cos(a0), std::sin(a0)) * ROut2;
+				const vec2 P1In = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut;
+				const vec2 P1Out = Ring.m_Pos + vec2(std::cos(a1), std::sin(a1)) * ROut2;
 
-				IGraphics::CFreeformItem Freeform(p0_in, p0_out, p1_in, p1_out);
+				IGraphics::CFreeformItem Freeform(P0In, P0Out, P1In, P1Out);
 				Graphics()->QuadsDrawFreeform(&Freeform, 1);
 			}
 			break;
@@ -403,9 +402,8 @@ void CWeaponVfx::RenderActiveVfx() const
 		Graphics()->BlendNormal();
 	}
 
-	for(int f = 0; f < MAX_FLASHES; ++f)
+	for(const auto &Flash : m_aFlashes)
 	{
-		const auto &Flash = m_aFlashes[f];
 		if(!Flash.m_Active || !GameClient()->OptimizerAllowRenderPos(Flash.m_Pos))
 			continue;
 
@@ -443,24 +441,24 @@ void CWeaponVfx::RenderActiveVfx() const
 		Graphics()->BlendAdditive();
 		Graphics()->QuadsBegin();
 
-		for(int i = 0; i < MAX_DEBRIS; ++i)
+		for(const auto &Debris : m_aDebris)
 		{
-			if(!m_aDebris[i].m_Active || !GameClient()->OptimizerAllowRenderPos(m_aDebris[i].m_Pos))
+			if(!Debris.m_Active || !GameClient()->OptimizerAllowRenderPos(Debris.m_Pos))
 				continue;
 
-			const float Progress = m_aDebris[i].m_Life / m_aDebris[i].m_MaxLife;
+			const float Progress = Debris.m_Life / Debris.m_MaxLife;
 			const float Fade = 1.0f - Progress;
-			const float Alpha = m_aDebris[i].m_Color.a * Fade;
+			const float Alpha = Debris.m_Color.a * Fade;
 			if(Alpha <= 0.001f)
 				continue;
 
-			const vec2 Center = m_aDebris[i].m_Pos;
-			Graphics()->SetColor(m_aDebris[i].m_Color.WithAlpha(Alpha));
+			const vec2 Center = Debris.m_Pos;
+			Graphics()->SetColor(Debris.m_Color.WithAlpha(Alpha));
 
-			if(m_aDebris[i].m_ShapeType == 1)
+			if(Debris.m_ShapeType == 1)
 			{
-				const float Size = m_aDebris[i].m_Size * Fade;
-				const float Angle = m_aDebris[i].m_Rot;
+				const float Size = Debris.m_Size * Fade;
+				const float Angle = Debris.m_Rot;
 				const vec2 Dir = vec2(std::cos(Angle), std::sin(Angle));
 				const vec2 Norm = vec2(-Dir.y, Dir.x);
 
@@ -473,14 +471,14 @@ void CWeaponVfx::RenderActiveVfx() const
 			}
 			else
 			{
-				const float Speed = length(m_aDebris[i].m_Vel);
+				const float Speed = length(Debris.m_Vel);
 				if(Speed <= 0.5f)
 					continue;
 
-				const vec2 Dir = m_aDebris[i].m_Vel / Speed;
+				const vec2 Dir = Debris.m_Vel / Speed;
 				const vec2 Norm = vec2(-Dir.y, Dir.x);
-				const float StretchLen = std::clamp(Speed * 0.035f, m_aDebris[i].m_Size * 0.8f, m_aDebris[i].m_Size * 3.0f);
-				const float HalfThick = m_aDebris[i].m_Size * 0.40f * Fade;
+				const float StretchLen = std::clamp(Speed * 0.035f, Debris.m_Size * 0.8f, Debris.m_Size * 3.0f);
+				const float HalfThick = Debris.m_Size * 0.40f * Fade;
 
 				IGraphics::CFreeformItem StretchQuad(
 					Center - Dir * StretchLen - Norm * HalfThick,
@@ -536,17 +534,17 @@ void CWeaponVfx::RenderActiveVfx() const
 			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_SpriteParticleBall);
 			Graphics()->QuadsBegin();
 
-			for(int b = 0; b < MAX_BLACK_HOLES; ++b)
+			for(const auto &BlackHole : m_aBlackHoles)
 			{
-				if(!m_aBlackHoles[b].m_Active)
+				if(!BlackHole.m_Active)
 					continue;
 
-				const float Progress = m_aBlackHoles[b].m_Life / m_aBlackHoles[b].m_MaxLife;
+				const float Progress = BlackHole.m_Life / BlackHole.m_MaxLife;
 				const float Fade = ((Progress < 0.06f) ? (Progress / 0.06f) : ((Progress > 0.94f) ? ((1.0f - Progress) / 0.06f) : 1.0f));
-				const float VoidDiameter = 80.0f * m_aBlackHoles[b].m_Scale * Fade;
-				const vec2 Center = m_aBlackHoles[b].m_Pos;
+				const float VoidDiameter = 80.0f * BlackHole.m_Scale * Fade;
+				const vec2 Center = BlackHole.m_Pos;
 
-				Graphics()->SetColor(ColorRGBA(0.0f, 0.0f, 0.0f, m_aBlackHoles[b].m_Alpha));
+				Graphics()->SetColor(ColorRGBA(0.0f, 0.0f, 0.0f, BlackHole.m_Alpha));
 				Graphics()->QuadsSetRotation(0.0f);
 				IGraphics::CQuadItem VoidQuad(Center.x, Center.y, VoidDiameter, VoidDiameter);
 				Graphics()->QuadsDraw(&VoidQuad, 1);
@@ -568,19 +566,19 @@ void CWeaponVfx::RenderActiveVfx() const
 		{
 			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_SpriteParticleAirJump);
 			Graphics()->QuadsBegin();
-			for(int b = 0; b < MAX_BLACK_HOLES; ++b)
+			for(const auto &BlackHole : m_aBlackHoles)
 			{
-				if(!m_aBlackHoles[b].m_Active)
+				if(!BlackHole.m_Active)
 					continue;
 
-				const float Progress = m_aBlackHoles[b].m_Life / m_aBlackHoles[b].m_MaxLife;
+				const float Progress = BlackHole.m_Life / BlackHole.m_MaxLife;
 				const float Fade = ((Progress < 0.06f) ? (Progress / 0.06f) : ((Progress > 0.94f) ? ((1.0f - Progress) / 0.06f) : 1.0f));
-				const vec2 Center = m_aBlackHoles[b].m_Pos;
-				const float Scale = m_aBlackHoles[b].m_Scale;
+				const vec2 Center = BlackHole.m_Pos;
+				const float Scale = BlackHole.m_Scale;
 				const float Pulse = 1.0f + 0.08f * std::sin(GlobalTime * 14.0f);
 
-				Graphics()->SetColor(ColorRGBA(0.95f, 0.30f, 1.0f, 0.90f * Fade * m_aBlackHoles[b].m_Alpha));
-				Graphics()->QuadsSetRotation(m_aBlackHoles[b].m_SpinAngle);
+				Graphics()->SetColor(ColorRGBA(0.95f, 0.30f, 1.0f, 0.90f * Fade * BlackHole.m_Alpha));
+				Graphics()->QuadsSetRotation(BlackHole.m_SpinAngle);
 				IGraphics::CQuadItem RingQuad(Center.x, Center.y, 110.0f * Scale * Pulse * Fade, 110.0f * Scale * Pulse * Fade);
 				Graphics()->QuadsDraw(&RingQuad, 1);
 			}
@@ -588,17 +586,17 @@ void CWeaponVfx::RenderActiveVfx() const
 
 			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_SpriteParticleBall);
 			Graphics()->QuadsBegin();
-			for(int b = 0; b < MAX_BLACK_HOLES; ++b)
+			for(const auto &BlackHole : m_aBlackHoles)
 			{
-				if(!m_aBlackHoles[b].m_Active)
+				if(!BlackHole.m_Active)
 					continue;
 
-				const float Progress = m_aBlackHoles[b].m_Life / m_aBlackHoles[b].m_MaxLife;
+				const float Progress = BlackHole.m_Life / BlackHole.m_MaxLife;
 				const float Fade = ((Progress < 0.06f) ? (Progress / 0.06f) : ((Progress > 0.94f) ? ((1.0f - Progress) / 0.06f) : 1.0f));
-				const vec2 Center = m_aBlackHoles[b].m_Pos;
-				const float Scale = m_aBlackHoles[b].m_Scale;
+				const vec2 Center = BlackHole.m_Pos;
+				const float Scale = BlackHole.m_Scale;
 
-				Graphics()->SetColor(ColorRGBA(0.70f, 0.15f, 1.0f, 0.65f * Fade * m_aBlackHoles[b].m_Alpha));
+				Graphics()->SetColor(ColorRGBA(0.70f, 0.15f, 1.0f, 0.65f * Fade * BlackHole.m_Alpha));
 				Graphics()->QuadsSetRotation(0.0f);
 				IGraphics::CQuadItem HaloQuad(Center.x, Center.y, 160.0f * Scale * Fade, 160.0f * Scale * Fade);
 				Graphics()->QuadsDraw(&HaloQuad, 1);
@@ -611,15 +609,15 @@ void CWeaponVfx::RenderActiveVfx() const
 			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_SpriteParticleBall);
 			Graphics()->QuadsBegin();
 
-			for(int q = 0; q < MAX_QUASARS; ++q)
+			for(const auto &Quasar : m_aQuasars)
 			{
-				if(!m_aQuasars[q].m_Active)
+				if(!Quasar.m_Active)
 					continue;
 
-				const float Progress = m_aQuasars[q].m_Life / m_aQuasars[q].m_MaxLife;
+				const float Progress = Quasar.m_Life / Quasar.m_MaxLife;
 				const float Fade = ((Progress < 0.08f) ? (Progress / 0.08f) : ((Progress > 0.85f) ? ((1.0f - Progress) / 0.15f) : 1.0f));
-				const vec2 Center = m_aQuasars[q].m_Pos;
-				const float Scale = m_aQuasars[q].m_Scale;
+				const vec2 Center = Quasar.m_Pos;
+				const float Scale = Quasar.m_Scale;
 				const vec2 JetDir = normalize(vec2(0.18f, -0.98f));
 
 				const int JetNodes = 28;
@@ -630,12 +628,12 @@ void CWeaponVfx::RenderActiveVfx() const
 					const vec2 NodePos = Center + JetDir * Dist;
 					const float NodeDiam = (45.0f + 25.0f * (float)n / (float)JetNodes) * Scale * Fade;
 
-					Graphics()->SetColor(ColorRGBA(0.15f, 0.85f, 1.0f, 0.45f * (1.0f - (float)n / (float)JetNodes * 0.5f) * Fade * m_aQuasars[q].m_Alpha));
+					Graphics()->SetColor(ColorRGBA(0.15f, 0.85f, 1.0f, 0.45f * (1.0f - (float)n / (float)JetNodes * 0.5f) * Fade * Quasar.m_Alpha));
 					Graphics()->QuadsSetRotation(0.0f);
 					IGraphics::CQuadItem SheathQuad(NodePos.x, NodePos.y, NodeDiam * 1.8f, NodeDiam * 1.8f);
 					Graphics()->QuadsDraw(&SheathQuad, 1);
 
-					Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.85f * (1.0f - (float)n / (float)JetNodes * 0.4f) * Fade * m_aQuasars[q].m_Alpha));
+					Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 0.85f * (1.0f - (float)n / (float)JetNodes * 0.4f) * Fade * Quasar.m_Alpha));
 					IGraphics::CQuadItem CoreQuad(NodePos.x, NodePos.y, NodeDiam * 0.8f, NodeDiam * 0.8f);
 					Graphics()->QuadsDraw(&CoreQuad, 1);
 				}
@@ -648,12 +646,12 @@ void CWeaponVfx::RenderActiveVfx() const
 					const vec2 NodePos = Center - JetDir * Dist;
 					const float NodeDiam = (40.0f + 20.0f * (float)n / (float)OppNodes) * Scale * Fade;
 
-					Graphics()->SetColor(ColorRGBA(0.20f, 0.80f, 1.0f, 0.35f * Fade * m_aQuasars[q].m_Alpha));
+					Graphics()->SetColor(ColorRGBA(0.20f, 0.80f, 1.0f, 0.35f * Fade * Quasar.m_Alpha));
 					IGraphics::CQuadItem OppQuad(NodePos.x, NodePos.y, NodeDiam * 1.5f, NodeDiam * 1.5f);
 					Graphics()->QuadsDraw(&OppQuad, 1);
 				}
 
-				Graphics()->SetColor(ColorRGBA(0.85f, 0.95f, 1.0f, 0.95f * Fade * m_aQuasars[q].m_Alpha));
+				Graphics()->SetColor(ColorRGBA(0.85f, 0.95f, 1.0f, 0.95f * Fade * Quasar.m_Alpha));
 				IGraphics::CQuadItem CentralCore(Center.x, Center.y, 220.0f * Scale * Fade, 220.0f * Scale * Fade);
 				Graphics()->QuadsDraw(&CentralCore, 1);
 			}
@@ -663,17 +661,17 @@ void CWeaponVfx::RenderActiveVfx() const
 			{
 				Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteParticleSparkle);
 				Graphics()->QuadsBegin();
-				for(int q = 0; q < MAX_QUASARS; ++q)
+				for(const auto &Quasar : m_aQuasars)
 				{
-					if(!m_aQuasars[q].m_Active)
+					if(!Quasar.m_Active)
 						continue;
 
-					const float Progress = m_aQuasars[q].m_Life / m_aQuasars[q].m_MaxLife;
+					const float Progress = Quasar.m_Life / Quasar.m_MaxLife;
 					const float Fade = ((Progress < 0.08f) ? (Progress / 0.08f) : ((Progress > 0.85f) ? ((1.0f - Progress) / 0.15f) : 1.0f));
-					const vec2 Center = m_aQuasars[q].m_Pos;
-					const float Scale = m_aQuasars[q].m_Scale;
+					const vec2 Center = Quasar.m_Pos;
+					const float Scale = Quasar.m_Scale;
 
-					Graphics()->SetColor(ColorRGBA(0.50f, 0.88f, 1.0f, 0.95f * Fade * m_aQuasars[q].m_Alpha));
+					Graphics()->SetColor(ColorRGBA(0.50f, 0.88f, 1.0f, 0.95f * Fade * Quasar.m_Alpha));
 					Graphics()->QuadsSetRotation(0.0f);
 					IGraphics::CQuadItem StarCore(Center.x, Center.y, 350.0f * Scale * Fade, 80.0f * Scale * Fade);
 					Graphics()->QuadsDraw(&StarCore, 1);

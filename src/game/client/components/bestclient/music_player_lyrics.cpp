@@ -20,14 +20,14 @@
 
 namespace
 {
-	static constexpr float LYRICS_SLOT_WIDTH = 70.0f;
-	static constexpr float LYRICS_LINE_SLIDE_MS = 260.0f;
-	static constexpr float LYRICS_TITLE_MARQUEE_GAP_FACTOR = 2.5f;
-	static constexpr ColorRGBA LYRICS_PASSED_COLOR(1.0f, 1.0f, 1.0f, 1.0f);
-	static constexpr ColorRGBA LYRICS_UPCOMING_COLOR(0.45f, 0.45f, 0.48f, 1.0f);
-	static constexpr size_t LYRICS_CACHE_MAX = 64;
+	constexpr float LYRICS_SLOT_WIDTH = 70.0f;
+	constexpr float LYRICS_LINE_SLIDE_MS = 260.0f;
+	constexpr float LYRICS_TITLE_MARQUEE_GAP_FACTOR = 2.5f;
+	constexpr ColorRGBA LYRICS_PASSED_COLOR(1.0f, 1.0f, 1.0f, 1.0f);
+	constexpr ColorRGBA LYRICS_UPCOMING_COLOR(0.45f, 0.45f, 0.48f, 1.0f);
+	constexpr size_t LYRICS_CACHE_MAX = 64;
 
-	static const char *JsonStringOrEmpty(const json_value *pValue)
+	const char *JsonStringOrEmpty(const json_value *pValue)
 	{
 		if(pValue == nullptr || pValue == &json_value_none || pValue->type != json_string)
 			return "";
@@ -42,10 +42,10 @@ namespace
 		float m_FontSize = -1.0f;
 		float m_Width = 0.0f;
 	};
-	static constexpr size_t TEXT_CACHE_SIZE = 64;
-	static CTextWidthCacheEntry s_aLyricsTextWidthCache[TEXT_CACHE_SIZE];
+	constexpr size_t TEXT_CACHE_SIZE = 64;
+	CTextWidthCacheEntry s_aLyricsTextWidthCache[TEXT_CACHE_SIZE];
 
-	static float CachedTextWidth(ITextRender *pTextRender, const char *pText, float FontSize)
+	float CachedTextWidth(ITextRender *pTextRender, const char *pText, float FontSize)
 	{
 		if(pTextRender == nullptr || pText == nullptr || pText[0] == '\0')
 			return 0.0f;
@@ -64,7 +64,7 @@ namespace
 		return Width;
 	}
 
-	static void InvalidateLyricsTextWidthCache()
+	void InvalidateLyricsTextWidthCache()
 	{
 		for(auto &Entry : s_aLyricsTextWidthCache)
 		{

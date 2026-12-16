@@ -705,7 +705,7 @@ int CSound::LoadOpus(const char *pFilename, int StorageType)
 
 	void *pData;
 	unsigned DataSize;
-	bool bLoaded = false; // bestclient
+	bool Loaded = false; // bestclient
 	// bestclient: fallback chain custom → default → original.
 	// Determine which pack folder to load from (if any).
 	const char *pEffectivePack = nullptr;
@@ -726,10 +726,10 @@ int CSound::LoadOpus(const char *pFilename, int StorageType)
 	if(pEffectivePack != nullptr)
 	{
 		auto TryLoad = [&](const char *pPath) {
-			if(bLoaded)
+			if(Loaded)
 				return;
 			if(m_pStorage->ReadFile(pPath, StorageType, &pData, &DataSize))
-				bLoaded = true;
+				Loaded = true;
 		};
 
 		char aCustomPath[512];
@@ -748,7 +748,7 @@ int CSound::LoadOpus(const char *pFilename, int StorageType)
 			TryLoad(aCustomPath);
 		}
 	} // bestclient
-	if(!bLoaded) // bestclient
+	if(!Loaded) // bestclient
 	{
 		if(pEffectivePack != nullptr)
 		{
@@ -794,7 +794,7 @@ int CSound::LoadWV(const char *pFilename, int StorageType)
 
 	void *pData;
 	unsigned DataSize;
-	bool bLoaded = false; // bestclient
+	bool Loaded = false; // bestclient
 	// bestclient: fallback chain custom → default → original.
 	// Determine which pack folder to load from (if any).
 	const char *pEffectivePack = nullptr;
@@ -815,10 +815,10 @@ int CSound::LoadWV(const char *pFilename, int StorageType)
 	if(pEffectivePack != nullptr)
 	{
 		auto TryLoad = [&](const char *pPath) {
-			if(bLoaded)
+			if(Loaded)
 				return;
 			if(m_pStorage->ReadFile(pPath, StorageType, &pData, &DataSize))
-				bLoaded = true;
+				Loaded = true;
 		};
 
 		char aCustomPath[512];
@@ -837,7 +837,7 @@ int CSound::LoadWV(const char *pFilename, int StorageType)
 			TryLoad(aCustomPath);
 		}
 	} // bestclient
-	if(!bLoaded) // bestclient
+	if(!Loaded) // bestclient
 	{
 		if(pEffectivePack != nullptr)
 		{

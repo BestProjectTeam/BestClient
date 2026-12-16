@@ -33,7 +33,7 @@ def find_cxxbridge(version):
 
 
 FILES = {
-	"src/engine/shared/indicator_signature.rs": "src/rust-bridge/engine/shared/indicator_signature",
+	"src/engine/shared/indicator_signature.rs": "src/rust-bridge/generated/engine/shared/indicator_signature",
 	"src/engine/shared/rust_version.rs": "src/rust-bridge/engine/shared/rust_version",
 	"src/engine/console.rs": "src/rust-bridge/cpp/console",
 }
@@ -50,6 +50,7 @@ def main():
 		return
 	cxxbridge = find_cxxbridge(version=cxxbridge_version)
 	for input_, output_prefix in FILES.items():
+		os.makedirs(os.path.dirname(output_prefix), exist_ok=True)
 		subprocess.check_call([
 			cxxbridge,
 			input_,

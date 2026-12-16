@@ -9,12 +9,12 @@ class IInput;
 
 class CCameraDemos
 {
-	static vec2 s_DriftTargetOffset;
-	static vec2 s_DriftCurrentOffset;
-	static float s_DynamicFovTarget;
-	static float s_DynamicFovCurrent;
-	static float s_DynamicFovAppliedFactor;
-	static vec2 s_FreeviewVelocity;
+	static vec2 ms_DriftTargetOffset;
+	static vec2 ms_DriftCurrentOffset;
+	static float ms_DynamicFovTarget;
+	static float ms_DynamicFovCurrent;
+	static float ms_DynamicFovAppliedFactor;
+	static vec2 ms_FreeviewVelocity;
 
 public:
 	static void Reset();

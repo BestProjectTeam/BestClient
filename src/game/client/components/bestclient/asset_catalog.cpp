@@ -854,10 +854,10 @@ class CAssetCatalog::CImpl
 				m_IndexCategory = m_Tab;
 			else
 			{
-				const auto Pending = std::find(m_aIndexPending.begin(), m_aIndexPending.end(), true);
-				if(Pending == m_aIndexPending.end())
+				const decltype(m_aIndexPending)::const_iterator Pending = std::find(m_aIndexPending.cbegin(), m_aIndexPending.cend(), true);
+				if(Pending == m_aIndexPending.cend())
 					return;
-				m_IndexCategory = Pending - m_aIndexPending.begin();
+				m_IndexCategory = Pending - m_aIndexPending.cbegin();
 			}
 			m_aIndexPending[m_IndexCategory] = false;
 			m_aIndexAttempted[m_IndexCategory] = true;
@@ -1000,10 +1000,10 @@ class CAssetCatalog::CImpl
 
 	void SavePreview(IGraphics &Graphics, CImageInfo *pImage, int64_t Now)
 	{
-		constexpr size_t MAX_TEXTURE_BYTES = 24 * 1024 * 1024;
+		constexpr size_t MaxTextureBytes = 24 * 1024 * 1024;
 		const size_t Charge = pImage ? pImage->DataSize() * 2 : 0;
 		RetirePreview(Graphics, m_ActivePreview);
-		while(!m_Previews.empty() && (m_Previews.size() >= MAX_PREVIEWS || m_PreviewBytes + Charge > MAX_TEXTURE_BYTES))
+		while(!m_Previews.empty() && (m_Previews.size() >= MAX_PREVIEWS || m_PreviewBytes + Charge > MaxTextureBytes))
 		{
 			const auto Oldest = std::min_element(m_Previews.begin(), m_Previews.end(), [](const auto &A, const auto &B) {
 				return A.second.m_LastSeen < B.second.m_LastSeen;

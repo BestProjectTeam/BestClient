@@ -73,13 +73,13 @@ private:
 	std::atomic<bool> m_Cancel{false};
 	std::atomic<bool> m_Exited{true};
 	std::atomic<EWorkerState> m_WorkerState{EWorkerState::LOADING};
-	std::chrono::steady_clock::time_point m_NextFrame{}, m_SaveAfter{}, m_LastUse{};
+	std::chrono::steady_clock::time_point m_NextFrame, m_SaveAfter, m_LastUse;
 	SFrame m_Frame;
 	struct SRenderSlot
 	{
 		IGraphics::CTextureHandle m_Texture;
 		std::shared_ptr<const SAnimatedSkinMask> m_pMask;
-		std::chrono::steady_clock::time_point m_LastUpload{};
+		std::chrono::steady_clock::time_point m_LastUpload;
 		SPlacement m_Placement;
 		SAnimatedSkinMask m_InsetMask;
 		bool m_Current = false;

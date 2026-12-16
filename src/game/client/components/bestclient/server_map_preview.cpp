@@ -133,17 +133,15 @@ namespace
 		const float HMax = 1050.0f;
 		const float SafeAspect = std::max(Aspect, 0.001f);
 		const float Div = std::sqrt(Amount) / std::sqrt(SafeAspect);
-		float PreW = Div * SafeAspect;
+		const float PreW = Div * SafeAspect;
 		float PreH = Div;
 		if(PreW > WMax)
 		{
-			PreW = WMax;
-			PreH = PreW / SafeAspect;
+			PreH = WMax / SafeAspect;
 		}
 		if(PreH > HMax)
 		{
 			PreH = HMax;
-			PreW = PreH * SafeAspect;
 		}
 		if(PreH <= 0.0f)
 			return 1.0f;
@@ -1247,7 +1245,7 @@ namespace
 	{
 		json_settings JsonSettings{};
 		char aError[256];
-		json_value *pJson = JsonParseEx(&JsonSettings, (const json_char *)pJsonData, Length, aError);
+		json_value *pJson = JsonParseEx(&JsonSettings, pJsonData, Length, aError);
 		if(pJson == nullptr)
 			return false;
 

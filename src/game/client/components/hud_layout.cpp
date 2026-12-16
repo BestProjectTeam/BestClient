@@ -23,7 +23,7 @@ namespace HudLayout
 	namespace
 	{
 
-		static const SModuleLayout gs_aModuleLayouts[MODULE_COUNT] = {
+		const SModuleLayout gs_aModuleLayouts[MODULE_COUNT] = {
 			{0.0f, 60.0f, 100, 0, true, true, 0x66000000U, 100},
 			{304.0f, 0.0f, 100, 0, true, true, 0x66000000U, 100},
 			{470.0f, 205.0f, 100, 0, true, true, 0x66000000U, 100},
@@ -52,7 +52,7 @@ namespace HudLayout
 			{-1.0f, 0.0f, 100, 0, false, false, 0x66000000U, 100}, // bestclient
 		};
 
-		static const char *gs_apModuleIds[MODULE_COUNT] = {
+		const char *gs_apModuleIds[MODULE_COUNT] = {
 			"mini_vote",
 			"frozen_hud",
 			"movement_info",
@@ -81,7 +81,7 @@ namespace HudLayout
 			"watermark", // bestclient
 		};
 
-		static const char *gs_apModuleNames[MODULE_COUNT] = {
+		const char *gs_apModuleNames[MODULE_COUNT] = {
 			"Mini Vote",
 			"Frozen HUD",
 			"Movement Info",
@@ -110,17 +110,17 @@ namespace HudLayout
 			"Watermark", // bestclient
 		};
 
-		static SModuleLayout gs_aRuntimeModuleLayouts[MODULE_COUNT];
-		static bool gs_RuntimeLayoutsInitialized = false;
-		static bool gs_ConfigCallbackRegistered = false;
-		static bool gs_ConsoleCommandRegistered = false;
-		static bool gs_LegacyMigrated = false;
-		static bool gs_MusicPlayerHasLegacySource = false;
-		static float gs_MusicPlayerLegacyCanvasX = 198.0f;
-		static float gs_MusicPlayerLegacyCanvasY = 0.0f;
-		static int gs_MusicPlayerLegacyScale = 100;
-		static float gs_MusicPlayerResolvedDefaultX = 0.0f;
-		static float gs_MusicPlayerResolvedHudWidth = -1.0f;
+		SModuleLayout gs_aRuntimeModuleLayouts[MODULE_COUNT];
+		bool gs_RuntimeLayoutsInitialized = false;
+		bool gs_ConfigCallbackRegistered = false;
+		bool gs_ConsoleCommandRegistered = false;
+		bool gs_LegacyMigrated = false;
+		bool gs_MusicPlayerHasLegacySource = false;
+		float gs_MusicPlayerLegacyCanvasX = 198.0f;
+		float gs_MusicPlayerLegacyCanvasY = 0.0f;
+		int gs_MusicPlayerLegacyScale = 100;
+		float gs_MusicPlayerResolvedDefaultX = 0.0f;
+		float gs_MusicPlayerResolvedHudWidth = -1.0f;
 
 		void EnsureRuntimeLayouts()
 		{
@@ -303,7 +303,7 @@ namespace HudLayout
 						return;
 				}
 			}
-			if(Module == MODULE_GAME_TIMER)
+			if(Module == MODULE_COUNT || Module == MODULE_GAME_TIMER)
 				return;
 
 			EnsureRuntimeLayouts();

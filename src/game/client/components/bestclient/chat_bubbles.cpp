@@ -447,15 +447,15 @@ void CChatBubbles::OnRender()
 
 void CChatBubbles::Reset()
 {
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+	for(auto &vBubbles : m_aChatBubbles)
 	{
-		for(CBcChatBubble &Bubble : m_aChatBubbles[ClientId])
+		for(CBcChatBubble &Bubble : vBubbles)
 		{
 			if(Bubble.m_TextContainerIndex.Valid())
 				TextRender()->DeleteTextContainer(Bubble.m_TextContainerIndex);
 			Bubble.m_Cursor.m_FontSize = 0;
 		}
-		m_aChatBubbles[ClientId].clear();
+		vBubbles.clear();
 	}
 }
 

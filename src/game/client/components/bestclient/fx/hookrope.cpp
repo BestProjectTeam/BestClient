@@ -197,12 +197,12 @@ void CHookRope::RenderAir(int ClientId, vec2 TeePos, vec2 HookPos, bool Pulling,
 		float FrontWidth = 0.0f;
 		for(int i = 0; i < LINE_POINTS; i++)
 		{
-			const float u = i / (float)(LINE_POINTS - 1);
-			const float Travelled = Front - Length * (1.0f - u);
+			const float U = i / (float)(LINE_POINTS - 1);
+			const float Travelled = Front - Length * (1.0f - U);
 			const float s = Flow > 0.0f ? Travelled : Distance - Travelled;
 			const float Env = Envelope(s, Distance, 24.0f, 24.0f);
 			aPoints[Count] = HookPos + Along * std::clamp(s, 0.0f, Distance) + Normal * Side * mix(0.4f, 1.0f, Env);
-			aWidths[Count] = 0.6f * Thickness * Scale * std::sin(pi * 0.5f * u) * Env;
+			aWidths[Count] = 0.6f * Thickness * Scale * std::sin(pi * 0.5f * U) * Env;
 			FrontWidth = aWidths[Count];
 			Count++;
 		}
@@ -793,9 +793,9 @@ void CHookRope::RenderRainbow(int ClientId, vec2 TeePos, vec2 HookPos, bool Pull
 			float aWidths[s_Segment + 1];
 			for(int k = 0; k < Count; k++)
 			{
-				const int i = Start + k;
-				aPoints[k] = aCenter[i] + aSide[i] * Offset * std::max(aEnv[i], 0.25f);
-				aWidths[k] = BandGap * 0.62f * std::max(aEnv[i], 0.3f);
+				const int I = Start + k;
+				aPoints[k] = aCenter[I] + aSide[I] * Offset * std::max(aEnv[I], 0.25f);
+				aWidths[k] = BandGap * 0.62f * std::max(aEnv[I], 0.3f);
 			}
 			const float s = Distance * (Start + End) * 0.5f / (NumPoints - 1);
 			const float Hue = Band / (float)s_Bands * 0.85f + s / 260.0f - Time * 0.6f * Speed * Flow;
@@ -986,11 +986,11 @@ void CHookRope::RenderTentacle(int ClientId, vec2 TeePos, vec2 HookPos, bool Pul
 	float aEnv[FgfGlow::MAX_STRIP_POINTS];
 	for(int i = 0; i < NumPoints; i++)
 	{
-		const float u = i / (float)(NumPoints - 1);
-		const float s = Distance * u;
+		const float U = i / (float)(NumPoints - 1);
+		const float s = Distance * U;
 		aEnv[i] = Envelope(s, Distance, 14.0f, 20.0f);
-		aPoints[i] = HookPos + Along * s + Normal * CHookTentacle::Wobble(u, Phase, Amount) * aEnv[i];
-		aWidths[i] = mix(2.2f, 6.5f, u) * Thickness * Scale * std::max(aEnv[i], 0.45f);
+		aPoints[i] = HookPos + Along * s + Normal * CHookTentacle::Wobble(U, Phase, Amount) * aEnv[i];
+		aWidths[i] = mix(2.2f, 6.5f, U) * Thickness * Scale * std::max(aEnv[i], 0.45f);
 	}
 
 	Graphics()->BlendNormal();
@@ -1025,8 +1025,8 @@ void CHookRope::RenderTentacle(int ClientId, vec2 TeePos, vec2 HookPos, bool Pul
 		const int Count = std::clamp((int)(Distance / Spacing), 0, 40);
 		for(int i = 0; i < Count; i++)
 		{
-			const float u = (i + 0.5f) / (float)std::max(Count, 1);
-			const int Index = std::clamp((int)(u * (NumPoints - 1)), 0, NumPoints - 1);
+			const float U = (i + 0.5f) / (float)std::max(Count, 1);
+			const int Index = std::clamp((int)(U * (NumPoints - 1)), 0, NumPoints - 1);
 			const vec2 Pos = aPoints[Index] - Normal * aWidths[Index] * 0.45f;
 			const float Size = aWidths[Index] * 0.85f;
 			Graphics()->SetColor(Dark.WithAlpha(0.9f * Alpha));

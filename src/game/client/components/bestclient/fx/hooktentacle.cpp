@@ -141,14 +141,14 @@ void CHookTentacle::Draw(float Scale, float Time)
 			float aWidths[COIL_POINTS];
 			for(int k = 0; k < COIL_POINTS; k++)
 			{
-				const float u = k / (float)(COIL_POINTS - 1);
-				const float Angle = Entry + Sway + u * Turns * 2.0f * pi;
-				const float Radius = mix(Outer, Inner, u * u);
+				const float U = k / (float)(COIL_POINTS - 1);
+				const float Angle = Entry + Sway + U * Turns * 2.0f * pi;
+				const float Radius = mix(Outer, Inner, U * U);
 				aPoints[k] = Grip.m_Pos + direction(Angle) * Radius;
-				aWidths[k] = mix(4.6f, 0.7f, u) * Thickness * Scale;
+				aWidths[k] = mix(4.6f, 0.7f, U) * Thickness * Scale;
 			}
-			for(int k = 0; k < COIL_POINTS; k++)
-				aWidths[k] += Pass == 0 ? 1.7f * Scale : 0.0f;
+			for(float &aWidth : aWidths)
+				aWidth += Pass == 0 ? 1.7f * Scale : 0.0f;
 			FgfGlow::DrawStrip(Graphics(), aPoints, aWidths, COIL_POINTS, (Pass == 0 ? Dark : Color).WithAlpha(0.95f * Alpha));
 		}
 		Graphics()->QuadsEnd();
@@ -175,10 +175,10 @@ void CHookTentacle::Draw(float Scale, float Time)
 
 			for(int k = 0; k < 11; k++)
 			{
-				const float u = (k + 0.5f) / 11.0f;
-				const float Angle = Entry + Sway + u * Turns * 2.0f * pi;
-				const float Radius = mix(Outer, Inner, u * u);
-				const float Width = mix(4.6f, 0.7f, u) * Thickness * Scale;
+				const float U = (k + 0.5f) / 11.0f;
+				const float Angle = Entry + Sway + U * Turns * 2.0f * pi;
+				const float Radius = mix(Outer, Inner, U * U);
+				const float Width = mix(4.6f, 0.7f, U) * Thickness * Scale;
 				const vec2 At = Grip.m_Pos + direction(Angle) * (Radius - Width * 0.5f);
 				const float Size = Width * 1.05f;
 				Graphics()->SetColor(Dark.WithAlpha(0.9f * Alpha));

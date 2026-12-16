@@ -203,19 +203,19 @@ namespace
 				break;
 			if(IsPunctuationCodepoint(Code))
 			{
-				constexpr int TEXT_PRESENTATION_SELECTOR = 0xFE0E;
-				constexpr int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
-				constexpr int COMBINING_KEYCAP = 0x20E3;
+				constexpr int TextPresentationSelector = 0xFE0E;
+				constexpr int EmojiPresentationSelector = 0xFE0F;
+				constexpr int CombiningKeycap = 0x20E3;
 				const char *pNext = pRead;
 				const int Next = *pNext ? str_utf8_decode(&pNext) : 0;
 				const char *pKeycap = pNext;
 				const bool IsKeycap = (Code == '#' || Code == '*') &&
-						      (Next == COMBINING_KEYCAP || (Next == EMOJI_PRESENTATION_SELECTOR && *pKeycap && str_utf8_decode(&pKeycap) == COMBINING_KEYCAP));
-				const bool IsEmojiVariant = Next == EMOJI_PRESENTATION_SELECTOR &&
+						      (Next == CombiningKeycap || (Next == EmojiPresentationSelector && *pKeycap && str_utf8_decode(&pKeycap) == CombiningKeycap));
+				const bool IsEmojiVariant = Next == EmojiPresentationSelector &&
 							    (Code == 0x203C || Code == 0x2049 || Code == 0x3030 || Code == 0x303D);
 				if(!IsKeycap && !IsEmojiVariant)
 				{
-					if(Next == TEXT_PRESENTATION_SELECTOR || Next == EMOJI_PRESENTATION_SELECTOR)
+					if(Next == TextPresentationSelector || Next == EmojiPresentationSelector)
 						pRead = pNext;
 					continue;
 				}

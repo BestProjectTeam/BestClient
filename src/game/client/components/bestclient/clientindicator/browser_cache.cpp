@@ -24,19 +24,19 @@ namespace
 
 	using TParsedPlayers = std::unordered_map<std::string, std::unordered_map<std::string, CParsedPlayerInfo>>;
 
-	static const char *GetStringField(const json_value &Json, const char *pField)
+	const char *GetStringField(const json_value &Json, const char *pField)
 	{
 		const json_value &Field = Json[pField];
 		return Field.type == json_string ? Field.u.string.ptr : nullptr;
 	}
 
-	static bool GetBoolField(const json_value &Json, const char *pField)
+	bool GetBoolField(const json_value &Json, const char *pField)
 	{
 		const json_value &Field = Json[pField];
 		return Field.type == json_boolean && Field.u.boolean != 0;
 	}
 
-	static bool NormalizeServerAddress(const char *pAddress, char *pBuffer, int BufferSize)
+	bool NormalizeServerAddress(const char *pAddress, char *pBuffer, int BufferSize)
 	{
 		if(!pAddress || pAddress[0] == '\0')
 			return false;
@@ -65,7 +65,7 @@ namespace
 		return true;
 	}
 
-	static void AddPlayer(TParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false)
+	void AddPlayer(TParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false)
 	{
 		if(!pServerAddress || !pName || pServerAddress[0] == '\0' || pName[0] == '\0')
 			return;
@@ -82,7 +82,7 @@ namespace
 			Info.m_Version = pVersion;
 	}
 
-	static void ParsePlayerObject(TParsedPlayers &Map, const char *pServerAddress, const json_value &Player)
+	void ParsePlayerObject(TParsedPlayers &Map, const char *pServerAddress, const json_value &Player)
 	{
 		if(Player.type != json_object)
 			return;
@@ -121,7 +121,7 @@ namespace
 		}
 	}
 
-	static void ParsePlayersValue(TParsedPlayers &Map, const char *pServerAddress, const json_value &Players)
+	void ParsePlayersValue(TParsedPlayers &Map, const char *pServerAddress, const json_value &Players)
 	{
 		if(!pServerAddress || pServerAddress[0] == '\0')
 			return;

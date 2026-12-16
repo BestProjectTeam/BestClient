@@ -61,32 +61,32 @@ static IGraphics::CTextureHandle CreateFlameAtlas(IGraphics *pGraphics)
 		{
 			for(int px = 0; px < CELL_WIDTH; px++)
 			{
-				const float u = (px + 0.5f) / CELL_WIDTH * 2.0f - 1.0f;
-				const float y = 1.0f - (py + 0.5f) / CELL_HEIGHT;
+				const float U = (px + 0.5f) / CELL_WIDTH * 2.0f - 1.0f;
+				const float Y = 1.0f - (py + 0.5f) / CELL_HEIGHT;
 
 				float Distance;
 				switch(Variant)
 				{
 				case 0:
-					Distance = TongueDistance(u, y, 0.0f, 0.02f, 0.97f, 0.8f, 0.0f, 0.16f);
+					Distance = TongueDistance(U, Y, 0.0f, 0.02f, 0.97f, 0.8f, 0.0f, 0.16f);
 					break;
 				case 1:
-					Distance = TongueDistance(u, y, 0.0f, 0.02f, 0.9f, 0.82f, 2.1f, -0.24f);
+					Distance = TongueDistance(U, Y, 0.0f, 0.02f, 0.9f, 0.82f, 2.1f, -0.24f);
 					break;
 				case 2:
-					Distance = std::min(TongueDistance(u, y, 0.08f, 0.02f, 0.98f, 0.72f, 4.0f, 0.12f),
-						TongueDistance(u, y, -0.4f, 0.1f, 0.62f, 0.4f, 1.0f, -0.12f));
+					Distance = std::min(TongueDistance(U, Y, 0.08f, 0.02f, 0.98f, 0.72f, 4.0f, 0.12f),
+						TongueDistance(U, Y, -0.4f, 0.1f, 0.62f, 0.4f, 1.0f, -0.12f));
 					break;
 				default:
-					Distance = std::min(TongueDistance(u, y, -0.06f, 0.02f, 0.93f, 0.74f, 1.2f, -0.18f),
-						TongueDistance(u, y, 0.42f, 0.12f, 0.7f, 0.38f, 3.0f, 0.14f));
+					Distance = std::min(TongueDistance(U, Y, -0.06f, 0.02f, 0.93f, 0.74f, 1.2f, -0.18f),
+						TongueDistance(U, Y, 0.42f, 0.12f, 0.7f, 0.38f, 3.0f, 0.14f));
 					break;
 				}
 
 				const float Pixels = Distance * CELL_WIDTH * 0.5f;
 				const float Alpha = std::clamp(0.5f - Pixels, 0.0f, 1.0f);
 				float Shade = mix(0.58f, 1.0f, std::clamp((-Pixels - 2.4f) / 1.2f, 0.0f, 1.0f));
-				Shade *= mix(1.0f, 0.9f, y);
+				Shade *= mix(1.0f, 0.9f, Y);
 
 				uint8_t *pPixel = &Image.m_pData[(py * Image.m_Width + Variant * CELL_WIDTH + px) * 4];
 				pPixel[0] = pPixel[1] = pPixel[2] = (uint8_t)round_to_int(Shade * 255.0f);

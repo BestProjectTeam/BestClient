@@ -1645,6 +1645,9 @@ void CHud::RenderMovementInformationTextContainer(STextContainerIndex &TextConta
 
 CHud::CMovementInformation CHud::GetMovementInformation(int ClientId, int Conn) const
 {
+	if(ClientId != SPEC_FREEVIEW && (ClientId < 0 || ClientId >= MAX_CLIENTS)) // bestclient
+		return {}; // bestclient
+
 	CMovementInformation Out;
 	if(ClientId == SPEC_FREEVIEW)
 	{
@@ -2014,15 +2017,15 @@ CUIRect CHud::GetLocalTimeRect(bool ForcePreview) const
 	const auto Layout = HudLayout::Get(HudLayout::MODULE_LOCAL_TIME, m_Width, m_Height);
 	const float Scale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 	const bool HasOverride = HudLayout::HasPositionOverride(HudLayout::MODULE_LOCAL_TIME);
-	const float x = HasOverride ? Layout.m_X : (m_Width / 7.0f) * 3.0f;
-	const float y = HasOverride ? Layout.m_Y : 0.0f;
+	const float X = HasOverride ? Layout.m_X : (m_Width / 7.0f) * 3.0f;
+	const float Y = HasOverride ? Layout.m_Y : 0.0f;
 	const bool Seconds = g_Config.m_TcShowLocalTimeSeconds;
 	char aTimeStr[16];
 	str_timestamp_format(aTimeStr, sizeof(aTimeStr), Seconds ? "%H:%M.%S" : "%H:%M");
 	const float FontSize = 5.0f * Scale;
 	const float Padding = 5.0f * Scale;
 	const float Width = std::round(TextRender()->TextBoundingBox(FontSize, aTimeStr).m_W);
-	return PushHudRectFromMusicPlayer(GameClient(), {x - Width - Padding * 3.0f, y, Width + Padding * 2.0f, 12.5f * Scale}, m_Width, m_Height, ForcePreview);
+	return PushHudRectFromMusicPlayer(GameClient(), {X - Width - Padding * 3.0f, Y, Width + Padding * 2.0f, 12.5f * Scale}, m_Width, m_Height, ForcePreview);
 }
 // bestclient
 

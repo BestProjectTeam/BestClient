@@ -12,9 +12,9 @@ inline bool BcIsOwnTee(const CGameClient *pGameClient, int ClientId)
 		return false;
 	if(ClientId == pGameClient->m_Snap.m_LocalClientId)
 		return true;
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
+	for(int LocalId : pGameClient->m_aLocalIds)
 	{
-		if(ClientId == pGameClient->m_aLocalIds[Dummy])
+		if(ClientId == LocalId)
 			return true;
 	}
 	return false;

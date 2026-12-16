@@ -233,21 +233,21 @@ void CFinishPrediction::MarkJumpableFreezeWalls()
 		while(Head < Queue.size() && VisitedCount < MaxVisit)
 		{
 			const int Cur = Queue[Head++];
-			const int cx = Cur % m_MapWidth;
-			const int cy = Cur / m_MapWidth;
+			const int Cx = Cur % m_MapWidth;
+			const int Cy = Cur / m_MapWidth;
 			for(const ivec2 &Dir : s_aDirs4)
 			{
-				const int nx = cx + Dir.x;
-				const int ny = cy + Dir.y;
-				if(!InBounds(nx, ny))
+				const int Nx = Cx + Dir.x;
+				const int Ny = Cy + Dir.y;
+				if(!InBounds(Nx, Ny))
 					continue;
-				const int nIndex = Idx(nx, ny);
-				if(vVisited[nIndex] || vBasePassable[nIndex] == 0)
+				const int NIndex = Idx(Nx, Ny);
+				if(vVisited[NIndex] || vBasePassable[NIndex] == 0)
 					continue;
-				if(nIndex == GoalIndex)
+				if(NIndex == GoalIndex)
 					return true;
-				vVisited[nIndex] = 1;
-				Queue.push_back(nIndex);
+				vVisited[NIndex] = 1;
+				Queue.push_back(NIndex);
 				++VisitedCount;
 			}
 		}
@@ -256,19 +256,19 @@ void CFinishPrediction::MarkJumpableFreezeWalls()
 
 	for(int Index : vFreezeIndices)
 	{
-		const int x = Index % m_MapWidth;
-		const int y = Index / m_MapWidth;
+		const int X = Index % m_MapWidth;
+		const int Y = Index / m_MapWidth;
 
 		bool HasSupport = false;
 		for(const ivec2 &Dir : s_aDirs8)
 		{
-			const int nx = x + Dir.x;
-			const int ny = y + Dir.y;
-			if(!InBounds(nx, ny))
+			const int Nx = X + Dir.x;
+			const int Ny = Y + Dir.y;
+			if(!InBounds(Nx, Ny))
 				continue;
-			const int nIndex = Idx(nx, ny);
-			const int GameTile = Collision()->GetTileIndex(nIndex);
-			const int FrontTile = Collision()->GetFrontTileIndex(nIndex);
+			const int NIndex = Idx(Nx, Ny);
+			const int GameTile = Collision()->GetTileIndex(NIndex);
+			const int FrontTile = Collision()->GetFrontTileIndex(NIndex);
 			if(IsFinishPredictionSupportTile(GameTile, FrontTile))
 			{
 				HasSupport = true;
@@ -278,10 +278,10 @@ void CFinishPrediction::MarkJumpableFreezeWalls()
 		if(!HasSupport)
 			continue;
 
-		const int East = InBounds(x + 1, y) ? Idx(x + 1, y) : -1;
-		const int West = InBounds(x - 1, y) ? Idx(x - 1, y) : -1;
-		const int South = InBounds(x, y + 1) ? Idx(x, y + 1) : -1;
-		const int North = InBounds(x, y - 1) ? Idx(x, y - 1) : -1;
+		const int East = InBounds(X + 1, Y) ? Idx(X + 1, Y) : -1;
+		const int West = InBounds(X - 1, Y) ? Idx(X - 1, Y) : -1;
+		const int South = InBounds(X, Y + 1) ? Idx(X, Y + 1) : -1;
+		const int North = InBounds(X, Y - 1) ? Idx(X, Y - 1) : -1;
 
 		if((East >= 0 && West >= 0 && vBasePassable[East] && vBasePassable[West]) ||
 			(North >= 0 && South >= 0 && vBasePassable[North] && vBasePassable[South]))
@@ -294,13 +294,13 @@ void CFinishPrediction::MarkJumpableFreezeWalls()
 		int NumWalkable = 0;
 		for(const ivec2 &Dir : s_aDirs4)
 		{
-			const int nx = x + Dir.x;
-			const int ny = y + Dir.y;
-			if(!InBounds(nx, ny))
+			const int Nx = X + Dir.x;
+			const int Ny = Y + Dir.y;
+			if(!InBounds(Nx, Ny))
 				continue;
-			const int nIndex = Idx(nx, ny);
-			if(vBasePassable[nIndex])
-				aWalkable[NumWalkable++] = nIndex;
+			const int NIndex = Idx(Nx, Ny);
+			if(vBasePassable[NIndex])
+				aWalkable[NumWalkable++] = NIndex;
 		}
 		if(NumWalkable < 2)
 			continue;

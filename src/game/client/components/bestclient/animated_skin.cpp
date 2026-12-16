@@ -234,8 +234,13 @@ namespace
 		{
 			const bool Gif = m_Ext == "gif";
 			const bool Mp4 = m_Ext == "mp4";
-			auto *pFormat = av_find_input_format(Gif ? "gif" : Mp4 ? "mov" :
-										 "jpeg_pipe");
+			const char *pFormatName = Gif ? "gif" : Mp4 ? "mov" :
+								      "jpeg_pipe";
+#if LIBAVFORMAT_VERSION_MAJOR >= 59
+			const auto *pFormat = av_find_input_format(pFormatName);
+#else
+			auto *pFormat = av_find_input_format(pFormatName);
+#endif
 			if(!pFormat)
 				return false;
 			auto *pBuffer = static_cast<uint8_t *>(av_malloc(8192));

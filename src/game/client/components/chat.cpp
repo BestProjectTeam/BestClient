@@ -391,21 +391,23 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 	s_BackendState.m_SelectionPopupContext.m_pScrollRegion = &s_BackendScroll;
 
 	std::vector<const char *> BackendNames;
+	BackendNames.reserve(std::size(g_aTranslateBackends));
 	for(const STranslateBackendInfo &Backend : g_aTranslateBackends)
 		BackendNames.push_back(Backend.m_pName);
 	int BackendIndex = TranslateBackendIndex();
-	static std::vector<const char *> SourceNames;
+	static std::vector<const char *> s_SourceNames;
 
 	if(Active)
 		pChat->Ui()->SetPopupMenuHeight(&pChat->m_TranslateSettingsPopupId, TranslateSettingsPopupHeight(TranslateBackendNeedsEndpoint(BackendIndex)));
 
 	const STranslateBackendInfo &Backend = g_aTranslateBackends[BackendIndex];
 	std::vector<const char *> TargetNames;
+	TargetNames.reserve(Backend.m_vLanguages.size());
 	for(const STranslateLanguage &Language : Backend.m_vLanguages)
 		TargetNames.push_back(Language.m_pName);
-	SourceNames.clear();
+	s_SourceNames.clear();
 	for(const STranslateLanguage &Language : s_vSourceLanguages)
-		SourceNames.push_back(Language.m_pName);
+		s_SourceNames.push_back(Language.m_pName);
 
 	const float RowHeight = 20.0f;
 	const float Gap = 3.0f;
@@ -423,7 +425,7 @@ CUi::EPopupMenuFunctionResult CChat::PopupTranslateSettings(void *pContext, CUIR
 		Pair.VSplitLeft(20.0f, &Arrow, &Target);
 		pChat->Ui()->DoLabel(&Arrow, "→", FontSize, TEXTALIGN_MC);
 		const int SourceIndex = TranslateLanguageIndex(s_vSourceLanguages, pSource);
-		const int NewSourceIndex = pChat->Ui()->DoDropDown(&Source, SourceIndex, SourceNames.data(), SourceNames.size(), SourceState);
+		const int NewSourceIndex = pChat->Ui()->DoDropDown(&Source, SourceIndex, s_SourceNames.data(), s_SourceNames.size(), SourceState);
 		if(NewSourceIndex != SourceIndex)
 			str_copy(pSource, s_vSourceLanguages[NewSourceIndex].m_pCode, SourceSize);
 		const int TargetIndex = TranslateLanguageIndex(Backend.m_vLanguages, pTarget);

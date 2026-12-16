@@ -30,7 +30,7 @@ namespace BestClientSettingsSearch
 	static constexpr float HIGHLIGHT_DURATION = 1.6f;
 	static constexpr ColorRGBA HIGHLIGHT_COLOR = ColorRGBA(1.0f, 0.28f, 0.28f, 1.0f);
 
-	static const SEntry gs_aCatalog[] = {
+	static constexpr SEntry gs_aCatalog[] = {
 #include "settings_search_catalog.inl"
 	};
 

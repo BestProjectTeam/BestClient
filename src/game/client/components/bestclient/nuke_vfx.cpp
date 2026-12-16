@@ -98,33 +98,33 @@ void CWeaponVfx::RenderExplosion(vec2 Pos, const ColorRGBA &Color, int Mode, flo
 		UserExplosionCol = ColorRGBA(0.20f, 0.85f, 1.0f, Color.a);
 	}
 
-	for(int i = 0; i < MAX_FLASHES; ++i)
+	for(auto &Flash : m_aFlashes)
 	{
-		if(!m_aFlashes[i].m_Active)
+		if(!Flash.m_Active)
 		{
-			m_aFlashes[i].m_Active = true;
-			m_aFlashes[i].m_Pos = Pos;
-			m_aFlashes[i].m_Life = 0.0f;
-			m_aFlashes[i].m_MaxLife = 0.065f;
-			m_aFlashes[i].m_Size = 65.0f * ScaledPower;
-			m_aFlashes[i].m_Color = (Mode == MODE_PULSE) ? ColorRGBA(0.70f, 0.95f, 1.0f, Color.a) :
-								       ((Mode == MODE_PRISM) ? ColorRGBA(1.0f, 0.60f, 0.95f, Color.a) : UserExplosionCol);
+			Flash.m_Active = true;
+			Flash.m_Pos = Pos;
+			Flash.m_Life = 0.0f;
+			Flash.m_MaxLife = 0.065f;
+			Flash.m_Size = 65.0f * ScaledPower;
+			Flash.m_Color = (Mode == MODE_PULSE) ? ColorRGBA(0.70f, 0.95f, 1.0f, Color.a) :
+							       ((Mode == MODE_PRISM) ? ColorRGBA(1.0f, 0.60f, 0.95f, Color.a) : UserExplosionCol);
 			break;
 		}
 	}
 
-	for(int i = 0; i < MAX_SHOCKWAVES; ++i)
+	for(auto &Shockwave : m_aShockwaves)
 	{
-		if(!m_aShockwaves[i].m_Active)
+		if(!Shockwave.m_Active)
 		{
-			m_aShockwaves[i].m_Active = true;
-			m_aShockwaves[i].m_Pos = Pos;
-			m_aShockwaves[i].m_Life = 0.0f;
-			m_aShockwaves[i].m_MaxLife = 0.36f;
-			m_aShockwaves[i].m_MaxRadius = 120.0f * ScaledPower;
-			m_aShockwaves[i].m_Thickness = 6.5f * ScaledPower;
-			m_aShockwaves[i].m_Color = UserExplosionCol;
-			m_aShockwaves[i].m_Mode = Mode;
+			Shockwave.m_Active = true;
+			Shockwave.m_Pos = Pos;
+			Shockwave.m_Life = 0.0f;
+			Shockwave.m_MaxLife = 0.36f;
+			Shockwave.m_MaxRadius = 120.0f * ScaledPower;
+			Shockwave.m_Thickness = 6.5f * ScaledPower;
+			Shockwave.m_Color = UserExplosionCol;
+			Shockwave.m_Mode = Mode;
 			break;
 		}
 	}
@@ -170,24 +170,24 @@ void CWeaponVfx::RenderExplosion(vec2 Pos, const ColorRGBA &Color, int Mode, flo
 
 void CWeaponVfx::CancelLowerTierVfx(vec2 Pos, int NewStackLevel, float Radius)
 {
-	for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+	for(auto &NukePuff : m_aNukePuffs)
 	{
-		if(m_aNukePuffs[i].m_Active && m_aNukePuffs[i].m_StackLevel < NewStackLevel)
+		if(NukePuff.m_Active && NukePuff.m_StackLevel < NewStackLevel)
 		{
-			if(distance(m_aNukePuffs[i].m_Pos, Pos) < Radius || distance(m_aNukePuffs[i].m_OriginPos, Pos) < Radius)
+			if(distance(NukePuff.m_Pos, Pos) < Radius || distance(NukePuff.m_OriginPos, Pos) < Radius)
 			{
-				m_aNukePuffs[i].m_Active = false;
+				NukePuff.m_Active = false;
 			}
 		}
 	}
 
 	if(NewStackLevel >= 3)
 	{
-		for(int b = 0; b < MAX_BLACK_HOLES; ++b)
+		for(auto &BlackHole : m_aBlackHoles)
 		{
-			if(m_aBlackHoles[b].m_Active && distance(m_aBlackHoles[b].m_Pos, Pos) < Radius)
+			if(BlackHole.m_Active && distance(BlackHole.m_Pos, Pos) < Radius)
 			{
-				m_aBlackHoles[b].m_Active = false;
+				BlackHole.m_Active = false;
 			}
 		}
 	}
@@ -202,25 +202,25 @@ void CWeaponVfx::TriggerBombExplosion(vec2 Pos, const ColorRGBA &, float Scale)
 	CreateShockwave(Pos, 220.0f * Scale, 0.38f, ColorRGBA(1.0f, 0.75f, 0.20f, 0.90f));
 
 	auto SpawnPuff = [this, Pos](vec2 P, vec2 V, float Life, float SSize, float ESize, ColorRGBA SCol, ColorRGBA ECol, int Layer) {
-		for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+		for(auto &NukePuff : m_aNukePuffs)
 		{
-			if(!m_aNukePuffs[i].m_Active)
+			if(!NukePuff.m_Active)
 			{
-				m_aNukePuffs[i].m_Active = true;
-				m_aNukePuffs[i].m_Pos = P;
-				m_aNukePuffs[i].m_OriginPos = Pos;
-				m_aNukePuffs[i].m_Vel = V;
-				m_aNukePuffs[i].m_Life = 0.0f;
-				m_aNukePuffs[i].m_MaxLife = Life;
-				m_aNukePuffs[i].m_StartSize = SSize;
-				m_aNukePuffs[i].m_EndSize = ESize;
-				m_aNukePuffs[i].m_Rot = random_float(0.0f, 2.0f * pi);
-				m_aNukePuffs[i].m_RotSpeed = random_float(-2.2f, 2.2f);
-				m_aNukePuffs[i].m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_Layer = Layer;
-				m_aNukePuffs[i].m_StackLevel = 1;
-				m_aNukePuffs[i].m_OrbitRadius = 0.0f;
+				NukePuff.m_Active = true;
+				NukePuff.m_Pos = P;
+				NukePuff.m_OriginPos = Pos;
+				NukePuff.m_Vel = V;
+				NukePuff.m_Life = 0.0f;
+				NukePuff.m_MaxLife = Life;
+				NukePuff.m_StartSize = SSize;
+				NukePuff.m_EndSize = ESize;
+				NukePuff.m_Rot = random_float(0.0f, 2.0f * pi);
+				NukePuff.m_RotSpeed = random_float(-2.2f, 2.2f);
+				NukePuff.m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_Layer = Layer;
+				NukePuff.m_StackLevel = 1;
+				NukePuff.m_OrbitRadius = 0.0f;
 				break;
 			}
 		}
@@ -274,25 +274,25 @@ void CWeaponVfx::TriggerNuclearMushroom(vec2 Pos, const ColorRGBA &, float Scale
 	CreateShockwave(Pos, 1500.0f * Scale, 1.65f, ColorRGBA(0.85f, 0.20f, 0.05f, 0.65f));
 
 	auto SpawnPuff = [this, Pos](vec2 P, vec2 V, float Life, float SSize, float ESize, ColorRGBA SCol, ColorRGBA ECol, int Layer) {
-		for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+		for(auto &NukePuff : m_aNukePuffs)
 		{
-			if(!m_aNukePuffs[i].m_Active)
+			if(!NukePuff.m_Active)
 			{
-				m_aNukePuffs[i].m_Active = true;
-				m_aNukePuffs[i].m_Pos = P;
-				m_aNukePuffs[i].m_OriginPos = Pos;
-				m_aNukePuffs[i].m_Vel = V;
-				m_aNukePuffs[i].m_Life = 0.0f;
-				m_aNukePuffs[i].m_MaxLife = Life;
-				m_aNukePuffs[i].m_StartSize = SSize;
-				m_aNukePuffs[i].m_EndSize = ESize;
-				m_aNukePuffs[i].m_Rot = random_float(0.0f, 2.0f * pi);
-				m_aNukePuffs[i].m_RotSpeed = random_float(-1.8f, 1.8f);
-				m_aNukePuffs[i].m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_Layer = Layer;
-				m_aNukePuffs[i].m_StackLevel = 2;
-				m_aNukePuffs[i].m_OrbitRadius = 0.0f;
+				NukePuff.m_Active = true;
+				NukePuff.m_Pos = P;
+				NukePuff.m_OriginPos = Pos;
+				NukePuff.m_Vel = V;
+				NukePuff.m_Life = 0.0f;
+				NukePuff.m_MaxLife = Life;
+				NukePuff.m_StartSize = SSize;
+				NukePuff.m_EndSize = ESize;
+				NukePuff.m_Rot = random_float(0.0f, 2.0f * pi);
+				NukePuff.m_RotSpeed = random_float(-1.8f, 1.8f);
+				NukePuff.m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_Layer = Layer;
+				NukePuff.m_StackLevel = 2;
+				NukePuff.m_OrbitRadius = 0.0f;
 				break;
 			}
 		}
@@ -431,27 +431,27 @@ void CWeaponVfx::TriggerBlackHoleSingularity(vec2 Pos, const ColorRGBA &, float 
 	CreateShockwave(Pos, 1400.0f * Scale, 1.75f, ColorRGBA(0.15f, 0.85f, 1.0f, 0.70f));
 
 	auto SpawnOrbitPuff = [this](vec2 Origin, float Rad, float Ang, float Spd, float Life, float SSize, float ESize, ColorRGBA SCol, ColorRGBA ECol, int Layer) {
-		for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+		for(auto &NukePuff : m_aNukePuffs)
 		{
-			if(!m_aNukePuffs[i].m_Active)
+			if(!NukePuff.m_Active)
 			{
-				m_aNukePuffs[i].m_Active = true;
-				m_aNukePuffs[i].m_OriginPos = Origin;
-				m_aNukePuffs[i].m_OrbitRadius = Rad;
-				m_aNukePuffs[i].m_OrbitAngle = Ang;
-				m_aNukePuffs[i].m_OrbitSpeed = Spd;
-				m_aNukePuffs[i].m_Pos = Origin + vec2(std::cos(Ang), std::sin(Ang)) * Rad;
-				m_aNukePuffs[i].m_Vel = vec2(0, 0);
-				m_aNukePuffs[i].m_Life = 0.0f;
-				m_aNukePuffs[i].m_MaxLife = Life;
-				m_aNukePuffs[i].m_StartSize = SSize;
-				m_aNukePuffs[i].m_EndSize = ESize;
-				m_aNukePuffs[i].m_Rot = random_float(0.0f, 2.0f * pi);
-				m_aNukePuffs[i].m_RotSpeed = random_float(-1.5f, 1.5f);
-				m_aNukePuffs[i].m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_Layer = Layer;
-				m_aNukePuffs[i].m_StackLevel = 3;
+				NukePuff.m_Active = true;
+				NukePuff.m_OriginPos = Origin;
+				NukePuff.m_OrbitRadius = Rad;
+				NukePuff.m_OrbitAngle = Ang;
+				NukePuff.m_OrbitSpeed = Spd;
+				NukePuff.m_Pos = Origin + vec2(std::cos(Ang), std::sin(Ang)) * Rad;
+				NukePuff.m_Vel = vec2(0, 0);
+				NukePuff.m_Life = 0.0f;
+				NukePuff.m_MaxLife = Life;
+				NukePuff.m_StartSize = SSize;
+				NukePuff.m_EndSize = ESize;
+				NukePuff.m_Rot = random_float(0.0f, 2.0f * pi);
+				NukePuff.m_RotSpeed = random_float(-1.5f, 1.5f);
+				NukePuff.m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_Layer = Layer;
+				NukePuff.m_StackLevel = 3;
 				break;
 			}
 		}
@@ -528,27 +528,27 @@ void CWeaponVfx::TriggerQuasarHyperBlast(vec2 Pos, const ColorRGBA &, float Scal
 	CreateShockwave(Pos, 3800.0f * Scale, 2.60f, ColorRGBA(0.85f, 0.15f, 0.90f, 0.70f));
 
 	auto SpawnOrbitPuff = [this](vec2 Origin, float Rad, float Ang, float Spd, float Life, float SSize, float ESize, ColorRGBA SCol, ColorRGBA ECol, int Layer) {
-		for(int i = 0; i < MAX_NUKE_PUFFS; ++i)
+		for(auto &NukePuff : m_aNukePuffs)
 		{
-			if(!m_aNukePuffs[i].m_Active)
+			if(!NukePuff.m_Active)
 			{
-				m_aNukePuffs[i].m_Active = true;
-				m_aNukePuffs[i].m_OriginPos = Origin;
-				m_aNukePuffs[i].m_OrbitRadius = Rad;
-				m_aNukePuffs[i].m_OrbitAngle = Ang;
-				m_aNukePuffs[i].m_OrbitSpeed = Spd;
-				m_aNukePuffs[i].m_Pos = Origin + vec2(std::cos(Ang), std::sin(Ang)) * Rad;
-				m_aNukePuffs[i].m_Vel = vec2(0, 0);
-				m_aNukePuffs[i].m_Life = 0.0f;
-				m_aNukePuffs[i].m_MaxLife = Life;
-				m_aNukePuffs[i].m_StartSize = SSize;
-				m_aNukePuffs[i].m_EndSize = ESize;
-				m_aNukePuffs[i].m_Rot = random_float(0.0f, 2.0f * pi);
-				m_aNukePuffs[i].m_RotSpeed = random_float(-2.5f, 2.5f);
-				m_aNukePuffs[i].m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
-				m_aNukePuffs[i].m_Layer = Layer;
-				m_aNukePuffs[i].m_StackLevel = 4;
+				NukePuff.m_Active = true;
+				NukePuff.m_OriginPos = Origin;
+				NukePuff.m_OrbitRadius = Rad;
+				NukePuff.m_OrbitAngle = Ang;
+				NukePuff.m_OrbitSpeed = Spd;
+				NukePuff.m_Pos = Origin + vec2(std::cos(Ang), std::sin(Ang)) * Rad;
+				NukePuff.m_Vel = vec2(0, 0);
+				NukePuff.m_Life = 0.0f;
+				NukePuff.m_MaxLife = Life;
+				NukePuff.m_StartSize = SSize;
+				NukePuff.m_EndSize = ESize;
+				NukePuff.m_Rot = random_float(0.0f, 2.0f * pi);
+				NukePuff.m_RotSpeed = random_float(-2.5f, 2.5f);
+				NukePuff.m_StartColor = SCol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_EndColor = ECol.WithMultipliedAlpha(m_NukeAlpha);
+				NukePuff.m_Layer = Layer;
+				NukePuff.m_StackLevel = 4;
 				break;
 			}
 		}
@@ -584,28 +584,28 @@ void CWeaponVfx::TriggerQuasarHyperBlast(vec2 Pos, const ColorRGBA &, float Scal
 
 	for(int i = 0; i < 55; ++i)
 	{
-		for(int k = 0; k < MAX_NUKE_PUFFS; ++k)
+		for(auto &NukePuff : m_aNukePuffs)
 		{
-			if(!m_aNukePuffs[k].m_Active)
+			if(!NukePuff.m_Active)
 			{
 				const float Angle = -pi * 0.5f + random_float(-1.40f, 1.40f);
 				const float Spd = random_float(550.0f, 1500.0f) * Scale;
-				m_aNukePuffs[k].m_Active = true;
-				m_aNukePuffs[k].m_OriginPos = Pos;
-				m_aNukePuffs[k].m_Pos = Pos + vec2(random_float(-15.0f, 15.0f), random_float(-20.0f, 5.0f)) * Scale;
-				m_aNukePuffs[k].m_Vel = vec2(std::cos(Angle), std::sin(Angle)) * Spd;
-				m_aNukePuffs[k].m_Life = 0.0f;
-				m_aNukePuffs[k].m_MaxLife = random_float(1.6f, 3.2f);
-				m_aNukePuffs[k].m_StartSize = random_float(9.0f, 18.0f) * Scale;
-				m_aNukePuffs[k].m_EndSize = random_float(3.0f, 7.0f) * Scale;
-				m_aNukePuffs[k].m_Rot = random_float(0.0f, 2.0f * pi);
-				m_aNukePuffs[k].m_RotSpeed = random_float(-3.0f, 3.0f);
-				m_aNukePuffs[k].m_StartColor = (i % 2 == 0) ? ColorRGBA(0.35f, 0.95f, 1.0f, 1.0f) : ColorRGBA(1.0f, 0.85f, 0.40f, 1.0f);
-				m_aNukePuffs[k].m_StartColor.a *= m_NukeAlpha;
-				m_aNukePuffs[k].m_EndColor = ColorRGBA(1.0f, 0.30f, 0.05f, 0.0f);
-				m_aNukePuffs[k].m_Layer = 3;
-				m_aNukePuffs[k].m_StackLevel = 4;
-				m_aNukePuffs[k].m_OrbitRadius = 0.0f;
+				NukePuff.m_Active = true;
+				NukePuff.m_OriginPos = Pos;
+				NukePuff.m_Pos = Pos + vec2(random_float(-15.0f, 15.0f), random_float(-20.0f, 5.0f)) * Scale;
+				NukePuff.m_Vel = vec2(std::cos(Angle), std::sin(Angle)) * Spd;
+				NukePuff.m_Life = 0.0f;
+				NukePuff.m_MaxLife = random_float(1.6f, 3.2f);
+				NukePuff.m_StartSize = random_float(9.0f, 18.0f) * Scale;
+				NukePuff.m_EndSize = random_float(3.0f, 7.0f) * Scale;
+				NukePuff.m_Rot = random_float(0.0f, 2.0f * pi);
+				NukePuff.m_RotSpeed = random_float(-3.0f, 3.0f);
+				NukePuff.m_StartColor = (i % 2 == 0) ? ColorRGBA(0.35f, 0.95f, 1.0f, 1.0f) : ColorRGBA(1.0f, 0.85f, 0.40f, 1.0f);
+				NukePuff.m_StartColor.a *= m_NukeAlpha;
+				NukePuff.m_EndColor = ColorRGBA(1.0f, 0.30f, 0.05f, 0.0f);
+				NukePuff.m_Layer = 3;
+				NukePuff.m_StackLevel = 4;
+				NukePuff.m_OrbitRadius = 0.0f;
 				break;
 			}
 		}
@@ -630,18 +630,18 @@ void CWeaponVfx::CreateShockwave(vec2 Pos, float MaxRadius, float Duration, cons
 {
 	const int Mode = std::clamp(g_Config.m_BcRocketGlowMode, 0, 3);
 
-	for(int i = 0; i < MAX_SHOCKWAVES; ++i)
+	for(auto &Shockwave : m_aShockwaves)
 	{
-		if(!m_aShockwaves[i].m_Active)
+		if(!Shockwave.m_Active)
 		{
-			m_aShockwaves[i].m_Active = true;
-			m_aShockwaves[i].m_Pos = Pos;
-			m_aShockwaves[i].m_Life = 0.0f;
-			m_aShockwaves[i].m_MaxLife = Duration;
-			m_aShockwaves[i].m_MaxRadius = MaxRadius;
-			m_aShockwaves[i].m_Thickness = 6.5f;
-			m_aShockwaves[i].m_Color = Color.WithMultipliedAlpha(m_NukeAlpha);
-			m_aShockwaves[i].m_Mode = Mode;
+			Shockwave.m_Active = true;
+			Shockwave.m_Pos = Pos;
+			Shockwave.m_Life = 0.0f;
+			Shockwave.m_MaxLife = Duration;
+			Shockwave.m_MaxRadius = MaxRadius;
+			Shockwave.m_Thickness = 6.5f;
+			Shockwave.m_Color = Color.WithMultipliedAlpha(m_NukeAlpha);
+			Shockwave.m_Mode = Mode;
 			break;
 		}
 	}

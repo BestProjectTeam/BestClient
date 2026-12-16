@@ -520,12 +520,9 @@ void CMenus::AssetsEditorRebuildSlots(int Side)
 	}
 
 	auto HasGeometry = [&](int X, int Y, int W, int H) {
-		for(const SAssetsEditorPartSlot &Slot : vSlots)
-		{
-			if(Slot.m_DstX == X && Slot.m_DstY == Y && Slot.m_DstW == W && Slot.m_DstH == H)
-				return true;
-		}
-		return false;
+		return std::ranges::any_of(vSlots, [=](const SAssetsEditorPartSlot &Slot) {
+			return Slot.m_DstX == X && Slot.m_DstY == Y && Slot.m_DstW == W && Slot.m_DstH == H;
+		});
 	};
 	auto AddNamed = [&](const char *pName, const char *pAlias, int X, int Y, int W, int H) {
 		if(HasGeometry(X, Y, W, H))

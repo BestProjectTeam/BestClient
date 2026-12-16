@@ -259,12 +259,12 @@ void C3DParticles::OnRender()
 	const int MapWInt = Collision()->GetWidth();
 	const int MapHInt = Collision()->GetHeight();
 
-	int ConfigType = (int)g_Config.m_Bc3dParticlesType;
+	int ConfigType = g_Config.m_Bc3dParticlesType;
 	if(ConfigType < SHAPE_CUBE)
 		ConfigType = SHAPE_CUBE;
 	else if(ConfigType > SHAPE_MIXED)
 		ConfigType = SHAPE_MIXED;
-	const int SizeMaxValue = std::clamp((int)g_Config.m_Bc3dParticlesSizeMax, 2, 200);
+	const int SizeMaxValue = std::clamp(g_Config.m_Bc3dParticlesSizeMax, 2, 200);
 	const float SizeMin = (float)std::max(2, SizeMaxValue - 3);
 	const float SizeMax = (float)SizeMaxValue;
 	const float ViewMargin = std::clamp((float)g_Config.m_Bc3dParticlesViewMargin, 0.0f, 1000.0f);
@@ -403,12 +403,12 @@ void C3DParticles::OnRender()
 
 	if(EnableParticleCollisions && vActive.size() > 1 && vActive.size() <= (size_t)MAX_COLLISION_PARTICLES && vActive.size() * (vActive.size() - 1) / 2 <= MAX_COLLISION_PAIRS)
 	{
-		for(size_t ai = 0; ai < vActive.size(); ai++)
+		for(size_t FirstIndex = 0; FirstIndex < vActive.size(); FirstIndex++)
 		{
-			for(size_t aj = ai + 1; aj < vActive.size(); aj++)
+			for(size_t SecondIndex = FirstIndex + 1; SecondIndex < vActive.size(); SecondIndex++)
 			{
-				auto &A = m_vParticles[vActive[ai]];
-				auto &B = m_vParticles[vActive[aj]];
+				auto &A = m_vParticles[vActive[FirstIndex]];
+				auto &B = m_vParticles[vActive[SecondIndex]];
 				const vec3 Diff = A.m_Pos - B.m_Pos;
 				const float Radius = (A.m_Size + B.m_Size) * 0.6f;
 				const float RadiusSq = Radius * Radius;

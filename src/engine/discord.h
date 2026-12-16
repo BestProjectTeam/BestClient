@@ -21,9 +21,6 @@ public:
 	virtual void UpdatePlayerCount(int Count) = 0;
 };
 
-// bestclient
-IDiscord *CreateBestClientDiscord();
-// bestclient
 IDiscord *CreateDiscord();
 
 #endif // ENGINE_DISCORD_H

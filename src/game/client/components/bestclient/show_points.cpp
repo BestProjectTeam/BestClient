@@ -13,6 +13,8 @@
 
 #include <game/client/gameclient.h>
 
+#include <algorithm>
+
 namespace
 {
 	bool IsJsonObject(const json_value *pValue)
@@ -203,12 +205,7 @@ bool CShowPoints::IsQueuedOrInFlight(const std::string &Name) const
 		if(Queued == Name)
 			return true;
 	}
-	for(const SInFlight &InFlight : m_vInFlight)
-	{
-		if(InFlight.m_Name == Name)
-			return true;
-	}
-	return false;
+	return std::ranges::any_of(m_vInFlight, [&Name](const SInFlight &InFlight) { return InFlight.m_Name == Name; });
 }
 
 bool CShowPoints::TryGetPoints(const char *pName, int *pPoints) const

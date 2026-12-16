@@ -239,7 +239,7 @@ void CTwitchChat::Start()
 	m_WorkerRunning.store(true, std::memory_order_relaxed);
 	SetStatus("Connecting...");
 	m_Worker = std::thread([this, Channel = std::string(aChannel)]() {
-		WorkerMain(std::move(Channel));
+		WorkerMain(Channel);
 	});
 }
 
@@ -260,7 +260,7 @@ void CTwitchChat::Stop()
 	}
 }
 
-void CTwitchChat::WorkerMain(std::string Channel)
+void CTwitchChat::WorkerMain(const std::string &Channel)
 {
 	while(!m_StopRequested.load(std::memory_order_relaxed))
 	{

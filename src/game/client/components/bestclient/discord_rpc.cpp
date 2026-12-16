@@ -152,17 +152,17 @@ class CDiscord : public IDiscord
 			return;
 		}
 
-		constexpr char SKIN_URL_PREFIX[] = "https://best-client-api.vercel.app/api/assemble-foot/";
-		constexpr char SKIN_URL_SUFFIX[] = ".png";
+		constexpr char aSkinUrlPrefix[] = "https://best-client-api.vercel.app/api/assemble-foot/";
+		constexpr char aSkinUrlSuffix[] = ".png";
 		const int MaxEscapedSkinNameLength = (int)sizeof(m_Activity.assets.small_image) -
-						     (int)sizeof(SKIN_URL_PREFIX) - (int)sizeof(SKIN_URL_SUFFIX) + 1;
+						     (int)sizeof(aSkinUrlPrefix) - (int)sizeof(aSkinUrlSuffix) + 1;
 		char aEscapedSkinName[128];
 		EscapeUrl(aEscapedSkinName, sizeof(aEscapedSkinName), pSkinName);
 		if(aEscapedSkinName[0] == '\0' || str_length(aEscapedSkinName) > MaxEscapedSkinNameLength)
 			str_copy(aEscapedSkinName, "default");
 
 		char aUrl[sizeof(m_Activity.assets.small_image)];
-		str_format(aUrl, sizeof(aUrl), "%s%s%s", SKIN_URL_PREFIX, aEscapedSkinName, SKIN_URL_SUFFIX);
+		str_format(aUrl, sizeof(aUrl), "%s%s%s", aSkinUrlPrefix, aEscapedSkinName, aSkinUrlSuffix);
 		SetSkinImageUrl(aUrl);
 	}
 

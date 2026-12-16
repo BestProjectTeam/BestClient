@@ -72,7 +72,7 @@ namespace
 		int m_Index = -1;
 		int m_LoadFlag = 0;
 		char m_aPath[IO_MAX_PATH_LENGTH]{};
-		CImageInfo m_ImageInfo{};
+		CImageInfo m_ImageInfo;
 		bool m_Success = false;
 	};
 

@@ -366,7 +366,7 @@ public:
 		int64_t m_RenderTicks = 0;
 	};
 
-	std::unordered_map<const class CComponent *, CCompTiming> m_mCompTiming;
+	std::unordered_map<const class CComponent *, CCompTiming> m_CompTimings;
 	int m_PerfFrames = 0;
 
 private:

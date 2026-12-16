@@ -30,7 +30,7 @@ public:
 	void OnShutdown() override;
 
 	bool IsPlayerBestClient(int ClientId) const;
-	bool IsPlayerBClient(int ClientId) { return IsPlayerBestClient(ClientId); }
+	bool IsPlayerBClient(int ClientId) const { return IsPlayerBestClient(ClientId); }
 	bool IsPlayerDeveloper(int ClientId) const;
 	bool IsPlayerFakeVersion(int ClientId) const;
 	bool IsPlayerLightEdition(int ClientId) const;

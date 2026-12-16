@@ -622,8 +622,8 @@ void CGameClient::OnUpdate()
 				BestClientProfilerSetComponentName(pComponent, pName);
 			if(g_Config.m_Debug)
 			{
-				m_mCompTiming[pComponent].m_UpdateTicks += TimeDelta;
-				m_mCompTiming[pComponent].m_pName = pName;
+				m_CompTimings[pComponent].m_UpdateTicks += TimeDelta;
+				m_CompTimings[pComponent].m_pName = pName;
 			}
 		}
 	}
@@ -1036,8 +1036,8 @@ void CGameClient::OnRender()
 				BestClientProfilerSetComponentName(pComponent, pName);
 			if(g_Config.m_Debug)
 			{
-				m_mCompTiming[pComponent].m_RenderTicks += TimeDelta;
-				m_mCompTiming[pComponent].m_pName = pName;
+				m_CompTimings[pComponent].m_RenderTicks += TimeDelta;
+				m_CompTimings[pComponent].m_pName = pName;
 			}
 		}
 		if(g_Config.m_BcProfiler)
@@ -1061,7 +1061,8 @@ void CGameClient::OnRender()
 		if(m_PerfFrames >= 120)
 		{
 			std::vector<CCompTiming> vCompTimings;
-			for(const auto &Pair : m_mCompTiming)
+			vCompTimings.reserve(m_CompTimings.size());
+			for(const auto &Pair : m_CompTimings)
 				vCompTimings.push_back(Pair.second);
 			std::sort(vCompTimings.begin(), vCompTimings.end(), [](const CCompTiming &a, const CCompTiming &b) {
 				return (a.m_RenderTicks + a.m_UpdateTicks) > (b.m_RenderTicks + b.m_UpdateTicks);
@@ -1074,13 +1075,13 @@ void CGameClient::OnRender()
 				log_info("perf", "  #%d: %-25s | Render: %6.1f us | Update: %6.1f us | Total: %6.1f us",
 					(int)Index + 1, vCompTimings[Index].m_pName ? vCompTimings[Index].m_pName : "Unknown", AvgRenderUs, AvgUpdateUs, AvgRenderUs + AvgUpdateUs);
 			}
-			m_mCompTiming.clear();
+			m_CompTimings.clear();
 			m_PerfFrames = 0;
 		}
 	}
 	else if(m_PerfFrames > 0)
 	{
-		m_mCompTiming.clear();
+		m_CompTimings.clear();
 		m_PerfFrames = 0;
 	}
 
@@ -4806,12 +4807,12 @@ void CGameClient::UpdateRenderedCharacters()
 
 	if(CloudInputMode)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		for(auto &Client : m_aClients)
 		{
-			m_aClients[i].m_aSmoothStart[0] = 0;
-			m_aClients[i].m_aSmoothStart[1] = 0;
+			Client.m_aSmoothStart[0] = 0;
+			Client.m_aSmoothStart[1] = 0;
 			if(!FastInputOthers)
-				m_aClients[i].m_ValidAntipingSmooth = false;
+				Client.m_ValidAntipingSmooth = false;
 		}
 	}
 	// bestclient
@@ -5191,19 +5192,19 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 
 		vec2 Pos = mix(m_aClients[ClientId].m_PrevPredicted.m_Pos, m_aClients[ClientId].m_Predicted.m_Pos, PredIntraTick);
 
-		const float fFastInput = g_Config.m_BcFInputAmount / 1000.0f;
+		const float FastInputAmount = g_Config.m_BcFInputAmount / 1000.0f;
 		float FastInputIntPart;
-		(void)std::modf(fFastInput, &FastInputIntPart);
+		(void)std::modf(FastInputAmount, &FastInputIntPart);
 		const int FastInputTicks = static_cast<int>(FastInputIntPart);
 
 		static constexpr int SAFE_HORIZON = 2;
 		const int SafeHorizonInt = std::min(FastInputTicks, SAFE_HORIZON);
 		const int SafeTick = PredTick + SafeHorizonInt;
-		const float ExtraTime = fFastInput - static_cast<float>(SafeHorizonInt);
+		const float ExtraTime = FastInputAmount - static_cast<float>(SafeHorizonInt);
 
 		if(SafeTick <= 0 ||
 			m_aClients[ClientId].m_aPredTick[(SafeTick - 1) % 200] < Client()->PrevGameTick(g_Config.m_ClDummy) ||
-			m_aClients[ClientId].m_aPredTick[SafeTick % 200] > Client()->PredGameTick(g_Config.m_ClDummy) + static_cast<int>(std::ceil(fFastInput)))
+			m_aClients[ClientId].m_aPredTick[SafeTick % 200] > Client()->PredGameTick(g_Config.m_ClDummy) + static_cast<int>(std::ceil(FastInputAmount)))
 		{
 			s_OffsetInit[ClientId] = false;
 			return Pos;

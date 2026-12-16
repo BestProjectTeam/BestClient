@@ -1749,7 +1749,7 @@ void CMenus::RenderServerbrowserBestClient(CUIRect View)
 		std::vector<std::pair<std::string, std::vector<SVersionEntry>>> vGrouped;
 		vGrouped.reserve(Grouped.size());
 		for(auto &Group : Grouped)
-			vGrouped.emplace_back(std::move(Group.first), std::move(Group.second));
+			vGrouped.emplace_back(Group.first, std::move(Group.second));
 
 		std::sort(vGrouped.begin(), vGrouped.end(), [](const auto &A, const auto &B) {
 			if(A.first == "under" || B.first == "under")
@@ -1857,9 +1857,9 @@ void CMenus::RenderServerbrowserBestClient(CUIRect View)
 	s_ListBox.SetScrollbarMargin(5.0f);
 	s_ListBox.DoStart(26.0f, (int)vBestClientIndexes.size(), 1, 1, -1, &View, false, IGraphics::CORNER_NONE, true);
 
-	for(size_t i = 0; i < vBestClientIndexes.size(); ++i)
+	for(const int Index : vBestClientIndexes)
 	{
-		const CServerInfo::CClient &Client = pSelectedServer->m_vClients[vBestClientIndexes[i]];
+		const CServerInfo::CClient &Client = pSelectedServer->m_vClients[Index];
 		const CListboxItem Item = s_ListBox.DoNextItem(&Client);
 		if(!Item.m_Visible)
 			continue;
@@ -2253,7 +2253,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 			str_format(aBuf, sizeof(aBuf), "%s entries (%d)", pWarType->m_aWarName, EntryCount);
-			aBuf[0] = (char)str_uppercase(aBuf[0]);
+			aBuf[0] = str_uppercase(aBuf[0]);
 			TextRender()->TextColor(pWarType->m_Color);
 			Ui()->DoLabel(&GroupLabel, aBuf, FontSize, TEXTALIGN_ML);
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
@@ -2273,7 +2273,7 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 						return str_comp_nocase(pLeftName, pRightName) < 0;
 					});
 				}
-				for(size_t EntryIndex = 0; EntryIndex < vEntries.size(); ++EntryIndex)
+				for(const SWarBrowserEntry &WarItem : vEntries)
 				{
 					{
 						CUIRect Space;
@@ -2281,7 +2281,6 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 						s_ScrollRegion.AddRect(Space);
 					}
 
-					const SWarBrowserEntry &WarItem = vEntries[EntryIndex];
 					const bool HasServerInfo = WarItem.m_pServerInfo != nullptr && WarItem.m_pClientInfo != nullptr;
 					if(!HasServerInfo)
 						continue;

@@ -110,31 +110,31 @@ namespace MultiMappingProtocol
 		ERROR_BAD_MAP = 6,
 	};
 
-	inline void WriteU8(std::vector<uint8_t> &v, uint8_t val) { v.push_back(val); }
+	inline void WriteU8(std::vector<uint8_t> &v, uint8_t Val) { v.push_back(Val); }
 
-	inline void WriteU16(std::vector<uint8_t> &v, uint16_t val)
+	inline void WriteU16(std::vector<uint8_t> &v, uint16_t Val)
 	{
-		v.push_back((val >> 8) & 0xFF);
-		v.push_back(val & 0xFF);
+		v.push_back((Val >> 8) & 0xFF);
+		v.push_back(Val & 0xFF);
 	}
 
-	inline void WriteU32(std::vector<uint8_t> &v, uint32_t val)
+	inline void WriteU32(std::vector<uint8_t> &v, uint32_t Val)
 	{
-		v.push_back((val >> 24) & 0xFF);
-		v.push_back((val >> 16) & 0xFF);
-		v.push_back((val >> 8) & 0xFF);
-		v.push_back(val & 0xFF);
+		v.push_back((Val >> 24) & 0xFF);
+		v.push_back((Val >> 16) & 0xFF);
+		v.push_back((Val >> 8) & 0xFF);
+		v.push_back(Val & 0xFF);
 	}
 
-	inline void WriteS32(std::vector<uint8_t> &v, int32_t val)
+	inline void WriteS32(std::vector<uint8_t> &v, int32_t Val)
 	{
-		WriteU32(v, static_cast<uint32_t>(val));
+		WriteU32(v, static_cast<uint32_t>(Val));
 	}
 
-	inline void WriteU64(std::vector<uint8_t> &v, uint64_t val)
+	inline void WriteU64(std::vector<uint8_t> &v, uint64_t Val)
 	{
-		WriteU32(v, static_cast<uint32_t>(val >> 32));
-		WriteU32(v, static_cast<uint32_t>(val & 0xFFFFFFFF));
+		WriteU32(v, static_cast<uint32_t>(Val >> 32));
+		WriteU32(v, static_cast<uint32_t>(Val & 0xFFFFFFFF));
 	}
 
 	inline void WriteBytes(std::vector<uint8_t> &v, const uint8_t *pData, int Size)
@@ -490,30 +490,30 @@ namespace MultiMappingProtocol
 		{
 			if(!HasBytes(2))
 				return 0;
-			uint16_t val = (static_cast<uint16_t>(m_pData[m_Offset]) << 8) | m_pData[m_Offset + 1];
+			uint16_t Val = (static_cast<uint16_t>(m_pData[m_Offset]) << 8) | m_pData[m_Offset + 1];
 			m_Offset += 2;
-			return val;
+			return Val;
 		}
 
 		uint32_t ReadU32()
 		{
 			if(!HasBytes(4))
 				return 0;
-			uint32_t val = (static_cast<uint32_t>(m_pData[m_Offset]) << 24) |
+			uint32_t Val = (static_cast<uint32_t>(m_pData[m_Offset]) << 24) |
 				       (static_cast<uint32_t>(m_pData[m_Offset + 1]) << 16) |
 				       (static_cast<uint32_t>(m_pData[m_Offset + 2]) << 8) |
 				       m_pData[m_Offset + 3];
 			m_Offset += 4;
-			return val;
+			return Val;
 		}
 
 		int32_t ReadS32() { return static_cast<int32_t>(ReadU32()); }
 
 		uint64_t ReadU64()
 		{
-			uint64_t hi = ReadU32();
-			uint64_t lo = ReadU32();
-			return (hi << 32) | lo;
+			uint64_t Hi = ReadU32();
+			uint64_t Lo = ReadU32();
+			return (Hi << 32) | Lo;
 		}
 
 		bool ReadBytes(uint8_t *pOut, int Size)

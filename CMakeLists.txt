@@ -1183,10 +1183,10 @@ set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
   # tidy-alphabetical-start
   cpp/console.cpp
   cpp/console.h
-  engine/shared/indicator_signature.cpp
-  engine/shared/indicator_signature.h
   engine/shared/rust_version.cpp
   engine/shared/rust_version.h
+  generated/engine/shared/indicator_signature.cpp
+  generated/engine/shared/indicator_signature.h
   # tidy-alphabetical-end
 )
 

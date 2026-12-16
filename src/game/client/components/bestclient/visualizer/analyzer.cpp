@@ -6,30 +6,29 @@
 #include <algorithm>
 
 template<typename T>
-constexpr T minimum(T a, T b)
+static constexpr T minimum(T a, T b)
 {
 	return (std::min)(a, b);
 }
 
 template<typename T>
-constexpr T maximum(T a, T b)
+static constexpr T maximum(T a, T b)
 {
 	return (std::max)(a, b);
 }
 
 template<typename T>
-constexpr T minimum(T a, T b, T c)
+static constexpr T minimum(T a, T b, T c)
 {
 	return (std::min)(a, (std::min)(b, c));
 }
 
 template<typename T>
-constexpr T maximum(T a, T b, T c)
+static constexpr T maximum(T a, T b, T c)
 {
 	return (std::max)(a, (std::max)(b, c));
 }
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -386,8 +385,8 @@ namespace BestClientVisualizer
 		OutFrame.m_Peak = Peak;
 		OutFrame.m_Rms = InputRms;
 
-		constexpr float AUDIBLE_INPUT_RMS_THRESHOLD = 0.00018f;
-		if(InputRms < AUDIBLE_INPUT_RMS_THRESHOLD)
+		constexpr float AudibleInputRmsThreshold = 0.00018f;
+		if(InputRms < AudibleInputRmsThreshold)
 		{
 			m_aSmoothedBands.fill(0.0f);
 			OutFrame.m_HasRealtimeSignal = false;

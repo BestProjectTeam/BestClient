@@ -1555,7 +1555,7 @@ void CChatMedia::StartMediaDownload(SChatMediaLine &Media)
 			Media.m_MediaState = EChatMediaState::NONE;
 		return;
 	}
-	if((int)str_length(Media.m_aMediaUrl) >= 255)
+	if(str_length(Media.m_aMediaUrl) >= 255)
 	{
 		if(g_Config.m_Debug)
 			log_debug("chat/media", "Skipping overlong URL (>255): %s", Media.m_aMediaUrl);
@@ -1682,9 +1682,8 @@ float CChatMedia::CompactMediaHeightLimit(float BottomY) const
 
 void CChatMedia::ResetHiddenMediaReveals(CChat &Chat)
 {
-	for(int i = 0; i < CChat::MAX_LINES; ++i)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[i];
 		Line.m_Media.m_MediaRevealed = false;
 		Line.m_Media.m_MediaPreviewRectValid = false;
 		Line.m_Media.m_MediaRetryRectValid = false;
@@ -1747,9 +1746,8 @@ void CChatMedia::Update(CChat &Chat)
 	if(!g_Config.m_BcChatMediaPreview || !AnyMediaAllowed())
 		return;
 
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(!Line.m_Initialized || !Line.m_Media.m_PendingLayoutRefresh)
 			continue;
 		Line.m_Media.m_PendingLayoutRefresh = false;
@@ -1758,9 +1756,8 @@ void CChatMedia::Update(CChat &Chat)
 	}
 
 	int ActiveDownloads = 0;
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(Line.m_Media.m_MediaState == EChatMediaState::LOADING && Line.m_Media.m_pMediaRequest && !Line.m_Media.m_pMediaRequest->Done())
 			ActiveDownloads++;
 	}
@@ -1806,9 +1803,8 @@ void CChatMedia::Update(CChat &Chat)
 	};
 
 	int CompletedRequestsThisFrame = 0;
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(CompletedRequestsThisFrame >= CHAT_MEDIA_MAX_COMPLETED_DECODE_PER_FRAME)
 			break;
 		if(Line.m_Media.m_MediaState != EChatMediaState::LOADING || !Line.m_Media.m_pMediaRequest || !Line.m_Media.m_pMediaRequest->Done())
@@ -1916,9 +1912,8 @@ void CChatMedia::Update(CChat &Chat)
 	}
 
 	int CompletedUploadsThisFrame = 0;
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(CompletedUploadsThisFrame >= CHAT_MEDIA_MAX_COMPLETED_DECODE_PER_FRAME)
 			break;
 		if(Line.m_Media.m_MediaState != EChatMediaState::DECODING || !Line.m_Media.m_pMediaDecodeJob || !Line.m_Media.m_pMediaDecodeJob->Done())
@@ -2005,9 +2000,8 @@ void CChatMedia::Update(CChat &Chat)
 
 	int UploadedTexturesThisFrame = 0;
 	const int64_t UploadStart = time_get();
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(!Line.m_Initialized || !Line.m_Media.m_OptMediaDecodedFrames.has_value())
 			continue;
 		if(UploadedTexturesThisFrame >= CHAT_MEDIA_MAX_TEXTURE_UPLOADS_PER_FRAME)
@@ -2074,9 +2068,8 @@ void CChatMedia::Update(CChat &Chat)
 		}
 	}
 
-	for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+	for(CChat::CLine &Line : Chat.m_aLines)
 	{
-		CChat::CLine &Line = Chat.m_aLines[LineIndex];
 		if(ActiveDownloads >= CHAT_MEDIA_MAX_CONCURRENT_DOWNLOADS)
 			break;
 		if(Line.m_Media.m_MediaState == EChatMediaState::QUEUED)
@@ -2284,9 +2277,9 @@ bool CChatMedia::OnChatInput(CChat &Chat, const IInput::CEvent &Event)
 		(Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK))
 	{
 		bool HasRetryTargets = false;
-		for(int i = 0; i < CChat::MAX_LINES; ++i)
+		for(const CChat::CLine &Line : Chat.m_aLines)
 		{
-			const SChatMediaLine &Media = Chat.m_aLines[i].m_Media;
+			const SChatMediaLine &Media = Line.m_Media;
 			if(Media.m_MediaRetryRectValid && Media.m_MediaState == EChatMediaState::FAILED)
 			{
 				HasRetryTargets = true;
@@ -2296,9 +2289,9 @@ bool CChatMedia::OnChatInput(CChat &Chat, const IInput::CEvent &Event)
 		if(HasRetryTargets)
 		{
 			const vec2 MousePos = ChatMousePos();
-			for(int i = 0; i < CChat::MAX_LINES; ++i)
+			for(CChat::CLine &Line : Chat.m_aLines)
 			{
-				SChatMediaLine &Media = Chat.m_aLines[i].m_Media;
+				SChatMediaLine &Media = Line.m_Media;
 				if(!Media.m_MediaRetryRectValid || Media.m_MediaState != EChatMediaState::FAILED)
 					continue;
 				const SChatMediaRenderRect &Rect = Media.m_MediaRetryRect;
@@ -2315,9 +2308,8 @@ bool CChatMedia::OnChatInput(CChat &Chat, const IInput::CEvent &Event)
 	if((Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_MOUSE_1 && m_HideMediaByBind)
 	{
 		const vec2 MousePos = ChatMousePos();
-		for(int LineIndex = 0; LineIndex < CChat::MAX_LINES; ++LineIndex)
+		for(CChat::CLine &Line : Chat.m_aLines)
 		{
-			CChat::CLine &Line = Chat.m_aLines[LineIndex];
 			SChatMediaLine &Media = Line.m_Media;
 			if(!Line.m_Initialized || !Media.m_MediaPreviewRectValid || !ShouldHideMediaPreview(Media))
 				continue;
@@ -2336,7 +2328,7 @@ bool CChatMedia::OnChatInput(CChat &Chat, const IInput::CEvent &Event)
 	return false;
 }
 
-void CChatMedia::PrepareLineLayout(SChatMediaLine &Media, int OffsetType, float LineWidth, float MaxPreviewHeight, float FontSize, float TextHeight, float &TotalHeight)
+void CChatMedia::PrepareLineLayout(SChatMediaLine &Media, int OffsetType, float LineWidth, float MaxPreviewHeight, float FontSize, float TextHeight, float &TotalHeight) const
 {
 	Media.m_aTextHeight[OffsetType] = TextHeight;
 	Media.m_aMediaPreviewWidth[OffsetType] = 0.0f;

@@ -17,10 +17,10 @@
 #include <thread>
 #include <vector>
 
-struct AVCodecContext;
-struct AVFormatContext;
-struct AVFrame;
-struct AVPacket;
+struct AVCodecContext; // NOLINT(readability-identifier-naming)
+struct AVFormatContext; // NOLINT(readability-identifier-naming)
+struct AVFrame; // NOLINT(readability-identifier-naming)
+struct AVPacket; // NOLINT(readability-identifier-naming)
 struct SwsContext;
 
 class CMenuMediaBackground
@@ -88,7 +88,6 @@ public:
 	bool LoadVideo(const char *pPath, int StorageType);
 	void RenderTextureCover(IGraphics::CTextureHandle Texture, int Width, int Height, float TargetCenterX, float TargetCenterY, float TargetWidth, float TargetHeight);
 
-public:
 	~CMenuMediaBackground();
 
 	void Init(IGraphics *pGraphics, IStorage *pStorage);

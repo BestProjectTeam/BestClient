@@ -110,8 +110,6 @@ void CBcUiAnimations::RefreshTypingAnimation(CLineInput &Input, bool ChatOpen, b
 		int PrevCursor = (int)PreviousLen;
 		while(CurCursor > (int)PrefixBytes && PrevCursor > (int)PrefixBytes)
 		{
-			const int CurBefore = CurCursor;
-			const int PrevBefore = PrevCursor;
 			CurCursor = str_utf8_rewind(pCurrent, CurCursor);
 			PrevCursor = str_utf8_rewind(m_aPreviousDisplayedInputText, PrevCursor);
 
@@ -120,11 +118,7 @@ void CBcUiAnimations::RefreshTypingAnimation(CLineInput &Input, bool ChatOpen, b
 			const int CurCp = str_utf8_decode(&pCurCpPtr);
 			const int PrevCp = str_utf8_decode(&pPrevCpPtr);
 			if(CurCp != PrevCp)
-			{
-				CurCursor = CurBefore;
-				PrevCursor = PrevBefore;
 				break;
-			}
 
 			SuffixBytesCur = CurrentLen - (size_t)CurCursor;
 			SuffixBytesPrev = PreviousLen - (size_t)PrevCursor;

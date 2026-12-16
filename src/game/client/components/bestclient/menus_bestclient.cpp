@@ -451,7 +451,7 @@ static bool BcUiThemeImportFromText(const char *pText)
 	const char *p = pText;
 	while(*p)
 	{
-		char aLine[512];
+		char aLine[512] = {};
 		int i = 0;
 		while(*p && *p != '\n' && *p != '\r' && i < (int)sizeof(aLine) - 1)
 			aLine[i++] = *p++;
@@ -646,9 +646,9 @@ void CMenus::RenderSettingsBestClientChatMediaBlock(CUIRect &Column)
 		Ui()->DoLabel(&Label, BcLocalize("Allowed media domains"), 12.0f, TEXTALIGN_ML);
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
 		Block.HSplitTop(LineSize, &Button, &Block);
-		static CLineInput DomainsInput(g_Config.m_BcChatMediaAllowedDomains, sizeof(g_Config.m_BcChatMediaAllowedDomains));
-		DomainsInput.SetEmptyText("tenor.com; imgur.com; giphy.com; gifs.teeworlds.xyz");
-		if(Ui()->DoClearableEditBox(&DomainsInput, &Button, 14.0f))
+		static CLineInput s_DomainsInput(g_Config.m_BcChatMediaAllowedDomains, sizeof(g_Config.m_BcChatMediaAllowedDomains));
+		s_DomainsInput.SetEmptyText("tenor.com; imgur.com; giphy.com; gifs.teeworlds.xyz");
+		if(Ui()->DoClearableEditBox(&s_DomainsInput, &Button, 14.0f))
 			Chat.RebuildChat();
 	}
 
@@ -659,8 +659,8 @@ void CMenus::RenderSettingsBestClientChatMediaBlock(CUIRect &Column)
 
 	Block.HSplitTop(MarginSmall, nullptr, &Block);
 	Block.HSplitTop(LineSize, &Label, &Block);
-	static CButtonContainer HideMediaBindReader, HideMediaBindClear;
-	DoLine_KeyReader(Label, HideMediaBindReader, HideMediaBindClear, BcLocalize("Hide media bind"), "toggle_chat_media_hidden");
+	static CButtonContainer s_HideMediaBindReader, s_HideMediaBindClear;
+	DoLine_KeyReader(Label, s_HideMediaBindReader, s_HideMediaBindClear, BcLocalize("Hide media bind"), "toggle_chat_media_hidden");
 	Ui()->ClipDisable();
 }
 
@@ -6186,7 +6186,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 	const bool Compact = MainView.w < 700.0f;
 	const float Font = Compact ? 11.0f : 12.0f;
 	const float Height = Font + 12;
-	constexpr float STEP_HEIGHT = 22.0f;
+	constexpr float StepHeight = 22.0f;
 	const float PrimaryWidth = Compact ? 116.0f : 126.0f;
 	const ColorRGBA Background(0.01f, 0.04f, 0.08f, 0.26f);
 	const ColorRGBA PreviewSurface(0.0f, 0.0f, 0.0f, 0.5f);
@@ -6346,7 +6346,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 	};
 	if(Hub.m_Step == 2 && !HasArea())
 		Hub.m_Step = 1;
-	CUIRect Top = TrainingRow(MainView, STEP_HEIGHT + 4);
+	CUIRect Top = TrainingRow(MainView, StepHeight + 4);
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_UiSettingsPage, &Top);
 	CUIRect Steps;
 	Top.VSplitRight(std::min(320.0f, Top.w * 0.57f), &Top, &Steps);
@@ -6409,14 +6409,14 @@ void CMenus::RenderTraining(CUIRect MainView)
 		{
 			const bool Final = Dialog == D::RESET_CONFIRM;
 			const float Width = std::min(410.0f, MainView.w - 20);
-			const float BoxHeight = 72 + STEP_HEIGHT;
+			const float BoxHeight = 72 + StepHeight;
 			CUIRect Box{MainView.x + (MainView.w - Width) * 0.5f, MainView.y + (MainView.h - BoxHeight) * 0.5f, Width, BoxHeight};
 			Box.Draw(ColorRGBA(0x191b1f), IGraphics::CORNER_ALL, 8);
 			Box.Margin(12, &Box);
 			Text(TrainingRow(Box, Height), Final ? BcLocalize("Discard the entire training draft?") : BcLocalize("Reset Training Hub?"), Font + 3, White);
 			Text(TrainingRow(Box, Height), Final ? BcLocalize("Saved files will not be changed.") : BcLocalize("The map selection and unsaved changes will be cleared."), Font, Muted);
 			CUIRect Actions, Left, Right;
-			Box.HSplitBottom(STEP_HEIGHT, nullptr, &Actions);
+			Box.HSplitBottom(StepHeight, nullptr, &Actions);
 			Actions.VSplitMid(&Left, &Right, 6);
 			if(Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || Button(8, Final ? Left : Right, BcLocalize("Cancel")))
 				Cancel();
@@ -6463,7 +6463,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		if(HasError)
 			Text(TrainingRow(Box, Height), BcLocalize(Hub.m_Error.c_str()), Font, ColorRGBA(0xffb7b7));
 		CUIRect Buttons;
-		Box.HSplitBottom(STEP_HEIGHT, nullptr, &Buttons);
+		Box.HSplitBottom(StepHeight, nullptr, &Buttons);
 		const bool PrimaryDialog = Dialog == D::OPEN || Dialog == D::SWITCH;
 		const float ActionWidth = PrimaryDialog ? PrimaryWidth : (Buttons.w - (ThreeChoices ? 12 : 6)) / (ThreeChoices ? 3 : 2);
 		if(PrimaryDialog)
@@ -6575,8 +6575,8 @@ void CMenus::RenderTraining(CUIRect MainView)
 			Marker(Show.m_Dummy->m_Position, true);
 	};
 	CUIRect Footer, FooterStatus;
-	MainView.HSplitBottom(STEP_HEIGHT + 15, &MainView, &Footer);
-	Footer.HSplitTop(STEP_HEIGHT, &Footer, &FooterStatus);
+	MainView.HSplitBottom(StepHeight + 15, &MainView, &Footer);
+	Footer.HSplitTop(StepHeight, &Footer, &FooterStatus);
 	const float FooterCenter = Footer.x + Footer.w * 0.5f;
 	auto Hint = [&](CUIRect Rect, const char *pLabel, ColorRGBA Color) {
 		if(Rect.w <= 1)
@@ -6597,7 +6597,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		auto PathBar = TrainingRow(MainView, Height + 2);
 		CUIRect OpenFile;
 		PathBar.VSplitRight(PrimaryWidth, &PathBar, &OpenFile);
-		OpenFile.HMargin((OpenFile.h - STEP_HEIGHT) * 0.5f, &OpenFile);
+		OpenFile.HMargin((OpenFile.h - StepHeight) * 0.5f, &OpenFile);
 		MainView.HSplitTop(5, nullptr, &MainView);
 		MainView.VSplitLeft(std::max(202.0f, MainView.w * 0.35f), &MainView, &Detail);
 		Detail.VSplitLeft(8, nullptr, &Detail);
@@ -7154,6 +7154,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 			Edit.m_Drag = {};
 	}
 	STrainingScene Preview;
+	const STrainingScene *pShow = &Scene;
 	if(Edit.m_Drag.m_Active && !Ui()->CheckActiveItem(&Edit.m_Drag))
 		Cancel();
 	const char *pInvalid = nullptr;
@@ -7163,6 +7164,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		const auto Obj = Edit.Preview(Preview, Point, Area);
 		if(Ui()->MouseButton(0))
 		{
+			pShow = &Preview;
 			const bool Line = Obj.m_Type == TEditor::DOOR && Edit.m_Drag.m_Hit.m_Type == TEditor::NONE && !Edit.m_Pending;
 			if(Line)
 			{
@@ -7213,8 +7215,9 @@ void CMenus::RenderTraining(CUIRect MainView)
 	{
 		Preview = Scene;
 		Preview.m_vDoors.push_back(*Edit.m_Pending);
+		pShow = &Preview;
 	}
-	const auto &Show = Edit.m_Drag.m_Active || Edit.m_Pending ? Preview : Scene;
+	const auto &Show = *pShow;
 	auto Gesture = Edit.m_Drag;
 	auto &Ghost = Menu.m_Ghost;
 	bool Placing = false;

@@ -301,10 +301,10 @@ void CPhysicBalls::DoPlayerCollisions(CBall *pBall, float Elasticity) const
 
 void CPhysicBalls::CellOf(vec2 Pos, int *pCellX, int *pCellY) const
 {
-	const float x = std::isfinite(Pos.x) ? std::clamp(Pos.x / m_GridCellSize, -1.0e6f, 1.0e6f) : 0.0f;
-	const float y = std::isfinite(Pos.y) ? std::clamp(Pos.y / m_GridCellSize, -1.0e6f, 1.0e6f) : 0.0f;
-	*pCellX = (int)std::floor(x);
-	*pCellY = (int)std::floor(y);
+	const float X = std::isfinite(Pos.x) ? std::clamp(Pos.x / m_GridCellSize, -1.0e6f, 1.0e6f) : 0.0f;
+	const float Y = std::isfinite(Pos.y) ? std::clamp(Pos.y / m_GridCellSize, -1.0e6f, 1.0e6f) : 0.0f;
+	*pCellX = (int)std::floor(X);
+	*pCellY = (int)std::floor(Y);
 }
 
 void CPhysicBalls::BuildBroadphase()
@@ -448,15 +448,15 @@ void CPhysicBalls::DoBallCollisions(float Elasticity)
 
 					for(uint32_t k = m_vBucketStart[Bucket]; k < m_vBucketStart[Bucket + 1]; k++)
 					{
-						const int j = m_vBucketBalls[k];
+						const int J = m_vBucketBalls[k];
 
-						if(j <= i)
+						if(J <= i)
 							continue;
 
-						if(m_vBallCellKeys[j] != NeighbourKey)
+						if(m_vBallCellKeys[J] != NeighbourKey)
 							continue;
 
-						if(ResolveBallPair(&m_vBalls[i], &m_vBalls[j], Elasticity, ApplyImpulse))
+						if(ResolveBallPair(&m_vBalls[i], &m_vBalls[J], Elasticity, ApplyImpulse))
 							AnyContact = true;
 					}
 				}

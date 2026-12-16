@@ -20,9 +20,8 @@ namespace HudExtras
 	int GetCheckpointId(CGameClient *pGameClient);
 	void RenderPlayerBelowIndicator(CGameClient *pGameClient, IGraphics *pGraphics, ITextRender *pTextRender, float Width, float Height, float Dt);
 
-	class SSpectatorCountState
+	struct SSpectatorCountState
 	{
-	public:
 		int m_Count = 0;
 		char m_aCountBuf[16] = {};
 		char m_aaNameLines[6][MAX_NAME_LENGTH + 8] = {};

@@ -15,9 +15,9 @@ public:
 	enum EGlowMode
 	{
 		MODE_CLASSIC = 0,
-		MODE_PRISM = 1,
-		MODE_PULSE = 2,
-		MODE_CRYSTAL = 3,
+		MODE_PRISM,
+		MODE_PULSE,
+		MODE_CRYSTAL,
 		NUM_MODES
 	};
 

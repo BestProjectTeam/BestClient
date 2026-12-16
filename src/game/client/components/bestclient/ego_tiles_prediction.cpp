@@ -62,10 +62,10 @@ int CEgoTilesPrediction::QuadNameToTile(int QuadType)
 
 void CEgoTilesPrediction::Rotate(vec2 Center, vec2 *pPoint, float Rotation)
 {
-	const float x = pPoint->x - Center.x;
-	const float y = pPoint->y - Center.y;
-	pPoint->x = x * std::cos(Rotation) - y * std::sin(Rotation) + Center.x;
-	pPoint->y = x * std::sin(Rotation) + y * std::cos(Rotation) + Center.y;
+	const float X = pPoint->x - Center.x;
+	const float Y = pPoint->y - Center.y;
+	pPoint->x = X * std::cos(Rotation) - Y * std::sin(Rotation) + Center.x;
+	pPoint->y = X * std::sin(Rotation) + Y * std::cos(Rotation) + Center.y;
 }
 
 bool CEgoTilesPrediction::InsideQuad(vec2 Pos, vec2 T0, vec2 T1, vec2 T2, vec2 T3)

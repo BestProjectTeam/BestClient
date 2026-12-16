@@ -64,7 +64,7 @@ private:
 	void SetState(EState State);
 	void QueueChatMessage(const char *pName, const char *pText);
 	void FlushChatMessages();
-	void WorkerMain(std::string Channel) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
+	void WorkerMain(const std::string &Channel) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	bool RunConnection(const std::string &Channel, bool &ImmediateReconnect) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	void HandleIrcLine(const char *pLine);
 

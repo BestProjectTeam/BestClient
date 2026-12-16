@@ -110,9 +110,9 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	CUIRect aMenuButtons[MenuButtonCount];
 	{
 		float Y = BlockStartY + LogoH + LogoGap;
-		for(int i = 0; i < MenuButtonCount; ++i)
+		for(CUIRect &MenuButton : aMenuButtons)
 		{
-			aMenuButtons[i] = {Menu.x, Y, Menu.w, ButtonH};
+			MenuButton = {Menu.x, Y, Menu.w, ButtonH};
 			Y += ButtonH + ButtonGap;
 		}
 	}

@@ -221,12 +221,7 @@ void CQuickBinds::GotoTeleCursor()
 	std::vector<ivec2> Targets;
 
 	auto IsTypeAny = [](int Value, std::initializer_list<int> Types) {
-		for(int T : Types)
-		{
-			if(Value == T)
-				return true;
-		}
-		return false;
+		return std::ranges::any_of(Types, [Value](int T) { return Value == T; });
 	};
 
 	auto CollectTargets = [&](std::initializer_list<int> Types) {

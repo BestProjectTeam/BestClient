@@ -376,7 +376,6 @@ void CMenus::RenderSettingsTClient(CUIRect MainView)
 	if(FirstVisibleTab == -1)
 	{
 		s_CurTClientSettingsTab = TCLIENT_TAB_INFO;
-		FirstVisibleTab = TCLIENT_TAB_INFO;
 		VisibleCount = 1;
 		aVisibleValues[0] = TCLIENT_TAB_INFO;
 	}

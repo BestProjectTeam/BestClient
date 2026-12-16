@@ -22,8 +22,8 @@ static ColorRGBA BoltColor() { return color_cast<ColorRGBA>(ColorHSLA(g_Config.m
 
 static float Noise(float Seed)
 {
-	const float x = std::sin(Seed * 12.9898f + 78.233f) * 43758.5453f;
-	return x - std::floor(x);
+	const float X = std::sin(Seed * 12.9898f + 78.233f) * 43758.5453f;
+	return X - std::floor(X);
 }
 
 int CHookLightning::BuildBolt(vec2 Start, vec2 End, float Seed, float Spread, int Segments, vec2 *pPoints, float *pScales)

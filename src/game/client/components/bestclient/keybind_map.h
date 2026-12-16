@@ -153,7 +153,7 @@ inline constexpr CKeybindMapKey KEYBIND_MAP_KEYS[] = {
 	{KEY_KP_PERIOD, ".", 21.5f, 4.0f, 1.0f, 1.0f, EKeybindMapZone::NUMPAD},
 };
 
-inline constexpr int KeybindMapKeyCount()
+constexpr int KeybindMapKeyCount()
 {
 	return (int)(sizeof(KEYBIND_MAP_KEYS) / sizeof(KEYBIND_MAP_KEYS[0]));
 }

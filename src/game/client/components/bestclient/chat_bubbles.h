@@ -28,7 +28,7 @@ struct CBcChatBubble
 	float m_OffsetY = 0.0f;
 	float m_TargetOffsetY = 0.0f;
 
-	CBcChatBubble(const char *pText, CTextCursor Cursor, int64_t Time, ColorRGBA Color)
+	CBcChatBubble(const char *pText, const CTextCursor &Cursor, int64_t Time, ColorRGBA Color)
 	{
 		str_copy(m_aText, pText, sizeof(m_aText));
 		m_Cursor = Cursor;
