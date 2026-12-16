@@ -242,11 +242,16 @@ int GetLayerSubType(const std::shared_ptr<CLayer> &pLayer)
 	if(pLayer->m_Type != LAYERTYPE_TILES)
 		return 0;
 	auto pTiles = std::static_pointer_cast<CLayerTiles>(pLayer);
-	if(pTiles->m_HasFront)   return 1;
-	if(pTiles->m_HasTele)    return 2;
-	if(pTiles->m_HasSpeedup) return 3;
-	if(pTiles->m_HasSwitch)  return 4;
-	if(pTiles->m_HasTune)    return 5;
+	if(pTiles->m_HasFront)
+		return 1;
+	if(pTiles->m_HasTele)
+		return 2;
+	if(pTiles->m_HasSpeedup)
+		return 3;
+	if(pTiles->m_HasSwitch)
+		return 4;
+	if(pTiles->m_HasTune)
+		return 5;
 	return 0;
 }
 // bestclient

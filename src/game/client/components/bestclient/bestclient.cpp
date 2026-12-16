@@ -31,9 +31,9 @@
 #include <game/client/components/bestclient/fx/own_tee.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/mapimages.h>
-#include <game/client/components/sounds.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/skins.h>
+#include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 #include <game/client/render.h>
 #include <game/client/ui.h>
@@ -44,9 +44,10 @@
 #include <algorithm>
 #include <cmath>
 #if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID)
-#include <cerrno>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <cerrno>
 #endif
 
 bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon)
@@ -66,117 +67,117 @@ void BestClientSetSkinPreview(CTeeRenderInfo &Info, float Time)
 
 namespace
 {
-constexpr int GLINT_GRID = 20;
+	constexpr int GLINT_GRID = 20;
 
-float GlintTile(vec2 Pos)
-{
-	static constexpr char s_aaTile[][9] = {
-		"12000463",
-		"45000133",
-		"36400001",
-		"01472000",
-		"00143003",
-		"20001251",
-		"43000173",
-		"16200015",
+	float GlintTile(vec2 Pos)
+	{
+		static constexpr char s_aaTile[][9] = {
+			"12000463",
+			"45000133",
+			"36400001",
+			"01472000",
+			"00143003",
+			"20001251",
+			"43000173",
+			"16200015",
+		};
+		const int X = static_cast<int>(std::floor(Pos.x));
+		const int Y = static_cast<int>(std::floor(Pos.y));
+		const auto Sample = [&](int Dx, int Dy) {
+			return (s_aaTile[(Y + Dy) & 7][(X + Dx) & 7] - '0') / 7.0f;
+		};
+		const float Fx = Pos.x - X, Fy = Pos.y - Y;
+		return mix(mix(Sample(0, 0), Sample(1, 0), Fx), mix(Sample(0, 1), Sample(1, 1), Fx), Fy);
+	}
+
+	float GlintCoverage(vec2 Pos, float Time, float Size, int Pattern)
+	{
+		switch(Pattern)
+		{
+		case 0:
+		{
+			const float Base = GlintTile(vec2(Pos.x * 5.0f + Time, Pos.y * 8.0f - Time * 1.5f));
+			const float Flecks = GlintTile(vec2(-Pos.y * 9.0f + Time * 1.75f, Pos.x * 6.0f + Time * 0.75f));
+			const float Grain = Base * 0.75f + Flecks * 0.48f;
+			return std::clamp((Grain - 0.19f / Size) * 1.7f, 0.0f, 1.0f);
+		}
+		case 3:
+		{
+			Pos.x -= Time * 0.15f;
+			const float CellY = std::floor(Pos.y);
+			Pos.x += CellY * 0.381966f;
+			const float CellX = std::floor(Pos.x);
+			const float X = std::abs(Pos.x - CellX - 0.5f);
+			const float Y = std::abs(Pos.y - CellY - 0.5f);
+			const float Twinkle = 0.76f + 0.24f * std::cos(Time * 1.8f + CellX * 2.4f + CellY * 1.9f);
+			const float Radius = Size * Twinkle * 0.35f;
+			return Twinkle * std::max(0.0f, 1.0f - (std::max(X, Y) + 2.8f * std::min(X, Y)) / Radius);
+		}
+		default:
+		{
+			float Phase = Pos.y - Time * 0.22f;
+			if(Pattern == 2)
+				Phase += 0.19f * std::sin(Pos.x * pi * 2.0f + Time * 0.6f);
+			return std::max(0.0f, 1.0f - std::abs(Phase - std::round(Phase)) / (0.20f * Size));
+		}
+		}
+	}
+
+	struct SGlintPattern
+	{
+		float m_aaCoverage[GLINT_GRID + 1][GLINT_GRID + 1];
+		float m_Time = -1.0f;
+		int m_Pattern = -1;
+		int m_Angle = -1;
+		int m_Size = -1;
+		int m_Density = -1;
+		int m_Blur = -1;
+
+		void Update(float Time, int Pattern, int Angle, int Size, int Density, int Blur)
+		{
+			if(m_Time == Time && m_Pattern == Pattern && m_Angle == Angle && m_Size == Size && m_Density == Density && m_Blur == Blur)
+				return;
+			m_Time = Time;
+			m_Pattern = Pattern;
+			m_Angle = Angle;
+			m_Size = Size;
+			m_Density = Density;
+			m_Blur = Blur;
+			const vec2 Along = direction(m_Angle * pi / 180.0f);
+			const vec2 Across(-Along.y, Along.x);
+			for(int Y = 0; Y <= GLINT_GRID; ++Y)
+			{
+				for(int X = 0; X <= GLINT_GRID; ++X)
+				{
+					const vec2 Offset = (vec2(X, Y) / (float)GLINT_GRID - vec2(0.5f, 0.5f)) * (float)m_Density;
+					m_aaCoverage[Y][X] = GlintCoverage(vec2(dot(Offset, Along), dot(Offset, Across)), Time, m_Size / 100.0f, m_Pattern);
+				}
+			}
+			if(Blur == 0)
+				return;
+
+			float aaHorizontal[GLINT_GRID + 1][GLINT_GRID + 1] = {};
+			for(int Y = 0; Y <= GLINT_GRID; ++Y)
+			{
+				for(int X = 0; X <= GLINT_GRID; ++X)
+				{
+					for(int Dx = -2; Dx <= 2; ++Dx)
+						aaHorizontal[Y][X] += m_aaCoverage[Y][std::clamp(X + Dx, 0, GLINT_GRID)] * (3 - std::abs(Dx));
+				}
+			}
+			const float Strength = Blur / 100.0f;
+			for(int Y = 0; Y <= GLINT_GRID; ++Y)
+			{
+				for(int X = 0; X <= GLINT_GRID; ++X)
+				{
+					float Sum = 0.0f;
+					for(int Dy = -2; Dy <= 2; ++Dy)
+						Sum += aaHorizontal[std::clamp(Y + Dy, 0, GLINT_GRID)][X] * (3 - std::abs(Dy));
+					m_aaCoverage[Y][X] = mix(m_aaCoverage[Y][X], Sum / 81.0f, Strength);
+				}
+			}
+		}
 	};
-	const int X = static_cast<int>(std::floor(Pos.x));
-	const int Y = static_cast<int>(std::floor(Pos.y));
-	const auto Sample = [&](int Dx, int Dy) {
-		return (s_aaTile[(Y + Dy) & 7][(X + Dx) & 7] - '0') / 7.0f;
-	};
-	const float Fx = Pos.x - X, Fy = Pos.y - Y;
-	return mix(mix(Sample(0, 0), Sample(1, 0), Fx), mix(Sample(0, 1), Sample(1, 1), Fx), Fy);
-}
-
-float GlintCoverage(vec2 Pos, float Time, float Size, int Pattern)
-{
-	switch(Pattern)
-	{
-	case 0:
-	{
-		const float Base = GlintTile(vec2(Pos.x * 5.0f + Time, Pos.y * 8.0f - Time * 1.5f));
-		const float Flecks = GlintTile(vec2(-Pos.y * 9.0f + Time * 1.75f, Pos.x * 6.0f + Time * 0.75f));
-		const float Grain = Base * 0.75f + Flecks * 0.48f;
-		return std::clamp((Grain - 0.19f / Size) * 1.7f, 0.0f, 1.0f);
-	}
-	case 3:
-	{
-		Pos.x -= Time * 0.15f;
-		const float CellY = std::floor(Pos.y);
-		Pos.x += CellY * 0.381966f;
-		const float CellX = std::floor(Pos.x);
-		const float X = std::abs(Pos.x - CellX - 0.5f);
-		const float Y = std::abs(Pos.y - CellY - 0.5f);
-		const float Twinkle = 0.76f + 0.24f * std::cos(Time * 1.8f + CellX * 2.4f + CellY * 1.9f);
-		const float Radius = Size * Twinkle * 0.35f;
-		return Twinkle * std::max(0.0f, 1.0f - (std::max(X, Y) + 2.8f * std::min(X, Y)) / Radius);
-	}
-	default:
-	{
-		float Phase = Pos.y - Time * 0.22f;
-		if(Pattern == 2)
-			Phase += 0.19f * std::sin(Pos.x * pi * 2.0f + Time * 0.6f);
-		return std::max(0.0f, 1.0f - std::abs(Phase - std::round(Phase)) / (0.20f * Size));
-	}
-	}
-}
-
-struct SGlintPattern
-{
-	float m_aaCoverage[GLINT_GRID + 1][GLINT_GRID + 1];
-	float m_Time = -1.0f;
-	int m_Pattern = -1;
-	int m_Angle = -1;
-	int m_Size = -1;
-	int m_Density = -1;
-	int m_Blur = -1;
-
-	void Update(float Time, int Pattern, int Angle, int Size, int Density, int Blur)
-	{
-		if(m_Time == Time && m_Pattern == Pattern && m_Angle == Angle && m_Size == Size && m_Density == Density && m_Blur == Blur)
-			return;
-		m_Time = Time;
-		m_Pattern = Pattern;
-		m_Angle = Angle;
-		m_Size = Size;
-		m_Density = Density;
-		m_Blur = Blur;
-		const vec2 Along = direction(m_Angle * pi / 180.0f);
-		const vec2 Across(-Along.y, Along.x);
-		for(int Y = 0; Y <= GLINT_GRID; ++Y)
-		{
-			for(int X = 0; X <= GLINT_GRID; ++X)
-			{
-				const vec2 Offset = (vec2(X, Y) / (float)GLINT_GRID - vec2(0.5f, 0.5f)) * (float)m_Density;
-				m_aaCoverage[Y][X] = GlintCoverage(vec2(dot(Offset, Along), dot(Offset, Across)), Time, m_Size / 100.0f, m_Pattern);
-			}
-		}
-		if(Blur == 0)
-			return;
-
-		float aaHorizontal[GLINT_GRID + 1][GLINT_GRID + 1] = {};
-		for(int Y = 0; Y <= GLINT_GRID; ++Y)
-		{
-			for(int X = 0; X <= GLINT_GRID; ++X)
-			{
-				for(int Dx = -2; Dx <= 2; ++Dx)
-					aaHorizontal[Y][X] += m_aaCoverage[Y][std::clamp(X + Dx, 0, GLINT_GRID)] * (3 - std::abs(Dx));
-			}
-		}
-		const float Strength = Blur / 100.0f;
-		for(int Y = 0; Y <= GLINT_GRID; ++Y)
-		{
-			for(int X = 0; X <= GLINT_GRID; ++X)
-			{
-				float Sum = 0.0f;
-				for(int Dy = -2; Dy <= 2; ++Dy)
-					Sum += aaHorizontal[std::clamp(Y + Dy, 0, GLINT_GRID)][X] * (3 - std::abs(Dy));
-				m_aaCoverage[Y][X] = mix(m_aaCoverage[Y][X], Sum / 81.0f, Strength);
-			}
-		}
-	}
-};
 }
 
 void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Angle, float Time, float Alpha, int Flip, const CDataSprite *pSprite, bool Weapon, bool Preview)
@@ -535,18 +536,15 @@ void CBestClient::OnConsoleInit()
 	Console()->Register("mute_part", "s[fragment]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
 		auto *pThis = static_cast<CBestClient *>(pUserData);
 		if(!pThis->SetChatMutePart(pResult->GetString(0), true))
-			pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "mute_part", "Enter a non-blank nickname fragment that fits in a player name.");
-	}, this, "Mute chat from players whose nickname contains this fragment, ignoring case");
+			pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "mute_part", "Enter a non-blank nickname fragment that fits in a player name."); }, this, "Mute chat from players whose nickname contains this fragment, ignoring case");
 
 	Console()->Register("unmute_part", "s[fragment]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
 		auto *pThis = static_cast<CBestClient *>(pUserData);
-		pThis->SetChatMutePart(pResult->GetString(0), false);
-	}, this, "Remove a nickname fragment from chat mute");
+		pThis->SetChatMutePart(pResult->GetString(0), false); }, this, "Remove a nickname fragment from chat mute");
 
 	Console()->Register("bc_saves", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
 		CBestClient *pThis = static_cast<CBestClient *>(pUserData);
-		CChatQoL::ListSavesForCurrentMap(pThis->GameClient()->m_Chat);
-	}, this, "List team saves for the current map in chat");
+		CChatQoL::ListSavesForCurrentMap(pThis->GameClient()->m_Chat); }, this, "List team saves for the current map in chat");
 }
 
 void CBestClient::OnMapLoad()
@@ -1123,28 +1121,27 @@ void CBestClient::EnsureAudioDefaultPack()
 			io_close(File);
 		}
 		free(pData);
-		return 0;
-	}, Storage());
+		return 0; }, Storage());
 }
 
 namespace
 {
-bool JsonIntField(const json_value *pValue, int *pOut)
-{
-	if(!pValue || pValue == &json_value_none || !pOut)
+	bool JsonIntField(const json_value *pValue, int *pOut)
+	{
+		if(!pValue || pValue == &json_value_none || !pOut)
+			return false;
+		if(pValue->type == json_integer)
+		{
+			*pOut = (int)pValue->u.integer;
+			return true;
+		}
+		if(pValue->type == json_double)
+		{
+			*pOut = (int)pValue->u.dbl;
+			return true;
+		}
 		return false;
-	if(pValue->type == json_integer)
-	{
-		*pOut = (int)pValue->u.integer;
-		return true;
 	}
-	if(pValue->type == json_double)
-	{
-		*pOut = (int)pValue->u.dbl;
-		return true;
-	}
-	return false;
-}
 }
 
 void CBestClient::ResetFindHours()

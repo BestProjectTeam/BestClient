@@ -1,10 +1,8 @@
 /* Copyright © 2026 BestProject Team */
-/**
- * Project: MeowClient Next
- * Author: hoshiro(local)
- * Copyright (c) 2026
- * Adapted for BestClient
- */
+// Project: MeowClient Next
+// Author: hoshiro(local)
+// Copyright (c) 2026
+// Adapted for BestClient
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_SNOW_INPUT_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_SNOW_INPUT_H
 

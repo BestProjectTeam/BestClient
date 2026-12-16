@@ -6,8 +6,8 @@
 
 #include <base/color.h>
 
-#include <engine/gfx/image_loader.h> // bestclient
 #include <engine/font_icons.h>
+#include <engine/gfx/image_loader.h> // bestclient
 #include <engine/graphics.h>
 #include <engine/input.h>
 #include <engine/keys.h>
@@ -134,7 +134,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuTools(void *pContext, CUIRect Vi
 	if(s_ConfirmPopupContext.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
 	// bestclient
 	{
-	pEditor->Map()->RemoveUnusedEnvelopes();
+		pEditor->Map()->RemoveUnusedEnvelopes();
 		pEditor->m_MultiMappingSession.StartMapTransfer();
 	}
 	// bestclient
@@ -730,7 +730,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupGroup(void *pContext, CUIRect View, 
 		if(pEditor->DoEditBox(&s_NameInput, &Button, 10.0f))
 		// bestclient
 		{
-	pEditor->Map()->OnModify();
+			pEditor->Map()->OnModify();
 			pEditor->m_MultiMappingSession.NotifyRenameGroup(pEditor->Map()->m_SelectedGroup, pEditor->Map()->m_vpGroups[pEditor->Map()->m_SelectedGroup]->m_aName);
 		}
 		// bestclient
@@ -873,7 +873,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupLayer(void *pContext, CUIRect View, 
 		if(pEditor->DoEditBox(&s_NameInput, &EditBox, 10.0f))
 		// bestclient
 		{
-	pEditor->Map()->OnModify();
+			pEditor->Map()->OnModify();
 			pEditor->m_MultiMappingSession.NotifyRenameLayer(pEditor->Map()->m_SelectedGroup, pEditor->Map()->m_vSelectedLayers[0], pCurrentLayer->m_aName);
 		}
 		// bestclient
@@ -1218,9 +1218,12 @@ CUi::EPopupMenuFunctionResult CEditor::PopupQuad(void *pContext, CUIRect View, b
 				pEditor->m_MultiMappingSession.NotifyQuadColors(GroupIdx, LayerIdx, QuadIdx, pQ->m_aColors);
 			else
 				pEditor->m_MultiMappingSession.NotifyQuadProp(GroupIdx, LayerIdx, QuadIdx, (int)Prop, [&]() -> int {
-					if(Prop == EQuadProp::POS_ENV)        return pQ->m_PosEnv;
-					if(Prop == EQuadProp::POS_ENV_OFFSET) return pQ->m_PosEnvOffset;
-					if(Prop == EQuadProp::COLOR_ENV)      return pQ->m_ColorEnv;
+					if(Prop == EQuadProp::POS_ENV)
+						return pQ->m_PosEnv;
+					if(Prop == EQuadProp::POS_ENV_OFFSET)
+						return pQ->m_PosEnvOffset;
+					if(Prop == EQuadProp::COLOR_ENV)
+						return pQ->m_ColorEnv;
 					return pQ->m_ColorEnvOffset;
 				}());
 		}

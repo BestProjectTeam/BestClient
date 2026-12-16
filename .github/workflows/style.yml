@@ -25,7 +25,7 @@ jobs:
     - name: Prepare Linux
       run: |
         sudo apt-get update -y
-        sudo apt-get install ddnet-tools shellcheck tidy pkg-config cmake graphviz ninja-build python3-clang -y
+        sudo apt-get install shellcheck tidy pkg-config cmake graphviz ninja-build python3-clang python3-venv -y
         rustup default stable
         python3 -m venv "$RUNNER_TEMP/bestclient-style-venv"
         "$RUNNER_TEMP/bestclient-style-venv/bin/python" -m pip install "ruff>=0.16,<0.17"
@@ -125,7 +125,7 @@ jobs:
 
     - name: Check commands & settings export
       run: |
-        echo "<!DOCTYPE html><html><head><title></title></head><body>" > settingscommands.html
+        echo "<!DOCTYPE html><html><head><title>BestClient settings and commands</title></head><body>" > settingscommands.html
         python3 scripts/export_settings_commands_table.py >> settingscommands.html
         echo "</body></html>" >> settingscommands.html
         tidy -errors --drop-empty-elements false settingscommands.html

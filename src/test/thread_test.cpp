@@ -110,6 +110,7 @@ TEST(Thread, RequestPreciseWakeups)
 }
 
 #include <engine/external/readerwriterqueue/ReaderWriterQueue.h>
+
 #include <memory>
 #include <thread>
 

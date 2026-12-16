@@ -13,7 +13,8 @@ INPUT                  = src
 RECURSIVE              = YES
 EXCLUDE                = src/engine/external \
                          src/masterping/target \
-                         src/mastersrv/target
+                         src/mastersrv/target \
+                         src/rust-bridge
 USE_MDFILE_AS_MAINPAGE = src/README.md
 GENERATE_LATEX         = NO
 MACRO_EXPANSION        = YES
@@ -27,5 +28,5 @@ PREDEFINED             = CONF_FAMILY_UNIX \
 HAVE_DOT               = YES
 DOT_IMAGE_FORMAT       = svg
 INTERACTIVE_SVG        = YES
-DOT_GRAPH_MAX_NODES    = 200
+DOT_GRAPH_MAX_NODES    = 300
 DOT_MULTI_TARGETS      = YES

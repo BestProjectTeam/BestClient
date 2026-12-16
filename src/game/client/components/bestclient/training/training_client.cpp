@@ -33,13 +33,13 @@ bool CTrainingClient::Active() const
 		return false;
 	const NETADDR &Address = Client()->ServerAddress();
 	return ServerBrowser()->m_TrainingPort && Address.port == ServerBrowser()->m_TrainingPort &&
-		(Address.type & NETTYPE_IPV4) && Address.ip[0] == 127 && Address.ip[1] == 0 && Address.ip[2] == 0 && Address.ip[3] == 1;
+	       (Address.type & NETTYPE_IPV4) && Address.ip[0] == 127 && Address.ip[1] == 0 && Address.ip[2] == 0 && Address.ip[3] == 1;
 }
 
 bool CTrainingClient::ConnectingToTraining() const
 {
 	return m_Connecting && Client()->State() == IClient::STATE_CONNECTING &&
-		!m_ConnectAddress.empty() && m_ConnectAddress == Client()->ConnectAddressString();
+	       !m_ConnectAddress.empty() && m_ConnectAddress == Client()->ConnectAddressString();
 }
 
 void CTrainingClient::Start()
@@ -48,7 +48,7 @@ void CTrainingClient::Start()
 		return;
 	m_Error.clear();
 	const bool Reuse = !m_OldMap && m_File.Path()[0] && m_Prepared == m_Scene &&
-		Storage()->FileExists(m_File.Path(), IStorage::TYPE_SAVE) && Storage()->FileExists(m_File.m_Part.c_str(), IStorage::TYPE_SAVE);
+			   Storage()->FileExists(m_File.Path(), IStorage::TYPE_SAVE) && Storage()->FileExists(m_File.m_Part.c_str(), IStorage::TYPE_SAVE);
 	if(!Reuse)
 	{
 		if(const char *pError = m_Map.Prepare(Storage(), m_Scene, m_NextFile, m_vNextNumbers))

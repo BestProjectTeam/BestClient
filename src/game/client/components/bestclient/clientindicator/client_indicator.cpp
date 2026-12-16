@@ -3,9 +3,9 @@
 
 #include "../subsystem_runtime.h"
 #include "../version.h"
+#include "indicator_server_ca.h"
 #include "protocol.h"
 #include "version_label.h"
-#include "indicator_server_ca.h"
 
 #include <base/log.h>
 #include <base/math.h>
@@ -19,8 +19,8 @@
 #include <engine/serverbrowser.h>
 #include <engine/shared/bestclient_indicator_protocol.h>
 #include <engine/shared/config.h>
-#include <engine/shared/jobs.h>
 #include <engine/shared/indicator_signature.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
 #include <engine/shared/network.h>
 
@@ -940,8 +940,8 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 
 		const int PayloadSize = DataSize - BestClientIndicator::SERVER_SIGNATURE_SIZE;
 		if(PayloadSize <= 0 || !RustVerifyClientIndicatorSignature(
-				rust::Slice<const uint8_t>(pRawData, PayloadSize),
-				rust::Slice<const uint8_t>(pRawData + PayloadSize, BestClientIndicator::SERVER_SIGNATURE_SIZE)))
+					       rust::Slice<const uint8_t>(pRawData, PayloadSize),
+					       rust::Slice<const uint8_t>(pRawData + PayloadSize, BestClientIndicator::SERVER_SIGNATURE_SIZE)))
 		{
 			DebugLogF("discarded unauthenticated indicator response bytes=%d", DataSize);
 			continue;

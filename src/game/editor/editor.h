@@ -20,7 +20,6 @@
 
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
-#include <game/editor/multimapping/multimapping_session.h> // bestclient
 #include <game/editor/enums.h>
 #include <game/editor/envelope_editor.h>
 #include <game/editor/file_browser.h>
@@ -37,6 +36,7 @@
 #include <game/editor/mapitems/layer_tiles.h>
 #include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/map.h>
+#include <game/editor/multimapping/multimapping_session.h> // bestclient
 #include <game/editor/prompt.h>
 #include <game/editor/quick_action.h>
 #include <game/mapitems.h>

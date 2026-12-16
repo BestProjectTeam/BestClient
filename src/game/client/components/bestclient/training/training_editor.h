@@ -108,8 +108,10 @@ public:
 			return 0;
 		const float LimitX = std::min(Rect.m_Width * 0.34f, Radius);
 		const float LimitY = std::min(Rect.m_Height * 0.34f, Radius);
-		return (X < LimitX ? 1 : X > Rect.m_Width - LimitX ? 2 : 0) |
-		       (Y < LimitY ? 4 : Y > Rect.m_Height - LimitY ? 8 : 0);
+		return (X < LimitX ? 1 : X > Rect.m_Width - LimitX ? 2 :
+								     0) |
+		       (Y < LimitY ? 4 : Y > Rect.m_Height - LimitY ? 8 :
+								      0);
 	}
 
 	void Begin(const STrainingScene &Scene, vec2 Pos, bool Area, float Radius = 0.28f, bool HasArea = true)

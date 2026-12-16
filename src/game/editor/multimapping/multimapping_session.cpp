@@ -1,37 +1,68 @@
 #include "multimapping_session.h"
 
+#include <base/hash_ctxt.h>
+#include <base/math.h>
+
+#include <engine/gfx/image_loader.h>
+#include <engine/gfx/image_manipulation.h>
+#include <engine/keys.h>
+#include <engine/shared/config.h>
+#include <engine/sound.h>
+#include <engine/textrender.h>
+
+#include <game/client/lineinput.h>
 #include <game/editor/editor.h>
 #include <game/editor/editor_actions.h>
 #include <game/editor/mapitems.h>
-#include <game/editor/mapitems/layer_tiles.h>
-#include <game/editor/mapitems/layer_tele.h>
-#include <game/editor/mapitems/layer_speedup.h>
-#include <game/editor/mapitems/layer_switch.h>
-#include <game/editor/mapitems/layer_tune.h>
+#include <game/editor/mapitems/envelope.h>
+#include <game/editor/mapitems/image.h>
 #include <game/editor/mapitems/layer_quads.h>
 #include <game/editor/mapitems/layer_sounds.h>
-#include <game/editor/mapitems/image.h>
-#include <game/editor/mapitems/envelope.h>
+#include <game/editor/mapitems/layer_speedup.h>
+#include <game/editor/mapitems/layer_switch.h>
+#include <game/editor/mapitems/layer_tele.h>
+#include <game/editor/mapitems/layer_tiles.h>
+#include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/sound.h>
-#include <engine/gfx/image_loader.h>
-#include <engine/gfx/image_manipulation.h>
-#include <engine/sound.h>
-#include <engine/textrender.h>
-#include <engine/shared/config.h>
-#include <engine/keys.h>
-#include <base/hash_ctxt.h>
-#include <base/math.h>
-#include <game/client/lineinput.h>
+
 #include <cstdio>
 #include <cstdlib>
 
 using namespace MultiMappingProtocol;
 
 static const uint8_t s_aAuthKeyObfuscated[32] = {
-	0x1e, 0x2f, 0x3b, 0x37, 0x3b, 0x2b, 0x3e, 0x2b,
-	0x6b, 0x78, 0x7e, 0x7a, 0x6e, 0x6b, 0x7b, 0x6b,
-	0x29, 0x3f, 0x2b, 0x3d, 0x3f, 0x2b, 0x4b, 0x7b,
-	0x7b, 0x3c, 0x3d, 0x3e, 0x3f, 0x60, 0x62, 0x63,
+	0x1e,
+	0x2f,
+	0x3b,
+	0x37,
+	0x3b,
+	0x2b,
+	0x3e,
+	0x2b,
+	0x6b,
+	0x78,
+	0x7e,
+	0x7a,
+	0x6e,
+	0x6b,
+	0x7b,
+	0x6b,
+	0x29,
+	0x3f,
+	0x2b,
+	0x3d,
+	0x3f,
+	0x2b,
+	0x4b,
+	0x7b,
+	0x7b,
+	0x3c,
+	0x3d,
+	0x3e,
+	0x3f,
+	0x60,
+	0x62,
+	0x63,
 };
 static constexpr uint8_t AUTH_XOR_KEY = 0x5A;
 
@@ -590,9 +621,9 @@ void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
 	}
 	const bool Envelope = IsEnvelope(Type);
 	const bool References = Type == PACKET_QUAD_DEL || Type == PACKET_QUAD_ADD || Type == PACKET_STRUCT_ADD_SOUND_SOURCE || Type == PACKET_STRUCT_DEL_SOUND_SOURCE ||
-		(Type == PACKET_QUAD_PROP && (pData[18] == (int)EQuadProp::ORDER || pData[18] == (int)EQuadProp::POS_ENV || pData[18] == (int)EQuadProp::COLOR_ENV)) ||
-		(Type == PACKET_STRUCT_EDIT_SOUND_SOURCE && (pData[18] == (int)ESoundProp::POS_ENV || pData[18] == (int)ESoundProp::SOUND_ENV)) ||
-		(Type == PACKET_STRUCT_LAYER_PROP && pData[14] == (int)ETilesProp::COLOR_ENV) || Type == PACKET_STRUCT_DEL_LAYER || Type == PACKET_STRUCT_DEL_GROUP;
+				(Type == PACKET_QUAD_PROP && (pData[18] == (int)EQuadProp::ORDER || pData[18] == (int)EQuadProp::POS_ENV || pData[18] == (int)EQuadProp::COLOR_ENV)) ||
+				(Type == PACKET_STRUCT_EDIT_SOUND_SOURCE && (pData[18] == (int)ESoundProp::POS_ENV || pData[18] == (int)ESoundProp::SOUND_ENV)) ||
+				(Type == PACKET_STRUCT_LAYER_PROP && pData[14] == (int)ETilesProp::COLOR_ENV) || Type == PACKET_STRUCT_DEL_LAYER || Type == PACKET_STRUCT_DEL_GROUP;
 	if(Envelope || References)
 	{
 		auto &History = pMap->m_EnvelopeEditorHistory;
@@ -644,8 +675,8 @@ void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
 		return;
 	const bool GroupOnly = Type == PACKET_GROUP_PROP || Type == PACKET_STRUCT_RENAME_GROUP || Type == PACKET_STRUCT_ADD_GROUP || Type == PACKET_STRUCT_DEL_GROUP;
 	const bool LayerEdit = Type == PACKET_TILE_EDIT || Type == PACKET_SHIFT || (Type >= PACKET_QUAD_ADD && Type <= PACKET_LAYER_FLAGS) ||
-		(Type >= PACKET_STRUCT_SET_SOUND && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE) || Type == PACKET_STRUCT_LAYER_PROP || Type == PACKET_STRUCT_SET_IMAGE ||
-		Type == PACKET_STRUCT_RENAME_LAYER || Type == PACKET_STRUCT_ADD_LAYER || Type == PACKET_STRUCT_DEL_LAYER;
+			       (Type >= PACKET_STRUCT_SET_SOUND && Type <= PACKET_STRUCT_EDIT_SOUND_SOURCE) || Type == PACKET_STRUCT_LAYER_PROP || Type == PACKET_STRUCT_SET_IMAGE ||
+			       Type == PACKET_STRUCT_RENAME_LAYER || Type == PACKET_STRUCT_ADD_LAYER || Type == PACKET_STRUCT_DEL_LAYER;
 	const int Layer = LayerEdit ? IndexAt(pData + 10) : -1;
 	const bool Tiles = Type == PACKET_TILE_EDIT || Type == PACKET_SHIFT;
 	auto Keep = [&](auto &&Self, IEditorAction *pAction) -> bool {
@@ -955,9 +986,9 @@ void CMultiMappingSession::ProcessNetwork()
 	while(Offset + 4 <= m_RecvBufLen && (Offset == m_RecvOffset || time_get() < Deadline))
 	{
 		uint32_t MsgLen = (static_cast<uint32_t>(m_vRecvBuf[Offset]) << 24) |
-		                  (static_cast<uint32_t>(m_vRecvBuf[Offset + 1]) << 16) |
-		                  (static_cast<uint32_t>(m_vRecvBuf[Offset + 2]) << 8) |
-		                   static_cast<uint32_t>(m_vRecvBuf[Offset + 3]);
+				  (static_cast<uint32_t>(m_vRecvBuf[Offset + 1]) << 16) |
+				  (static_cast<uint32_t>(m_vRecvBuf[Offset + 2]) << 8) |
+				  static_cast<uint32_t>(m_vRecvBuf[Offset + 3]);
 		if(MsgLen < MULTIMAPPING_HEADER_SIZE || MsgLen > 32 * 1024 * 1024 + 15)
 			return Fail("Invalid packet size");
 		if(Offset + 4 + (int)MsgLen > m_RecvBufLen)
@@ -989,9 +1020,23 @@ void CMultiMappingSession::ProcessNetwork()
 
 static void WriteQuad(std::vector<uint8_t> &v, const CQuad &q)
 {
-	for(int i = 0; i < 5; i++) { MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].x); MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].y); }
-	for(int i = 0; i < 4; i++) { MultiMappingProtocol::WriteS32(v, q.m_aColors[i].r); MultiMappingProtocol::WriteS32(v, q.m_aColors[i].g); MultiMappingProtocol::WriteS32(v, q.m_aColors[i].b); MultiMappingProtocol::WriteS32(v, q.m_aColors[i].a); }
-	for(int i = 0; i < 4; i++) { MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].x); MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].y); }
+	for(int i = 0; i < 5; i++)
+	{
+		MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].x);
+		MultiMappingProtocol::WriteS32(v, q.m_aPoints[i].y);
+	}
+	for(int i = 0; i < 4; i++)
+	{
+		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].r);
+		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].g);
+		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].b);
+		MultiMappingProtocol::WriteS32(v, q.m_aColors[i].a);
+	}
+	for(int i = 0; i < 4; i++)
+	{
+		MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].x);
+		MultiMappingProtocol::WriteS32(v, q.m_aTexcoords[i].y);
+	}
 	MultiMappingProtocol::WriteS32(v, q.m_PosEnv);
 	MultiMappingProtocol::WriteS32(v, q.m_PosEnvOffset);
 	MultiMappingProtocol::WriteS32(v, q.m_ColorEnv);
@@ -1000,9 +1045,23 @@ static void WriteQuad(std::vector<uint8_t> &v, const CQuad &q)
 
 static bool ReadQuad(MultiMappingProtocol::CPacketReader &r, CQuad &q)
 {
-	for(int i = 0; i < 5; i++) { q.m_aPoints[i].x = r.ReadS32(); q.m_aPoints[i].y = r.ReadS32(); }
-	for(int i = 0; i < 4; i++) { q.m_aColors[i].r = r.ReadS32(); q.m_aColors[i].g = r.ReadS32(); q.m_aColors[i].b = r.ReadS32(); q.m_aColors[i].a = r.ReadS32(); }
-	for(int i = 0; i < 4; i++) { q.m_aTexcoords[i].x = r.ReadS32(); q.m_aTexcoords[i].y = r.ReadS32(); }
+	for(int i = 0; i < 5; i++)
+	{
+		q.m_aPoints[i].x = r.ReadS32();
+		q.m_aPoints[i].y = r.ReadS32();
+	}
+	for(int i = 0; i < 4; i++)
+	{
+		q.m_aColors[i].r = r.ReadS32();
+		q.m_aColors[i].g = r.ReadS32();
+		q.m_aColors[i].b = r.ReadS32();
+		q.m_aColors[i].a = r.ReadS32();
+	}
+	for(int i = 0; i < 4; i++)
+	{
+		q.m_aTexcoords[i].x = r.ReadS32();
+		q.m_aTexcoords[i].y = r.ReadS32();
+	}
 	q.m_PosEnv = r.ReadS32();
 	q.m_PosEnvOffset = r.ReadS32();
 	q.m_ColorEnv = r.ReadS32();
@@ -1029,11 +1088,16 @@ static void WriteSoundSource(std::vector<uint8_t> &v, const CSoundSource &s)
 
 static bool ReadSoundSource(MultiMappingProtocol::CPacketReader &r, CSoundSource &s)
 {
-	s.m_Position.x = r.ReadS32(); s.m_Position.y = r.ReadS32();
-	s.m_Loop = r.ReadS32(); s.m_Pan = r.ReadS32();
-	s.m_TimeDelay = r.ReadS32(); s.m_Falloff = r.ReadS32();
-	s.m_PosEnv = r.ReadS32(); s.m_PosEnvOffset = r.ReadS32();
-	s.m_SoundEnv = r.ReadS32(); s.m_SoundEnvOffset = r.ReadS32();
+	s.m_Position.x = r.ReadS32();
+	s.m_Position.y = r.ReadS32();
+	s.m_Loop = r.ReadS32();
+	s.m_Pan = r.ReadS32();
+	s.m_TimeDelay = r.ReadS32();
+	s.m_Falloff = r.ReadS32();
+	s.m_PosEnv = r.ReadS32();
+	s.m_PosEnvOffset = r.ReadS32();
+	s.m_SoundEnv = r.ReadS32();
+	s.m_SoundEnvOffset = r.ReadS32();
 	s.m_Shape.m_Type = r.ReadU8();
 	s.m_Shape.m_Circle.m_Radius = r.ReadS32();
 	s.m_Shape.m_Rectangle.m_Height = r.ReadS32();
@@ -1225,11 +1289,11 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			m_PendingBytes -= Edit.m_vPayload.size();
 			const uint8_t Kind = Edit.m_vPayload[4];
 			const bool Absolute = Kind == PACKET_TILE_EDIT || Kind == PACKET_ENVELOPE || Kind == PACKET_STRUCT_EDIT_SOUND_SOURCE ||
-				Kind == PACKET_STRUCT_RENAME_GROUP || Kind == PACKET_STRUCT_RENAME_LAYER || Kind == PACKET_STRUCT_SET_SOUND ||
-				Kind == PACKET_STRUCT_SET_IMAGE || Kind == PACKET_LAYER_FLAGS || Kind == PACKET_SETTING_EDIT || Kind == PACKET_EDITOR_SETTINGS ||
-				(Kind == PACKET_GROUP_PROP && Edit.m_vPayload[10] != (int)EGroupProp::ORDER) ||
-				(Kind == PACKET_STRUCT_LAYER_PROP && Edit.m_vPayload[14] > (int)ETilesProp::HEIGHT) ||
-				(Kind == PACKET_QUAD_BATCH && Edit.m_vPayload[12] >= PACKET_QUAD_POINTS);
+					      Kind == PACKET_STRUCT_RENAME_GROUP || Kind == PACKET_STRUCT_RENAME_LAYER || Kind == PACKET_STRUCT_SET_SOUND ||
+					      Kind == PACKET_STRUCT_SET_IMAGE || Kind == PACKET_LAYER_FLAGS || Kind == PACKET_SETTING_EDIT || Kind == PACKET_EDITOR_SETTINGS ||
+					      (Kind == PACKET_GROUP_PROP && Edit.m_vPayload[10] != (int)EGroupProp::ORDER) ||
+					      (Kind == PACKET_STRUCT_LAYER_PROP && Edit.m_vPayload[14] > (int)ETilesProp::HEIGHT) ||
+					      (Kind == PACKET_QUAD_BATCH && Edit.m_vPayload[12] >= PACKET_QUAD_POINTS);
 			if(Edit.m_Revision < m_LastRemoteRevision && Absolute)
 				HandleMessage(Edit.m_vPayload.data(), (int)Edit.m_vPayload.size());
 		}
@@ -1492,11 +1556,16 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			if(pLayer->m_Type != LAYERTYPE_TILES)
 				continue;
 			auto pTiles = std::static_pointer_cast<CLayerTiles>(pLayer);
-			if(pTiles->m_HasFront)        Editor()->Map()->m_pFrontLayer   = nullptr;
-			else if(pTiles->m_HasTele)    Editor()->Map()->m_pTeleLayer    = nullptr;
-			else if(pTiles->m_HasSpeedup) Editor()->Map()->m_pSpeedupLayer = nullptr;
-			else if(pTiles->m_HasSwitch)  Editor()->Map()->m_pSwitchLayer  = nullptr;
-			else if(pTiles->m_HasTune)    Editor()->Map()->m_pTuneLayer    = nullptr;
+			if(pTiles->m_HasFront)
+				Editor()->Map()->m_pFrontLayer = nullptr;
+			else if(pTiles->m_HasTele)
+				Editor()->Map()->m_pTeleLayer = nullptr;
+			else if(pTiles->m_HasSpeedup)
+				Editor()->Map()->m_pSpeedupLayer = nullptr;
+			else if(pTiles->m_HasSwitch)
+				Editor()->Map()->m_pSwitchLayer = nullptr;
+			else if(pTiles->m_HasTune)
+				Editor()->Map()->m_pTuneLayer = nullptr;
 		}
 		// NOTE: do NOT record into the undo history (see DEL_LAYER above) РІР‚вЂќ
 		// a joiner-side undo of a remote delete would echo back to the owner.
@@ -1510,10 +1579,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	{
 		if(!Reader.HasBytes(12))
 			break;
-		int GroupIdx  = Reader.ReadS32();
-		int LayerIdx  = Reader.ReadS32();
+		int GroupIdx = Reader.ReadS32();
+		int LayerIdx = Reader.ReadS32();
 		int LayerType = Reader.ReadU8();
-		int SubType   = Reader.ReadU8();
+		int SubType = Reader.ReadU8();
 		const int NameLen = Reader.ReadU16();
 		char aName[128] = {};
 		if(NameLen >= (int)sizeof(aName) || !Reader.ReadBytes((uint8_t *)aName, NameLen))
@@ -1527,12 +1596,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		{
 			switch(SubType)
 			{
-			case 1: Editor()->AddFrontLayer();   break;
-			case 2: Editor()->AddTeleLayer();    break;
+			case 1: Editor()->AddFrontLayer(); break;
+			case 2: Editor()->AddTeleLayer(); break;
 			case 3: Editor()->AddSpeedupLayer(); break;
-			case 4: Editor()->AddSwitchLayer();  break;
-			case 5: Editor()->AddTuneLayer();    break;
-			default: Editor()->AddTileLayer();   break;
+			case 4: Editor()->AddSwitchLayer(); break;
+			case 5: Editor()->AddTuneLayer(); break;
+			default: Editor()->AddTileLayer(); break;
 			}
 		}
 		else if(LayerType == LAYERTYPE_QUADS)
@@ -1577,11 +1646,16 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(pLayer->m_Type == LAYERTYPE_TILES)
 		{
 			auto pTiles = std::static_pointer_cast<CLayerTiles>(pLayer);
-			if(pTiles->m_HasFront)        Editor()->Map()->m_pFrontLayer   = nullptr;
-			else if(pTiles->m_HasTele)    Editor()->Map()->m_pTeleLayer    = nullptr;
-			else if(pTiles->m_HasSpeedup) Editor()->Map()->m_pSpeedupLayer = nullptr;
-			else if(pTiles->m_HasSwitch)  Editor()->Map()->m_pSwitchLayer  = nullptr;
-			else if(pTiles->m_HasTune)    Editor()->Map()->m_pTuneLayer    = nullptr;
+			if(pTiles->m_HasFront)
+				Editor()->Map()->m_pFrontLayer = nullptr;
+			else if(pTiles->m_HasTele)
+				Editor()->Map()->m_pTeleLayer = nullptr;
+			else if(pTiles->m_HasSpeedup)
+				Editor()->Map()->m_pSpeedupLayer = nullptr;
+			else if(pTiles->m_HasSwitch)
+				Editor()->Map()->m_pSwitchLayer = nullptr;
+			else if(pTiles->m_HasTune)
+				Editor()->Map()->m_pTuneLayer = nullptr;
 		}
 		// NOTE: do NOT record this into the undo history. A remote structural
 		// delete is owned by the initiator; if the joiner could undo it, the
@@ -1813,7 +1887,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 				m_ApplyingRemote = false;
 			}
 		}
-		skip_add_image:;
+	skip_add_image:;
 		break;
 	}
 	case PACKET_STRUCT_DEL_IMAGE:
@@ -1828,8 +1902,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		Editor()->Map()->m_SelectedImage = -1;
 		Editor()->Map()->m_vpImages.erase(Editor()->Map()->m_vpImages.begin() + ImageIdx);
 		Editor()->Map()->ModifyImageIndex([ImageIdx](int *pIndex) {
-			if(*pIndex == ImageIdx) *pIndex = -1;
-			else if(*pIndex > ImageIdx) *pIndex = *pIndex - 1;
+			if(*pIndex == ImageIdx)
+				*pIndex = -1;
+			else if(*pIndex > ImageIdx)
+				*pIndex = *pIndex - 1;
 		});
 		m_ApplyingRemote = false;
 		break;
@@ -1929,7 +2005,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			Editor()->Map()->OnModify();
 			m_ApplyingRemote = false;
 		}
-		skip_add_sound:;
+	skip_add_sound:;
 		break;
 	}
 	case PACKET_STRUCT_DEL_SOUND:
@@ -1944,8 +2020,10 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		Editor()->Map()->m_SelectedSound = -1;
 		Editor()->Map()->m_vpSounds.erase(Editor()->Map()->m_vpSounds.begin() + SoundIdx);
 		Editor()->Map()->ModifySoundIndex([SoundIdx](int *pIndex) {
-			if(*pIndex == SoundIdx) *pIndex = -1;
-			else if(*pIndex > SoundIdx) *pIndex = *pIndex - 1;
+			if(*pIndex == SoundIdx)
+				*pIndex = -1;
+			else if(*pIndex > SoundIdx)
+				*pIndex = *pIndex - 1;
 		});
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -1953,16 +2031,21 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_STRUCT_SET_SOUND:
 	{
-		if(!Reader.HasBytes(12)) break;
+		if(!Reader.HasBytes(12))
+			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
 		int SoundIdx = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) break;
+		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+			break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size()) break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS) break;
-		if(SoundIdx < -1 || SoundIdx >= (int)Editor()->Map()->m_vpSounds.size()) break;
+		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+			break;
+		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS)
+			break;
+		if(SoundIdx < -1 || SoundIdx >= (int)Editor()->Map()->m_vpSounds.size())
+			break;
 		m_ApplyingRemote = true;
 		std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx])->m_Sound = SoundIdx;
 		Editor()->Map()->OnModify();
@@ -1971,17 +2054,22 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_STRUCT_ADD_SOUND_SOURCE:
 	{
-		if(!Reader.HasBytes(12)) break;
+		if(!Reader.HasBytes(12))
+			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
 		const int SourceIdx = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) break;
+		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+			break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size()) break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS) break;
+		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+			break;
+		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS)
+			break;
 		CSoundSource Src = {};
-		if(!ReadSoundSource(Reader, Src)) break;
+		if(!ReadSoundSource(Reader, Src))
+			break;
 		m_ApplyingRemote = true;
 		Editor()->Map()->m_EditorHistory.Clear();
 		auto &vSources = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx])->m_vSources;
@@ -1993,17 +2081,22 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_STRUCT_DEL_SOUND_SOURCE:
 	{
-		if(!Reader.HasBytes(12)) break;
+		if(!Reader.HasBytes(12))
+			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
 		int SourceIdx = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) break;
+		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+			break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size()) break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS) break;
+		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+			break;
+		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS)
+			break;
 		auto pSounds = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx]);
-		if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size()) break;
+		if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size())
+			break;
 		m_ApplyingRemote = true;
 		Editor()->Map()->m_EditorHistory.Clear();
 		Editor()->Map()->m_SelectedSoundSource = -1;
@@ -2014,35 +2107,53 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_STRUCT_EDIT_SOUND_SOURCE:
 	{
-		if(!Reader.HasBytes(13)) break;
+		if(!Reader.HasBytes(13))
+			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
 		int SourceIdx = Reader.ReadS32();
 		int PropId = Reader.ReadU8();
 		int Value = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
-		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) break;
+		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+			break;
 		auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size()) break;
-		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS) break;
+		if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+			break;
+		if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS)
+			break;
 		auto pSounds = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx]);
-		if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size()) break;
+		if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size())
+			break;
 		CSoundSource &Src = pSounds->m_vSources[SourceIdx];
 		m_ApplyingRemote = true;
 		ESoundProp Prop = (ESoundProp)PropId;
-		if(Prop == ESoundProp::POS_X) Src.m_Position.x = Value;
-		else if(Prop == ESoundProp::POS_Y) Src.m_Position.y = Value;
-		else if(Prop == ESoundProp::LOOP) Src.m_Loop = Value;
-		else if(Prop == ESoundProp::PAN) Src.m_Pan = Value;
-		else if(Prop == ESoundProp::TIME_DELAY) Src.m_TimeDelay = Value;
-		else if(Prop == ESoundProp::FALLOFF) Src.m_Falloff = Value;
-		else if(Prop == ESoundProp::POS_ENV) Src.m_PosEnv = Value;
-		else if(Prop == ESoundProp::POS_ENV_OFFSET) Src.m_PosEnvOffset = Value;
-		else if(Prop == ESoundProp::SOUND_ENV) Src.m_SoundEnv = Value;
-		else if(Prop == ESoundProp::SOUND_ENV_OFFSET) Src.m_SoundEnvOffset = Value;
-		else if(PropId == 20) Src.m_Shape.m_Type = Value; // shape type
-		else if(PropId == 21) Src.m_Shape.m_Circle.m_Radius = Value; // width/radius
-		else if(PropId == 22) Src.m_Shape.m_Rectangle.m_Height = Value; // height
+		if(Prop == ESoundProp::POS_X)
+			Src.m_Position.x = Value;
+		else if(Prop == ESoundProp::POS_Y)
+			Src.m_Position.y = Value;
+		else if(Prop == ESoundProp::LOOP)
+			Src.m_Loop = Value;
+		else if(Prop == ESoundProp::PAN)
+			Src.m_Pan = Value;
+		else if(Prop == ESoundProp::TIME_DELAY)
+			Src.m_TimeDelay = Value;
+		else if(Prop == ESoundProp::FALLOFF)
+			Src.m_Falloff = Value;
+		else if(Prop == ESoundProp::POS_ENV)
+			Src.m_PosEnv = Value;
+		else if(Prop == ESoundProp::POS_ENV_OFFSET)
+			Src.m_PosEnvOffset = Value;
+		else if(Prop == ESoundProp::SOUND_ENV)
+			Src.m_SoundEnv = Value;
+		else if(Prop == ESoundProp::SOUND_ENV_OFFSET)
+			Src.m_SoundEnvOffset = Value;
+		else if(PropId == 20)
+			Src.m_Shape.m_Type = Value; // shape type
+		else if(PropId == 21)
+			Src.m_Shape.m_Circle.m_Radius = Value; // width/radius
+		else if(PropId == 22)
+			Src.m_Shape.m_Rectangle.m_Height = Value; // height
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
@@ -2053,7 +2164,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int QuadIdx  = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
 		CQuad Quad = {};
 		if(!ReadQuad(Reader, Quad))
 			break;
@@ -2079,7 +2190,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int QuadIdx  = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2103,9 +2214,13 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int QuadIdx  = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
 		CPoint aPoints[5];
-		for(int i = 0; i < 5; i++) { aPoints[i].x = Reader.ReadS32(); aPoints[i].y = Reader.ReadS32(); }
+		for(int i = 0; i < 5; i++)
+		{
+			aPoints[i].x = Reader.ReadS32();
+			aPoints[i].y = Reader.ReadS32();
+		}
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2126,9 +2241,15 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int QuadIdx  = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
 		CColor aColors[4];
-		for(int i = 0; i < 4; i++) { aColors[i].r = Reader.ReadS32(); aColors[i].g = Reader.ReadS32(); aColors[i].b = Reader.ReadS32(); aColors[i].a = Reader.ReadS32(); }
+		for(int i = 0; i < 4; i++)
+		{
+			aColors[i].r = Reader.ReadS32();
+			aColors[i].g = Reader.ReadS32();
+			aColors[i].b = Reader.ReadS32();
+			aColors[i].a = Reader.ReadS32();
+		}
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2149,9 +2270,9 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int QuadIdx  = Reader.ReadS32();
-		int Prop     = Reader.ReadU8();
-		int Value    = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
+		int Prop = Reader.ReadU8();
+		int Value = Reader.ReadS32();
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2169,10 +2290,14 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		else
 		{
 			CQuad &q = pLayerQuads->m_vQuads[QuadIdx];
-			if(Prop == (int)EQuadProp::POS_ENV)            q.m_PosEnv = Value;
-			else if(Prop == (int)EQuadProp::POS_ENV_OFFSET) q.m_PosEnvOffset = Value;
-			else if(Prop == (int)EQuadProp::COLOR_ENV)       q.m_ColorEnv = Value;
-			else if(Prop == (int)EQuadProp::COLOR_ENV_OFFSET) q.m_ColorEnvOffset = Value;
+			if(Prop == (int)EQuadProp::POS_ENV)
+				q.m_PosEnv = Value;
+			else if(Prop == (int)EQuadProp::POS_ENV_OFFSET)
+				q.m_PosEnvOffset = Value;
+			else if(Prop == (int)EQuadProp::COLOR_ENV)
+				q.m_ColorEnv = Value;
+			else if(Prop == (int)EQuadProp::COLOR_ENV_OFFSET)
+				q.m_ColorEnvOffset = Value;
 		}
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
@@ -2182,12 +2307,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	{
 		if(!Reader.HasBytes(12 + 2 + 4))
 			break;
-		int GroupIdx  = Reader.ReadS32();
-		int LayerIdx  = Reader.ReadS32();
-		int QuadIdx   = Reader.ReadS32();
-		int PointIdx  = Reader.ReadU8();
-		int Prop      = Reader.ReadU8();
-		int Value     = Reader.ReadS32();
+		int GroupIdx = Reader.ReadS32();
+		int LayerIdx = Reader.ReadS32();
+		int QuadIdx = Reader.ReadS32();
+		int PointIdx = Reader.ReadU8();
+		int Prop = Reader.ReadU8();
+		int Value = Reader.ReadS32();
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2226,7 +2351,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			break;
 		int GroupIdx = Reader.ReadS32();
 		int LayerIdx = Reader.ReadS32();
-		int Flags    = Reader.ReadS32();
+		int Flags = Reader.ReadS32();
 		if(GroupIdx < 0 || GroupIdx >= (int)Editor()->Map()->m_vpGroups.size())
 			break;
 		auto &vpLayers = Editor()->Map()->m_vpGroups[GroupIdx]->m_vpLayers;
@@ -2243,8 +2368,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(!Reader.HasBytes(9))
 			break;
 		int GroupIdx = Reader.ReadS32();
-		int PropId   = Reader.ReadU8();
-		int Value    = Reader.ReadS32();
+		int PropId = Reader.ReadU8();
+		int Value = Reader.ReadS32();
 		auto &vGroups = Editor()->Map()->m_vpGroups;
 		if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
 			break;
@@ -2258,28 +2383,39 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 				Editor()->Map()->m_SelectedGroup = Editor()->Map()->MoveGroup(GroupIdx, Value);
 			InvalidateLayerCache();
 		}
-		else if(Prop == EGroupProp::POS_X)           pGroup->m_OffsetX = Value;
-		else if(Prop == EGroupProp::POS_Y)      pGroup->m_OffsetY = Value;
-		else if(Prop == EGroupProp::PARA_X)     pGroup->m_ParallaxX = Value;
-		else if(Prop == EGroupProp::PARA_Y)     pGroup->m_ParallaxY = Value;
-		else if(Prop == EGroupProp::USE_CLIPPING) pGroup->m_UseClipping = Value;
-		else if(Prop == EGroupProp::CLIP_X)     pGroup->m_ClipX = Value;
-		else if(Prop == EGroupProp::CLIP_Y)     pGroup->m_ClipY = Value;
-		else if(Prop == EGroupProp::CLIP_W)     pGroup->m_ClipW = Value;
-		else if(Prop == EGroupProp::CLIP_H)     pGroup->m_ClipH = Value;
+		else if(Prop == EGroupProp::POS_X)
+			pGroup->m_OffsetX = Value;
+		else if(Prop == EGroupProp::POS_Y)
+			pGroup->m_OffsetY = Value;
+		else if(Prop == EGroupProp::PARA_X)
+			pGroup->m_ParallaxX = Value;
+		else if(Prop == EGroupProp::PARA_Y)
+			pGroup->m_ParallaxY = Value;
+		else if(Prop == EGroupProp::USE_CLIPPING)
+			pGroup->m_UseClipping = Value;
+		else if(Prop == EGroupProp::CLIP_X)
+			pGroup->m_ClipX = Value;
+		else if(Prop == EGroupProp::CLIP_Y)
+			pGroup->m_ClipY = Value;
+		else if(Prop == EGroupProp::CLIP_W)
+			pGroup->m_ClipW = Value;
+		else if(Prop == EGroupProp::CLIP_H)
+			pGroup->m_ClipH = Value;
 		Editor()->Map()->OnModify();
 		m_ApplyingRemote = false;
 		break;
 	}
 	case PACKET_SETTING_ADD:
 	{
-		if(!Reader.HasBytes(6)) break;
+		if(!Reader.HasBytes(6))
+			break;
 		const int CmdIdx = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
 		if(CmdIdx < 0 || CmdIdx > (int)vSettings.size())
 			return Fail("Invalid setting insertion index");
 		int Len = Reader.ReadU16();
-		if(!Reader.HasBytes(Len)) break;
+		if(!Reader.HasBytes(Len))
+			break;
 		char aCmd[256] = {};
 		int CopyLen = minimum(Len, (int)sizeof(aCmd) - 1);
 		Reader.ReadBytes(reinterpret_cast<uint8_t *>(aCmd), CopyLen);
@@ -2294,10 +2430,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_SETTING_DEL:
 	{
-		if(!Reader.HasBytes(4)) break;
+		if(!Reader.HasBytes(4))
+			break;
 		int CmdIdx = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
-		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
+		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size())
+			break;
 		m_ApplyingRemote = true;
 		vSettings.erase(vSettings.begin() + CmdIdx);
 		auto &Selected = Editor()->Map()->m_MapSettingsCommandContext.m_CommandSelectedIndex;
@@ -2311,12 +2449,15 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_SETTING_EDIT:
 	{
-		if(!Reader.HasBytes(6)) break;
+		if(!Reader.HasBytes(6))
+			break;
 		int CmdIdx = Reader.ReadS32();
 		int Len = Reader.ReadU16();
-		if(!Reader.HasBytes(Len)) break;
+		if(!Reader.HasBytes(Len))
+			break;
 		auto &vSettings = Editor()->Map()->m_vSettings;
-		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
+		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size())
+			break;
 		char aCmd[256] = {};
 		int CopyLen = minimum(Len, (int)sizeof(aCmd) - 1);
 		Reader.ReadBytes(reinterpret_cast<uint8_t *>(aCmd), CopyLen);
@@ -2328,12 +2469,15 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_SETTING_MOVE:
 	{
-		if(!Reader.HasBytes(8)) break;
+		if(!Reader.HasBytes(8))
+			break;
 		int CmdIdx = Reader.ReadS32();
 		const int Other = Reader.ReadS32();
 		auto &vSettings = Editor()->Map()->m_vSettings;
-		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size()) break;
-		if(Other < 0 || Other >= (int)vSettings.size()) break;
+		if(CmdIdx < 0 || CmdIdx >= (int)vSettings.size())
+			break;
+		if(Other < 0 || Other >= (int)vSettings.size())
+			break;
 		m_ApplyingRemote = true;
 		std::swap(vSettings[CmdIdx], vSettings[Other]);
 		auto &Selected = Editor()->Map()->m_MapSettingsCommandContext.m_CommandSelectedIndex;
@@ -2345,12 +2489,15 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_MAP_START:
 	{
-		if(!Reader.HasBytes(7)) break;
+		if(!Reader.HasBytes(7))
+			break;
 		Reader.ReadU8(); // TargetSlot РІР‚вЂќ routing already handled server-side, irrelevant to the receiver
 		int TotalSize = Reader.ReadS32();
 		int NameLen = Reader.ReadU16();
-		if(!Reader.HasBytes(NameLen)) break;
-		if(TotalSize <= 0 || TotalSize > 50 * 1024 * 1024) break;
+		if(!Reader.HasBytes(NameLen))
+			break;
+		if(TotalSize <= 0 || TotalSize > 50 * 1024 * 1024)
+			break;
 		char aName[256] = {};
 		int CopyLen = minimum(NameLen, (int)sizeof(aName) - 1);
 		Reader.ReadBytes(reinterpret_cast<uint8_t *>(aName), CopyLen);
@@ -2365,19 +2512,24 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_MAP_CHUNK:
 	{
-		if(!m_MapTransferActive) break;
-		if(!Reader.HasBytes(6)) break;
+		if(!m_MapTransferActive)
+			break;
+		if(!Reader.HasBytes(6))
+			break;
 		int Offset = Reader.ReadS32();
 		int DataLen = Reader.ReadU16();
-		if(!Reader.HasBytes(DataLen)) break;
-		if(Offset != m_MapTransferReceived || (size_t)Offset + (size_t)DataLen > m_vMapTransferBuf.size()) break;
+		if(!Reader.HasBytes(DataLen))
+			break;
+		if(Offset != m_MapTransferReceived || (size_t)Offset + (size_t)DataLen > m_vMapTransferBuf.size())
+			break;
 		Reader.ReadBytes(m_vMapTransferBuf.data() + Offset, DataLen);
 		m_MapTransferReceived = minimum(m_MapTransferReceived + DataLen, m_MapTransferTotal);
 		break;
 	}
 	case PACKET_MAP_END:
 	{
-		if(!m_MapTransferActive) break;
+		if(!m_MapTransferActive)
+			break;
 		m_MapTransferActive = false;
 		dbg_msg("multimapping", "MAP_END: received %d / %d bytes", m_MapTransferReceived, m_MapTransferTotal);
 		if(m_MapTransferReceived != m_MapTransferTotal)
@@ -2422,7 +2574,8 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_EDITOR_SETTINGS:
 	{
-		if(Reader.Remaining() < 9) break;
+		if(Reader.Remaining() < 9)
+			break;
 		uint8_t BrushColor = Reader.ReadU8();
 		uint8_t AllowUnused = Reader.ReadU8();
 		uint8_t ShowInfo = Reader.ReadU8();
@@ -2453,10 +2606,12 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	}
 	case PACKET_ACTIVITY:
 	{
-		if(Reader.Remaining() < 2) break;
+		if(Reader.Remaining() < 2)
+			break;
 		uint8_t Slot = Reader.ReadU8();
 		uint8_t Act = Reader.ReadU8();
-		if(Slot >= MAX_MULTIMAPPING_PLAYERS) break;
+		if(Slot >= MAX_MULTIMAPPING_PLAYERS)
+			break;
 		if(Act <= ACTIVITY_PICKER)
 		{
 			EActivity Prev = m_aPeers[Slot].m_Activity;
@@ -2535,7 +2690,10 @@ bool CMultiMappingSession::FindGroupAndLayer(const void *pLayerPtr, int &GroupId
 
 static int TileKind(const CLayerTiles *pLayer)
 {
-	return pLayer->m_HasTele ? 1 : pLayer->m_HasSpeedup ? 2 : pLayer->m_HasSwitch ? 3 : pLayer->m_HasTune ? 4 : 0;
+	return pLayer->m_HasTele ? 1 : pLayer->m_HasSpeedup ? 2 :
+			       pLayer->m_HasSwitch          ? 3 :
+			       pLayer->m_HasTune            ? 4 :
+							      0;
 }
 
 static constexpr int s_aTileStride[] = {2, 4, 7, 6, 4};
@@ -3032,71 +3190,92 @@ void CMultiMappingSession::NotifyDelSound(int SoundIdx)
 
 void CMultiMappingSession::SendStructSetSound(int GroupIdx, int LayerIdx, int SoundIdx)
 {
-	if(m_Socket == nullptr) return;
+	if(m_Socket == nullptr)
+		return;
 	std::vector<uint8_t> v;
 	WriteHeader(v, PACKET_STRUCT_SET_SOUND);
-	WriteS32(v, GroupIdx); WriteS32(v, LayerIdx); WriteS32(v, SoundIdx);
+	WriteS32(v, GroupIdx);
+	WriteS32(v, LayerIdx);
+	WriteS32(v, SoundIdx);
 	SendFrame(v);
 }
 
 void CMultiMappingSession::NotifySetSound(int GroupIdx, int LayerIdx, int SoundIdx)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendStructSetSound(GroupIdx, LayerIdx, SoundIdx);
 }
 
 void CMultiMappingSession::SendStructAddSoundSource(int GroupIdx, int LayerIdx, int SourceIdx)
 {
-	if(m_Socket == nullptr) return;
+	if(m_Socket == nullptr)
+		return;
 	auto &vGroups = Editor()->Map()->m_vpGroups;
-	if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size()) return;
+	if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+		return;
 	auto &vLayers = vGroups[GroupIdx]->m_vpLayers;
-	if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size()) return;
-	if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS) return;
+	if(LayerIdx < 0 || LayerIdx >= (int)vLayers.size())
+		return;
+	if(vLayers[LayerIdx]->m_Type != LAYERTYPE_SOUNDS)
+		return;
 	auto pSounds = std::static_pointer_cast<CLayerSounds>(vLayers[LayerIdx]);
-	if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size()) return;
+	if(SourceIdx < 0 || SourceIdx >= (int)pSounds->m_vSources.size())
+		return;
 
 	std::vector<uint8_t> v;
 	WriteHeader(v, PACKET_STRUCT_ADD_SOUND_SOURCE);
-	WriteS32(v, GroupIdx); WriteS32(v, LayerIdx); WriteS32(v, SourceIdx);
+	WriteS32(v, GroupIdx);
+	WriteS32(v, LayerIdx);
+	WriteS32(v, SourceIdx);
 	WriteSoundSource(v, pSounds->m_vSources[SourceIdx]);
 	SendFrame(v);
 }
 
 void CMultiMappingSession::NotifyAddSoundSource(int GroupIdx, int LayerIdx, int SourceIdx)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendStructAddSoundSource(GroupIdx, LayerIdx, SourceIdx);
 }
 
 void CMultiMappingSession::SendStructDelSoundSource(int GroupIdx, int LayerIdx, int SourceIdx)
 {
-	if(m_Socket == nullptr) return;
+	if(m_Socket == nullptr)
+		return;
 	std::vector<uint8_t> v;
 	WriteHeader(v, PACKET_STRUCT_DEL_SOUND_SOURCE);
-	WriteS32(v, GroupIdx); WriteS32(v, LayerIdx); WriteS32(v, SourceIdx);
+	WriteS32(v, GroupIdx);
+	WriteS32(v, LayerIdx);
+	WriteS32(v, SourceIdx);
 	SendFrame(v);
 }
 
 void CMultiMappingSession::NotifyDelSoundSource(int GroupIdx, int LayerIdx, int SourceIdx)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendStructDelSoundSource(GroupIdx, LayerIdx, SourceIdx);
 }
 
 void CMultiMappingSession::SendStructEditSoundSource(int GroupIdx, int LayerIdx, int SourceIdx, int PropId, int Value)
 {
-	if(m_Socket == nullptr) return;
+	if(m_Socket == nullptr)
+		return;
 	std::vector<uint8_t> v;
 	WriteHeader(v, PACKET_STRUCT_EDIT_SOUND_SOURCE);
-	WriteS32(v, GroupIdx); WriteS32(v, LayerIdx); WriteS32(v, SourceIdx);
-	WriteU8(v, (uint8_t)PropId); WriteS32(v, Value);
+	WriteS32(v, GroupIdx);
+	WriteS32(v, LayerIdx);
+	WriteS32(v, SourceIdx);
+	WriteU8(v, (uint8_t)PropId);
+	WriteS32(v, Value);
 	SendFrame(v);
 }
 
 void CMultiMappingSession::NotifyEditSoundSource(int GroupIdx, int LayerIdx, int SourceIdx, int PropId, int Value)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendStructEditSoundSource(GroupIdx, LayerIdx, SourceIdx, PropId, Value);
 }
 
@@ -3128,7 +3307,11 @@ void CMultiMappingSession::SendQuadPoints(int GroupIdx, int LayerIdx, int QuadId
 	MultiMappingProtocol::WriteS32(v, GroupIdx);
 	MultiMappingProtocol::WriteS32(v, LayerIdx);
 	MultiMappingProtocol::WriteS32(v, QuadIdx);
-	for(int i = 0; i < 5; i++) { MultiMappingProtocol::WriteS32(v, pPoints[i].x); MultiMappingProtocol::WriteS32(v, pPoints[i].y); }
+	for(int i = 0; i < 5; i++)
+	{
+		MultiMappingProtocol::WriteS32(v, pPoints[i].x);
+		MultiMappingProtocol::WriteS32(v, pPoints[i].y);
+	}
 	SendFrame(v);
 }
 
@@ -3139,7 +3322,13 @@ void CMultiMappingSession::SendQuadColors(int GroupIdx, int LayerIdx, int QuadId
 	MultiMappingProtocol::WriteS32(v, GroupIdx);
 	MultiMappingProtocol::WriteS32(v, LayerIdx);
 	MultiMappingProtocol::WriteS32(v, QuadIdx);
-	for(int i = 0; i < 4; i++) { MultiMappingProtocol::WriteS32(v, pColors[i].r); MultiMappingProtocol::WriteS32(v, pColors[i].g); MultiMappingProtocol::WriteS32(v, pColors[i].b); MultiMappingProtocol::WriteS32(v, pColors[i].a); }
+	for(int i = 0; i < 4; i++)
+	{
+		MultiMappingProtocol::WriteS32(v, pColors[i].r);
+		MultiMappingProtocol::WriteS32(v, pColors[i].g);
+		MultiMappingProtocol::WriteS32(v, pColors[i].b);
+		MultiMappingProtocol::WriteS32(v, pColors[i].a);
+	}
 	SendFrame(v);
 }
 
@@ -3170,42 +3359,48 @@ void CMultiMappingSession::SendQuadPointProp(int GroupIdx, int LayerIdx, int Qua
 
 void CMultiMappingSession::NotifyAddQuad(int GroupIdx, int LayerIdx, int QuadIdx, const CQuad &Quad)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadAdd(GroupIdx, LayerIdx, QuadIdx, Quad);
 }
 
 void CMultiMappingSession::NotifyDelQuad(int GroupIdx, int LayerIdx, int QuadIdx)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadDel(GroupIdx, LayerIdx, QuadIdx);
 }
 
 void CMultiMappingSession::NotifyQuadPoints(int GroupIdx, int LayerIdx, int QuadIdx, const CPoint *pPoints)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadPoints(GroupIdx, LayerIdx, QuadIdx, pPoints);
 }
 
 void CMultiMappingSession::NotifyQuadColors(int GroupIdx, int LayerIdx, int QuadIdx, const CColor *pColors)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadColors(GroupIdx, LayerIdx, QuadIdx, pColors);
 }
 
 void CMultiMappingSession::NotifyQuadProp(int GroupIdx, int LayerIdx, int QuadIdx, int Prop, int Value)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadProp(GroupIdx, LayerIdx, QuadIdx, Prop, Value);
 }
 
 void CMultiMappingSession::NotifyQuadPointProp(int GroupIdx, int LayerIdx, int QuadIdx, int PointIdx, int Prop, int Value)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	m_DbgQuadSent++;
 	SendQuadPointProp(GroupIdx, LayerIdx, QuadIdx, PointIdx, Prop, Value);
 }
@@ -3222,7 +3417,8 @@ void CMultiMappingSession::SendLayerFlags(int GroupIdx, int LayerIdx, int Flags)
 
 void CMultiMappingSession::NotifyLayerFlags(int GroupIdx, int LayerIdx, int Flags)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendLayerFlags(GroupIdx, LayerIdx, Flags);
 }
 
@@ -3238,7 +3434,8 @@ void CMultiMappingSession::SendGroupProp(int GroupIdx, int PropId, int Value)
 
 void CMultiMappingSession::NotifyGroupProp(int GroupIdx, int PropId, int Value)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	if(PropId == (int)EGroupProp::ORDER)
 		InvalidateLayerCache();
 	SendGroupProp(GroupIdx, PropId, Value);
@@ -3281,31 +3478,36 @@ void CMultiMappingSession::SendSettingMove(int CmdIdx, int Direction)
 
 void CMultiMappingSession::NotifySettingAdd(int CmdIdx, const char *pCmd)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendSettingAdd(CmdIdx, pCmd);
 }
 
 void CMultiMappingSession::NotifySettingDel(int CmdIdx)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendSettingDel(CmdIdx);
 }
 
 void CMultiMappingSession::NotifySettingEdit(int CmdIdx, const char *pCmd)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendSettingEdit(CmdIdx, pCmd);
 }
 
 void CMultiMappingSession::NotifySettingMove(int CmdIdx, int Direction)
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendSettingMove(CmdIdx, Direction);
 }
 
 void CMultiMappingSession::NotifyEditorSettings()
 {
-	if(m_State != STATE_LIVE || m_ApplyingRemote) return;
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
 	SendEditorSettings();
 }
 
@@ -4141,7 +4343,9 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 
 		View.HSplitTop(4.0f, nullptr, &View);
 		View.HSplitTop(13.0f, &Slot, &View);
-		pEditor->Ui()->DoLabel(&Slot, pSession->WaitingForMap() ? "Receiving map..." : pSession->m_State == STATE_WAITING ? "Waiting for partner..." : "Connected!", 10.0f, TEXTALIGN_MC);
+		pEditor->Ui()->DoLabel(&Slot, pSession->WaitingForMap() ? "Receiving map..." : pSession->m_State == STATE_WAITING ? "Waiting for partner..." :
+																    "Connected!",
+			10.0f, TEXTALIGN_MC);
 
 		if(pSession->ShowsPopupTransfer())
 		{

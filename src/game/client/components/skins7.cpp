@@ -1,7 +1,5 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
-#include <game/client/components/bestclient/animated_skin.h> // bestclient
-
 #include "skins7.h"
 
 #include "menus.h"
@@ -23,10 +21,11 @@
 #include <engine/shared/protocol7.h>
 #include <engine/storage.h>
 
+#include <generated/client_data7.h> // bestclient
+
+#include <game/client/components/bestclient/animated_skin.h> // bestclient
 #include <game/client/gameclient.h>
 #include <game/localization.h>
-
-#include <generated/client_data7.h> // bestclient
 
 #include <algorithm>
 

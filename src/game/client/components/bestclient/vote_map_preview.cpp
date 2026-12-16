@@ -20,21 +20,21 @@
 
 namespace
 {
-constexpr size_t MAX_THUMBNAIL_BYTES = 1024 * 1024;
-constexpr unsigned MAX_THUMBNAIL_SIDE = 1024;
+	constexpr size_t MAX_THUMBNAIL_BYTES = 1024 * 1024;
+	constexpr unsigned MAX_THUMBNAIL_SIDE = 1024;
 
-bool IsBoundedPng(const unsigned char *pData, size_t Size)
-{
-	static constexpr unsigned char aHeader[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-	if(pData == nullptr || Size < 33 || Size > MAX_THUMBNAIL_BYTES || std::memcmp(pData, aHeader, sizeof(aHeader)) != 0)
-		return false;
-	const auto ReadSize = [](const unsigned char *pBytes) {
-		return (unsigned(pBytes[0]) << 24) | (unsigned(pBytes[1]) << 16) | (unsigned(pBytes[2]) << 8) | unsigned(pBytes[3]);
-	};
-	const unsigned Width = ReadSize(pData + 16);
-	const unsigned Height = ReadSize(pData + 20);
-	return Width > 0 && Width <= MAX_THUMBNAIL_SIDE && Height > 0 && Height <= MAX_THUMBNAIL_SIDE;
-}
+	bool IsBoundedPng(const unsigned char *pData, size_t Size)
+	{
+		static constexpr unsigned char aHeader[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+		if(pData == nullptr || Size < 33 || Size > MAX_THUMBNAIL_BYTES || std::memcmp(pData, aHeader, sizeof(aHeader)) != 0)
+			return false;
+		const auto ReadSize = [](const unsigned char *pBytes) {
+			return (unsigned(pBytes[0]) << 24) | (unsigned(pBytes[1]) << 16) | (unsigned(pBytes[2]) << 8) | unsigned(pBytes[3]);
+		};
+		const unsigned Width = ReadSize(pData + 16);
+		const unsigned Height = ReadSize(pData + 20);
+		return Width > 0 && Width <= MAX_THUMBNAIL_SIDE && Height > 0 && Height <= MAX_THUMBNAIL_SIDE;
+	}
 }
 
 class CVoteMapThumbnailJob : public IJob

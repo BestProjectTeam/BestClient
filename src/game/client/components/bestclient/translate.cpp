@@ -22,302 +22,313 @@
 
 namespace
 {
-constexpr int64_t TRANSLATE_TIMEOUT = 20;
+	constexpr int64_t TRANSLATE_TIMEOUT = 20;
 
-void UrlEncode(const char *pText, char *pOut, size_t Length)
-{
-	if(!pText || Length == 0)
-		return;
-
-	size_t OutPos = 0;
-	for(const char *p = pText; *p && OutPos + 1 < Length; ++p)
+	void UrlEncode(const char *pText, char *pOut, size_t Length)
 	{
-		const unsigned char c = (unsigned char)*p;
-		if(isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
-		{
-			pOut[OutPos++] = c;
-		}
-		else
-		{
-			if(OutPos + 3 >= Length)
-				break;
-			snprintf(pOut + OutPos, 4, "%%%02X", c);
-			OutPos += 3;
-		}
-	}
-	pOut[OutPos] = '\0';
-}
-
-void NormalizeLanguageCode(const char *pLanguage, char *pOut, size_t Size)
-{
-	if(!pOut || Size == 0)
-		return;
-	pOut[0] = '\0';
-	if(!pLanguage || !pLanguage[0])
-		return;
-
-	char aLower[32] = "";
-	int Length = 0;
-	for(const char *p = pLanguage; *p && Length < (int)sizeof(aLower) - 1; ++p)
-	{
-		const unsigned char c = (unsigned char)*p;
-		if(c == '-' || c == '_' || c == ';' || c == ',' || c == '|' || isspace(c))
-			break;
-		if(isalnum(c))
-			aLower[Length++] = (char)tolower(c);
-	}
-	aLower[Length] = '\0';
-
-	struct SMapping
-	{
-		const char *m_pFrom;
-		const char *m_pTo;
-	};
-	static const SMapping s_aMappings[] = {
-		{"auto", "auto"},
-		{"ru", "ru"}, {"russian", "ru"},
-		{"en", "en"}, {"english", "en"},
-		{"de", "de"}, {"german", "de"},
-		{"fr", "fr"}, {"french", "fr"},
-		{"es", "es"}, {"spanish", "es"},
-		{"pl", "pl"}, {"polish", "pl"},
-		{"zh", "zh"}, {"cn", "zh"}, {"chinese", "zh"},
-		{"pt", "pt"}, {"portuguese", "pt"}, {"brazilian", "pt"},
-		{"tr", "tr"}, {"turkish", "tr"},
-	};
-	for(const SMapping &Mapping : s_aMappings)
-	{
-		if(str_comp(aLower, Mapping.m_pFrom) == 0)
-		{
-			str_copy(pOut, Mapping.m_pTo, Size);
+		if(!pText || Length == 0)
 			return;
-		}
-	}
-}
 
-bool IsAutoLanguage(const char *pLanguage)
-{
-	return !pLanguage || !pLanguage[0] || str_comp_nocase(pLanguage, "auto") == 0;
-}
-
-bool LanguagesEqual(const char *pA, const char *pB)
-{
-	if(IsAutoLanguage(pA) || IsAutoLanguage(pB))
-		return false;
-	return str_comp_nocase(pA, pB) == 0;
-}
-
-bool IsPunctuationCodepoint(int Code)
-{
-	if(Code < 0x80)
-		return Code > 0 && std::strchr("!\"#%&'()*,-./:;?@[\\]_{}", Code) != nullptr;
-	static constexpr int s_aaRanges[][2] = {
-		{0x00A1, 0x00A1},
-		{0x00A7, 0x00A7},
-		{0x00AB, 0x00AB},
-		{0x00B6, 0x00B7},
-		{0x00BB, 0x00BB},
-		{0x00BF, 0x00BF},
-		{0x02BC, 0x02BC},
-		{0x037E, 0x037E},
-		{0x0387, 0x0387},
-		{0x055A, 0x055F},
-		{0x0589, 0x058A},
-		{0x05BE, 0x05BE},
-		{0x05C0, 0x05C0},
-		{0x05C3, 0x05C3},
-		{0x05C6, 0x05C6},
-		{0x05F3, 0x05F4},
-		{0x0609, 0x060A},
-		{0x060C, 0x060D},
-		{0x061B, 0x061B},
-		{0x061D, 0x061F},
-		{0x066A, 0x066D},
-		{0x06D4, 0x06D4},
-		{0x0700, 0x070D},
-		{0x0964, 0x0965},
-		{0x0970, 0x0970},
-		{0x0E4F, 0x0E4F},
-		{0x0E5A, 0x0E5B},
-		{0x2010, 0x2027},
-		{0x2030, 0x2043},
-		{0x2045, 0x2051},
-		{0x2053, 0x205E},
-		{0x2E00, 0x2E2E},
-		{0x2E30, 0x2E4F},
-		{0x2E52, 0x2E5D},
-		{0x3001, 0x3003},
-		{0x3008, 0x3011},
-		{0x3014, 0x301F},
-		{0x3030, 0x3030},
-		{0x303D, 0x303D},
-		{0x30A0, 0x30A0},
-		{0x30FB, 0x30FB},
-		{0xFE10, 0xFE19},
-		{0xFE30, 0xFE52},
-		{0xFE54, 0xFE61},
-		{0xFE63, 0xFE63},
-		{0xFE68, 0xFE68},
-		{0xFE6A, 0xFE6B},
-		{0xFF01, 0xFF03},
-		{0xFF05, 0xFF0A},
-		{0xFF0C, 0xFF0F},
-		{0xFF1A, 0xFF1B},
-		{0xFF1F, 0xFF20},
-		{0xFF3B, 0xFF3D},
-		{0xFF3F, 0xFF3F},
-		{0xFF5B, 0xFF5B},
-		{0xFF5D, 0xFF5D},
-		{0xFF5F, 0xFF65},
-	};
-	for(const auto &aRange : s_aaRanges)
-	{
-		if(Code < aRange[0])
-			break;
-		if(Code <= aRange[1])
-			return true;
-	}
-	return false;
-}
-
-void StripPunctuationFromTranslatedText(char *pText)
-{
-	char *pWrite = pText;
-	const char *pRead = pText;
-	while(*pRead)
-	{
-		const char *pBefore = pRead;
-		const int Code = str_utf8_decode(&pRead);
-		if(Code < 0)
-			break;
-		if(IsPunctuationCodepoint(Code))
+		size_t OutPos = 0;
+		for(const char *p = pText; *p && OutPos + 1 < Length; ++p)
 		{
-			constexpr int TEXT_PRESENTATION_SELECTOR = 0xFE0E;
-			constexpr int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
-			constexpr int COMBINING_KEYCAP = 0x20E3;
-			const char *pNext = pRead;
-			const int Next = *pNext ? str_utf8_decode(&pNext) : 0;
-			const char *pKeycap = pNext;
-			const bool IsKeycap = (Code == '#' || Code == '*') &&
-					      (Next == COMBINING_KEYCAP || (Next == EMOJI_PRESENTATION_SELECTOR && *pKeycap && str_utf8_decode(&pKeycap) == COMBINING_KEYCAP));
-			const bool IsEmojiVariant = Next == EMOJI_PRESENTATION_SELECTOR &&
-						    (Code == 0x203C || Code == 0x2049 || Code == 0x3030 || Code == 0x303D);
-			if(!IsKeycap && !IsEmojiVariant)
+			const unsigned char c = (unsigned char)*p;
+			if(isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
 			{
-				if(Next == TEXT_PRESENTATION_SELECTOR || Next == EMOJI_PRESENTATION_SELECTOR)
-					pRead = pNext;
-				continue;
+				pOut[OutPos++] = c;
+			}
+			else
+			{
+				if(OutPos + 3 >= Length)
+					break;
+				snprintf(pOut + OutPos, 4, "%%%02X", c);
+				OutPos += 3;
 			}
 		}
-		while(pBefore < pRead)
-			*pWrite++ = *pBefore++;
+		pOut[OutPos] = '\0';
 	}
-	*pWrite = '\0';
-}
 
-void NormalizeTranslatedText(char *pText, size_t Size)
-{
-	if(!pText || !pText[0])
-		return;
-
-	std::string Decoded;
-	bool HasEscape = false;
-	for(size_t i = 0; pText[i]; ++i)
+	void NormalizeLanguageCode(const char *pLanguage, char *pOut, size_t Size)
 	{
-		if(pText[i] == '%' && pText[i + 1] && pText[i + 2] && isxdigit((unsigned char)pText[i + 1]) && isxdigit((unsigned char)pText[i + 2]))
+		if(!pOut || Size == 0)
+			return;
+		pOut[0] = '\0';
+		if(!pLanguage || !pLanguage[0])
+			return;
+
+		char aLower[32] = "";
+		int Length = 0;
+		for(const char *p = pLanguage; *p && Length < (int)sizeof(aLower) - 1; ++p)
 		{
-			const char aHex[] = {pText[i + 1], pText[i + 2], '\0'};
-			Decoded.push_back((char)strtol(aHex, nullptr, 16));
-			HasEscape = true;
-			i += 2;
+			const unsigned char c = (unsigned char)*p;
+			if(c == '-' || c == '_' || c == ';' || c == ',' || c == '|' || isspace(c))
+				break;
+			if(isalnum(c))
+				aLower[Length++] = (char)tolower(c);
 		}
-		else if(pText[i] == '+')
-			Decoded.push_back(' ');
-		else
-			Decoded.push_back(pText[i]);
+		aLower[Length] = '\0';
+
+		struct SMapping
+		{
+			const char *m_pFrom;
+			const char *m_pTo;
+		};
+		static const SMapping s_aMappings[] = {
+			{"auto", "auto"},
+			{"ru", "ru"},
+			{"russian", "ru"},
+			{"en", "en"},
+			{"english", "en"},
+			{"de", "de"},
+			{"german", "de"},
+			{"fr", "fr"},
+			{"french", "fr"},
+			{"es", "es"},
+			{"spanish", "es"},
+			{"pl", "pl"},
+			{"polish", "pl"},
+			{"zh", "zh"},
+			{"cn", "zh"},
+			{"chinese", "zh"},
+			{"pt", "pt"},
+			{"portuguese", "pt"},
+			{"brazilian", "pt"},
+			{"tr", "tr"},
+			{"turkish", "tr"},
+		};
+		for(const SMapping &Mapping : s_aMappings)
+		{
+			if(str_comp(aLower, Mapping.m_pFrom) == 0)
+			{
+				str_copy(pOut, Mapping.m_pTo, Size);
+				return;
+			}
+		}
 	}
-	if(HasEscape)
-		str_copy(pText, Decoded.c_str(), Size);
-}
 
-bool ExtractOutgoingCommand(const char *pText, const char *pCommand, const char **ppArguments)
-{
-	if(!pText || pText[0] != '/' || !ppArguments)
-		return false;
-	const char *pStart = pText + 1;
-	const char *pEnd = pStart;
-	while(*pEnd && !isspace((unsigned char)*pEnd))
-		++pEnd;
-	if((size_t)(pEnd - pStart) != (size_t)str_length(pCommand) || str_comp_nocase(std::string(pStart, pEnd - pStart).c_str(), pCommand) != 0)
-		return false;
-	const char *pArgumentsStart = pEnd;
-	while(isspace((unsigned char)*pArgumentsStart))
-		++pArgumentsStart;
-	*ppArguments = pArgumentsStart;
-	return *pArgumentsStart != '\0';
-}
-
-bool ExtractOutgoingTranslatableText(const CGameClient &GameClient, const char *pText, char *pPrefix, size_t PrefixSize, char *pBody, size_t BodySize)
-{
-	pPrefix[0] = '\0';
-	pBody[0] = '\0';
-	if(!pText || !pText[0])
-		return false;
-
-	if(pText[0] == '/')
+	bool IsAutoLanguage(const char *pLanguage)
 	{
-		const char *pArguments = nullptr;
-		if(ExtractOutgoingCommand(pText, "c", &pArguments))
-		{
-			const int PrefixLength = (int)(pArguments - pText);
-			str_copy(pPrefix, std::string(pText, PrefixLength).c_str(), PrefixSize);
-			str_copy(pBody, pArguments, BodySize);
-			return pBody[0] != '\0';
-		}
+		return !pLanguage || !pLanguage[0] || str_comp_nocase(pLanguage, "auto") == 0;
+	}
 
-		if(ExtractOutgoingCommand(pText, "w", &pArguments) || ExtractOutgoingCommand(pText, "whisper", &pArguments))
+	bool LanguagesEqual(const char *pA, const char *pB)
+	{
+		if(IsAutoLanguage(pA) || IsAutoLanguage(pB))
+			return false;
+		return str_comp_nocase(pA, pB) == 0;
+	}
+
+	bool IsPunctuationCodepoint(int Code)
+	{
+		if(Code < 0x80)
+			return Code > 0 && std::strchr("!\"#%&'()*,-./:;?@[\\]_{}", Code) != nullptr;
+		static constexpr int s_aaRanges[][2] = {
+			{0x00A1, 0x00A1},
+			{0x00A7, 0x00A7},
+			{0x00AB, 0x00AB},
+			{0x00B6, 0x00B7},
+			{0x00BB, 0x00BB},
+			{0x00BF, 0x00BF},
+			{0x02BC, 0x02BC},
+			{0x037E, 0x037E},
+			{0x0387, 0x0387},
+			{0x055A, 0x055F},
+			{0x0589, 0x058A},
+			{0x05BE, 0x05BE},
+			{0x05C0, 0x05C0},
+			{0x05C3, 0x05C3},
+			{0x05C6, 0x05C6},
+			{0x05F3, 0x05F4},
+			{0x0609, 0x060A},
+			{0x060C, 0x060D},
+			{0x061B, 0x061B},
+			{0x061D, 0x061F},
+			{0x066A, 0x066D},
+			{0x06D4, 0x06D4},
+			{0x0700, 0x070D},
+			{0x0964, 0x0965},
+			{0x0970, 0x0970},
+			{0x0E4F, 0x0E4F},
+			{0x0E5A, 0x0E5B},
+			{0x2010, 0x2027},
+			{0x2030, 0x2043},
+			{0x2045, 0x2051},
+			{0x2053, 0x205E},
+			{0x2E00, 0x2E2E},
+			{0x2E30, 0x2E4F},
+			{0x2E52, 0x2E5D},
+			{0x3001, 0x3003},
+			{0x3008, 0x3011},
+			{0x3014, 0x301F},
+			{0x3030, 0x3030},
+			{0x303D, 0x303D},
+			{0x30A0, 0x30A0},
+			{0x30FB, 0x30FB},
+			{0xFE10, 0xFE19},
+			{0xFE30, 0xFE52},
+			{0xFE54, 0xFE61},
+			{0xFE63, 0xFE63},
+			{0xFE68, 0xFE68},
+			{0xFE6A, 0xFE6B},
+			{0xFF01, 0xFF03},
+			{0xFF05, 0xFF0A},
+			{0xFF0C, 0xFF0F},
+			{0xFF1A, 0xFF1B},
+			{0xFF1F, 0xFF20},
+			{0xFF3B, 0xFF3D},
+			{0xFF3F, 0xFF3F},
+			{0xFF5B, 0xFF5B},
+			{0xFF5D, 0xFF5D},
+			{0xFF5F, 0xFF65},
+		};
+		for(const auto &aRange : s_aaRanges)
 		{
-			const char *pBodyStart = str_find(pArguments, " ");
-			if(!pBodyStart)
-				return false;
-			while(isspace((unsigned char)*pBodyStart))
-				++pBodyStart;
-			if(!pBodyStart[0])
-				return false;
-			const int PrefixLength = (int)(pBodyStart - pText);
-			str_copy(pPrefix, std::string(pText, PrefixLength).c_str(), PrefixSize);
-			str_copy(pBody, pBodyStart, BodySize);
-			return true;
+			if(Code < aRange[0])
+				break;
+			if(Code <= aRange[1])
+				return true;
 		}
 		return false;
 	}
 
-	const char *pColon = str_find(pText, ":");
-	if(pColon && pColon != pText)
+	void StripPunctuationFromTranslatedText(char *pText)
 	{
-		const int NameLength = (int)(pColon - pText);
-		for(const auto &Client : GameClient.m_aClients)
+		char *pWrite = pText;
+		const char *pRead = pText;
+		while(*pRead)
 		{
-			if(!Client.m_Active || str_length(Client.m_aName) != NameLength)
-				continue;
-			char aName[64] = "";
-			str_copy(aName, std::string(pText, NameLength).c_str(), sizeof(aName));
-			if(str_comp_nocase(Client.m_aName, aName) != 0)
-				continue;
-			const char *pBodyStart = pColon + 1;
-			while(isspace((unsigned char)*pBodyStart))
-				++pBodyStart;
-			if(!pBodyStart[0])
-				return false;
-			str_copy(pPrefix, std::string(pText, pBodyStart - pText).c_str(), PrefixSize);
-			str_copy(pBody, pBodyStart, BodySize);
-			return true;
+			const char *pBefore = pRead;
+			const int Code = str_utf8_decode(&pRead);
+			if(Code < 0)
+				break;
+			if(IsPunctuationCodepoint(Code))
+			{
+				constexpr int TEXT_PRESENTATION_SELECTOR = 0xFE0E;
+				constexpr int EMOJI_PRESENTATION_SELECTOR = 0xFE0F;
+				constexpr int COMBINING_KEYCAP = 0x20E3;
+				const char *pNext = pRead;
+				const int Next = *pNext ? str_utf8_decode(&pNext) : 0;
+				const char *pKeycap = pNext;
+				const bool IsKeycap = (Code == '#' || Code == '*') &&
+						      (Next == COMBINING_KEYCAP || (Next == EMOJI_PRESENTATION_SELECTOR && *pKeycap && str_utf8_decode(&pKeycap) == COMBINING_KEYCAP));
+				const bool IsEmojiVariant = Next == EMOJI_PRESENTATION_SELECTOR &&
+							    (Code == 0x203C || Code == 0x2049 || Code == 0x3030 || Code == 0x303D);
+				if(!IsKeycap && !IsEmojiVariant)
+				{
+					if(Next == TEXT_PRESENTATION_SELECTOR || Next == EMOJI_PRESENTATION_SELECTOR)
+						pRead = pNext;
+					continue;
+				}
+			}
+			while(pBefore < pRead)
+				*pWrite++ = *pBefore++;
 		}
+		*pWrite = '\0';
 	}
 
-	str_copy(pBody, pText, BodySize);
-	return pBody[0] != '\0';
-}
+	void NormalizeTranslatedText(char *pText, size_t Size)
+	{
+		if(!pText || !pText[0])
+			return;
+
+		std::string Decoded;
+		bool HasEscape = false;
+		for(size_t i = 0; pText[i]; ++i)
+		{
+			if(pText[i] == '%' && pText[i + 1] && pText[i + 2] && isxdigit((unsigned char)pText[i + 1]) && isxdigit((unsigned char)pText[i + 2]))
+			{
+				const char aHex[] = {pText[i + 1], pText[i + 2], '\0'};
+				Decoded.push_back((char)strtol(aHex, nullptr, 16));
+				HasEscape = true;
+				i += 2;
+			}
+			else if(pText[i] == '+')
+				Decoded.push_back(' ');
+			else
+				Decoded.push_back(pText[i]);
+		}
+		if(HasEscape)
+			str_copy(pText, Decoded.c_str(), Size);
+	}
+
+	bool ExtractOutgoingCommand(const char *pText, const char *pCommand, const char **ppArguments)
+	{
+		if(!pText || pText[0] != '/' || !ppArguments)
+			return false;
+		const char *pStart = pText + 1;
+		const char *pEnd = pStart;
+		while(*pEnd && !isspace((unsigned char)*pEnd))
+			++pEnd;
+		if((size_t)(pEnd - pStart) != (size_t)str_length(pCommand) || str_comp_nocase(std::string(pStart, pEnd - pStart).c_str(), pCommand) != 0)
+			return false;
+		const char *pArgumentsStart = pEnd;
+		while(isspace((unsigned char)*pArgumentsStart))
+			++pArgumentsStart;
+		*ppArguments = pArgumentsStart;
+		return *pArgumentsStart != '\0';
+	}
+
+	bool ExtractOutgoingTranslatableText(const CGameClient &GameClient, const char *pText, char *pPrefix, size_t PrefixSize, char *pBody, size_t BodySize)
+	{
+		pPrefix[0] = '\0';
+		pBody[0] = '\0';
+		if(!pText || !pText[0])
+			return false;
+
+		if(pText[0] == '/')
+		{
+			const char *pArguments = nullptr;
+			if(ExtractOutgoingCommand(pText, "c", &pArguments))
+			{
+				const int PrefixLength = (int)(pArguments - pText);
+				str_copy(pPrefix, std::string(pText, PrefixLength).c_str(), PrefixSize);
+				str_copy(pBody, pArguments, BodySize);
+				return pBody[0] != '\0';
+			}
+
+			if(ExtractOutgoingCommand(pText, "w", &pArguments) || ExtractOutgoingCommand(pText, "whisper", &pArguments))
+			{
+				const char *pBodyStart = str_find(pArguments, " ");
+				if(!pBodyStart)
+					return false;
+				while(isspace((unsigned char)*pBodyStart))
+					++pBodyStart;
+				if(!pBodyStart[0])
+					return false;
+				const int PrefixLength = (int)(pBodyStart - pText);
+				str_copy(pPrefix, std::string(pText, PrefixLength).c_str(), PrefixSize);
+				str_copy(pBody, pBodyStart, BodySize);
+				return true;
+			}
+			return false;
+		}
+
+		const char *pColon = str_find(pText, ":");
+		if(pColon && pColon != pText)
+		{
+			const int NameLength = (int)(pColon - pText);
+			for(const auto &Client : GameClient.m_aClients)
+			{
+				if(!Client.m_Active || str_length(Client.m_aName) != NameLength)
+					continue;
+				char aName[64] = "";
+				str_copy(aName, std::string(pText, NameLength).c_str(), sizeof(aName));
+				if(str_comp_nocase(Client.m_aName, aName) != 0)
+					continue;
+				const char *pBodyStart = pColon + 1;
+				while(isspace((unsigned char)*pBodyStart))
+					++pBodyStart;
+				if(!pBodyStart[0])
+					return false;
+				str_copy(pPrefix, std::string(pText, pBodyStart - pText).c_str(), PrefixSize);
+				str_copy(pBody, pBodyStart, BodySize);
+				return true;
+			}
+		}
+
+		str_copy(pBody, pText, BodySize);
+		return pBody[0] != '\0';
+	}
 }
 
 const char *ITranslateBackend::EncodeTarget(const char *pTarget) const
@@ -650,31 +661,104 @@ public:
 };
 
 static const std::vector<STranslateLanguage> s_vGoogleLanguages = {
-	{"Arabic", "ar"}, {"Bulgarian", "bg"}, {"Chinese (Simplified)", "zh"}, {"Chinese (Traditional)", "zh-TW"},
-	{"Croatian", "hr"}, {"Czech", "cs"}, {"Danish", "da"}, {"Dutch", "nl"}, {"English", "en"},
-	{"Estonian", "et"}, {"Finnish", "fi"}, {"French", "fr"}, {"German", "de"}, {"Greek", "el"},
-	{"Hebrew", "he"}, {"Hindi", "hi"}, {"Hungarian", "hu"}, {"Indonesian", "id"}, {"Italian", "it"},
-	{"Japanese", "ja"}, {"Korean", "ko"}, {"Latvian", "lv"}, {"Lithuanian", "lt"}, {"Norwegian", "no"},
-	{"Persian", "fa"}, {"Polish", "pl"}, {"Portuguese", "pt"}, {"Romanian", "ro"}, {"Russian", "ru"},
-	{"Serbian", "sr"}, {"Slovak", "sk"}, {"Slovenian", "sl"}, {"Spanish", "es"}, {"Swedish", "sv"},
-	{"Thai", "th"}, {"Turkish", "tr"}, {"Ukrainian", "uk"}, {"Vietnamese", "vi"},
+	{"Arabic", "ar"},
+	{"Bulgarian", "bg"},
+	{"Chinese (Simplified)", "zh"},
+	{"Chinese (Traditional)", "zh-TW"},
+	{"Croatian", "hr"},
+	{"Czech", "cs"},
+	{"Danish", "da"},
+	{"Dutch", "nl"},
+	{"English", "en"},
+	{"Estonian", "et"},
+	{"Finnish", "fi"},
+	{"French", "fr"},
+	{"German", "de"},
+	{"Greek", "el"},
+	{"Hebrew", "he"},
+	{"Hindi", "hi"},
+	{"Hungarian", "hu"},
+	{"Indonesian", "id"},
+	{"Italian", "it"},
+	{"Japanese", "ja"},
+	{"Korean", "ko"},
+	{"Latvian", "lv"},
+	{"Lithuanian", "lt"},
+	{"Norwegian", "no"},
+	{"Persian", "fa"},
+	{"Polish", "pl"},
+	{"Portuguese", "pt"},
+	{"Romanian", "ro"},
+	{"Russian", "ru"},
+	{"Serbian", "sr"},
+	{"Slovak", "sk"},
+	{"Slovenian", "sl"},
+	{"Spanish", "es"},
+	{"Swedish", "sv"},
+	{"Thai", "th"},
+	{"Turkish", "tr"},
+	{"Ukrainian", "uk"},
+	{"Vietnamese", "vi"},
 };
 
 static const std::vector<STranslateLanguage> s_vLibretranslateLanguages = {
-	{"Arabic", "ar"}, {"Chinese (Simplified)", "zh"}, {"Czech", "cs"}, {"Dutch", "nl"}, {"English", "en"},
-	{"Finnish", "fi"}, {"French", "fr"}, {"German", "de"}, {"Greek", "el"}, {"Hebrew", "he"},
-	{"Hindi", "hi"}, {"Hungarian", "hu"}, {"Indonesian", "id"}, {"Italian", "it"}, {"Japanese", "ja"},
-	{"Korean", "ko"}, {"Polish", "pl"}, {"Portuguese", "pt"}, {"Russian", "ru"}, {"Spanish", "es"},
-	{"Swedish", "sv"}, {"Turkish", "tr"}, {"Ukrainian", "uk"}, {"Vietnamese", "vi"},
+	{"Arabic", "ar"},
+	{"Chinese (Simplified)", "zh"},
+	{"Czech", "cs"},
+	{"Dutch", "nl"},
+	{"English", "en"},
+	{"Finnish", "fi"},
+	{"French", "fr"},
+	{"German", "de"},
+	{"Greek", "el"},
+	{"Hebrew", "he"},
+	{"Hindi", "hi"},
+	{"Hungarian", "hu"},
+	{"Indonesian", "id"},
+	{"Italian", "it"},
+	{"Japanese", "ja"},
+	{"Korean", "ko"},
+	{"Polish", "pl"},
+	{"Portuguese", "pt"},
+	{"Russian", "ru"},
+	{"Spanish", "es"},
+	{"Swedish", "sv"},
+	{"Turkish", "tr"},
+	{"Ukrainian", "uk"},
+	{"Vietnamese", "vi"},
 };
 
 static const std::vector<STranslateLanguage> s_vDeepLLanguages = {
-	{"Arabic", "ar"}, {"Bulgarian", "bg"}, {"Chinese (Simplified)", "zh"}, {"Czech", "cs"}, {"Danish", "da"},
-	{"Dutch", "nl"}, {"English", "en"}, {"Estonian", "et"}, {"Finnish", "fi"}, {"French", "fr"},
-	{"German", "de"}, {"Greek", "el"}, {"Hungarian", "hu"}, {"Indonesian", "id"}, {"Italian", "it"},
-	{"Japanese", "ja"}, {"Korean", "ko"}, {"Latvian", "lv"}, {"Lithuanian", "lt"}, {"Norwegian", "no"},
-	{"Polish", "pl"}, {"Portuguese", "pt"}, {"Romanian", "ro"}, {"Russian", "ru"}, {"Slovak", "sk"},
-	{"Slovenian", "sl"}, {"Spanish", "es"}, {"Swedish", "sv"}, {"Turkish", "tr"}, {"Ukrainian", "uk"},
+	{"Arabic", "ar"},
+	{"Bulgarian", "bg"},
+	{"Chinese (Simplified)", "zh"},
+	{"Czech", "cs"},
+	{"Danish", "da"},
+	{"Dutch", "nl"},
+	{"English", "en"},
+	{"Estonian", "et"},
+	{"Finnish", "fi"},
+	{"French", "fr"},
+	{"German", "de"},
+	{"Greek", "el"},
+	{"Hungarian", "hu"},
+	{"Indonesian", "id"},
+	{"Italian", "it"},
+	{"Japanese", "ja"},
+	{"Korean", "ko"},
+	{"Latvian", "lv"},
+	{"Lithuanian", "lt"},
+	{"Norwegian", "no"},
+	{"Polish", "pl"},
+	{"Portuguese", "pt"},
+	{"Romanian", "ro"},
+	{"Russian", "ru"},
+	{"Slovak", "sk"},
+	{"Slovenian", "sl"},
+	{"Spanish", "es"},
+	{"Swedish", "sv"},
+	{"Turkish", "tr"},
+	{"Ukrainian", "uk"},
 };
 
 const std::array<STranslateBackendInfo, 3> g_aTranslateBackends = {{

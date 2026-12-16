@@ -189,21 +189,21 @@ int main(int argc, const char **argv)
 			return -1;
 	}
 	else
-	// bestclient
-	// execute autoexec file
-	if(pStorage->FileExists(AUTOEXEC_SERVER_FILE, IStorage::TYPE_ALL))
-	{
-		pConsole->ExecuteFile(AUTOEXEC_SERVER_FILE, IConsole::CLIENT_ID_UNSPECIFIED);
-	}
-	else // fallback
-	{
-		pConsole->ExecuteFile(AUTOEXEC_FILE, IConsole::CLIENT_ID_UNSPECIFIED);
-	}
+		// bestclient
+		// execute autoexec file
+		if(pStorage->FileExists(AUTOEXEC_SERVER_FILE, IStorage::TYPE_ALL))
+		{
+			pConsole->ExecuteFile(AUTOEXEC_SERVER_FILE, IConsole::CLIENT_ID_UNSPECIFIED);
+		}
+		else // fallback
+		{
+			pConsole->ExecuteFile(AUTOEXEC_FILE, IConsole::CLIENT_ID_UNSPECIFIED);
+		}
 
 	// parse the command line arguments
 	// bestclient
 	if(!Training && argc > 1)
-	// bestclient
+		// bestclient
 		pConsole->ParseArguments(argc - 1, &argv[1]);
 
 	pConfigManager->SetReadOnly("sv_max_clients", true);

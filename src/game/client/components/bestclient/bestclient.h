@@ -2,6 +2,11 @@
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_BESTCLIENT_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_BESTCLIENT_H
 
+#include "animated_skin.h"
+#include "changelog.h"
+#include "menu_media_background.h"
+#include "shared_gunpacks.h"
+
 #include <base/color.h>
 #include <base/vmath.h>
 
@@ -10,11 +15,6 @@
 
 #include <game/client/component.h>
 #include <game/teamscore.h>
-
-#include "changelog.h"
-#include "menu_media_background.h"
-#include "shared_gunpacks.h"
-#include "animated_skin.h"
 
 #include <memory>
 #include <string>

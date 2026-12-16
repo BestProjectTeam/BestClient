@@ -236,9 +236,9 @@ void CGameClient::OnConsoleInit()
 					      &m_Keystrokes, // bestclient
 					      &m_Scoreboard,
 					      &m_Statboard,
-					// bestclient
+					      // bestclient
 					      &m_Training,
-					// bestclient
+					      // bestclient
 					      &m_Motd,
 					      &m_AdminPanel, // bestclient
 					      &m_AspectRatio, // bestclient

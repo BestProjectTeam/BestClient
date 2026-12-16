@@ -63,7 +63,7 @@ void CQuadEditTracker::EndQuadTrack()
 		if(QuadPointChanged(vCurrentPoints, QuadIndex))
 		// bestclient
 		{
-	vpActions.push_back(std::make_shared<CEditorActionEditQuadPoint>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, m_InitialPoints[QuadIndex], vCurrentPoints));
+			vpActions.push_back(std::make_shared<CEditorActionEditQuadPoint>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, m_InitialPoints[QuadIndex], vCurrentPoints));
 			Editor()->m_MultiMappingSession.NotifyQuadPoints(m_GroupIndex, m_LayerIndex, QuadIndex, pQuad.m_aPoints);
 		}
 		// bestclient
@@ -340,7 +340,7 @@ void CQuadEditTracker::EndQuadPointPropTrackAll()
 				if(QuadPointChanged(vCurrentPoints, QuadIndex))
 				// bestclient
 				{
-	vpActions.push_back(std::make_shared<CEditorActionEditQuadPoint>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, m_InitialPoints[QuadIndex], vCurrentPoints));
+					vpActions.push_back(std::make_shared<CEditorActionEditQuadPoint>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, m_InitialPoints[QuadIndex], vCurrentPoints));
 					Editor()->m_MultiMappingSession.NotifyQuadPoints(m_GroupIndex, m_LayerIndex, QuadIndex, Quad.m_aPoints);
 				}
 				// bestclient
@@ -368,7 +368,7 @@ void CQuadEditTracker::EndQuadPointPropTrackAll()
 						if(Value != m_PreviousValuesPoint[QuadIndex][v][Prop])
 						// bestclient
 						{
-	vpActions.push_back(std::make_shared<CEditorActionEditQuadPointProp>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, v, Prop, m_PreviousValuesPoint[QuadIndex][v][Prop], Value));
+							vpActions.push_back(std::make_shared<CEditorActionEditQuadPointProp>(Map(), m_GroupIndex, m_LayerIndex, QuadIndex, v, Prop, m_PreviousValuesPoint[QuadIndex][v][Prop], Value));
 							Editor()->m_MultiMappingSession.NotifyQuadPointProp(m_GroupIndex, m_LayerIndex, QuadIndex, v, (int)Prop, Value);
 						}
 						// bestclient
