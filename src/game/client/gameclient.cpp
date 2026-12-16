@@ -5193,7 +5193,7 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 
 		const float fFastInput = g_Config.m_BcFInputAmount / 1000.0f;
 		float FastInputIntPart;
-		std::modf(fFastInput, &FastInputIntPart);
+		(void)std::modf(fFastInput, &FastInputIntPart);
 		const int FastInputTicks = static_cast<int>(FastInputIntPart);
 
 		static constexpr int SAFE_HORIZON = 2;
