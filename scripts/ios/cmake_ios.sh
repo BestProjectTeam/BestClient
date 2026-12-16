@@ -123,6 +123,7 @@ cmake \
 	-DTOOLS=OFF \
 	-DVULKAN=OFF \
 	-DVIDEORECORDER=OFF \
+	-DDISCORD=OFF \
 	"${CODE_SIGN_ARGS[@]}"
 
 cmake --build "${BUILD_FOLDER}" --config "${BUILD_TYPE}" --target game-client -- "${BUILD_TOOL_ARGS[@]}"
