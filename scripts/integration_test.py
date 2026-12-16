@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from collections import namedtuple
+from contextlib import ExitStack
 from queue import Queue
 from threading import Thread
 from time import time
@@ -136,6 +137,7 @@ class TestRunner:
 	def run_test(self, test):
 		tmp_dir = tempfile.mkdtemp(prefix=f"integration_{test.name}_", dir=self.test_dir)
 		tmp_dir_cleanup = not self.keep_tmpdirs
+		error = None
 		try:
 			env = TestEnvironment(self, test.name, tmp_dir, timeout=test.timeout)
 			try:
@@ -158,9 +160,13 @@ class TestRunner:
 						error = None
 		finally:
 			if tmp_dir_cleanup:
-				shutil.rmtree(tmp_dir)
-				tmp_dir = None
-			elif error:
+				try:
+					shutil.rmtree(tmp_dir)
+				except OSError as e:
+					error = f"failed to remove the test directory: {e}\n"
+				else:
+					tmp_dir = None
+			if error:
 				with open(os.path.join(tmp_dir, "test_failure.log"), "w", encoding="utf-8") as test_failure_file:
 					test_failure_file.write(error)
 		return relpath(tmp_dir) if tmp_dir is not None else None, error
@@ -245,9 +251,9 @@ add_path {relpath(self.runner.data_dir, tmp_dir)}
 	def __del__(self):
 		self.kill_all()
 
-	def register_process(self, process, name, full_stdout, full_stderr):
-		self.processes.append(process)
-		self.full_stdouts_stderrs.append((name, full_stdout, full_stderr))
+	def register_process(self, runnable):
+		self.processes.append(runnable)
+		self.full_stdouts_stderrs.append((runnable.name, runnable.full_stdout, runnable.full_stderr))
 
 	def register_events_queue(self, queue):
 		self.test_timeout_queue.put(queue)
@@ -262,12 +268,18 @@ add_path {relpath(self.runner.data_dir, tmp_dir)}
 		return Mastersrv(self, *args, **kwargs)
 
 	def kill_all(self):
-		for process in self.processes:
-			if process.poll() is None:
+		for runnable in self.processes:
+			if runnable.process.poll() is None:
 				# print("warning: process hasn't terminated") # TODO
-				process.kill()
+				runnable.process.kill()
 		while self.processes:
-			self.processes.pop().wait()
+			runnable = self.processes.pop()
+			runnable.process.wait()
+			# The process may have exited while its readers are still writing logs.
+			for reader in runnable.output_threads:
+				reader.join()
+			if runnable.fifo is not None:
+				runnable.fifo.close()
 
 	def format_valgrind_memcheck_errors(self) -> str:
 		for name, _, stderr in self.full_stdouts_stderrs:
@@ -297,22 +309,25 @@ add_path {relpath(self.runner.data_dir, tmp_dir)}
 
 def run_lines_thread(name, file, output_filename, output_list, output_queue):
 	def thread():
-		output_file = None
-		for line in file:
-			if output_file is None:
-				output_file = open(output_filename, "w", buffering=1, encoding="utf-8")  # line buffering
-			output_file.write(line)
-			line = line.rstrip("\r\n")
-			output_list.append(line)
-			if output_queue is not None:
-				try:
-					output_queue.put(Log.parse(line))
-				except ValueError:
-					# The client will sometimes print multiple log lines without timestamp and level, for example on assertion errors.
-					# We store log lines verbatim if they could not be parsed, so we can output the log lines on test failures.
-					output_queue.put(Log(timestamp=None, level=None, line=line))
+		with file, ExitStack() as stack:
+			output_file = None
+			for line in file:
+				if output_file is None:
+					output_file = stack.enter_context(open(output_filename, "w", buffering=1, encoding="utf-8"))  # line buffering
+				output_file.write(line)
+				line = line.rstrip("\r\n")
+				output_list.append(line)
+				if output_queue is not None:
+					try:
+						output_queue.put(Log.parse(line))
+					except ValueError:
+						# The client will sometimes print multiple log lines without timestamp and level, for example on assertion errors.
+						# We store log lines verbatim if they could not be parsed, so we can output the log lines on test failures.
+						output_queue.put(Log(timestamp=None, level=None, line=line))
 
-	Thread(name=name, target=thread, daemon=True).start()
+	reader = Thread(name=name, target=thread, daemon=True)
+	reader.start()
+	return reader
 
 
 def run_exit_thread(name, process, queue, allow_unclean_exit):
@@ -379,7 +394,10 @@ class Runnable:
 		stderr_wrapper = io.TextIOWrapper(self.process.stderr, encoding="utf-8")
 		self.full_stdout = []
 		self.full_stderr = []
-		test_env.register_process(self.process, self.name, self.full_stdout, self.full_stderr)
+		self.output_threads = []
+		# Open a client/server command FIFO only on first use; opening can block.
+		self.fifo = None
+		test_env.register_process(self)
 		self.events = Queue()
 		test_env.register_events_queue(self.events)
 		self.next_timeout_id = 0
@@ -388,8 +406,8 @@ class Runnable:
 		stdout_path = os.path.join(test_env.tmp_dir, f"{self.name}.stdout")
 		stderr_path = os.path.join(test_env.tmp_dir, f"{self.name}.stderr")
 		run_timeout_thread(f"{global_name}_timeout", test_env, self.timeout_queue, self.events)
-		run_lines_thread(f"{global_name}_stdout", stdout_wrapper, stdout_path, self.full_stdout, self.events if not log_is_stderr else None)
-		run_lines_thread(f"{global_name}_stderr", stderr_wrapper, stderr_path, self.full_stderr, self.events if log_is_stderr else None)
+		self.output_threads.append(run_lines_thread(f"{global_name}_stdout", stdout_wrapper, stdout_path, self.full_stdout, self.events if not log_is_stderr else None))
+		self.output_threads.append(run_lines_thread(f"{global_name}_stderr", stderr_wrapper, stderr_path, self.full_stderr, self.events if log_is_stderr else None))
 		run_exit_thread(f"{global_name}_exit", self.process, self.events, allow_unclean_exit)
 
 	def register_timeout(self, timeout, description):
@@ -460,9 +478,6 @@ class Client(Runnable):
 	def __init__(self, test_env, extra_args=[]):  # noqa: B006 mutable-default-arguments
 		name = f"client{test_env.num_clients}"
 		self.fifo_name, self.fifo_path = fifo_name_path(test_env, name)
-		# Delay opening the FIFO until the client has started, because it will
-		# block.
-		self.fifo = None
 		super().__init__(
 			test_env,
 			name,
@@ -493,9 +508,6 @@ class Server(Runnable):
 	def __init__(self, test_env, extra_args=[]):  # noqa: B006 mutable-default-arguments
 		name = f"server{test_env.num_servers}"
 		self.fifo_name, self.fifo_path = fifo_name_path(test_env, name)
-		# Delay opening the FIFO until the server has started, because it will
-		# block.
-		self.fifo = None
 		super().__init__(
 			test_env,
 			name,
