@@ -13,9 +13,11 @@ class CDoor : public CEntity
 	int m_Length;
 	vec2 m_Direction;
 
-public:
 	CDoor(CGameWorld *pGameWorld, vec2 Pos, float Rotation, int Length,
 		int Number);
+
+public:
+	static void Create(CGameWorld *pGameWorld, vec2 Pos, float Rotation, int Length, int Number); // bestclient
 
 	void Reset() override;
 	void Snap(int SnappingClient) override;

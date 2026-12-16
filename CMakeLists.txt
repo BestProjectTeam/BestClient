@@ -652,6 +652,7 @@ endif()
 if(CLIENT AND VIDEORECORDER)
   set(FFMPEG_FOUND FALSE)
   set(FFMPEG_BUNDLED FALSE)
+  set(FFMPEG_CUSTOM_STATIC FALSE)
   set(FFMPEG_COPY_FILES)
   set(FFMPEG_LIBRARIES "")
   set(FFMPEG_INCLUDE_DIRS "")
@@ -692,6 +693,8 @@ if(CLIENT AND VIDEORECORDER)
             "${FFMPEG_CUSTOM_ROOT}/bin/avutil-59.dll"
             "${FFMPEG_CUSTOM_ROOT}/bin/swresample-5.dll"
             "${FFMPEG_CUSTOM_ROOT}/bin/swscale-8.dll")
+        else()
+          set(FFMPEG_CUSTOM_STATIC TRUE)
         endif()
         break()
       endif()
@@ -3615,6 +3618,11 @@ if(CLIENT)
   if(MSVC)
     target_compile_options(game-client PRIVATE /bigobj) # TClient, required for ChaiScript
     target_link_options(game-client PRIVATE /ENTRY:mainCRTStartup)
+    if(VIDEORECORDER AND FFMPEG_CUSTOM_STATIC)
+      # Bundled FFmpeg objects request the release static CRT (/MT). In Debug,
+      # resolve their CRT calls against the client's debug static CRT instead.
+      target_link_options(game-client PRIVATE $<$<CONFIG:Debug>:/NODEFAULTLIB:LIBCMT>)
+    endif()
   endif()
 
   if(WIN32 AND NOT MSVC)

@@ -22,8 +22,12 @@ CDoor::CDoor(CGameWorld *pGameWorld, vec2 Pos, float Rotation, int Length,
 
 	GameServer()->Collision()->IntersectNoLaser(Pos, To, &this->m_To, nullptr);
 	ResetCollision();
-	GameWorld()->InsertEntity(this);
 }
+
+void CDoor::Create(CGameWorld *pGameWorld, vec2 Pos, float Rotation, int Length, int Number) // bestclient
+{
+	pGameWorld->InsertEntity(new CDoor(pGameWorld, Pos, Rotation, Length, Number));
+} // bestclient
 
 void CDoor::ResetCollision()
 {

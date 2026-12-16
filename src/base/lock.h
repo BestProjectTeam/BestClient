@@ -34,6 +34,13 @@
 #define REQUIRES(...) \
 	THREAD_ANNOTATION_ATTRIBUTE__(requires_capability(__VA_ARGS__))
 
+// Only annotate std::mutex when libc++ provides the matching lock attributes.
+#if defined(__clang__) && (defined(_LIBCPP_CAPABILITY) || defined(_LIBCPP_ENABLE_THREAD_SAFETY_ANNOTATIONS))
+#define REQUIRES_STD_MUTEX_UNLOCKED(Mutex) REQUIRES(!&(Mutex))
+#else
+#define REQUIRES_STD_MUTEX_UNLOCKED(Mutex)
+#endif
+
 #define REQUIRES_SHARED(...) \
 	THREAD_ANNOTATION_ATTRIBUTE__(requires_shared_capability(__VA_ARGS__))
 

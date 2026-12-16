@@ -207,7 +207,7 @@ bool IGameController::OnEntity(int Index, int x, int y, int Layer, int Flags, bo
 		{
 			if(aSides[i] >= ENTITY_LASER_SHORT && aSides[i] <= ENTITY_LASER_LONG)
 			{
-				new CDoor(
+				CDoor::Create( // bestclient
 					&GameServer()->m_World, //GameWorld
 					Pos, //Pos
 					pi / 4 * i, //Rotation

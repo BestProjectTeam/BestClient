@@ -2879,7 +2879,7 @@ public:
 			m_Thread.join();
 	}
 
-	void Reset() REQUIRES(!&m_Mutex)
+	void Reset() REQUIRES_STD_MUTEX_UNLOCKED(m_Mutex)
 	{
 		if(m_Shutdown.load(std::memory_order_relaxed))
 			return;
@@ -2890,7 +2890,7 @@ public:
 		m_Cv.notify_one();
 	}
 
-	void Submit(SVisualizerLevelInput Input) REQUIRES(!&m_Mutex)
+	void Submit(SVisualizerLevelInput Input) REQUIRES_STD_MUTEX_UNLOCKED(m_Mutex)
 	{
 		if(m_Shutdown.load(std::memory_order_relaxed))
 			return;
@@ -3018,7 +3018,7 @@ public:
 		Stop();
 	}
 
-	void Stop() REQUIRES(!&m_Mutex)
+	void Stop() REQUIRES_STD_MUTEX_UNLOCKED(m_Mutex)
 	{
 		{
 			std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -3031,7 +3031,7 @@ public:
 			m_Thread.join();
 	}
 
-	void SendCommand(EProviderCommand Cmd) REQUIRES(!&m_Mutex)
+	void SendCommand(EProviderCommand Cmd) REQUIRES_STD_MUTEX_UNLOCKED(m_Mutex)
 	{
 		{
 			std::lock_guard<std::mutex> Lock(m_Mutex);
@@ -3042,7 +3042,7 @@ public:
 		m_Cv.notify_all();
 	}
 
-	bool TryDequeueSnapshot(SNowPlayingSnapshot &Out) REQUIRES(!&m_SnapshotMutex)
+	bool TryDequeueSnapshot(SNowPlayingSnapshot &Out) REQUIRES_STD_MUTEX_UNLOCKED(m_SnapshotMutex)
 	{
 		std::lock_guard<std::mutex> Lock(m_SnapshotMutex);
 		if(!m_HasNewSnapshot)
@@ -3053,7 +3053,7 @@ public:
 	}
 
 private:
-	void ThreadMain() REQUIRES(!&m_SnapshotMutex)
+	void ThreadMain() REQUIRES_STD_MUTEX_UNLOCKED(m_SnapshotMutex)
 	{
 		std::unique_ptr<IMusicPlaybackProvider> pProvider;
 #if defined(CONF_PLATFORM_LINUX)

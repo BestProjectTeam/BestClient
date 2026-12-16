@@ -304,7 +304,7 @@ void CTrainingServer::AfterTick(CGameContext &Game)
 		{
 			const auto &Door = m_Scene.m_vDoors[Index];
 			const vec2 Pos(Door.m_Start.m_X * 32 + 16, Door.m_Start.m_Y * 32 + 16);
-			new CDoor(&Game.m_World, Pos, pi / 4 * Door.m_Direction, Door.m_Length * 32, m_vNumbers[Index]);
+			CDoor::Create(&Game.m_World, Pos, pi / 4 * Door.m_Direction, Door.m_Length * 32, m_vNumbers[Index]);
 		}
 		UpdateDoors(Game);
 		SendState(Game);

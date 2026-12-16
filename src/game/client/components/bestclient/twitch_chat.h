@@ -2,6 +2,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_TWITCH_CHAT_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_TWITCH_CHAT_H
 
+#include <base/lock.h>
+
 #include <engine/external/readerwriterqueue/ReaderWriterQueue.h>
 
 #include <game/client/component.h>
@@ -28,11 +30,11 @@ public:
 	void OnUpdate() override;
 	void OnShutdown() override;
 
-	void Start();
+	void Start() REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	void Stop();
 	bool IsActive() const;
 	EState State() const;
-	void GetStatusText(char *pBuf, int BufSize) const;
+	void GetStatusText(char *pBuf, int BufSize) const REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 
 private:
 	enum
@@ -58,12 +60,12 @@ private:
 	std::atomic<uint64_t> m_DroppedMessages{0};
 	moodycamel::ReaderWriterQueue<SQueuedMessage> m_MessageQueue{MAX_QUEUED_MESSAGES};
 
-	void SetStatus(const char *pMessage);
+	void SetStatus(const char *pMessage) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	void SetState(EState State);
 	void QueueChatMessage(const char *pName, const char *pText);
 	void FlushChatMessages();
-	void WorkerMain(std::string Channel);
-	bool RunConnection(const std::string &Channel, bool &ImmediateReconnect);
+	void WorkerMain(std::string Channel) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
+	bool RunConnection(const std::string &Channel, bool &ImmediateReconnect) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	void HandleIrcLine(const char *pLine);
 
 	static bool ParseChannel(const char *pInput, char *pOut, int OutSize);

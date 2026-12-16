@@ -635,21 +635,21 @@ void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
 					if(auto *pBulk = dynamic_cast<CEditorActionBulk *>(pAction))
 						return std::all_of(pBulk->m_vpActions.begin(), pBulk->m_vpActions.end(), [&](const auto &p) { return Self(Self, p.get()); });
 					int *pIndex = nullptr;
-					if(auto *p = dynamic_cast<CEditorActionEnvelopeEditPointTime *>(pAction))
-						pIndex = &p->m_EnvelopeIndex;
-					else if(auto *p = dynamic_cast<CEditorActionEnvelopeEditPoint *>(pAction))
-						pIndex = &p->m_EnvelopeIndex;
-					else if(auto *p = dynamic_cast<CEditorActionAddEnvelopePoint *>(pAction))
-						pIndex = &p->m_EnvelopeIndex;
-					else if(auto *p = dynamic_cast<CEditorActionDeleteEnvelopePoint *>(pAction))
-						pIndex = &p->m_EnvelopeIndex;
-					else if(auto *p = dynamic_cast<CEditorActionEditEnvelopePointValue *>(pAction))
-						pIndex = &p->m_EnvelopeIndex;
-					else if(auto *p = dynamic_cast<CEditorActionEnvelopeEdit *>(pAction))
+					if(auto *pPointTime = dynamic_cast<CEditorActionEnvelopeEditPointTime *>(pAction))
+						pIndex = &pPointTime->m_EnvelopeIndex;
+					else if(auto *pPoint = dynamic_cast<CEditorActionEnvelopeEditPoint *>(pAction))
+						pIndex = &pPoint->m_EnvelopeIndex;
+					else if(auto *pAddPoint = dynamic_cast<CEditorActionAddEnvelopePoint *>(pAction))
+						pIndex = &pAddPoint->m_EnvelopeIndex;
+					else if(auto *pDeletePoint = dynamic_cast<CEditorActionDeleteEnvelopePoint *>(pAction))
+						pIndex = &pDeletePoint->m_EnvelopeIndex;
+					else if(auto *pPointValue = dynamic_cast<CEditorActionEditEnvelopePointValue *>(pAction))
+						pIndex = &pPointValue->m_EnvelopeIndex;
+					else if(auto *pEnvelopeEdit = dynamic_cast<CEditorActionEnvelopeEdit *>(pAction))
 					{
-						if(p->m_EditType == CEditorActionEnvelopeEdit::EEditType::ORDER)
+						if(pEnvelopeEdit->m_EditType == CEditorActionEnvelopeEdit::EEditType::ORDER)
 							return References;
-						pIndex = &p->m_EnvelopeIndex;
+						pIndex = &pEnvelopeEdit->m_EnvelopeIndex;
 					}
 					if(!pIndex || References)
 						return pIndex != nullptr;
