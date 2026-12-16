@@ -144,10 +144,13 @@ jobs:
 
     - name: Build
       env:
+        JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
         TW_KEY_NAME: /home/runner/DDNet.jks
         TW_KEY_ALIAS: DDNet-Key
         VERSION: ${{ secrets.VERSION }}
       run: |
+        export PATH="$JAVA_HOME/bin:$PATH"
+        java -version
         printf '%s' "$VERSION" | base64 -d > "$GITHUB_WORKSPACE/versioninfo.h"
         export TW_KEY_PW="$(openssl rand -base64 32)"
         keytool -genkey -v -keystore "$TW_KEY_NAME" -keyalg RSA -keysize 2048 -validity 10000 -alias "$TW_KEY_ALIAS" -storepass "$TW_KEY_PW" -dname "CN=DDNet CI, OU=DDNet, O=DDNet"
