@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <locale>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -92,9 +93,17 @@ namespace
 		}
 		if(!(Input >> Value) || (Input >> Extra))
 			return false;
+		const std::string_view Digits = std::string_view(Value).substr(Value.front() == '-' ? 1 : 0);
+		const size_t Dot = Digits.find('.');
+		if(Digits.find_first_not_of("0123456789.") != std::string_view::npos || Digits.empty() || Digits == "." ||
+			(Dot != std::string_view::npos && Digits.find('.', Dot + 1) != std::string_view::npos))
+			return false;
+
+		std::istringstream NumberStream(Value);
+		NumberStream.imbue(std::locale::classic());
 		float Amount;
-		const auto Result = std::from_chars(Value.data(), Value.data() + Value.size(), Amount, std::chars_format::fixed);
-		return Result.ec == std::errc() && Result.ptr == Value.data() + Value.size() && std::isfinite(Amount) && std::abs(Amount) <= 100000 &&
+		return (NumberStream >> Amount) && NumberStream.eof() && std::isfinite(Amount) && std::abs(Amount) <= 100000 &&
+		       (Amount != 0.0f || Digits.find_first_of("123456789") == std::string_view::npos) &&
 		       Key.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789") == std::string::npos;
 	}
 }

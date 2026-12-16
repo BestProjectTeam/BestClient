@@ -114,12 +114,12 @@ jobs:
       if: contains(matrix.os, 'ubuntu') && contains(matrix.name, 'fancy')
       run: |
         sudo apt-get install cmake libmariadb-dev libwebsockets-dev mariadb-server -y
-        sudo systemctl stop mysql
+        sudo systemctl stop mariadb
         sudo rm -rf /var/lib/mysql/
-        sudo mysql_install_db --user=mysql --datadir=/var/lib/mysql/
-        cd /usr; sudo mysqld_safe --datadir='/var/lib/mysql/' --no-watch
-        sleep 10
-        sudo mysql <<EOF
+        sudo install -d -o mysql -g mysql -m 0750 /var/lib/mysql /run/mysqld
+        sudo mariadb-install-db --user=mysql --datadir=/var/lib/mysql/
+        sudo systemctl start mariadb
+        sudo mariadb <<EOF
         CREATE DATABASE ddnet;
         CREATE USER 'ddnet'@'localhost' IDENTIFIED BY 'thebestpassword';
         GRANT ALL PRIVILEGES ON ddnet.* TO 'ddnet'@'localhost';
@@ -145,6 +145,7 @@ jobs:
         rustup set default-host x86_64-pc-windows-gnu
 
     - name: Install Vulkan SDK
+      if: ${{ !contains(matrix.os, 'macOS') }}
       uses: humbletim/install-vulkan-sdk@v1.2
       with:
         version: 1.3.296.0
@@ -426,7 +427,7 @@ jobs:
       run: |
         export PATH=/home/runner/cmake/bin:$PATH
         source emsdk/emsdk_env.sh
-        emcmake cmake -H. -G "Unix Makefiles" -B build-emscripten-headless -DCMAKE_BUILD_TYPE=Debug -DVIDEORECORDER=OFF -DVULKAN=OFF -DSERVER=OFF -DTOOLS=OFF -DHEADLESS_CLIENT=ON -DPREFER_BUNDLED_LIBS=ON
+        emcmake cmake -H. -G "Unix Makefiles" -B build-emscripten-headless -DCMAKE_BUILD_TYPE=Debug -DVIDEORECORDER=OFF -DVULKAN=OFF -DSERVER=OFF -DTOOLS=OFF -DHEADLESS_CLIENT=ON -DPREFER_BUNDLED_LIBS=ON -DDISCORD=OFF
         cmake --build build-emscripten-headless --target game-client -j$(nproc)
 
     - name: Test headless Emscripten client
@@ -447,7 +448,7 @@ jobs:
         export PATH=/home/runner/cmake/bin:$PATH
         source emsdk/emsdk_env.sh
         # -G "Unix Makefiles" required due to https://gitlab.kitware.com/cmake/cmake/-/issues/16395
-        emcmake cmake -H. -G "Unix Makefiles" -B build-emscripten-release -DCMAKE_BUILD_TYPE=Release -DVIDEORECORDER=OFF -DVULKAN=OFF -DSERVER=OFF -DTOOLS=OFF -DPREFER_BUNDLED_LIBS=ON
+        emcmake cmake -H. -G "Unix Makefiles" -B build-emscripten-release -DCMAKE_BUILD_TYPE=Release -DVIDEORECORDER=OFF -DVULKAN=OFF -DSERVER=OFF -DTOOLS=OFF -DPREFER_BUNDLED_LIBS=ON -DDISCORD=OFF
         cmake --build build-emscripten-release --target game-client -j$(nproc)
         cmake --build build-emscripten-release --target package_default
         mkdir artifacts
@@ -481,7 +482,7 @@ jobs:
           workspaces: ./
 
     - name: Build iOS simulator app in debug mode
-      run: scripts/ios/cmake_ios.sh sim-arm64 DDNet org.ddnet.client Debug build-ios-sim
+      run: bash scripts/ios/cmake_ios.sh sim-arm64 DDNet org.ddnet.client Debug build-ios-sim
 
     - name: Smoke test iOS simulator app in debug mode
       timeout-minutes: 15
@@ -494,7 +495,7 @@ jobs:
         grep -q "config: saved to settings_ddnet.cfg" simulator-console.log
 
     - name: Build iOS device app in release mode
-      run: scripts/ios/cmake_ios.sh device DDNet org.ddnet.client Release build-ios-device
+      run: bash scripts/ios/cmake_ios.sh device DDNet org.ddnet.client Release build-ios-device
 
     - name: Package
       run: |

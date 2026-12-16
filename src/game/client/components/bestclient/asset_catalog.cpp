@@ -50,7 +50,7 @@
 namespace
 {
 	constexpr char HOST[] = "https://teedata.net";
-	constexpr int PAGE_SIZE = 100;
+	constexpr int CATALOG_PAGE_SIZE = 100;
 	constexpr int RESULTS_PER_PAGE = 24;
 	constexpr size_t MAX_REQUEST_URL_LENGTH = 255;
 	constexpr int MAX_PAGES = 25;
@@ -411,7 +411,7 @@ namespace
 			const json_value *pResult = json_object_get(pJson.get(), "result");
 			const json_value *pItems = json_object_get(pResult, "items");
 			const int64_t Total = JsonInt(json_object_get(pResult, "totalCount"), -1);
-			if(pItems->type != json_array || json_array_length(pItems) > PAGE_SIZE || Total < 0)
+			if(pItems->type != json_array || json_array_length(pItems) > CATALOG_PAGE_SIZE || Total < 0)
 				return;
 			m_Total = Total;
 			m_Count = json_array_length(pItems);
@@ -882,9 +882,9 @@ class CAssetCatalog::CImpl
 			{
 				for(auto &Asset : m_pIndexJob->m_vAssets)
 					m_Staged.insert_or_assign(Asset.m_Key.m_Id, std::move(Asset));
-				if((m_IndexPage - 1) * PAGE_SIZE + m_pIndexJob->m_Count >= m_pIndexJob->m_Total)
+				if((m_IndexPage - 1) * CATALOG_PAGE_SIZE + m_pIndexJob->m_Count >= m_pIndexJob->m_Total)
 					FinishCategory(true);
-				else if(m_pIndexJob->m_Count < PAGE_SIZE || m_IndexPage == MAX_PAGES)
+				else if(m_pIndexJob->m_Count < CATALOG_PAGE_SIZE || m_IndexPage == MAX_PAGES)
 					FinishCategory(false);
 				else
 					++m_IndexPage;
@@ -894,7 +894,7 @@ class CAssetCatalog::CImpl
 		if(m_IndexCategory >= 0 && !m_pIndexRequest && !m_pIndexJob)
 		{
 			char aUrl[256];
-			str_format(aUrl, sizeof(aUrl), "%s/api/%s/read?page=%d&limit=%d&sort=name&status=accepted", HOST, aCategories[m_IndexCategory].m_pApi, m_IndexPage, PAGE_SIZE);
+			str_format(aUrl, sizeof(aUrl), "%s/api/%s/read?page=%d&limit=%d&sort=name&status=accepted", HOST, aCategories[m_IndexCategory].m_pApi, m_IndexPage, CATALOG_PAGE_SIZE);
 			m_pIndexRequest = Request(*Game.Http(), aUrl, MAX_INDEX_BYTES, HTTPLOG::FAILURE);
 		}
 	}

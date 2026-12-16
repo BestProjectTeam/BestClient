@@ -8,12 +8,15 @@ void NotificationsNotifyMacOsInternal(const char *pTitle, const char *pMessage)
 	NSString* pNsTitle = [NSString stringWithCString:pTitle encoding:NSUTF8StringEncoding];
 	NSString* pNsMsg = [NSString stringWithCString:pMessage encoding:NSUTF8StringEncoding];
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 	NSUserNotification *pNotification = [[NSUserNotification alloc] autorelease];
 	pNotification.title = pNsTitle;
 	pNotification.informativeText = pNsMsg;
 	pNotification.soundName = NSUserNotificationDefaultSoundName;
 
 	[[NSUserNotificationCenter defaultUserNotificationCenter] deliverNotification:pNotification];
+#pragma clang diagnostic pop
 
 	[NSApp requestUserAttention:NSInformationalRequest]; // use NSCriticalRequest to annoy the user (doesn't stop bouncing)
 }

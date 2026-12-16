@@ -4,3 +4,14 @@ allow = [
   "MIT",
   "Zlib"
 ]
+
+# Keep the ISC exception limited to the locked indicator signature crates.
+[[licenses.exceptions]]
+name = "ring"
+version = "=0.17.14"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "untrusted"
+version = "=0.9.0"
+allow = ["ISC"]

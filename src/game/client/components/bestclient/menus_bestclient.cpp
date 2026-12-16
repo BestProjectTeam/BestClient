@@ -6847,7 +6847,7 @@ void CMenus::RenderTraining(CUIRect MainView)
 		}
 		else
 		{
-			const float Width = Tools.w / (TEditor::NONE + 0.35f);
+			const float Width = Tools.w / (static_cast<float>(TEditor::NONE) + 0.35f);
 			for(int I = 0; I < TEditor::NONE; ++I)
 			{
 				const CUIRect Tool = TrainingColumn(Tools, I == TEditor::PLATFORM ? Width * 1.35f : Width);

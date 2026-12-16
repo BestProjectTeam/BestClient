@@ -653,7 +653,7 @@ void CAnimatedSkin::Run(std::string Filename)
 void CAnimatedSkin::CancelWorker()
 {
 	{
-		std::lock_guard Guard(m_QueueMutex);
+		std::unique_lock Guard(m_QueueMutex);
 		m_Cancel.store(true);
 	}
 	m_Wake.notify_all();
@@ -699,7 +699,7 @@ void CAnimatedSkin::Update()
 	if(!m_Thread.joinable() && m_WorkerFile != m_Request)
 	{
 		{
-			std::lock_guard Guard(m_QueueMutex);
+			std::unique_lock Guard(m_QueueMutex);
 			m_Queue.clear();
 		}
 		m_WorkerFile = m_Request;

@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   check-style:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CARGO_HTTP_MULTIPLEXING: false
     steps:
@@ -27,7 +27,8 @@ jobs:
         sudo apt-get update -y
         sudo apt-get install ddnet-tools shellcheck tidy pkg-config cmake graphviz ninja-build python3-clang -y
         rustup default stable
-        pip3 install "ruff>=0.16,<0.17"
+        python3 -m venv "$RUNNER_TEMP/bestclient-style-venv"
+        "$RUNNER_TEMP/bestclient-style-venv/bin/python" -m pip install "ruff>=0.16,<0.17"
 
     - name: Cache dependencies
       id: cache-dependencies
@@ -65,7 +66,7 @@ jobs:
       run: |
         export PATH=/home/runner/style-tools:$PATH
         clang-format -version
-        scripts/fix_style.py --dry-run
+        python3 scripts/fix_style.py --dry-run
 
     - name: Check documentation style (Doxygen)
       run: |
@@ -92,40 +93,40 @@ jobs:
 
     - name: Check Python code style (ruff format)
       run: |
-        ruff --version
-        ruff format --check
+        "$RUNNER_TEMP/bestclient-style-venv/bin/ruff" --version
+        "$RUNNER_TEMP/bestclient-style-venv/bin/ruff" format --check
 
     - name: Check Python code style (ruff check)
       run: |
-        ruff --version
-        ruff check
+        "$RUNNER_TEMP/bestclient-style-venv/bin/ruff" --version
+        "$RUNNER_TEMP/bestclient-style-venv/bin/ruff" check
 
     - name: Check Emscripten HTML style
       run: |
         tidy -errors other/emscripten/index.html
 
     - name: Check header guards
-      run: scripts/check_header_guards.py
+      run: python3 scripts/check_header_guards.py
 
     - name: Unused header files
-      run: scripts/check_unused_header_files.py
+      run: python3 scripts/check_unused_header_files.py
 
     - name: Check standard header includes
-      run: scripts/check_standard_headers.py
+      run: python3 scripts/check_standard_headers.py
 
     - name: Check alphabetical ordering
-      run: scripts/tidy_alphabetical.py --dry-run
+      run: python3 scripts/tidy_alphabetical.py --dry-run
 
     - name: Check absolute includes
       run: "! grep --exclude-dir rust-bridge -rE '^#include \"(antibot|base|engine|game|steam|test)/' src/"
 
     - name: Check config variables
-      run: scripts/check_config_variables.py
+      run: python3 scripts/check_config_variables.py
 
     - name: Check commands & settings export
       run: |
         echo "<!DOCTYPE html><html><head><title></title></head><body>" > settingscommands.html
-        scripts/export_settings_commands_table.py >> settingscommands.html
+        python3 scripts/export_settings_commands_table.py >> settingscommands.html
         echo "</body></html>" >> settingscommands.html
         tidy -errors --drop-empty-elements false settingscommands.html
 
@@ -140,10 +141,10 @@ jobs:
         fi
 
     - name: Validate languages
-      run: scripts/languages/validate.py
+      run: python3 scripts/languages/validate.py
 
     - name: Check languages
-      run: scripts/languages/update_all.py
+      run: python3 scripts/languages/update_all.py
 
     - name: Build dilate and map_test tools
       run: |
@@ -153,12 +154,12 @@ jobs:
         cmake --build . --config Release --target dilate map_test
 
     - name: Check dilated images
-      run: scripts/check_dilate.py release data
+      run: python3 scripts/check_dilate.py release data
 
     - name: Check maps (map_test)
       run: |
         set +e
-        scripts/map_test.py data/maps map_test release/map_test
+        python3 scripts/map_test.py data/maps map_test release/map_test
         map_test_result=$?
         set -e
         if [ $map_test_result -ne 0 ]; then
