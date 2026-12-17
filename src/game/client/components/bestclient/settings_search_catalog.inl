@@ -50,11 +50,6 @@
 	{"Corner rounding", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Bubbles", &g_Config.m_BcChatBubbleRounding, &g_Config.m_BcChatBubbles},
 	{"Custom colors", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Bubbles", &g_Config.m_BcChatBubbleCustomColors, &g_Config.m_BcChatBubbles},
 
-	{"Chat Media", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcChatMediaPreview, nullptr},
-	{"Show photos in chat media", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Media", &g_Config.m_BcChatMediaPhotos, &g_Config.m_BcChatMediaPreview},
-	{"Show GIFs in chat media", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Media", &g_Config.m_BcChatMediaGifs, &g_Config.m_BcChatMediaPreview},
-	{"Content filtering", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Media", &g_Config.m_BcChatMediaContentFilter, &g_Config.m_BcChatMediaPreview},
-	{"Media preview width", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Media", &g_Config.m_BcChatMediaPreviewMaxWidth, &g_Config.m_BcChatMediaPreview},
 
 	{"Gradient", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcNameplateGradient, nullptr},
 	{"Gradient clans", SETTINGS_NAV_LEAF_BC_VISUALS, "Gradient", &g_Config.m_BcNameplateGradientClan, nullptr},

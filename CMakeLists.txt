@@ -2954,8 +2954,6 @@ if(CLIENT)
     components/bestclient/changelog.h
     components/bestclient/chat_bubbles.cpp
     components/bestclient/chat_bubbles.h
-    components/bestclient/chat_media.cpp
-    components/bestclient/chat_media.h
     components/bestclient/chat_message_actions.cpp
     components/bestclient/chat_message_actions.h
     components/bestclient/chat_qol.cpp
@@ -3034,8 +3032,6 @@ if(CLIENT)
     components/bestclient/fx/lightning.cpp
     components/bestclient/fx/lightning.h
     components/bestclient/fx/own_tee.h
-    components/bestclient/gif_bubbles.cpp
-    components/bestclient/gif_bubbles.h
     components/bestclient/gradient.cpp
     components/bestclient/gradient.h
     components/bestclient/hud_editor.cpp

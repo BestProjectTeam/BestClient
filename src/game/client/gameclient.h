@@ -59,11 +59,9 @@
 // bestclient
 #include "components/bestclient/automargin.h" // bestclient
 #include "components/bestclient/chat_bubbles.h" // bestclient
-#include "components/bestclient/chat_media.h" // bestclient
 #include "components/bestclient/clientindicator/client_indicator.h" // bestclient
 #include "components/bestclient/cloud_input.h" // bestclient
 #include "components/bestclient/cursor_trail.h" // bestclient
-#include "components/bestclient/gif_bubbles.h" // bestclient
 #include "components/bestclient/hud_editor.h" // bestclient
 #include "components/bestclient/meow_input.h" // bestclient
 #include "components/bestclient/next_input.h" // bestclient
@@ -297,10 +295,8 @@ public:
 	CHudEditor m_HudEditor; // bestclient
 	CChatBubbles m_ChatBubbles; // bestclient
 	CPhysicBalls m_PhysicBalls; // bestclient
-	CChatMedia m_ChatMedia; // bestclient
 	CCursorTrail m_CursorTrail; // bestclient
 	CBcUiAnimations m_BcUiAnimations; // bestclient
-	CGifBubbles m_GifBubbles; // bestclient
 	CImportantAlert m_ImportantAlert;
 	CDebugHud m_DebugHud;
 	CControls m_Controls;

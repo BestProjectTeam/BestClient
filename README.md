@@ -111,7 +111,6 @@ Screenshots from BestClient 2.0.
 
 ### Visuals
 
-- **Chat Media** — inline photo/GIF previews, domain filter, above-head gif bubble
 - **Gradient** — gradient nicknames, clans, skins, or all text (skin / custom / rainbow)
 - **Hook Combo** — combo popups and sounds (hook / hammer / both)
 - **Jelly Tee** — tee deformation (self / others)
@@ -280,12 +279,6 @@ bc_chat_bubble_text_color
 bc_chat_bubbles
 bc_chat_bubbles_demo
 bc_chat_bubbles_self
-bc_chat_media_allowed_domains
-bc_chat_media_content_filter
-bc_chat_media_gifs
-bc_chat_media_photos
-bc_chat_media_preview
-bc_chat_media_preview_max_width
 bc_chat_open_animation
 bc_chat_open_animation_ms
 bc_chat_save_draft
@@ -340,10 +333,6 @@ bc_flying_name_plates_follow
 bc_flying_name_plates_lift
 bc_game_media_background
 bc_game_media_background_offset
-bc_gif_bubble_above_head
-bc_gif_bubble_domains
-bc_gif_bubble_duration_ms
-bc_gif_bubble_offset_y
 bc_gores_mode
 bc_gores_mode_disable_weapons
 bc_high_process_priority

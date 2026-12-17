@@ -582,88 +582,6 @@ namespace BestClientUiTheme
 
 } // namespace BestClientUiTheme
 
-void CMenus::RenderSettingsBestClientChatMediaBlock(CUIRect &Column)
-{
-	const float LineSize = 20.0f;
-	const float MarginSmall = 5.0f;
-	const float HeadlineFontSize = 20.0f;
-	const float MarginBetweenViews = 30.0f;
-	const float BlockPadding = MarginBetweenViews * 0.6666f;
-
-	const bool Expanded = g_Config.m_BcChatMediaPreview != 0;
-	const float DomainsHeight = g_Config.m_BcChatMediaContentFilter ? 2.0f * (MarginSmall + LineSize) : 0.0f;
-	const float ExpandedTargetHeight = 5.0f * (MarginSmall + LineSize) + DomainsHeight;
-	const float ExpandedHeight = BC_MODULE_REVEAL(Expanded, ExpandedTargetHeight, Client()->RenderFrameTime());
-	const float HeaderHeight = LineSize + MarginSmall + LineSize;
-	const float BlockHeight = HeaderHeight + ExpandedHeight;
-
-	CUIRect Block;
-	Column.HSplitTop(BlockHeight, &Block, &Column);
-	CUIRect BlockBg = Block;
-	BlockBg.w += BlockPadding;
-	BlockBg.h += BlockPadding;
-	BlockBg.x -= BlockPadding * 0.5f;
-	BlockBg.y -= BlockPadding * 0.5f;
-	BestClientUiTheme::DrawUiBlock(&BlockBg, IGraphics::CORNER_ALL, 10.0f);
-	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcChatMediaPreview, &BlockBg);
-
-	CUIRect Content, Label, Button;
-	Block.HSplitTop(LineSize, &Label, &Block);
-	Ui()->DoLabel(&Label, BcLocalize("Chat Media"), HeadlineFontSize, TEXTALIGN_ML);
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-
-	CChat &Chat = GameClient()->m_Chat;
-	Block.HSplitTop(LineSize, &Content, &Block);
-	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatMediaPreview, BcLocalize("Render media previews from chat links"), &g_Config.m_BcChatMediaPreview, &Content, LineSize))
-		Chat.RebuildChat();
-
-	if(ExpandedHeight <= 0.5f)
-		return;
-
-	CUIRect Visible = Block;
-	Visible.h = ExpandedHeight;
-	Ui()->ClipEnable(&Visible);
-
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-	Block.HSplitTop(LineSize, &Content, &Block);
-	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatMediaPhotos, BcLocalize("Show photos in chat media"), &g_Config.m_BcChatMediaPhotos, &Content, LineSize))
-		Chat.RebuildChat();
-
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-	Block.HSplitTop(LineSize, &Content, &Block);
-	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatMediaGifs, BcLocalize("Show GIFs in chat media"), &g_Config.m_BcChatMediaGifs, &Content, LineSize))
-		Chat.RebuildChat();
-
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-	Block.HSplitTop(LineSize, &Content, &Block);
-	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatMediaContentFilter, BcLocalize("Content filtering"), &g_Config.m_BcChatMediaContentFilter, &Content, LineSize))
-		Chat.RebuildChat();
-
-	if(g_Config.m_BcChatMediaContentFilter)
-	{
-		Block.HSplitTop(MarginSmall, nullptr, &Block);
-		Block.HSplitTop(LineSize, &Label, &Block);
-		Ui()->DoLabel(&Label, BcLocalize("Allowed media domains"), 12.0f, TEXTALIGN_ML);
-		Block.HSplitTop(MarginSmall, nullptr, &Block);
-		Block.HSplitTop(LineSize, &Button, &Block);
-		static CLineInput s_DomainsInput(g_Config.m_BcChatMediaAllowedDomains, sizeof(g_Config.m_BcChatMediaAllowedDomains));
-		s_DomainsInput.SetEmptyText("tenor.com; imgur.com; giphy.com; gifs.teeworlds.xyz");
-		if(Ui()->DoClearableEditBox(&s_DomainsInput, &Button, 14.0f))
-			Chat.RebuildChat();
-	}
-
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-	Block.HSplitTop(LineSize, &Button, &Block);
-	if(Ui()->DoScrollbarOption(&g_Config.m_BcChatMediaPreviewMaxWidth, &g_Config.m_BcChatMediaPreviewMaxWidth, &Button, BcLocalize("Media preview width"), 120, 400))
-		Chat.RebuildChat();
-
-	Block.HSplitTop(MarginSmall, nullptr, &Block);
-	Block.HSplitTop(LineSize, &Label, &Block);
-	static CButtonContainer s_HideMediaBindReader, s_HideMediaBindClear;
-	DoLine_KeyReader(Label, s_HideMediaBindReader, s_HideMediaBindClear, BcLocalize("Hide media bind"), "toggle_chat_media_hidden");
-	Ui()->ClipDisable();
-}
-
 static void SetBestClientTabFlag(int32_t &Flags, int Tab, bool Hidden)
 {
 	if(Hidden)
@@ -1471,10 +1389,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		Ui()->DoLabel(&HintRow, BcLocalize("Looks like you're on a server where this feature is forbidden"), 14.0f, TEXTALIGN_ML);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
-
-	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
-
-	RenderSettingsBestClientChatMediaBlock(Column);
 
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 

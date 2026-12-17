@@ -185,10 +185,8 @@ void CGameClient::OnConsoleInit()
 					      // bestclient
 					      &m_Particles.m_RenderExplosions,
 					      &m_NamePlates,
-					      &m_GifBubbles, // bestclient
 					      &m_ChatBubbles, // bestclient
 					      &m_PhysicBalls, // bestclient
-					      &m_ChatMedia, // bestclient
 					      &m_CursorTrail, // bestclient
 					      &m_BcUiAnimations, // bestclient
 					      &m_Particles.m_RenderExtra,
@@ -6178,14 +6176,10 @@ const char *CGameClient::GetComponentName(const CComponent *pComp) const
 		return "Particles.RenderExplosions";
 	if(pComp == &m_NamePlates)
 		return "NamePlates";
-	if(pComp == &m_GifBubbles)
-		return "GifBubbles";
 	if(pComp == &m_ChatBubbles)
 		return "ChatBubbles";
 	if(pComp == &m_PhysicBalls)
 		return "PhysicBalls";
-	if(pComp == &m_ChatMedia)
-		return "ChatMedia";
 	if(pComp == &m_CursorTrail)
 		return "CursorTrail";
 	if(pComp == &m_BcUiAnimations)

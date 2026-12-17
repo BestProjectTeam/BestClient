@@ -23,38 +23,6 @@ Choose Better UI
 == 选择改进界面
 
 [BestClient]
-Chat Media
-== 聊天媒体
-
-[BestClient]
-Render media previews from chat links
-== 显示聊天链接的媒体预览
-
-[BestClient]
-Show photos in chat media
-== 在聊天媒体中显示图片
-
-[BestClient]
-Show GIFs in chat media
-== 在聊天媒体中显示 GIF
-
-[BestClient]
-Content filtering
-== 内容过滤
-
-[BestClient]
-Allowed media domains
-== 允许的媒体域名
-
-[BestClient]
-Media preview width
-== 媒体预览宽度
-
-[BestClient]
-Hide media bind
-== 隐藏媒体按键
-
-[BestClient]
 Visuals
 == 视觉
 

@@ -35,7 +35,6 @@
 #include <game/localization.h>
 
 #include <algorithm> // bestclient
-#include <string> // bestclient
 
 char CChat::ms_aDisplayText[MAX_CHAT_LENGTH] = "";
 
@@ -61,7 +60,6 @@ void CChat::CLine::Reset(CChat &This)
 	m_CustomColor = std::nullopt;
 	m_BcCopyAsLoad = false;
 	m_BcSavesChat = false;
-	This.GameClient()->m_ChatMedia.ResetLine(m_Media, This.Graphics());
 	// bestclient
 }
 
@@ -512,8 +510,6 @@ void CChat::RenderTranslateSettingsButton(const CUIRect &ButtonRect)
 bool CChat::OnInput(const IInput::CEvent &Event)
 {
 	// bestclient
-	if(GameClient()->m_ChatMedia.OnChatInput(*this, Event))
-		return true;
 	if(CChatScroll::OnInput(*this, Event))
 		return true;
 	// bestclient
@@ -1218,9 +1214,6 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	CurrentLine.m_Highlighted = Highlighted;
 
 	str_copy(CurrentLine.m_aText, pLine);
-	// bestclient
-	GameClient()->m_ChatMedia.OnChatLineAdded(*this, CurrentLine.m_Media, CurrentLine.m_aText);
-	// bestclient
 
 	if(CurrentLine.m_ClientId == SERVER_MSG)
 	{
@@ -1404,8 +1397,6 @@ void CChat::OnPrepareLines(float y)
 		HeightLimit = y - 93.0f * LayoutScale;
 	else if(ShowLargeArea)
 		HeightLimit = y - 223.0f * LayoutScale;
-	else if(GameClient()->m_ChatMedia.ShouldExpandCompactAreaForMedia(*this, IsScoreBoardOpen, ShowLargeArea))
-		HeightLimit = GameClient()->m_ChatMedia.CompactMediaHeightLimit(y);
 	else
 		HeightLimit = y - 73.0f * LayoutScale;
 	// bestclient
@@ -1476,11 +1467,6 @@ void CChat::OnPrepareLines(float y)
 				pText = "Team successfully saved by ***. Use '/load *** *** ***' to continue";
 			}
 		}
-		// bestclient
-
-		// bestclient
-		std::string VisibleTextStorage = GameClient()->m_ChatMedia.BuildVisibleMessageText(Line.m_Media, pText, false);
-		pText = VisibleTextStorage.c_str();
 		// bestclient
 
 		const CColoredParts ColoredParts(pText, Line.m_ClientId == CLIENT_MSG);
@@ -1650,10 +1636,6 @@ void CChat::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
-
-	// bestclient
-	GameClient()->m_ChatMedia.Update(*this);
-	// bestclient
 
 	// send pending chat messages
 	if(m_PendingChatCounter > 0 && m_LastChatSend + time_freq() < time())
@@ -1829,8 +1811,6 @@ void CChat::OnRender()
 		HeightLimit = y - 93.0f * LayoutScale;
 	else if(ShowLargeArea)
 		HeightLimit = y - 223.0f * LayoutScale;
-	else if(GameClient()->m_ChatMedia.ShouldExpandCompactAreaForMedia(*this, IsScoreBoardOpen, ShowLargeArea))
-		HeightLimit = GameClient()->m_ChatMedia.CompactMediaHeightLimit(y);
 	else
 		HeightLimit = y - 73.0f * LayoutScale;
 
@@ -1962,28 +1942,17 @@ void CChat::OnRender()
 			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
 			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, 0, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
 		}
-
-		// bestclient
-		{
-			const float PreviewX = x + RealMsgPaddingX / 2.0f;
-			const float PreviewY = LineRenderY + RealMsgPaddingY / 2.0f + Line.m_Media.m_aTextHeight[OffsetType] + FontSize() * 0.4f;
-			GameClient()->m_ChatMedia.RenderLinePreview(Line.m_Media, PreviewX, PreviewY, Blend, FontSize(), OffsetType);
-		}
-		// bestclient
 	}
 
 	// bestclient
 	CChatScroll::EndActions(*this, ActionFrame, ModuleAlpha);
-	GameClient()->m_ChatMedia.RenderFullscreen(*this, Width, Height);
 
-	// bestclient
 	if(m_Mode != MODE_NONE && Ui()->IsPopupOpen(&m_TranslateSettingsPopupId))
 	{
 		Ui()->MapScreen();
 		Ui()->RenderPopupMenus();
 		Graphics()->MapScreenToSize(Width, Height);
 	}
-	// bestclient
 
 	if(m_Mode != MODE_NONE)
 	{

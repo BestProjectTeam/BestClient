@@ -27,38 +27,6 @@ Client-side skin
 == Локальный скин
 
 [BestClient]
-Chat Media
-== Чат-медиа
-
-[BestClient]
-Render media previews from chat links
-== Рендерить превью медиа из ссылок в чате
-
-[BestClient]
-Show photos in chat media
-== Показывать фото в чат-медиа
-
-[BestClient]
-Show GIFs in chat media
-== Показывать GIF в чат-медиа
-
-[BestClient]
-Content filtering
-== Фильтр контента
-
-[BestClient]
-Allowed media domains
-== Разрешённые домены медиа
-
-[BestClient]
-Media preview width
-== Ширина превью медиа
-
-[BestClient]
-Hide media bind
-== Бинд скрытия медиа
-
-[BestClient]
 Visuals
 == Визуал
 
