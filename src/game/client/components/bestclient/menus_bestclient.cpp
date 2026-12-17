@@ -2515,7 +2515,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
 	const bool UiThemesExpanded = g_Config.m_BcUiThemes != 0;
-	const float UiThemesHeaderHeight = LineSize + MarginSmall + LineSize;
+	const float UiThemesHeaderHeight = LineSize + 2.0f * (MarginSmall + LineSize);
 	const float UiThemesBackgroundHeight = MarginSmall + LineSize + (g_Config.m_BcCustomUiBackground ? (ColorPickerSpacing + ColorPickerLineSize) : 0.0f);
 	const float UiThemesExportImportHeight = MarginSmall + LineSize;
 	float UiThemesCustomHeight = 0.0f;
@@ -2579,6 +2579,10 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcUiThemes, BcLocalize("Enable"), &g_Config.m_BcUiThemes, &Content, LineSize);
+	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+	MainView.HSplitTop(LineSize, &Content, &MainView);
+	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSeasonalDecorations, BcLocalize("Seasonal decorations"), &g_Config.m_BcSeasonalDecorations, &Content, LineSize);
 
 	if(UiThemesExpandedHeight > 0.5f)
 	{

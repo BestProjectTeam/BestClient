@@ -212,6 +212,7 @@
 	{"Better font", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiBetterFont, &g_Config.m_BcMenuUiStyle},
 
 	{"UI Themes", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, nullptr},
+	{"Seasonal decorations", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcSeasonalDecorations, nullptr},
 	{"Export", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, &g_Config.m_BcUiThemes},
 	{"Import", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, &g_Config.m_BcUiThemes},
 	{"Enable colorable background", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcCustomUiBackground, &g_Config.m_BcUiThemes},

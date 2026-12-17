@@ -302,6 +302,7 @@ MACRO_CONFIG_INT(BcSettingsNavExpanded, bc_settings_nav_expanded, 0, 0, 7, CFGFL
 
 // UI Themes
 MACRO_CONFIG_INT(BcUiThemes, bc_ui_themes, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable UI Themes")
+MACRO_CONFIG_INT(BcSeasonalDecorations, bc_seasonal_decorations, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable seasonal menu decorations")
 MACRO_CONFIG_INT(BcUiThemeElement, bc_ui_theme_element, 0, 0, 10, CFGFLAG_CLIENT, "Selected UI Themes custom element")
 MACRO_CONFIG_INT(BcCustomUiBackground, bc_custom_ui_background, 0, 0, 1, CFGFLAG_CLIENT, "Enable colorable UI background")
 MACRO_CONFIG_INT(BcCustomUiGradientAnimateSpeed, bc_custom_ui_gradient_animate_speed, 35, 0, 100, CFGFLAG_CLIENT, "UI Themes gradient animate speed")

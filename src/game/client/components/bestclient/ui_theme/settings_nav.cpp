@@ -466,6 +466,8 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 			}
 			SaveSettingsNavExpanded(s_aExpandedGroup);
 		}
+		if(Group == SETTINGS_NAV_GROUP_BESTCLIENT)
+			GameClient()->m_BestClient.RenderSeasonalBestClientTabOrnament(GroupButton);
 
 		if(Group == SETTINGS_NAV_GROUP_DDNET)
 			CollectVisibleLeaves(s_aDdnetLeaves, DdnetLeafCount, aVisibleLeaves, VisibleCount);

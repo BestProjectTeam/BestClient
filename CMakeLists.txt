@@ -1374,6 +1374,7 @@ set(EXPECTED_DATA
   BestClient/keystrokes/wasd.png
   BestClient/languages/russian.txt
   BestClient/languages/simplified_chinese.txt
+  BestClient/seasonal_buttons.png # bestclient
   BestClient/trollface.png
   announcement.txt
   arrow.png

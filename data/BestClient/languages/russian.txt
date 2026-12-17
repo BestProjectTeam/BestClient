@@ -599,6 +599,10 @@ UI Themes
 == Темы UI
 
 [BestClient]
+Seasonal decorations
+== Сезонное оформление
+
+[BestClient]
 Scrollbar
 == Скроллбар
 

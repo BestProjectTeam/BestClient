@@ -172,6 +172,10 @@ void CMenus::RenderSettings(CUIRect MainView)
 			if(DoButton_MenuTab(&s_aTabButtons[i], apTabs[i], g_Config.m_UiSettingsPage == i, &Button, TabCorners, &m_aAnimatorsSettingsTab[i], nullptr, nullptr, nullptr, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock && !AssetsTab ? 0.35f : 1.0f) && (!ExploreLock || AssetsTab))
 				// bestclient
 				g_Config.m_UiSettingsPage = i;
+			// bestclient
+			if(i == SETTINGS_BESTCLIENT)
+				GameClient()->m_BestClient.RenderSeasonalBestClientTabOrnament(Button, &m_aAnimatorsSettingsTab[i]);
+			// bestclient
 			if(i == SETTINGS_TRAINING) // bestclient
 				BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button, 2.0f, BcLocalize("NEW")); // bestclient
 		}

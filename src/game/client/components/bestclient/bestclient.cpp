@@ -31,6 +31,7 @@
 #include <game/client/components/bestclient/fx/own_tee.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/mapimages.h>
+#include <game/client/components/menu_background.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/skins.h>
 #include <game/client/components/sounds.h>
@@ -556,6 +557,95 @@ void CBestClient::OnInit()
 	BestClientUiTheme::LoadFile(Storage());
 }
 
+void CMenuBackground::InitSeasonal(CGameClient *pClient)
+{
+	OnInterfacesInit(pClient);
+	InitMenuBackground("winter", false, true);
+	ChangePosition(POS_START);
+	m_Camera.m_Center = m_RotationCenter + m_CurrentDirection * (float)g_Config.m_ClRotationRadius;
+	m_ChangedPosition = false;
+}
+
+void CMenuBackground::UnloadSeasonal()
+{
+	if(!m_Loaded)
+		return;
+	m_MapRenderer.Clear();
+	m_pImages->Unload();
+	m_pMap->Unload();
+	m_Loaded = false;
+}
+
+void CBestClient::UnloadSeasonalDecorations()
+{
+	if(m_SeasonalMenuBackground)
+	{
+		m_SeasonalMenuBackground->UnloadSeasonal();
+		m_SeasonalMenuBackground.reset();
+	}
+	Graphics()->UnloadTexture(&m_SeasonalButtonsTexture);
+}
+
+bool CBestClient::IsSeasonalMenuBackgroundLoading() const
+{
+	return m_SeasonalMenuBackground && m_SeasonalMenuBackground->IsLoading();
+}
+
+bool CBestClient::RenderSeasonalMenuBackground(IClient::EClientState State, bool ShowOffline)
+{
+	const bool Loading = State == IClient::STATE_CONNECTING || State == IClient::STATE_LOADING;
+	const bool ShowMenu = State == IClient::STATE_OFFLINE && ShowOffline;
+	if(!g_Config.m_BcSeasonalDecorations || (!ShowMenu && !Loading))
+		return false;
+	if(!m_SeasonalMenuBackground)
+		m_SeasonalMenuBackground.emplace().InitSeasonal(GameClient());
+	return m_SeasonalMenuBackground->Render();
+}
+
+void CBestClient::RenderSeasonalButtonSnow(const CUIRect &Button)
+{
+	const float Outset = Button.h * 0.08f;
+	const CUIRect Snow{Button.x - Outset, Button.y - Button.h * 0.26f, Button.w + 2.0f * Outset, Button.h * 0.73f};
+	DrawSeasonalButtonDecoration(Snow, {0.0f, 0.0f, 1.0f, 0.375f});
+}
+
+void CBestClient::RenderSeasonalBestClientTabOrnament(const CUIRect &Button, const SUIAnimator *pAnimator)
+{
+	if(Client()->State() != IClient::STATE_OFFLINE)
+		return;
+
+	float Right = Button.x + Button.w;
+	float Top = Button.y;
+	if(pAnimator)
+	{
+		Right += pAnimator->m_Value * (pAnimator->m_XOffset + pAnimator->m_WOffset);
+		Top += pAnimator->m_Value * pAnimator->m_YOffset;
+	}
+	const float Size = std::min(Button.h, 23.0f);
+	const float Left = std::min(Right - Size * 0.5f, Ui()->Screen()->w - Size * (27.0f / 32.0f));
+	const CUIRect Ornament{Left, Top - Size * (3.0f / 32.0f), Size, Size};
+	DrawSeasonalButtonDecoration(Ornament, {0.0f, 0.375f, 32.0f / 1024.0f, 0.125f});
+}
+
+void CBestClient::DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect)
+{
+	if(!g_Config.m_BcSeasonalDecorations)
+		return;
+	if(!m_SeasonalButtonsTexture.IsValid())
+		m_SeasonalButtonsTexture = Graphics()->LoadTexture("BestClient/seasonal_buttons.png", IStorage::TYPE_ALL, IGraphics::TEXLOAD_NO_MIPMAPS);
+	if(!m_SeasonalButtonsTexture.IsValid() || m_SeasonalButtonsTexture.IsNullTexture())
+		return;
+
+	Graphics()->BlendNormal();
+	Graphics()->TextureSet(m_SeasonalButtonsTexture);
+	Graphics()->QuadsBegin();
+	Graphics()->QuadsSetSubset(TextureRect.x, TextureRect.y, TextureRect.x + TextureRect.w, TextureRect.y + TextureRect.h);
+	const IGraphics::CQuadItem Quad(Rect.x, Rect.y, Rect.w, Rect.h);
+	Graphics()->QuadsDrawTL(&Quad, 1);
+	Graphics()->QuadsEnd();
+	Graphics()->TextureClear();
+}
+
 void CBestClient::OnConsoleInit()
 {
 	IConfigManager *pConfigManager = Kernel()->RequestInterface<IConfigManager>();
@@ -662,6 +752,8 @@ void CBestClient::OnStateChange(int NewState, int OldState)
 
 void CBestClient::OnUpdate()
 {
+	if(!g_Config.m_BcSeasonalDecorations && m_SeasonalMenuBackground)
+		UnloadSeasonalDecorations();
 	m_SharedGunpacks.OnUpdate(*GameClient());
 	m_AnimatedSkin.Update();
 	UpdateFindHours();
@@ -692,6 +784,7 @@ void CBestClient::OnUpdate()
 
 void CBestClient::OnShutdown()
 {
+	UnloadSeasonalDecorations();
 	m_SharedGunpacks.OnShutdown(*GameClient());
 	m_AnimatedSkin.Shutdown();
 	m_Changelog.Shutdown();

@@ -87,6 +87,10 @@ private:
 	bool m_Loading;
 
 	void ResetPositions();
+	// bestclient
+	void InitMenuBackground(const char *pMenuMap, bool HasDayHint, bool HasNightHint);
+	void LoadMenuBackground(const char *pMenuMap, bool HasDayHint, bool HasNightHint);
+	// bestclient
 
 	void LoadThemeIcon(CTheme &Theme);
 	static int ThemeScan(const char *pName, int IsDir, int DirType, void *pUser);
@@ -103,6 +107,10 @@ public:
 	void OnRender() override;
 
 	void LoadMenuBackground(bool HasDayHint = true, bool HasNightHint = true);
+	// bestclient
+	void InitSeasonal(CGameClient *pClient);
+	void UnloadSeasonal();
+	// bestclient
 
 	bool Render();
 	bool IsLoading() const { return m_Loading; }

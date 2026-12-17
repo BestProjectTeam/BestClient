@@ -10,13 +10,16 @@
 #include <base/color.h>
 #include <base/vmath.h>
 
+#include <engine/client.h>
 #include <engine/client/enums.h>
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
+#include <game/client/components/menu_background.h>
 #include <game/teamscore.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +39,8 @@ bool BestClientShouldMuteOthersAirJumpSound(bool MuteEnabled, bool IsOtherPlayer
 bool BestClientIsLocalHammerHitEvent(vec2 HitPos, bool LocalJustFired, vec2 LocalPos, float Radius = BESTCLIENT_LOCAL_HAMMER_HIT_RADIUS);
 
 class CGameClient;
+class CUIRect;
+struct SUIAnimator;
 class IGraphics;
 struct CDataSprite;
 bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon = false);
@@ -48,6 +53,8 @@ void BestClientPlayHammerHit(CGameClient *pGameClient, vec2 Pos, float Alpha, fl
 class CBestClient : public CComponent
 {
 	CMenuMediaBackground m_MenuMediaBackground;
+	std::optional<CMenuBackground> m_SeasonalMenuBackground;
+	IGraphics::CTextureHandle m_SeasonalButtonsTexture;
 	CChangelog m_Changelog;
 	CSharedGunpacks m_SharedGunpacks;
 	CAnimatedSkin m_AnimatedSkin;
@@ -79,6 +86,8 @@ class CBestClient : public CComponent
 
 	void UpdateFindHours();
 	void ResetFindHours();
+	void UnloadSeasonalDecorations();
+	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
 	static void SaveUiThemeFileCallback(IConfigManager *pConfigManager, void *pUserData);
 	static void SaveChatMutePartsCallback(IConfigManager *pConfigManager, void *pUserData);
 
@@ -96,6 +105,10 @@ public:
 
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }
+	bool IsSeasonalMenuBackgroundLoading() const;
+	bool RenderSeasonalMenuBackground(IClient::EClientState State, bool ShowOffline = true);
+	void RenderSeasonalButtonSnow(const CUIRect &Button);
+	void RenderSeasonalBestClientTabOrnament(const CUIRect &Button, const SUIAnimator *pAnimator = nullptr);
 	CChangelog &Changelog() { return m_Changelog; }
 	void OnGunpackLoaded(const char *pPath);
 	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
