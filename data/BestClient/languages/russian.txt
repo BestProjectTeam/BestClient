@@ -2583,6 +2583,10 @@ Cancelled
 == Отменено
 
 [BestClient]
+Download queue full
+== Очередь заполнена
+
+[BestClient]
 Download failed
 == Не удалось скачать
 
