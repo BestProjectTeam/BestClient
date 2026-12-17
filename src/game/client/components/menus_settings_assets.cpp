@@ -1507,16 +1507,14 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 	// Quick search
 	MainView.HSplitBottom(ms_ButtonHeight, &MainView, &QuickSearch);
 	// bestclient
-	constexpr float EditorW = 25.0f;
-	constexpr float ReloadW = 25.0f;
-	constexpr float Gap = 10.0f;
+	constexpr float IconW = 25.0f;
+	constexpr float Gap = 5.0f;
 	constexpr float CatalogW = 125.0f;
-	constexpr float CatalogGap = 5.0f;
-	const float DirectoryW = ShowCatalog ? std::clamp(QuickSearch.w * 0.25f, 90.0f, 175.0f) : 175.0f;
-	const float RightClusterW = EditorW + 2.0f * Gap + DirectoryW + ReloadW;
 	const bool ShowBetterPreview = s_CurCustomTab == ASSETS_TAB_ENTITIES || s_CurCustomTab == ASSETS_TAB_GAME;
-	const float LeadingButtonsW = ShowBetterPreview ? 60.0f : 30.0f;
-	const float SearchW = ShowCatalog ? std::clamp(QuickSearch.w - RightClusterW - LeadingButtonsW - CatalogW - CatalogGap, 55.0f, 220.0f) : 220.0f;
+	const int IconCount = 2 + (ShowBetterPreview ? 1 : 0) + (EditorExplore ? 0 : 1);
+	const float ButtonsW = IconCount * (IconW + Gap) + (ShowCatalog ? CatalogW + Gap : 0.0f);
+	const float DirectoryW = ShowCatalog ? std::clamp(QuickSearch.w * 0.25f, 90.0f, 175.0f) : 175.0f;
+	const float SearchW = std::clamp(QuickSearch.w - ButtonsW - DirectoryW - Gap, 55.0f, 220.0f);
 	QuickSearch.VSplitLeft(SearchW, &QuickSearch, &DirectoryButton);
 	// bestclient
 	QuickSearch.HSplitTop(5.0f, nullptr, &QuickSearch);
@@ -1527,11 +1525,15 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 
 	DirectoryButton.HSplitTop(5.0f, nullptr, &DirectoryButton);
 	// bestclient
+	const auto NextButton = [&](float Width) {
+		CUIRect Button;
+		DirectoryButton.VSplitLeft(Gap, nullptr, &DirectoryButton);
+		DirectoryButton.VSplitLeft(Width, &Button, &DirectoryButton);
+		return Button;
+	};
 	if(ShowCatalog)
 	{
-		CUIRect CatalogButton;
-		DirectoryButton.VSplitLeft(CatalogGap, nullptr, &DirectoryButton);
-		DirectoryButton.VSplitLeft(CatalogW, &CatalogButton, &DirectoryButton);
+		const CUIRect CatalogButton = NextButton(CatalogW);
 		static CButtonContainer s_AssetsCatalogButton;
 		if(DoButton_Menu(&s_AssetsCatalogButton, BcLocalize("Assets Catalog"), 0, &CatalogButton))
 			SetCatalogOpen(true);
@@ -1540,9 +1542,7 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 	if(ShowBetterPreview)
 	{
-		CUIRect ToggleRect;
-		DirectoryButton.VSplitLeft(5.0f, nullptr, &DirectoryButton);
-		DirectoryButton.VSplitLeft(25.0f, &ToggleRect, &DirectoryButton);
+		const CUIRect ToggleRect = NextButton(IconW);
 		static CButtonContainer s_BetterPreviewToggleId;
 		if(DoButton_Menu(&s_BetterPreviewToggleId, g_Config.m_BcBetterPreview ? FontIcon::EYE : FontIcon::IMAGE, g_Config.m_BcBetterPreview, &ToggleRect))
 			g_Config.m_BcBetterPreview ^= 1;
@@ -1550,9 +1550,7 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 	}
 	if(!EditorExplore)
 	{
-		CUIRect RandomAssetButton;
-		DirectoryButton.VSplitLeft(5.0f, nullptr, &DirectoryButton);
-		DirectoryButton.VSplitLeft(25.0f, &RandomAssetButton, &DirectoryButton);
+		const CUIRect RandomAssetButton = NextButton(IconW);
 		static CButtonContainer s_RandomAssetButton;
 		static const char *s_apDice[] = {FontIcon::DICE_ONE, FontIcon::DICE_TWO, FontIcon::DICE_THREE, FontIcon::DICE_FOUR, FontIcon::DICE_FIVE, FontIcon::DICE_SIX};
 		static int s_CurrentDie = rand() % std::size(s_apDice);
@@ -1567,13 +1565,7 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 		Ui()->DoToolTip(&s_RandomAssetButton, &RandomAssetButton, Localize("Select a random asset"));
 	}
 	{
-		CUIRect RightCluster, AssetsEditorButton;
-		DirectoryButton.VSplitRight(RightClusterW, nullptr, &RightCluster);
-		RightCluster.VSplitRight(ReloadW, &RightCluster, &ReloadButton);
-		RightCluster.VSplitRight(Gap, &RightCluster, nullptr);
-		RightCluster.VSplitRight(DirectoryW, &RightCluster, &DirectoryButton);
-		RightCluster.VSplitRight(Gap, &RightCluster, nullptr);
-		AssetsEditorButton = RightCluster;
+		const CUIRect AssetsEditorButton = NextButton(IconW);
 		static CButtonContainer s_AssetsEditorButton;
 		if(DoButton_Menu(&s_AssetsEditorButton, FontIcon::PEN_TO_SQUARE, 0, &AssetsEditorButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, -0.2f))
 		{
@@ -1582,6 +1574,9 @@ void CMenus::RenderSettingsAssets(CUIRect MainView)
 		}
 		Ui()->DoToolTip(&s_AssetsEditorButton, &AssetsEditorButton, Localize("Assets editor"));
 	}
+	DirectoryButton.VSplitRight(IconW, &DirectoryButton, &ReloadButton);
+	DirectoryButton.VSplitRight(Gap, &DirectoryButton, nullptr);
+	DirectoryButton.VSplitRight(std::clamp(DirectoryButton.w - Gap, 0.0f, DirectoryW), nullptr, &DirectoryButton);
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	// bestclient

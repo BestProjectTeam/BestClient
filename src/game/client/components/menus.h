@@ -1083,12 +1083,8 @@ private:
 		int m_DstY = 0;
 		int m_DstW = 0;
 		int m_DstH = 0;
-		int m_SrcX = 0;
-		int m_SrcY = 0;
-		int m_SrcW = 0;
-		int m_SrcH = 0;
 		char m_aFamilyKey[64] = {};
-		bool m_FromDonor = false;
+		CImageInfo m_DonorImage;
 		bool m_UseCustomColor = false;
 		unsigned m_CustomColor = 65408;
 		int m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;

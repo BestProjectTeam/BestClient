@@ -457,18 +457,13 @@ void CMenus::AssetsEditorRebuildSlots(int Side)
 	const int Category = Image.m_Category;
 
 	auto PushCell = [&](int SpriteId, int X, int Y, int W, int H, const char *pFamily) {
-		SAssetsEditorPartSlot Slot;
+		SAssetsEditorPartSlot &Slot = vSlots.emplace_back();
 		Slot.m_SpriteId = SpriteId;
 		Slot.m_DstX = X;
 		Slot.m_DstY = Y;
 		Slot.m_DstW = W;
 		Slot.m_DstH = H;
-		Slot.m_SrcX = X;
-		Slot.m_SrcY = Y;
-		Slot.m_SrcW = W;
-		Slot.m_SrcH = H;
 		str_copy(Slot.m_aFamilyKey, pFamily, sizeof(Slot.m_aFamilyKey));
-		vSlots.push_back(Slot);
 	};
 
 	if(Category == ASSETS_EDITOR_CAT_ENTITIES)
@@ -588,7 +583,6 @@ bool CMenus::AssetsEditorAssignPickedAsset(int Side, int Category, const char *p
 	Dest = std::move(Loaded);
 	AssetsEditorRebuildSlots(Side);
 	AssetsEditorCancelDrag();
-	m_AssetsEditorState.m_DirtyPreview = true;
 	m_AssetsEditorState.m_ExploreSide = -1;
 	m_AssetsEditorState.m_ShowExitConfirm = false;
 	if(Ui()->IsPopupOpen(&gs_AssetsEditorColorPopup))
@@ -597,18 +591,8 @@ bool CMenus::AssetsEditorAssignPickedAsset(int Side, int Category, const char *p
 
 	if(Side == ASSETS_EDITOR_SIDE_RIGHT)
 	{
+		m_AssetsEditorState.m_DirtyPreview = true;
 		m_AssetsEditorState.m_HasUnsavedChanges = false;
-	}
-	else
-	{
-		for(const SAssetsEditorPartSlot &Slot : m_AssetsEditorState.m_vTargetSlots)
-		{
-			if(Slot.m_FromDonor || Slot.m_UseCustomColor)
-			{
-				m_AssetsEditorState.m_HasUnsavedChanges = true;
-				break;
-			}
-		}
 	}
 
 	str_format(m_AssetsEditorState.m_aStatusMessage, sizeof(m_AssetsEditorState.m_aStatusMessage), Localize("Loaded %s."), pName);
@@ -626,6 +610,11 @@ bool CMenus::AssetsEditorCopyScaled(CImageInfo &Dst, const CImageInfo &Src, int 
 		return false;
 	if(SrcX + SrcW > (int)Src.m_Width || SrcY + SrcH > (int)Src.m_Height)
 		return false;
+	if(DstW == SrcW && DstH == SrcH)
+	{
+		Dst.CopyRectFrom(Src, SrcX, SrcY, SrcW, SrcH, DstX, DstY);
+		return true;
+	}
 
 	uint8_t *pDstData = Dst.m_pData;
 	const uint8_t *pSrcData = Src.m_pData;
@@ -722,18 +711,16 @@ bool CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 	}
 
 	OutputImage = Base.m_Image.DeepCopy();
-	const SAssetsEditorImage &Donor = m_AssetsEditorState.m_Left;
 	const int DestGridX = std::max(1, AssetsEditorGridX(Base.m_Category));
 	const int DestGridY = std::max(1, AssetsEditorGridY(Base.m_Category));
-	const int SrcGridX = std::max(1, AssetsEditorGridX(Donor.m_Category));
-	const int SrcGridY = std::max(1, AssetsEditorGridY(Donor.m_Category));
 	const int DestCellW = (int)OutputImage.m_Width / DestGridX;
 	const int DestCellH = (int)OutputImage.m_Height / DestGridY;
 	int SkippedSlots = 0;
 
 	for(const SAssetsEditorPartSlot &Slot : m_AssetsEditorState.m_vTargetSlots)
 	{
-		if(!Slot.m_FromDonor && !Slot.m_UseCustomColor)
+		const CImageInfo &Part = Slot.m_DonorImage;
+		if(Part.m_pData == nullptr && !Slot.m_UseCustomColor)
 			continue;
 		if(DestCellW <= 0 || DestCellH <= 0 || Slot.m_DstW <= 0 || Slot.m_DstH <= 0)
 		{
@@ -744,25 +731,10 @@ bool CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 		const int DestY = Slot.m_DstY * DestCellH;
 		const int DestW = Slot.m_DstW * DestCellW;
 		const int DestH = Slot.m_DstH * DestCellH;
-		if(Slot.m_FromDonor)
+		if(Part.m_pData != nullptr && !AssetsEditorCopyScaled(OutputImage, Part, DestX, DestY, DestW, DestH, 0, 0, (int)Part.m_Width, (int)Part.m_Height))
 		{
-			if(Donor.m_Image.m_pData == nullptr)
-			{
-				++SkippedSlots;
-				continue;
-			}
-			const int SrcCellW = (int)Donor.m_Image.m_Width / SrcGridX;
-			const int SrcCellH = (int)Donor.m_Image.m_Height / SrcGridY;
-			if(SrcCellW <= 0 || SrcCellH <= 0 || Slot.m_SrcW <= 0 || Slot.m_SrcH <= 0)
-			{
-				++SkippedSlots;
-				continue;
-			}
-			if(!AssetsEditorCopyScaled(OutputImage, Donor.m_Image, DestX, DestY, DestW, DestH, Slot.m_SrcX * SrcCellW, Slot.m_SrcY * SrcCellH, Slot.m_SrcW * SrcCellW, Slot.m_SrcH * SrcCellH))
-			{
-				++SkippedSlots;
-				continue;
-			}
+			++SkippedSlots;
+			continue;
 		}
 		if(Slot.m_UseCustomColor)
 			AssetsEditorColorize(OutputImage, DestX, DestY, DestW, DestH, Slot);
@@ -1020,11 +992,29 @@ void CMenus::AssetsEditorApplyDrop(int TargetSlotIndex, int DonorSlotIndex)
 		return;
 	const SAssetsEditorPartSlot &DonorSlot = m_AssetsEditorState.m_vDonorSlots[DonorSlotIndex];
 	SAssetsEditorPartSlot &TargetSlot = m_AssetsEditorState.m_vTargetSlots[TargetSlotIndex];
-	TargetSlot.m_FromDonor = true;
-	TargetSlot.m_SrcX = DonorSlot.m_DstX;
-	TargetSlot.m_SrcY = DonorSlot.m_DstY;
-	TargetSlot.m_SrcW = DonorSlot.m_DstW;
-	TargetSlot.m_SrcH = DonorSlot.m_DstH;
+	const SAssetsEditorImage &Donor = m_AssetsEditorState.m_Left;
+	const SAssetsEditorImage &Base = m_AssetsEditorState.m_Right;
+	const int SrcCellW = Donor.m_Width / AssetsEditorGridX(Donor.m_Category);
+	const int SrcCellH = Donor.m_Height / AssetsEditorGridY(Donor.m_Category);
+	const int DestW = TargetSlot.m_DstW * (Base.m_Width / AssetsEditorGridX(Base.m_Category));
+	const int DestH = TargetSlot.m_DstH * (Base.m_Height / AssetsEditorGridY(Base.m_Category));
+	if(DestW <= 0 || DestH <= 0)
+		return;
+
+	CImageInfo Part;
+	Part.m_Width = DestW;
+	Part.m_Height = DestH;
+	Part.m_Format = CImageInfo::FORMAT_RGBA;
+	Part.Allocate();
+	if(!AssetsEditorCopyScaled(Part, Donor.m_Image, 0, 0, DestW, DestH, DonorSlot.m_DstX * SrcCellW, DonorSlot.m_DstY * SrcCellH, DonorSlot.m_DstW * SrcCellW, DonorSlot.m_DstH * SrcCellH))
+	{
+		str_copy(m_AssetsEditorState.m_aStatusMessage, Localize("Failed to load asset."), sizeof(m_AssetsEditorState.m_aStatusMessage));
+		m_AssetsEditorState.m_StatusIsError = true;
+		return;
+	}
+
+	TargetSlot.m_DonorImage.Free();
+	TargetSlot.m_DonorImage = std::move(Part);
 	m_AssetsEditorState.m_DirtyPreview = true;
 	m_AssetsEditorState.m_HasUnsavedChanges = true;
 	str_copy(m_AssetsEditorState.m_aStatusMessage, Localize("Part updated."), sizeof(m_AssetsEditorState.m_aStatusMessage));
@@ -1048,11 +1038,7 @@ void CMenus::AssetsEditorResetSlot(int SlotIndex)
 	if(SlotIndex < 0 || SlotIndex >= (int)m_AssetsEditorState.m_vTargetSlots.size())
 		return;
 	SAssetsEditorPartSlot &Slot = m_AssetsEditorState.m_vTargetSlots[SlotIndex];
-	Slot.m_FromDonor = false;
-	Slot.m_SrcX = Slot.m_DstX;
-	Slot.m_SrcY = Slot.m_DstY;
-	Slot.m_SrcW = Slot.m_DstW;
-	Slot.m_SrcH = Slot.m_DstH;
+	Slot.m_DonorImage.Free();
 	Slot.m_UseCustomColor = false;
 	Slot.m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
 	Slot.m_ColorOpacity = 100;
@@ -1328,11 +1314,7 @@ void CMenus::RenderAssetsEditorScreen(CUIRect MainView)
 	{
 		for(SAssetsEditorPartSlot &Slot : m_AssetsEditorState.m_vTargetSlots)
 		{
-			Slot.m_FromDonor = false;
-			Slot.m_SrcX = Slot.m_DstX;
-			Slot.m_SrcY = Slot.m_DstY;
-			Slot.m_SrcW = Slot.m_DstW;
-			Slot.m_SrcH = Slot.m_DstH;
+			Slot.m_DonorImage.Free();
 			Slot.m_UseCustomColor = false;
 			Slot.m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
 			Slot.m_ColorOpacity = 100;
