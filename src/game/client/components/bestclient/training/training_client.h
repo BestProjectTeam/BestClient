@@ -82,6 +82,7 @@ public:
 	void Predict(CGameWorld &World) const;
 	int SecondsLeft(int Id) const;
 	int Elapsed() const;
+	void FormatTimer(char *pBuffer, int Size) const;
 	void RenderTimer();
 	void RenderWorld();
 	bool DoorColor(int Number, vec2 From, vec2 To, ColorRGBA &Color) const;

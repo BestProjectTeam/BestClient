@@ -19,6 +19,7 @@ public:
 		CUIRect m_Rect{};
 		bool m_Visible = false;
 		bool m_Active = false;
+		bool m_ShowsGameTimer = false;
 		float m_PushAmount = 0.0f;
 	};
 

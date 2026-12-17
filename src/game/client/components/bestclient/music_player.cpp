@@ -382,9 +382,19 @@ namespace
 		std::string m_Text;
 	};
 
-	SGameTimerDisplay BuildGameTimerDisplay(const CNetObj_GameInfo *pGameInfo, int GameTick, int GameTickSpeed, bool ForcePreview)
+	SGameTimerDisplay BuildGameTimerDisplay(const CGameClient *pGameClient, bool ForcePreview)
 	{
 		SGameTimerDisplay Result;
+		char aBuf[32];
+		if(!ForcePreview && pGameClient->m_Training.Active())
+		{
+			pGameClient->m_Training.FormatTimer(aBuf, sizeof(aBuf));
+			Result.m_Valid = true;
+			Result.m_Text = aBuf;
+			return Result;
+		}
+
+		const CNetObj_GameInfo *pGameInfo = pGameClient->m_Snap.m_pGameInfoObj;
 		const bool HasGameInfo = pGameInfo != nullptr;
 		if(!HasGameInfo && !ForcePreview)
 			return Result;
@@ -396,6 +406,8 @@ namespace
 			return Result;
 		}
 
+		const int GameTick = pGameClient->Client()->GameTick(g_Config.m_ClDummy);
+		const int GameTickSpeed = pGameClient->Client()->GameTickSpeed();
 		int Time = 0;
 		if(HasGameInfo && pGameInfo->m_TimeLimit && pGameInfo->m_WarmupTimer <= 0)
 		{
@@ -417,7 +429,6 @@ namespace
 			Time = 12 * 60 + 34;
 		}
 
-		char aBuf[32];
 		str_time((int64_t)Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
 		Result.m_Valid = true;
 		Result.m_Text = aBuf;
@@ -3996,7 +4007,7 @@ public:
 		const float Height = HudLayout::CANVAS_HEIGHT;
 		const float Width = Height * pOwner->Graphics()->ScreenAspect();
 		const auto Layout = HudLayout::Get(HudLayout::MODULE_MUSIC_PLAYER, Width, Height);
-		const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(pOwner->GameClient()->m_Snap.m_pGameInfoObj, pOwner->Client()->GameTick(g_Config.m_ClDummy), pOwner->Client()->GameTickSpeed(), false);
+		const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(pOwner->GameClient(), false);
 		const float TextScale = MusicPlayerTextScale();
 		const float CompactScale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 		const float CompactWidthScale = Width / std::max(HudLayout::CANVAS_WIDTH, 0.001f);
@@ -4236,7 +4247,7 @@ CUIRect CMusicPlayer::GetHudEditorRect(bool ForcePreview) const
 	const float LayoutScale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 	const float LayoutWidthScale = Width / std::max(HudLayout::CANVAS_WIDTH, 0.001f);
 	const float MiniTitleFont = 6.0f * LayoutScale * TextScale;
-	const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(GameClient()->m_Snap.m_pGameInfoObj, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed(), true);
+	const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(GameClient(), true);
 	SNowPlayingSnapshot PreviewSnapshot;
 	PreviewSnapshot.m_Title = "Blinding Lights";
 	const bool LyricsEnabled = g_Config.m_BcMusicPlayerShowLyrics != 0;
@@ -4364,11 +4375,10 @@ void CMusicPlayer::OnUpdate()
 
 void CMusicPlayer::OnRender()
 {
-	if(GameClient()->m_Training.Active())
-		return;
-	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		return;
 	if(!m_pImpl)
+		return;
+	m_pImpl->m_HudReservation.m_ShowsGameTimer = false;
+	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
 	RenderMusicPlayer(false);
@@ -4406,7 +4416,7 @@ void CMusicPlayer::RenderMusicPlayer(bool ForcePreview)
 	Graphics()->MapScreenToSize(Width, Height);
 	const auto Layout = HudLayout::Get(HudLayout::MODULE_MUSIC_PLAYER, Width, Height);
 	const float ModuleAlpha = HudLayout::AlphaFactor(HudLayout::MODULE_MUSIC_PLAYER);
-	const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(GameClient()->m_Snap.m_pGameInfoObj, Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed(), ForcePreview);
+	const SGameTimerDisplay GameTimer = BuildGameTimerDisplay(GameClient(), ForcePreview);
 	const float TextScale = MusicPlayerTextScale();
 	const float LayoutScale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
 	const float LayoutWidthScale = Width / std::max(HudLayout::CANVAS_WIDTH, 0.001f);
@@ -4706,6 +4716,8 @@ void CMusicPlayer::RenderMusicPlayer(bool ForcePreview)
 		const float TabW = ForcePreview ? std::min(View.w * 0.45f, LyricsBelowTimerFont(Scale, TextScale) * 6.5f) : std::max(LyricsTimerTabW, 1.0f);
 		BelowTimerHud = MakeLyricsTimerTabRect(LyricsTimerCenterX - TabW * 0.5f, View.y + View.h, TabW, LyricsTimerFooterH);
 	}
+	if(!ForcePreview)
+		m_pImpl->m_HudReservation.m_ShowsGameTimer = ShowGameTimer || ShowBelowGameTimer;
 
 	Ui()->MapScreen();
 	const float UiTitleFont = TitleFont * UiFontScale;

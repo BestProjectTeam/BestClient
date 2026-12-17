@@ -487,31 +487,62 @@ void CTrainingClient::RenderWorld()
 	}
 }
 
+void CTrainingClient::FormatTimer(char *pBuffer, int Size) const
+{
+	const int Seconds = Elapsed() / Client()->GameTickSpeed();
+	str_format(pBuffer, Size, "%02d:%02d", Seconds / 60, Seconds % 60);
+}
+
 void CTrainingClient::RenderTimer()
 {
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
 		return;
 
-	const float Half = Graphics()->GetScreen().Width() * 0.5f;
-	auto Center = [&](const char *pText, float Size, float Y) {
-		TextRender()->Text(Half - TextRender()->TextWidth(Size, pText) * 0.5f, Y, Size, pText);
-	};
-	char aText[256];
-	const int Seconds = Elapsed() / Client()->GameTickSpeed();
-	str_format(aText, sizeof(aText), "%02d:%02d", Seconds / 60, Seconds % 60);
-	Center(aText, 10, 2);
+	const auto &MusicPlayer = GameClient()->m_MusicPlayer;
+	char aTimer[32] = "";
+	char aFinish[256] = "";
+	char aNotice[256] = "";
+	if(!MusicPlayer.HudReservation().m_ShowsGameTimer)
+		FormatTimer(aTimer, sizeof(aTimer));
 	if(m_Prepared.m_FinishBoth)
-	{
-		str_format(aText, sizeof(aText), "%s [%c]   %s [%c]", BcLocalize("Player"), m_Finish & 1 ? '+' : ' ', BcLocalize("Dummy"), m_Finish & 2 ? '+' : ' ');
-		Center(aText, 6, 14);
-	}
+		str_format(aFinish, sizeof(aFinish), "%s [%c]   %s [%c]", BcLocalize("Player"), m_Finish & 1 ? '+' : ' ', BcLocalize("Dummy"), m_Finish & 2 ? '+' : ' ');
 	if(m_Freeze >= 0)
-	{
-		str_format(aText, sizeof(aText), "%s  %d", BcLocalize("Retry"), std::max(0, m_Prepared.m_RetrySeconds - (Client()->GameTick(0) - m_Freeze) / Client()->GameTickSpeed()));
-		Center(aText, 8, 23);
-	}
+		str_format(aNotice, sizeof(aNotice), "%s  %d", BcLocalize("Retry"), std::max(0, m_Prepared.m_RetrySeconds - (Client()->GameTick(0) - m_Freeze) / Client()->GameTickSpeed()));
 	else if(m_NoticeUntil > time_get())
-		Center(BcLocalize("Missed the dummy"), 8, 23);
+		str_copy(aNotice, BcLocalize("Missed the dummy"));
+
+	if(!aTimer[0] && !aFinish[0] && !aNotice[0])
+		return;
+
+	struct SLine
+	{
+		const char *m_pText;
+		float m_Size;
+		float m_Y;
+		float m_Width = 0.0f;
+	};
+	SLine aLines[] = {{aTimer, 10, 2}, {aFinish, 6, 14}, {aNotice, 8, 23}};
+	const CScreenRect Screen = Graphics()->GetScreen();
+	float Width = 0.0f;
+	float Top = Screen.Height();
+	float Bottom = 0.0f;
+	for(auto &Line : aLines)
+	{
+		if(!Line.m_pText[0])
+			continue;
+		Line.m_Width = TextRender()->TextWidth(Line.m_Size, Line.m_pText);
+		Width = std::max(Width, Line.m_Width);
+		Top = std::min(Top, Line.m_Y);
+		Bottom = std::max(Bottom, Line.m_Y + Line.m_Size);
+	}
+	const CUIRect Rect = {(Screen.Width() - Width) * 0.5f, Top, Width, Bottom - Top};
+	const vec2 Offset = MusicPlayer.GetHudPushOffsetForRect(Rect, Screen.Width(), Screen.Height());
+	const float Half = Screen.Width() * 0.5f + Offset.x;
+	for(const auto &Line : aLines)
+	{
+		if(Line.m_pText[0])
+			TextRender()->Text(Half - Line.m_Width * 0.5f, Line.m_Y + Offset.y, Line.m_Size, Line.m_pText);
+	}
 }
 
 void CTrainingClient::RenderSummary()
