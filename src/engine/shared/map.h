@@ -23,6 +23,7 @@ public:
 	~CMap() override;
 
 	int GetDataSize(int Index) const override;
+	bool IsDataLoaded(int Index) const override { return m_DataFile.IsDataLoaded(Index); } // bestclient
 	void *GetData(int Index) override;
 	void *GetDataSwapped(int Index) override;
 	const char *GetDataString(int Index) override;

@@ -419,6 +419,7 @@ public:
 			}
 			else
 			{
+				Check(Offset % sizeof(int) == 0, "item offset not integer aligned. index=%d offset=%d", Index, Offset); // bestclient
 				Check(Offset > PrevItemOffset, "item offset not greater than previous. index=%d offset=%d previous=%d", Index, Offset, PrevItemOffset);
 			}
 			Check(Offset < m_Header.m_ItemSize, "item offset larger than total item size. index=%d offset=%d total=%d", Index, Offset, m_Header.m_ItemSize);
@@ -777,6 +778,12 @@ int CDataFileReader::GetDataSize(int Index) const
 
 	return m_pDataFile->GetDataSize(Index);
 }
+
+bool CDataFileReader::IsDataLoaded(int Index) const // bestclient
+{
+	dbg_assert(m_pDataFile != nullptr, "File not open");
+	return Index >= 0 && Index < m_pDataFile->m_Header.m_NumRawData && m_pDataFile->m_ppDataPtrs[Index] != nullptr;
+} // bestclient
 
 void *CDataFileReader::GetData(int Index)
 {

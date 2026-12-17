@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+class IJob;
+
 struct SMediaFrame
 {
 	IGraphics::CTextureHandle m_Texture;
@@ -47,10 +49,14 @@ struct SMediaDecodeLimits
 	size_t m_MaxTotalBytes = 64ull * 1024ull * 1024ull;
 	int m_MaxAnimationDurationMs = 0;
 	bool m_DecodeAllFrames = false;
+	const IJob *m_pJob = nullptr;
 };
 
 namespace MediaDecoder
 {
+	constexpr size_t MAX_INPUT_BYTES = 64ull * 1024ull * 1024ull;
+	bool ReadImageFile(IStorage &Storage, const char *pPath, int StorageType, size_t MaxBytes, std::vector<uint8_t> &vData);
+
 	std::string ExtractExtensionLower(const char *pPath);
 	bool IsLikelyAnimatedImageExtension(const std::string &Ext);
 	bool IsLikelyVideoExtension(const std::string &Ext);
@@ -60,6 +66,7 @@ namespace MediaDecoder
 	bool GetCurrentFrameTexture(const std::vector<SMediaFrame> &vFrames, bool Animated, int64_t AnimationStart, IGraphics::CTextureHandle &Texture);
 	bool DecodeImageToRgba(IGraphics *pGraphics, const unsigned char *pData, size_t DataSize, const char *pContextName, CImageInfo &Image);
 	bool DecodeStaticImageCpu(IGraphics *pGraphics, const unsigned char *pData, size_t DataSize, const char *pContextName, SMediaDecodedFrames &DecodedFrames, int MaxDimension);
+	bool DecodeStaticImageCpu(IGraphics *pGraphics, const unsigned char *pData, size_t DataSize, const char *pContextName, SMediaDecodedFrames &DecodedFrames, const SMediaDecodeLimits &Limits);
 	bool DecodeAnimatedImageCpu(IGraphics *pGraphics, const unsigned char *pData, size_t DataSize, const char *pContextName, SMediaDecodedFrames &DecodedFrames, const SMediaDecodeLimits &Limits);
 	bool DecodeImageWithFfmpegCpu(IGraphics *pGraphics, const unsigned char *pData, size_t DataSize, const char *pContextName, SMediaDecodedFrames &DecodedFrames, const SMediaDecodeLimits &Limits);
 

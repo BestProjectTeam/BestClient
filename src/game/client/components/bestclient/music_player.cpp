@@ -81,6 +81,7 @@
 
 namespace
 {
+	constexpr size_t MUSIC_ART_MAX_BYTES = 8ull * 1024ull * 1024ull;
 	constexpr int MUSIC_ART_MAX_DIMENSION = 512;
 	constexpr int MUSIC_ART_MAX_FRAMES = 60;
 	constexpr int64_t MUSIC_ART_TEXTURE_UPLOAD_BUDGET_US = 1500;
@@ -944,7 +945,7 @@ namespace
 			{
 				auto Stream = Thumbnail.OpenReadAsync().get();
 				const uint64_t Size = Stream.Size();
-				if(Size == 0 || Size > 8ull * 1024ull * 1024ull)
+				if(Size == 0 || Size > MUSIC_ART_MAX_BYTES)
 					return vBytes;
 
 				WStreams::DataReader Reader(Stream);
@@ -2706,17 +2707,15 @@ protected:
 		if(State() == IJob::STATE_ABORTED || m_vData.empty())
 			return;
 
-		m_Success = MediaDecoder::DecodeStaticImageCpu(m_pGraphics, m_vData.data(), m_vData.size(), m_aContextName, m_DecodedFrames, MUSIC_ART_MAX_DIMENSION);
-		if(!m_Success)
-		{
-			SMediaDecodeLimits Limits;
-			Limits.m_MaxDimension = MUSIC_ART_MAX_DIMENSION;
-			Limits.m_MaxFrames = MUSIC_ART_MAX_FRAMES;
-			Limits.m_MaxTotalBytes = 12ull * 1024ull * 1024ull;
-			Limits.m_MaxAnimationDurationMs = 10000;
-			Limits.m_DecodeAllFrames = true;
-			m_Success = MediaDecoder::DecodeImageWithFfmpegCpu(m_pGraphics, m_vData.data(), m_vData.size(), m_aContextName, m_DecodedFrames, Limits);
-		}
+		SMediaDecodeLimits Limits;
+		Limits.m_MaxDimension = MUSIC_ART_MAX_DIMENSION;
+		Limits.m_MaxFrames = MUSIC_ART_MAX_FRAMES;
+		Limits.m_MaxTotalBytes = 12ull * 1024ull * 1024ull;
+		Limits.m_MaxAnimationDurationMs = 10000;
+		Limits.m_pJob = this;
+		m_Success = MediaDecoder::DecodeStaticImageCpu(m_pGraphics, m_vData.data(), m_vData.size(), m_aContextName, m_DecodedFrames, Limits);
+		if(!m_Success && State() != IJob::STATE_ABORTED)
+			m_Success = MediaDecoder::DecodeAnimatedImageCpu(m_pGraphics, m_vData.data(), m_vData.size(), m_aContextName, m_DecodedFrames, Limits);
 
 		if(State() == IJob::STATE_ABORTED)
 		{
@@ -3501,7 +3500,7 @@ public:
 
 	void StartArtDecode(CMusicPlayer *pOwner, const unsigned char *pData, size_t DataSize, const char *pContextName)
 	{
-		if(pOwner == nullptr || pData == nullptr || DataSize == 0)
+		if(pOwner == nullptr || pData == nullptr || DataSize == 0 || DataSize > MUSIC_ART_MAX_BYTES)
 			return;
 
 		if(m_pArtDecodeJob)
@@ -3775,14 +3774,10 @@ public:
 
 		if(IsUrlScheme(m_Snapshot.m_Art.m_Url, "file://"))
 		{
-			void *pFileData = nullptr;
-			unsigned FileSize = 0;
+			std::vector<uint8_t> vData;
 			const std::string Path = FileUrlToPath(m_Snapshot.m_Art.m_Url);
-			if(pOwner->Storage()->ReadFile(Path.c_str(), IStorage::TYPE_ABSOLUTE, &pFileData, &FileSize))
-			{
-				StartArtDecode(pOwner, static_cast<unsigned char *>(pFileData), FileSize, Path.c_str());
-				free(pFileData);
-			}
+			if(MediaDecoder::ReadImageFile(*pOwner->Storage(), Path.c_str(), IStorage::TYPE_ABSOLUTE, MUSIC_ART_MAX_BYTES, vData))
+				StartArtDecode(pOwner, vData.data(), vData.size(), Path.c_str());
 			return;
 		}
 
@@ -3791,7 +3786,7 @@ public:
 
 		m_pArtRequest = HttpGet(m_Snapshot.m_Art.m_Url.c_str());
 		m_pArtRequest->Timeout(CTimeout{2000, 8000, 500, 5});
-		m_pArtRequest->MaxResponseSize(8 * 1024 * 1024);
+		m_pArtRequest->MaxResponseSize(MUSIC_ART_MAX_BYTES);
 		pOwner->Http()->Run(m_pArtRequest);
 	}
 

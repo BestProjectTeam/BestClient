@@ -385,6 +385,7 @@ public:
 
 	virtual const TTwGraphicsGpuList &GetGpus() const = 0;
 
+	virtual CTextureHandle NullTexture() const = 0; // bestclient
 	virtual bool LoadPng(CImageInfo &Image, const char *pFilename, int StorageType) = 0;
 	virtual bool LoadPng(CImageInfo &Image, const uint8_t *pData, size_t DataSize, const char *pContextName) = 0;
 
@@ -614,6 +615,7 @@ public:
 	virtual void InsertSignal(class CSemaphore *pSemaphore) = 0;
 	virtual bool IsIdle() const = 0;
 	virtual void WaitForIdle() = 0;
+	virtual void SubmitCommands() = 0; // bestclient
 
 	virtual void SetWindowGrab(bool Grab) = 0;
 	virtual void NotifyWindow() = 0;

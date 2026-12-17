@@ -971,6 +971,7 @@ public:
 
 	// simple uncompressed RGBA loaders
 	IGraphics::CTextureHandle LoadTexture(const char *pFilename, int StorageType, int Flags = 0) override;
+	CTextureHandle NullTexture() const override { return m_NullTexture; } // bestclient
 	bool LoadPng(CImageInfo &Image, const char *pFilename, int StorageType) override;
 	bool LoadPng(CImageInfo &Image, const uint8_t *pData, size_t DataSize, const char *pContextName) override;
 
@@ -1268,6 +1269,7 @@ public:
 	void InsertSignal(CSemaphore *pSemaphore) override;
 	bool IsIdle() const override;
 	void WaitForIdle() override;
+	void SubmitCommands() override { KickCommandBuffer(); } // bestclient
 
 	void AddWarning(const SWarning &Warning);
 	std::optional<SWarning> CurrentWarning() override;

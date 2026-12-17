@@ -309,7 +309,6 @@ CRenderLayerTile::CRenderLayerTile(int GroupId, int LayerId, int Flags, CMapItem
 {
 	m_pLayerTilemap = pLayerTilemap;
 	m_Color = ColorRGBA(m_pLayerTilemap->m_Color.r / 255.0f, m_pLayerTilemap->m_Color.g / 255.0f, m_pLayerTilemap->m_Color.b / 255.0f, pLayerTilemap->m_Color.a / 255.0f);
-	m_pTiles = nullptr;
 }
 
 void CRenderLayerTile::RenderTileLayer(const ColorRGBA &Color, const CRenderLayerParams &Params, CTileLayerVisuals *pTileLayerVisuals)
@@ -945,18 +944,17 @@ int CRenderLayerTile::GetDataIndex() const
 	return m_pLayerTilemap->m_Data;
 }
 
-void *CRenderLayerTile::GetRawData() const
-{
-	return m_pMap->GetData(GetDataIndex());
-}
-
 void CRenderLayerTile::OnInit(IGraphics *pGraphics, ITextRender *pTextRender, CRenderMap *pRenderMap, std::shared_ptr<CEnvelopeManager> &pEnvelopeManager, IMap *pMap, IMapImages *pMapImages, std::optional<FCallbackLayerInit> &CallbackLayerInitOptional)
 {
 	CRenderLayer::OnInit(pGraphics, pTextRender, pRenderMap, pEnvelopeManager, pMap, pMapImages, CallbackLayerInitOptional);
 	InitTileData();
 
 	// set clip region
-	if(!Graphics()->IsTileBufferingEnabled())
+	if(!IsValid()) // bestclient
+	{
+		m_LayerClip = CClipRegion(0.0f, 0.0f, 0.0f, 0.0f);
+	}
+	else if(!Graphics()->IsTileBufferingEnabled()) // bestclient
 	{
 		// shrink clip region, this is done in `UploadTileData` for buffered backends
 		int MinX = m_pLayerTilemap->m_Width;
@@ -1006,7 +1004,15 @@ void CRenderLayerTile::InitTileData()
 template<class T>
 T *CRenderLayerTile::GetData() const
 {
-	return (T *)GetRawData();
+	const int Width = m_pLayerTilemap->m_Width; // bestclient
+	const int Height = m_pLayerTilemap->m_Height;
+	if(Width <= 0 || Height <= 0)
+		return nullptr;
+
+	const int DataIndex = GetDataIndex();
+	T *pTiles = static_cast<T *>(m_pMap->GetData(DataIndex));
+	const int DataSize = m_pMap->GetDataSize(DataIndex);
+	return pTiles && DataSize / (int)sizeof(T) / Width >= Height ? pTiles : nullptr; // bestclient
 }
 
 void CRenderLayerTile::GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngleRotate, unsigned int x, unsigned int y, int CurOverlay) const
@@ -1023,7 +1029,6 @@ CRenderLayerQuads::CRenderLayerQuads(int GroupId, int LayerId, int Flags, CMapIt
 	CRenderLayer(GroupId, LayerId, Flags)
 {
 	m_pLayerQuads = pLayerQuads;
-	m_pQuads = nullptr;
 }
 
 void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &Params)

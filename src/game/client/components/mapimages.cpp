@@ -2,7 +2,9 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "mapimages.h"
 
+#include <base/bytes.h> // bestclient
 #include <base/dbg.h>
+#include <base/io.h> // bestclient
 #include <base/log.h>
 #include <base/math.h>
 #include <base/mem.h>
@@ -22,8 +24,9 @@
 #include <game/localization.h>
 #include <game/mapitems.h>
 
-#include <atomic>
 #include <condition_variable>
+#include <cstdlib> // bestclient
+#include <limits> // bestclient
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -61,24 +64,74 @@ void CMapImages::Unload()
 	for(int i = 0; i < m_Count; i++)
 	{
 		Graphics()->UnloadTexture(&m_aTextures[i]);
+		m_aTextures[i].Invalidate(); // bestclient
 	}
 }
 
 namespace
 {
 
+	constexpr size_t MAX_PARALLEL_MAP_IMAGES = 4; // bestclient
+	constexpr size_t MAP_IMAGE_BATCH_BUDGET = 64 * 1024 * 1024;
+	constexpr size_t MAX_PNG_FILE_BYTES = 1024 * 1024 * 1024;
+
 	struct SExternalImageTask
 	{
 		int m_Index = -1;
 		int m_LoadFlag = 0;
 		char m_aPath[IO_MAX_PATH_LENGTH]{};
+		unsigned char m_aHeader[24]{};
+		std::unique_ptr<void, decltype(&io_close)> m_pFile{nullptr, io_close};
+		unsigned m_FileSize = 0;
+		size_t m_EstimatedBytes = 0;
 		CImageInfo m_ImageInfo;
 		bool m_Success = false;
+
+		bool Open(IStorage *pStorage)
+		{
+			m_pFile.reset(pStorage->OpenFile(m_aPath, IOFLAG_READ, IStorage::TYPE_ALL));
+			if(!m_pFile)
+				return false;
+
+			const int64_t Size = io_length(m_pFile.get());
+			if(Size < (int64_t)sizeof(m_aHeader) || Size >= (int64_t)MAX_PNG_FILE_BYTES ||
+				io_read(m_pFile.get(), m_aHeader, sizeof(m_aHeader)) != sizeof(m_aHeader) ||
+				mem_comp(m_aHeader, "\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR", 16) != 0 ||
+				io_seek(m_pFile.get(), 0, EIoSeekOrigin::START) != 0)
+				return false;
+
+			const size_t Width = bytes_be_to_uint(m_aHeader + 16);
+			const size_t Height = bytes_be_to_uint(m_aHeader + 20);
+			constexpr size_t BYTES_PER_PIXEL = 8;
+			constexpr size_t ROW_OVERHEAD = sizeof(void *) + 32;
+			constexpr size_t MAX_BYTES = std::numeric_limits<size_t>::max();
+			if(Width == 0 || Height == 0 || Width > (MAX_BYTES - ROW_OVERHEAD) / BYTES_PER_PIXEL ||
+				Height > (MAX_BYTES - (size_t)Size) / (Width * BYTES_PER_PIXEL + ROW_OVERHEAD))
+				return false;
+
+			m_FileSize = (unsigned)Size;
+			m_EstimatedBytes = m_FileSize + Height * (Width * BYTES_PER_PIXEL + ROW_OVERHEAD);
+			return true;
+		}
+
+		void Load(IGraphics *pGraphics)
+		{
+			std::unique_ptr<uint8_t, decltype(&free)> pBytes(static_cast<uint8_t *>(malloc(m_FileSize)), free);
+			if(pBytes && io_read(m_pFile.get(), pBytes.get(), m_FileSize) == m_FileSize &&
+				mem_comp(pBytes.get(), m_aHeader, sizeof(m_aHeader)) == 0 &&
+				pGraphics->LoadPng(m_ImageInfo, pBytes.get(), m_FileSize, m_aPath))
+			{
+				m_Success = m_ImageInfo.m_pData && (m_ImageInfo.m_Format == CImageInfo::FORMAT_RGB || m_ImageInfo.m_Format == CImageInfo::FORMAT_RGBA);
+			}
+			m_pFile.reset();
+			if(!m_Success)
+				m_ImageInfo.Free();
+		}
 	};
 
 	struct SJobSync
 	{
-		std::atomic<int> m_Remaining{0};
+		size_t m_Remaining;
 		std::mutex m_Mutex;
 		std::condition_variable m_Cv;
 	};
@@ -86,25 +139,27 @@ namespace
 	class CMapImageLoadJob : public IJob
 	{
 		IGraphics *m_pGraphics;
-		SExternalImageTask *m_pTask;
+		std::shared_ptr<SExternalImageTask> m_pTask;
 		std::shared_ptr<SJobSync> m_pSync;
 
 	public:
-		CMapImageLoadJob(IGraphics *pGraphics, SExternalImageTask *pTask, std::shared_ptr<SJobSync> pSync) :
-			m_pGraphics(pGraphics), m_pTask(pTask), m_pSync(std::move(pSync))
+		CMapImageLoadJob(IGraphics *pGraphics, std::shared_ptr<SExternalImageTask> pTask, std::shared_ptr<SJobSync> pSync) :
+			m_pGraphics(pGraphics), m_pTask(std::move(pTask)), m_pSync(std::move(pSync))
 		{
+		}
+
+		~CMapImageLoadJob() override
+		{
+			const std::lock_guard<std::mutex> Lock(m_pSync->m_Mutex);
+			if(--m_pSync->m_Remaining == 0)
+				m_pSync->m_Cv.notify_one();
 		}
 
 		void Run() override
 		{
-			m_pTask->m_Success = m_pGraphics->LoadPng(m_pTask->m_ImageInfo, m_pTask->m_aPath, IStorage::TYPE_ALL);
-			if(m_pSync->m_Remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
-			{
-				std::lock_guard<std::mutex> Lock(m_pSync->m_Mutex);
-				m_pSync->m_Cv.notify_one();
-			}
+			m_pTask->Load(m_pGraphics);
 		}
-	};
+	}; // bestclient
 
 } // namespace
 
@@ -154,7 +209,60 @@ void CMapImages::OnMapLoadImpl(class CLayers *pLayers, IMap *pMap)
 
 	// load new textures
 	bool ShowWarning = false;
-	std::vector<std::unique_ptr<SExternalImageTask>> vTasks;
+	std::vector<std::shared_ptr<SExternalImageTask>> vBatch; // bestclient
+	size_t BatchBytes = 0;
+	const auto Upload = [&](int Index, IGraphics::CTextureHandle Texture, const char *pName) {
+		if(!Texture.IsValid() || Texture.IsNullTexture())
+		{
+			log_error("mapimages", "Failed to upload map image %d '%s'.", Index, pName);
+			ShowWarning = true;
+			return;
+		}
+		m_aTextures[Index] = Texture;
+	};
+	const auto LoadBatch = [&]() {
+		if(vBatch.empty())
+			return;
+
+		if(vBatch.size() > 1 && Engine())
+		{
+			auto pSync = std::make_shared<SJobSync>();
+			pSync->m_Remaining = vBatch.size();
+			for(const auto &pTask : vBatch)
+				Engine()->AddJob(std::make_shared<CMapImageLoadJob>(Graphics(), pTask, pSync));
+
+			std::unique_lock<std::mutex> Lock(pSync->m_Mutex);
+			pSync->m_Cv.wait(Lock, [&]() { return pSync->m_Remaining == 0; });
+		}
+		else
+		{
+			for(const auto &pTask : vBatch)
+				pTask->Load(Graphics());
+		}
+
+		bool Uploaded = false;
+		for(const auto &pTask : vBatch)
+		{
+			if(pTask->m_Success)
+			{
+				Upload(pTask->m_Index, Graphics()->LoadTextureRawMove(pTask->m_ImageInfo, pTask->m_LoadFlag, pTask->m_aPath), pTask->m_aPath);
+				Uploaded = true;
+			}
+			else
+			{
+				log_error("mapimages", "Failed to load map image %d '%s'.", pTask->m_Index, pTask->m_aPath);
+				ShowWarning = true;
+			}
+		}
+		vBatch.clear();
+		BatchBytes = 0;
+		if(Uploaded)
+		{
+			Graphics()->SubmitCommands();
+			Graphics()->WaitForIdle();
+		}
+	}; // bestclient
+
 	for(int i = 0; i < m_Count; i++)
 	{
 		if(aTextureUsedByTileOrQuadLayerFlag[i] == 0)
@@ -164,116 +272,96 @@ void CMapImages::OnMapLoadImpl(class CLayers *pLayers, IMap *pMap)
 		}
 
 		const int LoadFlag = (((aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0) ? Graphics()->TextureLoadFlags() : 0) | (((aTextureUsedByTileOrQuadLayerFlag[i] & 2) != 0) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
-		const CMapItemImage_v2 *pImg = static_cast<const CMapItemImage_v2 *>(pMap->GetItem(Start + i));
-
-		const char *pName = pMap->GetDataString(pImg->m_ImageName);
-		if(pName == nullptr || pName[0] == '\0')
+		m_aTextures[i] = Graphics()->NullTexture(); // bestclient
+		const int ItemSize = pMap->GetItemSize(Start + i);
+		const auto *pImg = static_cast<const CMapItemImage_v2 *>(pMap->GetItem(Start + i));
+		if(!pImg || ItemSize < (int)sizeof(CMapItemImage_v1) ||
+			(pImg->m_Version > 1 && (ItemSize < (int)sizeof(*pImg) || pImg->m_MustBe1 != 1)))
 		{
-			if(pImg->m_External)
-			{
-				log_error("mapimages", "Failed to load map image %d: failed to load name.", i);
-				ShowWarning = true;
-				continue;
-			}
-			pName = "(error)";
-		}
-
-		if(pImg->m_Version > 1 && pImg->m_MustBe1 != 1)
-		{
-			log_error("mapimages", "Failed to load map image %d '%s': invalid map image type.", i, pName);
+			log_error("mapimages", "Failed to load map image %d: invalid map image type.", i);
 			ShowWarning = true;
 			continue;
 		}
 
+		char aName[IO_MAX_PATH_LENGTH];
+		const bool NameWasLoaded = pMap->IsDataLoaded(pImg->m_ImageName);
+		const char *pName = pMap->GetDataString(pImg->m_ImageName);
+		str_copy(aName, pName ? pName : "");
+		if(!NameWasLoaded)
+			pMap->UnloadData(pImg->m_ImageName);
+		if(pImg->m_External && aName[0] == '\0')
+		{
+			log_error("mapimages", "Failed to load map image %d: failed to load name.", i);
+			ShowWarning = true;
+			continue;
+		} // bestclient
+
 		if(pImg->m_External)
 		{
-			char aPath[IO_MAX_PATH_LENGTH];
 			bool Translated = false;
 			if(Client()->IsSixup())
 			{
-				Translated =
-					!str_comp(pName, "grass_doodads") ||
-					!str_comp(pName, "grass_main") ||
-					!str_comp(pName, "winter_main") ||
-					!str_comp(pName, "generic_shadows") ||
-					!str_comp(pName, "generic_unhookable") ||
-					!str_comp(pName, "easter");
+				Translated = // bestclient
+					!str_comp(aName, "grass_doodads") ||
+					!str_comp(aName, "grass_main") ||
+					!str_comp(aName, "winter_main") ||
+					!str_comp(aName, "generic_shadows") ||
+					!str_comp(aName, "generic_unhookable") ||
+					!str_comp(aName, "easter"); // bestclient
 			}
-			str_format(aPath, sizeof(aPath), "mapres/%s%s.png", pName, Translated ? "_0.7" : "");
-			pMap->UnloadData(pImg->m_ImageName);
 
-			auto pTask = std::make_unique<SExternalImageTask>();
+			auto pTask = std::make_shared<SExternalImageTask>(); // bestclient
 			pTask->m_Index = i;
 			pTask->m_LoadFlag = LoadFlag;
-			str_copy(pTask->m_aPath, aPath);
-			vTasks.push_back(std::move(pTask));
+			str_format(pTask->m_aPath, sizeof(pTask->m_aPath), "mapres/%s%s.png", aName, Translated ? "_0.7" : "");
+			if(!pTask->Open(Storage()))
+			{
+				log_error("mapimages", "Failed to open map image %d '%s' or read its PNG header.", i, pTask->m_aPath);
+				ShowWarning = true;
+				continue;
+			}
+
+			if(!vBatch.empty() && (vBatch.size() == MAX_PARALLEL_MAP_IMAGES || pTask->m_EstimatedBytes > MAP_IMAGE_BATCH_BUDGET - BatchBytes))
+				LoadBatch();
+			BatchBytes += pTask->m_EstimatedBytes;
+			vBatch.push_back(std::move(pTask));
+			if(BatchBytes >= MAP_IMAGE_BATCH_BUDGET)
+				LoadBatch(); // bestclient
 		}
 		else
 		{
+			pName = aName[0] != '\0' ? aName : "(error)"; // bestclient
 			if(pImg->m_Width <= 0 || pImg->m_Height <= 0)
 			{
-				pMap->UnloadData(pImg->m_ImageName);
 				log_error("mapimages", "Failed to load map image %d '%s': invalid image dimensions.", i, pName);
 				ShowWarning = true;
 				continue;
 			}
+
+			const bool ImageWasLoaded = pMap->IsDataLoaded(pImg->m_ImageData); // bestclient
 
 			CImageInfo ImageInfo;
 			ImageInfo.m_Width = pImg->m_Width;
 			ImageInfo.m_Height = pImg->m_Height;
 			ImageInfo.m_Format = CImageInfo::FORMAT_RGBA;
 			ImageInfo.m_pData = static_cast<uint8_t *>(pMap->GetData(pImg->m_ImageData));
-			if(ImageInfo.m_pData && (size_t)pMap->GetDataSize(pImg->m_ImageData) >= ImageInfo.DataSize())
+			if(ImageInfo.m_pData && pMap->GetDataSize(pImg->m_ImageData) / 4 / pImg->m_Width >= pImg->m_Height) // bestclient
 			{
 				char aTexName[IO_MAX_PATH_LENGTH];
 				str_format(aTexName, sizeof(aTexName), "embedded: %s", pName);
-				m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
-				pMap->UnloadData(pImg->m_ImageData);
+				Upload(i, Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName), aTexName); // bestclient
 			}
 			else
 			{
-				pMap->UnloadData(pImg->m_ImageData);
-				pMap->UnloadData(pImg->m_ImageName);
-				log_error("mapimages", "Failed to load map image %d: failed to load data.", i);
+				log_error("mapimages", "Failed to load map image %d '%s': failed to load data.", i, pName); // bestclient
 				ShowWarning = true;
-				continue;
 			}
-			pMap->UnloadData(pImg->m_ImageName);
-			ShowWarning = ShowWarning || m_aTextures[i].IsNullTexture();
+			if(!ImageWasLoaded) // bestclient
+				pMap->UnloadData(pImg->m_ImageData); // bestclient
 		}
 	}
 
-	if(!vTasks.empty())
-	{
-		IEngine *pEngine = Engine();
-		if(pEngine && vTasks.size() > 1)
-		{
-			auto pSync = std::make_shared<SJobSync>();
-			pSync->m_Remaining.store((int)vTasks.size(), std::memory_order_relaxed);
-			for(auto &pTask : vTasks)
-			{
-				pEngine->AddJob(std::make_shared<CMapImageLoadJob>(Graphics(), pTask.get(), pSync));
-			}
-			std::unique_lock<std::mutex> Lock(pSync->m_Mutex);
-			pSync->m_Cv.wait(Lock, [&]() { return pSync->m_Remaining.load(std::memory_order_acquire) == 0; });
-		}
-		else
-		{
-			for(auto &pTask : vTasks)
-			{
-				pTask->m_Success = Graphics()->LoadPng(pTask->m_ImageInfo, pTask->m_aPath, IStorage::TYPE_ALL);
-			}
-		}
-
-		for(auto &pTask : vTasks)
-		{
-			if(pTask->m_Success)
-			{
-				m_aTextures[pTask->m_Index] = Graphics()->LoadTextureRawMove(pTask->m_ImageInfo, pTask->m_LoadFlag, pTask->m_aPath);
-			}
-			ShowWarning = ShowWarning || m_aTextures[pTask->m_Index].IsNullTexture();
-		}
-	}
+	LoadBatch(); // bestclient
 
 	if(ShowWarning)
 	{
