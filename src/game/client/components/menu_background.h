@@ -109,6 +109,7 @@ public:
 	void LoadMenuBackground(bool HasDayHint = true, bool HasNightHint = true);
 	// bestclient
 	void InitSeasonal(CGameClient *pClient);
+	bool RenderSeasonal();
 	void UnloadSeasonal();
 	// bestclient
 

@@ -1222,7 +1222,7 @@ void CMenus::Render()
 		CBestClient &BestClient = GameClient()->m_BestClient;
 		CMenuMediaBackground &MediaBackground = BestClient.MenuMediaBackground();
 		MediaBackground.SyncFromConfig(g_Config.m_BcMenuMediaBackground, g_Config.m_BcMenuMediaBackgroundPath);
-		if(!BestClient.RenderSeasonalMenuBackground(ClientState, m_ShowStart || m_MenuPage == PAGE_SETTINGS || m_Popup != POPUP_NONE))
+		if(!BestClient.RenderSeasonalMenuBackground(ClientState))
 		{
 			const float MediaScreenHeight = 300.0f;
 			const float MediaScreenWidth = MediaScreenHeight * Graphics()->ScreenAspect();

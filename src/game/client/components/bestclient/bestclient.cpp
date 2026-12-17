@@ -567,6 +567,14 @@ void CMenuBackground::InitSeasonal(CGameClient *pClient)
 	m_ChangedPosition = false;
 }
 
+bool CMenuBackground::RenderSeasonal()
+{
+	const int Position = GameClient()->m_MenuBackground.m_CurrentPosition;
+	if(Position >= POS_START && Position < NUM_POS && m_RotationCenter != m_aPositions[Position])
+		ChangePosition(Position);
+	return Render();
+}
+
 void CMenuBackground::UnloadSeasonal()
 {
 	if(!m_Loaded)
@@ -592,15 +600,17 @@ bool CBestClient::IsSeasonalMenuBackgroundLoading() const
 	return m_SeasonalMenuBackground && m_SeasonalMenuBackground->IsLoading();
 }
 
-bool CBestClient::RenderSeasonalMenuBackground(IClient::EClientState State, bool ShowOffline)
+bool CBestClient::RenderSeasonalMenuBackground(IClient::EClientState State)
 {
-	const bool Loading = State == IClient::STATE_CONNECTING || State == IClient::STATE_LOADING;
-	const bool ShowMenu = State == IClient::STATE_OFFLINE && ShowOffline;
-	if(!g_Config.m_BcSeasonalDecorations || (!ShowMenu && !Loading))
+	if(!g_Config.m_BcSeasonalDecorations || State == IClient::STATE_ONLINE || State == IClient::STATE_DEMOPLAYBACK)
 		return false;
 	if(!m_SeasonalMenuBackground)
+	{
+		if(State == IClient::STATE_QUITTING || State == IClient::STATE_RESTARTING)
+			return false;
 		m_SeasonalMenuBackground.emplace().InitSeasonal(GameClient());
-	return m_SeasonalMenuBackground->Render();
+	}
+	return m_SeasonalMenuBackground->RenderSeasonal();
 }
 
 void CBestClient::RenderSeasonalButtonSnow(const CUIRect &Button)

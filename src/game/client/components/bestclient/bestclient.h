@@ -106,7 +106,7 @@ public:
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }
 	bool IsSeasonalMenuBackgroundLoading() const;
-	bool RenderSeasonalMenuBackground(IClient::EClientState State, bool ShowOffline = true);
+	bool RenderSeasonalMenuBackground(IClient::EClientState State);
 	void RenderSeasonalButtonSnow(const CUIRect &Button);
 	void RenderSeasonalBestClientTabOrnament(const CUIRect &Button, const SUIAnimator *pAnimator = nullptr);
 	CChangelog &Changelog() { return m_Changelog; }
