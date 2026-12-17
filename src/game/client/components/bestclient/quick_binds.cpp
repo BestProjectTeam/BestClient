@@ -18,6 +18,9 @@
 #include <algorithm>
 #include <vector>
 
+static constexpr int SENSITIVITY_45_DEGREES = 4;
+static constexpr int SMALL_SENSITIVITY = 1;
+
 void CQuickBinds::OnConsoleInit()
 {
 	Console()->Register("+BC_45_degrees", "", CFGFLAG_CLIENT, ConToggle45Degrees, this, "45 degrees bind");
@@ -43,7 +46,7 @@ void CQuickBinds::ConToggle45Degrees(IConsole::IResult *pResult, void *pUserData
 		g_Config.m_BcPrevInpMousesens45Degrees = pSelf->m_SmallSensEnabled ? g_Config.m_BcPrevInpMousesensSmallSens : g_Config.m_InpMousesens;
 		g_Config.m_BcPrevMouseMaxDistance45Degrees = g_Config.m_ClMouseMaxDistance;
 		g_Config.m_ClMouseMaxDistance = 2;
-		g_Config.m_InpMousesens = 4;
+		g_Config.m_InpMousesens = SENSITIVITY_45_DEGREES;
 	};
 
 	const auto Disable = [&]() {
@@ -52,7 +55,7 @@ void CQuickBinds::ConToggle45Degrees(IConsole::IResult *pResult, void *pUserData
 		pSelf->m_45DegreesEnabled = false;
 		pSelf->GameClient()->Echo(Localize("45° off"));
 		g_Config.m_ClMouseMaxDistance = g_Config.m_BcPrevMouseMaxDistance45Degrees;
-		g_Config.m_InpMousesens = g_Config.m_BcPrevInpMousesens45Degrees;
+		g_Config.m_InpMousesens = pSelf->m_SmallSensEnabled ? SMALL_SENSITIVITY : g_Config.m_BcPrevInpMousesens45Degrees;
 	};
 
 	if(!g_Config.m_BcToggle45Degrees && HasStrokeArgument)
@@ -90,7 +93,7 @@ void CQuickBinds::ConToggleSmallSens(IConsole::IResult *pResult, void *pUserData
 		pSelf->m_SmallSensEnabled = true;
 		pSelf->GameClient()->Echo(Localize("small sens on"));
 		g_Config.m_BcPrevInpMousesensSmallSens = pSelf->m_45DegreesEnabled ? g_Config.m_BcPrevInpMousesens45Degrees : g_Config.m_InpMousesens;
-		g_Config.m_InpMousesens = 1;
+		g_Config.m_InpMousesens = SMALL_SENSITIVITY;
 	};
 
 	const auto Disable = [&]() {
@@ -98,7 +101,7 @@ void CQuickBinds::ConToggleSmallSens(IConsole::IResult *pResult, void *pUserData
 			return;
 		pSelf->m_SmallSensEnabled = false;
 		pSelf->GameClient()->Echo(Localize("small sens off"));
-		g_Config.m_InpMousesens = g_Config.m_BcPrevInpMousesensSmallSens;
+		g_Config.m_InpMousesens = pSelf->m_45DegreesEnabled ? SENSITIVITY_45_DEGREES : g_Config.m_BcPrevInpMousesensSmallSens;
 	};
 
 	if(!g_Config.m_BcToggleSmallSens && HasStrokeArgument)
