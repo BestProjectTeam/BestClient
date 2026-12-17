@@ -899,10 +899,15 @@ class CAssetCatalog::CImpl
 		}
 	}
 
+	bool IsInstallQueueFull() const
+	{
+		return m_vInstallQueue.size() >= MAX_INSTALL_QUEUE;
+	}
+
 	bool QueueInstall(const SAsset &Asset)
 	{
 		auto &Install = m_Installs[Asset.m_Key];
-		if(Asset.m_Installed || m_vInstallQueue.size() >= MAX_INSTALL_QUEUE || Install.m_State == EInstall::QUEUED || Install.m_pRequest || Install.m_pJob)
+		if(Asset.m_Installed || IsInstallQueueFull() || Install.m_State == EInstall::QUEUED || Install.m_pRequest || Install.m_pJob)
 			return false;
 		Install.m_Asset = Asset;
 		Install.m_State = EInstall::QUEUED;
@@ -1289,7 +1294,9 @@ class CAssetCatalog::CImpl
 		const EInstall Transfer = It == m_Installs.end() || It->second.m_Asset.m_Checksum != Asset.m_Checksum ? EInstall::NONE : It->second.m_State;
 		const EInstall Status = Asset.m_Installed ? EInstall::INSTALLED : Transfer;
 		const bool Cancelable = Transfer == EInstall::QUEUED || Transfer == EInstall::VALIDATING || Transfer == EInstall::DOWNLOADING;
-		if(!Asset.m_Installed)
+		if(!Asset.m_Installed && !Cancelable && IsInstallQueueFull())
+			Label(Ui, Row, BcLocalize("Download queue full"), 11.0f, TEXTALIGN_MC);
+		else if(!Asset.m_Installed)
 		{
 			const char *pAction = Cancelable                 ? BcLocalize("Cancel") :
 					      Transfer == EInstall::NONE ? (MapAsset ? Localize("Download") : BcLocalize("Install")) :

@@ -2262,6 +2262,10 @@ Medium
 Hard
 == 困难
 
+[BestClient]
+Download queue full
+== 下载队列已满
+
 [Gradient]
 Apply to
 == 应用到
