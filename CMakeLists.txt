@@ -1367,6 +1367,7 @@ set(EXPECTED_DATA
   BestClient/bc_fake_icon.png
   BestClient/bc_icon.png
   BestClient/bc_light_icon.png
+  BestClient/client_icons/ego.png # bestclient
   BestClient/client_icons/license.txt # bestclient
   BestClient/client_icons/rushie.png # bestclient
   BestClient/gui_logo.png

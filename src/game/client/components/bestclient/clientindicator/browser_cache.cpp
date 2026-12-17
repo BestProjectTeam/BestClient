@@ -198,7 +198,9 @@ bool CBrowserCache::Load(const json_value &Json)
 			Entry.m_Developer = Name.second.m_Developer;
 			Entry.m_Fake = Name.second.m_Fake;
 			Entry.m_Light = Name.second.m_Light;
-			m_PlayerVersionsByServer[ServerEntry.first][Name.first] = Name.second.m_Version.empty() ? "under" : BestClientStripVersionProofStr(Name.second.m_Version);
+			auto &Version = m_PlayerVersionsByServer[ServerEntry.first][Name.first];
+			Version = Name.second.m_Version.empty() ? "under" : BestClientStripVersionProofStr(Name.second.m_Version);
+			Entry.m_Ego = Version == BESTCLIENT_EGO_VERSION;
 			m_DeveloperByServer[ServerEntry.first][Name.first] = Name.second.m_Developer;
 			m_FakeByServer[ServerEntry.first][Name.first] = Name.second.m_Fake;
 			m_LightByServer[ServerEntry.first][Name.first] = Name.second.m_Light;

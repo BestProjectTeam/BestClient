@@ -434,14 +434,14 @@ bool CClientIndicator::GetPlayerVersionLabel(int ClientId, char *pVersion, int V
 	if(pPlayerName[0] == '\0')
 		return false;
 
-	char aCurrentServerAddress[NETADDR_MAXSTRSIZE];
-	net_addr_str(&Client()->ServerAddress(), aCurrentServerAddress, sizeof(aCurrentServerAddress), true);
 	const auto It = m_ClientVersions.find(ClientId);
 	if(It != m_ClientVersions.end() && !It->second.empty())
 	{
 		CopyVersionLabel(It->second.c_str(), pVersion, VersionSize);
 		return true;
 	}
+	char aCurrentServerAddress[NETADDR_MAXSTRSIZE];
+	net_addr_str(&Client()->ServerAddress(), aCurrentServerAddress, sizeof(aCurrentServerAddress), true);
 	if(m_BrowserCache.GetPlayerVersion(aCurrentServerAddress, pPlayerName, pVersion, VersionSize))
 	{
 		StripVersionProof(pVersion);

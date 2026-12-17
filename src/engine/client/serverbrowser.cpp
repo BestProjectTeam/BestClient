@@ -1749,6 +1749,7 @@ void CServerBrowser::SetBestClientPlayers(const std::vector<CBestClientPlayerEnt
 		Flags.m_Developer = Flags.m_Developer || Entry.m_Developer;
 		Flags.m_Fake = Flags.m_Fake || Entry.m_Fake;
 		Flags.m_Light = Flags.m_Light || Entry.m_Light;
+		Flags.m_Ego = Flags.m_Ego || Entry.m_Ego; // bestclient
 	}
 
 	for(CServerEntry *pEntry : m_vpServerlist)
@@ -1765,13 +1766,16 @@ void CServerBrowser::UpdateServerBestClients(CServerInfo *pInfo) const
 	pInfo->m_HasBestClientPlayers = false;
 	pInfo->m_NumBestClientDeveloperPlayers = 0;
 	pInfo->m_HasBestClientDeveloperPlayers = false;
+	pInfo->m_NumBestClientOriginalPlayers = 0; // bestclient
 	pInfo->m_NumBestClientLightPlayers = 0;
+	pInfo->m_NumBestClientEgoPlayers = 0; // bestclient
 	for(auto &Client : pInfo->m_vClients)
 	{
 		Client.m_BestClient = false;
 		Client.m_BestClientDeveloper = false;
 		Client.m_BestClientFake = false;
 		Client.m_BestClientLight = false;
+		Client.m_BestClientEgo = false; // bestclient
 	}
 
 	std::vector<const std::unordered_map<std::string, CBestClientBrowserFlags> *> vpAddressMatches;
@@ -1799,14 +1803,22 @@ void CServerBrowser::UpdateServerBestClients(CServerInfo *pInfo) const
 			Client.m_BestClientDeveloper = Client.m_BestClientDeveloper || PlayerIt->second.m_Developer;
 			Client.m_BestClientFake = Client.m_BestClientFake || PlayerIt->second.m_Fake;
 			Client.m_BestClientLight = Client.m_BestClientLight || PlayerIt->second.m_Light;
+			Client.m_BestClientEgo = Client.m_BestClientEgo || PlayerIt->second.m_Ego; // bestclient
 		}
 		if(Client.m_BestClient)
 		{
 			pInfo->m_NumBestClientPlayers++;
 			if(Client.m_BestClientDeveloper)
 				pInfo->m_NumBestClientDeveloperPlayers++;
-			if(Client.m_BestClientLight)
-				pInfo->m_NumBestClientLightPlayers++;
+			else if(!Client.m_BestClientFake) // bestclient
+			{
+				if(Client.m_BestClientEgo)
+					pInfo->m_NumBestClientEgoPlayers++;
+				else if(Client.m_BestClientLight)
+					pInfo->m_NumBestClientLightPlayers++;
+				else
+					pInfo->m_NumBestClientOriginalPlayers++;
+			} // bestclient
 		}
 	}
 

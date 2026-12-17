@@ -280,6 +280,7 @@ container.images.Add(Image("bcdevicon", "BestClient/bc_dev_icon.png"))
 container.images.Add(Image("bcfakeicon", "BestClient/bc_fake_icon.png"))
 container.images.Add(Image("bclighticon", "BestClient/bc_light_icon.png"))
 container.images.Add(Image("bcrushieicon", "BestClient/client_icons/rushie.png"))  # bestclient
+container.images.Add(Image("bcegoicon", "BestClient/client_icons/ego.png"))  # bestclient
 
 container.pickups.Add(Pickup("health"))
 container.pickups.Add(Pickup("armor"))

@@ -2,6 +2,7 @@
 #include "bestclient.h"
 
 #include "chat_qol.h"
+#include "clientindicator/version_label.h"
 
 #include <base/color.h>
 #include <base/fs.h>
@@ -1098,6 +1099,17 @@ void BestClientRenderVotePercentages(CUi *pUi, ITextRender *pTextRender, const C
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
 }
 
+static int BestClientIndicatorImage(bool Developer, bool Fake, bool Light, bool Ego)
+{
+	if(Developer)
+		return IMAGE_BCDEVICON;
+	if(Fake)
+		return IMAGE_BCFAKEICON;
+	if(Ego)
+		return IMAGE_BCEGOICON;
+	return Light ? IMAGE_BCLIGHTICON : IMAGE_BCICON;
+}
+
 int CClientIndicator::PlayerIndicatorImage(int ClientId, bool *pIsBestClient) const
 {
 	const bool ValidClientId = ClientId >= 0 && ClientId < MAX_CLIENTS;
@@ -1106,11 +1118,13 @@ int CClientIndicator::PlayerIndicatorImage(int ClientId, bool *pIsBestClient) co
 		*pIsBestClient = IsBestClient;
 	if(IsBestClient)
 	{
-		if(IsPlayerDeveloper(ClientId))
-			return IMAGE_BCDEVICON;
-		if(IsPlayerFakeVersion(ClientId))
-			return IMAGE_BCFAKEICON;
-		return IsPlayerLightEdition(ClientId) ? IMAGE_BCLIGHTICON : IMAGE_BCICON;
+		const bool Developer = IsPlayerDeveloper(ClientId);
+		const bool Fake = !Developer && IsPlayerFakeVersion(ClientId);
+		const bool CheckEdition = !Developer && !Fake;
+		char aVersion[64];
+		const bool Ego = CheckEdition && GetPlayerVersionLabel(ClientId, aVersion, sizeof(aVersion)) && str_comp(aVersion, BESTCLIENT_EGO_VERSION) == 0;
+		const bool Light = CheckEdition && !Ego && IsPlayerLightEdition(ClientId);
+		return BestClientIndicatorImage(Developer, Fake, Light, Ego);
 	}
 	if(!g_Config.m_BcClientIndicatorDetectOtherClients || !ValidClientId)
 		return -1;
@@ -1119,10 +1133,30 @@ int CClientIndicator::PlayerIndicatorImage(int ClientId, bool *pIsBestClient) co
 	return ClientData.m_Active && BestClientHasRushieMarker(ClientData.m_ColorBody, ClientData.m_ColorFeet) ? IMAGE_BCRUSHIEICON : -1;
 }
 
+int CClientIndicator::BrowserPlayerIndicatorImage(const CServerInfo::CClient &Player)
+{
+	return BestClientIndicatorImage(Player.m_BestClientDeveloper, Player.m_BestClientFake, Player.m_BestClientLight, Player.m_BestClientEgo);
+}
+
+int CClientIndicator::ServerIndicatorImage(const CServerInfo &Server)
+{
+	if(Server.m_NumBestClientPlayers == 0)
+		return -1;
+	if(Server.m_NumBestClientDeveloperPlayers == Server.m_NumBestClientPlayers)
+		return IMAGE_BCDEVICON;
+	const int Original = Server.m_NumBestClientOriginalPlayers;
+	const int Light = Server.m_NumBestClientLightPlayers;
+	const int Ego = Server.m_NumBestClientEgoPlayers;
+	if(Original == 0 && Light == 0 && Ego == 0)
+		return IMAGE_BCFAKEICON;
+	if(Original >= Light && Original >= Ego)
+		return IMAGE_BCICON;
+	return Light >= Ego ? IMAGE_BCLIGHTICON : IMAGE_BCEGOICON;
+}
+
 void BestClientRenderIndicatorIcon(IGraphics *pGraphics, const CUIRect &Rect, bool Developer, bool Fake, bool Light, ColorRGBA Color)
 {
-	const int ImageId = Developer ? IMAGE_BCDEVICON : (Fake ? IMAGE_BCFAKEICON : (Light ? IMAGE_BCLIGHTICON : IMAGE_BCICON));
-	BestClientRenderIndicatorImage(pGraphics, Rect, ImageId, Color);
+	BestClientRenderIndicatorImage(pGraphics, Rect, BestClientIndicatorImage(Developer, Fake, Light, false), Color);
 }
 
 void BestClientRenderIndicatorImage(IGraphics *pGraphics, const CUIRect &Rect, int ImageId, ColorRGBA Color)

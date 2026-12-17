@@ -82,7 +82,8 @@ public:
 		bool m_BestClient = false;
 		bool m_BestClientDeveloper = false;
 		bool m_BestClientFake = false;
-		bool m_BestClientLight = false; // bestclient
+		bool m_BestClientLight = false;
+		bool m_BestClientEgo = false; // bestclient
 
 		// bestclient
 		// skin info 0.6
@@ -139,7 +140,9 @@ public:
 	bool m_HasBestClientPlayers = false;
 	int m_NumBestClientDeveloperPlayers = 0;
 	bool m_HasBestClientDeveloperPlayers = false;
+	int m_NumBestClientOriginalPlayers = 0; // bestclient
 	int m_NumBestClientLightPlayers = 0;
+	int m_NumBestClientEgoPlayers = 0; // bestclient
 	int m_NumRushiePlayers = 0; // bestclient
 	bool m_HasMapSha256 = false;
 	SHA256_DIGEST m_MapSha256{};
@@ -385,6 +388,7 @@ public:
 		bool m_Developer;
 		bool m_Fake;
 		bool m_Light;
+		bool m_Ego; // bestclient
 	};
 	// bestclient
 

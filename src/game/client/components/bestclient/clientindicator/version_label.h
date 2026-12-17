@@ -7,6 +7,8 @@
 #include <cstring>
 #include <string>
 
+inline constexpr const char *BESTCLIENT_EGO_VERSION = "ego-client";
+
 inline bool BestClientIsVersionProofToken(const char *pToken, int Len)
 {
 	if(Len != 8)

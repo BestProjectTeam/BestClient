@@ -36,6 +36,8 @@ public:
 	bool IsPlayerLightEdition(int ClientId) const;
 	bool GetPlayerVersionLabel(int ClientId, char *pVersion, int VersionSize) const;
 	int PlayerIndicatorImage(int ClientId, bool *pIsBestClient = nullptr) const;
+	static int BrowserPlayerIndicatorImage(const CServerInfo::CClient &Player);
+	static int ServerIndicatorImage(const CServerInfo &Server);
 
 	const std::unordered_map<std::string, std::unordered_map<std::string, std::string>> &AllPlayerVersions() const { return m_BrowserCache.PlayerVersionsByServer(); }
 

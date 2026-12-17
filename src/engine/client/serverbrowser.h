@@ -360,6 +360,7 @@ private:
 		bool m_Developer = false;
 		bool m_Fake = false;
 		bool m_Light = false;
+		bool m_Ego = false; // bestclient
 	};
 	std::unordered_map<std::string, std::unordered_map<std::string, CBestClientBrowserFlags>> m_BestClientPlayersByServer;
 	// bestclient
