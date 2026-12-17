@@ -31,6 +31,7 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnConsoleInit() override;
+	void OnStateChange(int NewState, int OldState) override;
 };
 
 #endif // GAME_CLIENT_COMPONENTS_BESTCLIENT_QUICK_BINDS_H

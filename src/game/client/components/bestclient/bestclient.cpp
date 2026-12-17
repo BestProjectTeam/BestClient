@@ -50,6 +50,38 @@
 #include <cerrno>
 #endif
 
+IGraphics::CTextureHandle CMenus::LoadEntitiesPreview(const char *pName)
+{
+	const bool Default = str_comp(pName, "default") == 0;
+	char aFolder[IO_MAX_PATH_LENGTH];
+	if(Default)
+		str_copy(aFolder, "editor/entities_clear");
+	else
+		str_format(aFolder, sizeof(aFolder), "assets/entities/%s", pName);
+
+	const bool IsFolder = Default || Storage()->FolderExists(aFolder, IStorage::TYPE_ALL);
+	char aPath[IO_MAX_PATH_LENGTH];
+	IGraphics::CTextureHandle Texture;
+	for(int i = 0; i < MAP_IMAGE_MOD_TYPE_COUNT; ++i)
+	{
+		if(IsFolder)
+		{
+			str_format(aPath, sizeof(aPath), "%s/%s.png", aFolder, gs_apModEntitiesNames[i]);
+			Texture = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL);
+			if(Texture.IsValid() && !Texture.IsNullTexture())
+				return Texture;
+		}
+		if(!Default && i == MAP_IMAGE_MOD_TYPE_DDNET)
+		{
+			str_format(aPath, sizeof(aPath), "%s.png", aFolder);
+			Texture = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL);
+			if(!IsFolder || (Texture.IsValid() && !Texture.IsNullTexture()))
+				return Texture;
+		}
+	}
+	return Texture;
+}
+
 bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool Weapon)
 {
 	if(!g_Config.m_BcEnchantment || ClientId < 0 || !(Weapon ? g_Config.m_BcEnchantmentWeapon : g_Config.m_BcEnchantmentSkin))

@@ -5,6 +5,7 @@
 #include <base/str.h>
 #include <base/vmath.h>
 
+#include <engine/client.h>
 #include <engine/keys.h>
 #include <engine/shared/config.h>
 
@@ -30,6 +31,23 @@ void CQuickBinds::OnConsoleInit()
 	Console()->Register("BC_deepfly_toggle", "", CFGFLAG_CLIENT, ConToggleDeepfly, this, "Deep fly toggle");
 	Console()->Register("bc_goto_tele_cursor", "", CFGFLAG_CLIENT, ConGotoTeleCursor, this, "View teleport destination/source near cursor");
 	Console()->Register("bc_goto_finish_cursor", "", CFGFLAG_CLIENT, ConGotoFinishCursor, this, "View finish near cursor (or start if already near finish)");
+}
+
+void CQuickBinds::OnStateChange(int NewState, int OldState)
+{
+	if(NewState != IClient::STATE_QUITTING && NewState != IClient::STATE_RESTARTING)
+		return;
+
+	if(m_45DegreesEnabled)
+	{
+		g_Config.m_ClMouseMaxDistance = g_Config.m_BcPrevMouseMaxDistance45Degrees;
+		g_Config.m_InpMousesens = g_Config.m_BcPrevInpMousesens45Degrees;
+	}
+	else if(m_SmallSensEnabled)
+		g_Config.m_InpMousesens = g_Config.m_BcPrevInpMousesensSmallSens;
+
+	m_45DegreesEnabled = false;
+	m_SmallSensEnabled = false;
 }
 
 void CQuickBinds::ConToggle45Degrees(IConsole::IResult *pResult, void *pUserData)
