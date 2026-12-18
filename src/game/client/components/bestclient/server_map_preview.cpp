@@ -2,6 +2,7 @@
 #include "server_map_preview.h"
 
 #include "cache_path.h"
+#include "http_json.h"
 
 #include <base/color.h>
 #include <base/io.h>
@@ -1253,9 +1254,7 @@ namespace
 {
 	bool ParseMapCatalog(const char *pJsonData, unsigned Length, TMapCatalog &Entries)
 	{
-		json_settings JsonSettings{};
-		char aError[256];
-		json_value *pJson = JsonParseEx(&JsonSettings, pJsonData, Length, aError);
+		json_value *pJson = BestClient::ParseBoundedJson(pJsonData, Length, 64 * 1024 * 1024);
 		if(pJson == nullptr)
 			return false;
 

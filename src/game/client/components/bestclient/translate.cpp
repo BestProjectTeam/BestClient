@@ -1,8 +1,11 @@
 /* Copyright © 2026 BestProject Team */
 #include "translate.h"
 
+#include "http_json.h"
+
 #include <base/dbg.h>
 #include <base/log.h>
+#include <base/net.h>
 #include <base/str.h>
 #include <base/time.h>
 
@@ -23,6 +26,39 @@
 namespace
 {
 	constexpr int64_t TRANSLATE_TIMEOUT = 20;
+
+	bool TranslationEndpoint(const char *pUrl, bool HasKey, std::string &Url)
+	{
+		while(isspace((unsigned char)*pUrl))
+			++pUrl;
+		const char *pHttp = str_startswith_nocase(pUrl, "http://");
+		const char *pHttps = str_startswith_nocase(pUrl, "https://");
+		const char *pAddress = pHttp ? pHttp : (pHttps ? pHttps : pUrl);
+		std::string Authority(pAddress, strcspn(pAddress, "/?#"));
+		if(Authority.empty() || Authority.find_first_of("@ \\") != std::string::npos || str_has_cc(pUrl) ||
+			(!pHttp && !pHttps && strstr(pUrl, "://")))
+			return false;
+
+		if(str_comp_nocase(Authority.c_str(), "localhost") == 0 || str_startswith_nocase(Authority.c_str(), "localhost:"))
+			Authority.replace(0, 9, "127.0.0.1");
+
+		NETADDR Addr;
+		bool Local = false;
+		if(!pHttps && net_addr_from_str(&Addr, Authority.c_str()) == 0 && net_addr_is_local(&Addr))
+		{
+			char aCanonical[NETADDR_MAXSTRSIZE];
+			net_addr_str(&Addr, aCanonical, sizeof(aCanonical), Addr.port != 0);
+			if(str_comp_nocase(Authority.c_str(), aCanonical) != 0)
+				return false;
+			const bool Loopback = Addr.type == NETTYPE_IPV4 ? Addr.ip[0] == 127 : str_startswith(aCanonical, "[::1]") != nullptr;
+			Local = Loopback || !HasKey;
+		}
+		if(pHttp && !Local)
+			return false;
+		Url = Local ? "http://" : "https://";
+		Url += pAddress;
+		return Url.size() < 256;
+	}
 
 	void UrlEncode(const char *pText, char *pOut, size_t Length)
 	{
@@ -344,53 +380,32 @@ protected:
 	virtual bool ParseResponse(CTranslateResponse &Out) = 0;
 	virtual bool ParseHttpError() const { return false; }
 
-	static void NormalizeEndpointUrl(const char *pUrl, char *pOut, size_t OutSize)
+	bool PrepareRequest(const char *pUrl)
 	{
-		if(!pUrl || !pUrl[0])
-		{
-			str_copy(pOut, "", OutSize);
-			return;
-		}
-		while(*pUrl && isspace((unsigned char)*pUrl))
-			++pUrl;
-		if(str_startswith(pUrl, "http://") || str_startswith(pUrl, "https://"))
-			str_copy(pOut, pUrl, OutSize);
-		else
-			str_format(pOut, OutSize, "http://%s", pUrl);
-	}
+		std::string Url;
+		if(!TranslationEndpoint(pUrl, g_Config.m_TcTranslateKey[0] != 0, Url))
+			return false;
 
-	void CreateHttpRequest(IHttp &Http, const char *pUrl)
-	{
-		char aUrl[256];
-		NormalizeEndpointUrl(pUrl, aUrl, sizeof(aUrl));
-		auto pRequest = HttpGet(aUrl);
-		pRequest->LogProgress(HTTPLOG::FAILURE);
-		pRequest->FailOnErrorStatus(false);
-		pRequest->Timeout(CTimeout{20000, 0, 500, 10});
-		pRequest->AllowHttp(true);
-		m_pHttpRequest = std::move(pRequest);
-		Http.Run(m_pHttpRequest);
-	}
-
-	void CreateHttpRequestPost(IHttp &Http, const char *pUrl, const char *pBody)
-	{
-		char aUrl[256];
-		NormalizeEndpointUrl(pUrl, aUrl, sizeof(aUrl));
-		auto pRequest = HttpGet(aUrl);
-		pRequest->LogProgress(HTTPLOG::FAILURE);
-		pRequest->FailOnErrorStatus(false);
-		pRequest->Timeout(CTimeout{20000, 0, 500, 10});
-		pRequest->AllowHttp(true);
-		pRequest->HeaderString("Content-Type", "application/x-www-form-urlencoded");
-		pRequest->Post((const unsigned char *)pBody, str_length(pBody));
-		m_pHttpRequest = std::move(pRequest);
-		Http.Run(m_pHttpRequest);
+		const bool LocalHttp = str_startswith(Url.c_str(), "http://") != nullptr;
+		m_pHttpRequest = HttpGet(Url.c_str());
+		m_pHttpRequest->LogProgress(HTTPLOG::FAILURE);
+		m_pHttpRequest->FailOnErrorStatus(false);
+		m_pHttpRequest->Timeout(CTimeout{20000, 0, 500, 10});
+		m_pHttpRequest->MaxResponseSize(256 * 1024);
+		m_pHttpRequest->AllowHttp(LocalHttp);
+		m_pHttpRequest->DirectConnection(LocalHttp);
+		m_pHttpRequest->FollowRedirects(false);
+		return true;
 	}
 
 public:
 	std::optional<bool> Update(CTranslateResponse &Out) override
 	{
-		dbg_assert(m_pHttpRequest != nullptr, "m_pHttpRequest is nullptr");
+		if(!m_pHttpRequest)
+		{
+			str_copy(Out.m_Text, "Invalid translation URL. Use HTTPS, localhost or a LAN IP without an API key.");
+			return false;
+		}
 		if(m_pHttpRequest->State() == EHttpState::RUNNING || m_pHttpRequest->State() == EHttpState::QUEUED)
 			return std::nullopt;
 		if(m_pHttpRequest->State() == EHttpState::ABORTED)
@@ -456,7 +471,7 @@ class CTranslateBackendLibretranslate : public ITranslateBackendHttp
 
 	bool ParseResponse(CTranslateResponse &Out) override
 	{
-		json_value *pObj = m_pHttpRequest->ResultJson();
+		json_value *pObj = BestClient::ParseHttpJsonBody(*m_pHttpRequest, 2 * 1024 * 1024);
 		const bool Result = ParseResponseJson(pObj, Out);
 		json_value_free(pObj);
 		return Result;
@@ -484,8 +499,10 @@ public:
 			Json.WriteStrValue(g_Config.m_TcTranslateKey);
 		}
 		Json.EndObject();
-		CreateHttpRequest(Http, g_Config.m_TcTranslateEndpoint[0] ? g_Config.m_TcTranslateEndpoint : "http://localhost:5000/translate");
+		if(!PrepareRequest(g_Config.m_TcTranslateEndpoint[0] ? g_Config.m_TcTranslateEndpoint : "http://localhost:5000/translate"))
+			return;
 		m_pHttpRequest->PostJson(Json.GetOutputString().c_str());
+		Http.Run(m_pHttpRequest);
 	}
 };
 
@@ -530,7 +547,7 @@ class CTranslateBackendDeepL : public ITranslateBackendHttp
 
 	bool ParseResponse(CTranslateResponse &Out) override
 	{
-		json_value *pRoot = m_pHttpRequest->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJsonBody(*m_pHttpRequest, 2 * 1024 * 1024);
 		if(!pRoot || pRoot->type != json_object)
 		{
 			str_copy(Out.m_Text, "Unexpected response format");
@@ -604,7 +621,8 @@ public:
 		Json.WriteStrValue(aTarget);
 		Json.EndObject();
 
-		CreateHttpRequest(Http, g_Config.m_TcTranslateEndpoint[0] ? g_Config.m_TcTranslateEndpoint : "https://api-free.deepl.com/v2/translate");
+		if(!PrepareRequest(g_Config.m_TcTranslateEndpoint[0] ? g_Config.m_TcTranslateEndpoint : "https://api-free.deepl.com/v2/translate"))
+			return;
 		if(g_Config.m_TcTranslateKey[0])
 		{
 			char aAuth[280];
@@ -612,6 +630,7 @@ public:
 			m_pHttpRequest->HeaderString("Authorization", aAuth);
 		}
 		m_pHttpRequest->PostJson(Json.GetOutputString().c_str());
+		Http.Run(m_pHttpRequest);
 	}
 };
 
@@ -619,7 +638,7 @@ class CTranslateBackendGoogle : public ITranslateBackendHttp
 {
 	bool ParseResponse(CTranslateResponse &Out) override
 	{
-		json_value *pRoot = m_pHttpRequest->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJsonBody(*m_pHttpRequest, 2 * 1024 * 1024);
 		if(!pRoot || pRoot->type != json_array || json_array_length(pRoot) < 3)
 		{
 			str_copy(Out.m_Text, "Unexpected response format");
@@ -653,10 +672,18 @@ public:
 	CTranslateBackendGoogle(IHttp &Http, const char *pText, const char *pSource, const char *pTarget, const char *pName) :
 		ITranslateBackendHttp(pName)
 	{
+		if(!PrepareRequest("https://translate.googleapis.com/translate_a/single"))
+			return;
+		char aSource[48];
+		char aTarget[48];
+		UrlEncode(IsAutoLanguage(pSource) ? "auto" : pSource, aSource, sizeof(aSource));
+		UrlEncode(EncodeTarget(pTarget), aTarget, sizeof(aTarget));
 		char aBody[4096];
-		str_format(aBody, sizeof(aBody), "client=gtx&sl=%s&dt=t&tl=%s&q=", IsAutoLanguage(pSource) ? "auto" : pSource, EncodeTarget(pTarget));
+		str_format(aBody, sizeof(aBody), "client=gtx&sl=%s&dt=t&tl=%s&q=", aSource, aTarget);
 		UrlEncode(pText, aBody + str_length(aBody), sizeof(aBody) - str_length(aBody));
-		CreateHttpRequestPost(Http, "https://translate.googleapis.com/translate_a/single", aBody);
+		m_pHttpRequest->HeaderString("Content-Type", "application/x-www-form-urlencoded");
+		m_pHttpRequest->Post((const unsigned char *)aBody, str_length(aBody));
+		Http.Run(m_pHttpRequest);
 	}
 };
 

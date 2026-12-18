@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
 #include "music_player.h"
 
+#include "http_json.h"
 #include "hud_extras.h"
 #include "music_player_lyrics.h"
 #include "visualizer/analyzer.h"
@@ -3654,7 +3655,7 @@ public:
 		m_ArtworkRetryTick = 0;
 
 		std::string Url;
-		json_value *pRoot = pRequest->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJsonBody(*pRequest, 8 * 1024 * 1024);
 		if(pRoot != nullptr)
 		{
 			const json_value *pResults = json_object_get(pRoot, "results");
@@ -3707,6 +3708,7 @@ public:
 		str_format(aUrl, sizeof(aUrl), "https://itunes.apple.com/search?term=%s+%s&entity=song&limit=1", aEscapedArtist, aEscapedTitle);
 
 		m_pArtworkLookupRequest = HttpGet(aUrl);
+		m_pArtworkLookupRequest->MaxResponseSize(1024 * 1024);
 		m_pArtworkLookupRequest->Timeout(CTimeout{3000, 6000, 500, 2});
 		m_pArtworkLookupRequest->LogProgress(HTTPLOG::FAILURE);
 		m_pArtworkLookupRequest->FailOnErrorStatus(false);

@@ -2896,7 +2896,9 @@ void CVoiceChat::ProcessNetwork()
 				continue;
 
 			uint16_t PeerCount = 0;
-			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, PeerCount))
+			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, PeerCount) ||
+				PeerCount > BestClientVoice::MAX_VOICE_PEERS ||
+				PeerCount > (DataSize - Offset) / 2)
 				continue;
 
 			std::unordered_set<uint16_t> vSeenPeerIds;
@@ -2947,7 +2949,9 @@ void CVoiceChat::ProcessNetwork()
 				continue;
 
 			uint16_t PeerCount = 0;
-			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, PeerCount))
+			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, PeerCount) ||
+				PeerCount > BestClientVoice::MAX_VOICE_PEERS ||
+				PeerCount > (DataSize - Offset) / 4)
 				continue;
 
 			std::unordered_set<uint16_t> vSeenPeerIds;
@@ -3041,10 +3045,10 @@ void CVoiceChat::ProcessNetwork()
 			if(!m_ModAuthed)
 				continue;
 			uint16_t Count = 0;
-			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, Count))
+			if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, Count) || Count > (DataSize - Offset) / 7)
 				continue;
-			m_vModPlayers.clear();
-			m_vModPlayers.reserve(Count);
+			std::vector<SModPlayer> vPlayers;
+			vPlayers.reserve(Count);
 			bool ParseOk = true;
 			for(uint16_t i = 0; i < Count; ++i)
 			{
@@ -3065,10 +3069,10 @@ void CVoiceChat::ProcessNetwork()
 				Player.m_GameClientId = GameClientId;
 				Player.m_Name = std::move(Name);
 				Player.m_IsMuted = IsMuted != 0;
-				m_vModPlayers.push_back(std::move(Player));
+				vPlayers.push_back(std::move(Player));
 			}
-			if(!ParseOk)
-				m_vModPlayers.clear();
+			if(ParseOk)
+				m_vModPlayers = std::move(vPlayers);
 			continue;
 		}
 

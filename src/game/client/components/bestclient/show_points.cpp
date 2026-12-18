@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "show_points.h"
 
+#include "http_json.h"
+
 #include <base/mem.h>
 #include <base/str.h>
 #include <base/time.h>
@@ -300,6 +302,7 @@ void CShowPoints::StartRequest(const std::string &Name, EProvider Provider)
 	}
 
 	std::shared_ptr<IHttpRequest> pReq = HttpGet(aUrl);
+	pReq->MaxResponseSize(4 * 1024 * 1024);
 	pReq->Timeout(CTimeout{8000, 0, 500, 5});
 	pReq->LogProgress(HTTPLOG::FAILURE);
 	pReq->FailOnErrorStatus(false);
@@ -328,7 +331,7 @@ void CShowPoints::ProcessInFlight()
 
 		if(Job.m_pTask->State() == EHttpState::DONE && Job.m_pTask->StatusCode() == 200)
 		{
-			json_value *pRoot = Job.m_pTask->ResultJson();
+			json_value *pRoot = BestClient::ParseHttpJson(*Job.m_pTask, 32 * 1024 * 1024);
 			int Points = 0;
 			if(pRoot && ParsePoints(Job.m_Provider, pRoot, &Points))
 			{

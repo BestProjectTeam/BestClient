@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "ego_finished_maps.h"
 
+#include "http_json.h"
+
 #include <base/str.h>
 #include <base/time.h>
 
@@ -80,6 +82,7 @@ void CEgoFinishedMaps::StartRequest()
 	str_format(aUrl, sizeof(aUrl), "https://eternal-gores.com/api/profiles/by-nick/%s", aEscapedPlayerName);
 
 	m_pTask = HttpGet(aUrl);
+	m_pTask->MaxResponseSize(4 * 1024 * 1024);
 	m_pTask->Timeout(CTimeout{8000, 0, 500, 5});
 	m_pTask->LogProgress(HTTPLOG::ALL);
 	m_pTask->FailOnErrorStatus(false);
@@ -94,7 +97,7 @@ void CEgoFinishedMaps::ProcessRequest()
 	bool Success = false;
 	if(m_pTask->State() == EHttpState::DONE && m_pTask->StatusCode() == 200)
 	{
-		json_value *pRoot = m_pTask->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJson(*m_pTask, 32 * 1024 * 1024);
 		std::unordered_set<std::string> FinishedMaps;
 		Success = ParseFinishedMaps(pRoot, &FinishedMaps);
 		if(Success)

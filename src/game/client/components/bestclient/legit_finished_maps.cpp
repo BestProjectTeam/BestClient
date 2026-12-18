@@ -1,5 +1,7 @@
 #include "legit_finished_maps.h"
 
+#include "http_json.h"
+
 #include <base/str.h>
 #include <base/time.h>
 
@@ -93,6 +95,7 @@ void CLegitFinishedMaps::StartRequest()
 	str_format(aUrl, sizeof(aUrl), "https://legit.tw/api_finished_maps.php?name=%s", aEscapedPlayerName);
 
 	m_pTask = HttpGet(aUrl);
+	m_pTask->MaxResponseSize(4 * 1024 * 1024);
 	m_pTask->Timeout(CTimeout{8000, 0, 500, 5});
 	m_pTask->LogProgress(HTTPLOG::FAILURE);
 	m_pTask->FailOnErrorStatus(false);
@@ -107,7 +110,7 @@ void CLegitFinishedMaps::ProcessRequest()
 	bool Success = false;
 	if(m_pTask->State() == EHttpState::DONE && m_pTask->StatusCode() == 200)
 	{
-		json_value *pRoot = m_pTask->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJson(*m_pTask, 32 * 1024 * 1024);
 		std::unordered_set<std::string> GoresMaps;
 		std::unordered_set<std::string> DDraceMaps;
 		Success = ParseFinishedMaps(pRoot, &GoresMaps, &DDraceMaps);

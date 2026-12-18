@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "changelog.h"
 
+#include "http_json.h"
+
 #include <base/str.h>
 #include <base/time.h>
 
@@ -138,7 +140,7 @@ void CChangelog::Update()
 		return;
 	}
 
-	json_value *pJson = pTask->ResultJson();
+	json_value *pJson = BestClient::ParseHttpJson(*pTask, 12 * 1024 * 1024);
 	if(!pJson || pJson->type != json_array)
 	{
 		if(pJson)

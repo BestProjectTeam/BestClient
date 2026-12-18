@@ -7,13 +7,8 @@
 
 namespace BestClient
 {
-	inline json_value *ParseHttpJson(const IHttpRequest &Request, unsigned long MaxMemory, int MaxDepth = 16)
+	inline json_value *ParseBoundedJson(const char *pData, size_t Size, unsigned long MaxMemory, int MaxDepth = 16)
 	{
-		if(Request.StatusCode() != 200)
-			return nullptr;
-		unsigned char *pData;
-		size_t Size;
-		Request.Result(&pData, &Size);
 		if(!pData || !Size)
 			return nullptr;
 
@@ -39,7 +34,20 @@ namespace BestClient
 
 		json_settings Settings{};
 		Settings.max_memory = MaxMemory;
-		return JsonParseEx(&Settings, reinterpret_cast<const char *>(pData), Size, nullptr);
+		return JsonParseEx(&Settings, pData, Size, nullptr);
+	}
+
+	inline json_value *ParseHttpJsonBody(const IHttpRequest &Request, unsigned long MaxMemory, int MaxDepth = 16)
+	{
+		unsigned char *pData;
+		size_t Size;
+		Request.Result(&pData, &Size);
+		return ParseBoundedJson(reinterpret_cast<const char *>(pData), Size, MaxMemory, MaxDepth);
+	}
+
+	inline json_value *ParseHttpJson(const IHttpRequest &Request, unsigned long MaxMemory, int MaxDepth = 16)
+	{
+		return Request.StatusCode() == 200 ? ParseHttpJsonBody(Request, MaxMemory, MaxDepth) : nullptr;
 	}
 }
 
