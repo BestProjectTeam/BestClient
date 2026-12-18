@@ -3148,6 +3148,7 @@ if(CLIENT)
     components/bestclient/voice/protocol.h
     components/bestclient/voice/voice.cpp
     components/bestclient/voice/voice.h
+    components/bestclient/voice/voice_server_ca.h # bestclient
     components/bestclient/vote_map_preview.cpp
     components/bestclient/vote_map_preview.h
     components/bestclient/weapon_vfx.cpp

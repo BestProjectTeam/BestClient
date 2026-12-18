@@ -4,6 +4,7 @@
 #include "../http_json.h"
 #include "../version.h"
 #include "protocol.h"
+#include "voice_server_ca.h"
 
 #include <base/color.h>
 #include <base/dbg.h>
@@ -1417,9 +1418,16 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 					str_format(aServerLabel, sizeof(aServerLabel), "%s (%dms)", Entry.m_Name.c_str(), Entry.m_PingMs);
 				else
 					str_format(aServerLabel, sizeof(aServerLabel), "%s (--)", Entry.m_Name.c_str());
-				const bool Selected = str_comp(ResolvedVoiceServerAddress(Entry.m_Address.c_str()), EffectiveServerAddress().c_str()) == 0;
-				if(GameClient()->m_Menus.DoButton_Menu(&m_ServerRowButtons[(size_t)i], aServerLabel, Selected, &ServerRow))
-					ConnectToServer(Entry.m_Address.c_str());
+				if(Entry.m_Addr.type == NETTYPE_INVALID)
+					Ui()->DoLabel(&ServerRow, aServerLabel, 12.0f, TEXTALIGN_MC);
+				else
+				{
+					char aAddress[NETADDR_MAXSTRSIZE];
+					net_addr_str(&Entry.m_Addr, aAddress, sizeof(aAddress), true);
+					const bool Selected = str_comp(aAddress, EffectiveServerAddress().c_str()) == 0;
+					if(GameClient()->m_Menus.DoButton_Menu(&m_ServerRowButtons[(size_t)i], aServerLabel, Selected, &ServerRow))
+						ConnectToServer(aAddress);
+				}
 				ServerListView.HSplitTop(kVoiceMenuServerRowGap, nullptr, &ServerListView);
 			}
 		}
@@ -4032,7 +4040,7 @@ namespace
 		       !(pIp[0] == 203 && pIp[1] == 0 && pIp[2] == 113);
 	}
 
-	bool ResolveVoiceListAddress(std::string_view Address, NETADDR &Addr)
+	bool ParseVoiceListAddress(std::string_view Address, NETADDR &Addr, std::string &LookupHost)
 	{
 		if(Address.empty())
 			return false;
@@ -4060,8 +4068,10 @@ namespace
 			if(Ipv6 || Host.find('.') == std::string::npos || Host.front() == '.' || Host.find("..") != std::string::npos ||
 				Host.find_first_not_of("0123456789.") == std::string::npos || Host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.") != std::string::npos)
 				return false;
-			if(net_host_lookup(Host.c_str(), &Addr, NETTYPE_ALL) != 0)
-				return false;
+			LookupHost = Host;
+			Addr = NETADDR_ZEROED;
+			Addr.port = Port;
+			return true;
 		}
 		Addr.port = Port;
 		return IsPublicVoiceAddress(Addr);
@@ -4074,11 +4084,10 @@ void CVoiceChat::CServerListJob::Run()
 	if(!pJson || pJson->type != json_array || pJson->u.array.length > 64)
 		return;
 
-	const int64_t Deadline = time_get() + 10 * time_freq();
-	std::vector<CVoiceServerEntry> vServers;
+	std::vector<std::pair<size_t, std::string>> vLookups;
 	for(unsigned i = 0; i < pJson->u.array.length; ++i)
 	{
-		if(State() == STATE_ABORTED || time_get() >= Deadline)
+		if(State() == STATE_ABORTED)
 			return;
 		const json_value &Item = *pJson->u.array.values[i];
 		if(Item.type != json_object)
@@ -4093,16 +4102,31 @@ void CVoiceChat::CServerListJob::Run()
 			continue;
 
 		CVoiceServerEntry Entry;
-		if(!ResolveVoiceListAddress(Address.u.string.ptr, Entry.m_Addr))
+		std::string LookupHost;
+		if(!ParseVoiceListAddress(Address.u.string.ptr, Entry.m_Addr, LookupHost))
 			continue;
-		char aAddress[NETADDR_MAXSTRSIZE];
-		net_addr_str(&Entry.m_Addr, aAddress, sizeof(aAddress), true);
-		Entry.m_Address = aAddress;
+		if(!LookupHost.empty())
+			vLookups.emplace_back(m_vServers.size(), std::move(LookupHost));
 		Entry.m_Name = Name.u.string.ptr;
-		vServers.push_back(std::move(Entry));
+		m_vServers.push_back(std::move(Entry));
 	}
-	if(time_get() < Deadline)
-		m_vServers = std::move(vServers);
+
+	if(vLookups.empty())
+		return;
+	m_vPreview = m_vServers;
+	m_PreviewReady = true;
+
+	const int64_t Deadline = time_get() + 10 * time_freq();
+	for(const auto &[Index, Host] : vLookups)
+	{
+		if(State() == STATE_ABORTED || time_get() >= Deadline)
+			break;
+		NETADDR Addr = NETADDR_ZEROED;
+		if(net_host_lookup(Host.c_str(), &Addr, NETTYPE_ALL) != 0 || !IsPublicVoiceAddress(Addr))
+			continue;
+		Addr.port = m_vServers[Index].m_Addr.port;
+		m_vServers[Index].m_Addr = Addr;
+	}
 }
 
 void CVoiceChat::FetchServerList()
@@ -4115,6 +4139,7 @@ void CVoiceChat::FetchServerList()
 	m_pServerListTask->LogProgress(HTTPLOG::NONE);
 	m_pServerListTask->IpResolve(IPRESOLVE::V4);
 	m_pServerListTask->VerifyPeer(true);
+	m_pServerListTask->CaInfoBlob(VOICE_SERVER_CA, sizeof(VOICE_SERVER_CA) - 1);
 	m_pServerListTask->FollowRedirects(false);
 	m_pServerListTask->MaxResponseSize(64 * 1024);
 	Http()->Run(m_pServerListTask);
@@ -4155,11 +4180,13 @@ void CVoiceChat::FinishServerList()
 		}
 		m_pServerListJob.reset();
 	}
+	else if(m_pServerListJob && m_pServerListJob->m_PreviewReady.exchange(false))
+		m_vServerEntries = std::move(m_pServerListJob->m_vPreview);
 }
 
 void CVoiceChat::StartServerListPings()
 {
-	if(m_vServerEntries.empty())
+	if(std::ranges::none_of(m_vServerEntries, [](const auto &Entry) { return Entry.m_Addr.type != NETTYPE_INVALID; }))
 		return;
 
 	if(!m_ServerListPingSocket)
@@ -4176,6 +4203,8 @@ void CVoiceChat::StartServerListPings()
 	static uint16_t s_NextPingToken = 1;
 	for(auto &Entry : m_vServerEntries)
 	{
+		if(Entry.m_Addr.type == NETTYPE_INVALID)
+			continue;
 		std::vector<uint8_t> vPacket;
 		vPacket.reserve(16);
 		BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_PING);

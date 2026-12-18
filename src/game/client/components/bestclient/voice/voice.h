@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -122,7 +123,6 @@ private:
 	struct CVoiceServerEntry
 	{
 		std::string m_Name;
-		std::string m_Address;
 		NETADDR m_Addr = NETADDR_ZEROED;
 		int m_PingMs = -1;
 		uint16_t m_PingToken = 0;
@@ -142,6 +142,8 @@ private:
 			Abortable(true);
 		}
 		std::vector<CVoiceServerEntry> m_vServers;
+		std::vector<CVoiceServerEntry> m_vPreview;
+		std::atomic<bool> m_PreviewReady{false};
 	};
 
 	enum class EVoiceNetOpen
