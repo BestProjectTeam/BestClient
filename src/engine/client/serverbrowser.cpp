@@ -7,6 +7,9 @@
 
 #include <base/dbg.h>
 #include <base/hash_ctxt.h>
+// bestclient
+#include <base/io.h>
+// bestclient
 #include <base/log.h>
 #include <base/mem.h>
 #include <base/secure.h>
@@ -1448,20 +1451,36 @@ const json_value *CServerBrowser::LoadDDNetInfo()
 
 void CServerBrowser::LoadDDNetInfoJson()
 {
-	void *pBuf;
-	unsigned Length;
-	if(!m_pStorage->ReadFile(DDNET_INFO_FILE, IStorage::TYPE_SAVE, &pBuf, &Length))
+	// bestclient
+	IOHANDLE File = m_pStorage->OpenFile(DDNET_INFO_FILE, IOFLAG_READ, IStorage::TYPE_SAVE);
+	if(!File)
+		return;
+	const int64_t Length = io_length(File);
+	if(Length <= 0 || Length > MAX_DDNET_INFO_SIZE)
 	{
-		// Keep old info if available
+		io_close(File);
 		return;
 	}
+	auto *pBuf = static_cast<char *>(malloc(Length + 1));
+	const bool Success = pBuf && io_read(File, pBuf, Length + 1) == Length;
+	io_close(File);
+	if(!Success)
+	{
+		free(pBuf);
+		return;
+	}
+	pBuf[Length] = '\0';
+	// bestclient
 
 	m_DDNetInfoSha256 = sha256(pBuf, Length);
 
 	json_value_free(m_pDDNetInfo);
 	json_settings JsonSettings{};
+	// bestclient
+	JsonSettings.max_memory = 128 * 1024 * 1024;
 	char aError[256];
-	m_pDDNetInfo = JsonParseEx(&JsonSettings, static_cast<json_char *>(pBuf), Length, aError);
+	m_pDDNetInfo = JsonParseEx(&JsonSettings, pBuf, Length, aError);
+	// bestclient
 	free(pBuf);
 
 	if(m_pDDNetInfo == nullptr)

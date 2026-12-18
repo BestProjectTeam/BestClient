@@ -852,8 +852,9 @@ unsigned char *CDemoPlayer::GetMapData(IStorage *pStorage)
 	if(CurSeek < 0 || io_seek(m_File, m_MapOffset, EIoSeekOrigin::START) != 0)
 		return nullptr;
 	unsigned char *pMapData = (unsigned char *)malloc(m_MapInfo.m_Size);
-	if(io_read(m_File, pMapData, m_MapInfo.m_Size) != m_MapInfo.m_Size ||
-		io_seek(m_File, CurSeek, EIoSeekOrigin::START) != 0)
+	// bestclient
+	const bool ReadSuccess = pMapData && io_read(m_File, pMapData, m_MapInfo.m_Size) == m_MapInfo.m_Size;
+	if(io_seek(m_File, CurSeek, EIoSeekOrigin::START) != 0 || !ReadSuccess) // bestclient
 	{
 		free(pMapData);
 		return nullptr;

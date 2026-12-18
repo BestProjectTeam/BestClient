@@ -18,6 +18,9 @@
 #include <unordered_set>
 #include <vector>
 
+// bestclient
+static constexpr int MAX_DDNET_INFO_SIZE = 16 * 1024 * 1024;
+// bestclient
 static constexpr const char *DDNET_INFO_FILE = "ddnet-info.json";
 static constexpr const char *DDNET_INFO_URL = "https://info.ddnet.org/info";
 

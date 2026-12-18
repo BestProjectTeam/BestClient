@@ -167,7 +167,8 @@ public:
 			return 0;
 		}
 
-		if(m_ppDataPtrs[Index] == nullptr)
+		// bestclient
+		if(m_ppDataPtrs[Index] == nullptr && m_pDataSizes[Index] >= 0) // bestclient
 		{
 			if(m_Info.m_pDataSizes != nullptr)
 			{
@@ -476,10 +477,14 @@ public:
 		// validate data sizes
 		if(m_Info.m_pDataSizes != nullptr)
 		{
+			// bestclient
+			int RemainingBytes = 1024 * 1024 * 1024;
 			for(int Index = 0; Index < m_Header.m_NumRawData; Index++)
 			{
 				const int Size = m_Info.m_pDataSizes[Index];
-				Check(Size >= 0, "data size invalid. index=%d size=%d", Index, Size);
+				Check(Size >= 0 && Size <= 256 * 1024 * 1024 && Size <= RemainingBytes, "data size invalid. index=%d size=%d", Index, Size);
+				RemainingBytes -= Size;
+				// bestclient
 				if(Size == 0)
 				{
 					// Data of size zero is not allowed, but due to existing maps with this quirk we instead allow
@@ -808,14 +813,13 @@ const char *CDataFileReader::GetDataString(int Index)
 		return "";
 	}
 
-	const int DataSize = GetDataSize(Index);
-	if(!DataSize)
-	{
-		return nullptr;
-	}
-
+	// bestclient
 	const char *pData = static_cast<const char *>(GetData(Index));
-	if(pData == nullptr || mem_has_null(pData, DataSize - 1) || pData[DataSize - 1] != '\0' || !str_utf8_check(pData))
+	const int DataSize = GetDataSize(Index);
+	if(!pData || DataSize <= 0)
+		return nullptr;
+	// bestclient
+	if(mem_has_null(pData, DataSize - 1) || pData[DataSize - 1] != '\0' || !str_utf8_check(pData))
 	{
 		return nullptr;
 	}

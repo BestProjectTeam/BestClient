@@ -2635,15 +2635,20 @@ void CHud::RenderRecord()
 		TextRender()->Text(53, 75, 6, aBuf, -1.0f);
 	}
 
-	if(GameClient()->m_ReceivedDDNetPlayerFinishTimes)
+	// bestclient
+	const int LocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
+	if(GameClient()->m_ReceivedDDNetPlayerFinishTimes && in_range(LocalId, MAX_CLIENTS - 1))
 	{
-		const int PlayerTimeSeconds = GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_FinishTimeSeconds;
+		const int PlayerTimeSeconds = GameClient()->m_aClients[LocalId].m_FinishTimeSeconds;
+		// bestclient
 		if(PlayerTimeSeconds != FinishTime::NOT_FINISHED_MILLIS)
 		{
 			char aBuf[64];
 			TextRender()->Text(5, 82, 6, Localize("Personal best:"), -1.0f);
 			char aTime[32];
-			const int PlayerTimeMillis = GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_FinishTimeMillis;
+			// bestclient
+			const int PlayerTimeMillis = GameClient()->m_aClients[LocalId].m_FinishTimeMillis;
+			// bestclient
 			int64_t TimeCentiseconds = static_cast<int64_t>(PlayerTimeSeconds) * 100 + static_cast<int64_t>(PlayerTimeMillis) / 10;
 			str_time(TimeCentiseconds, ETimeFormat::HOURS_CENTISECS, aTime, sizeof(aTime));
 			str_format(aBuf, sizeof(aBuf), "%s%s", PlayerTimeSeconds > 3600 ? "" : "   ", aTime);

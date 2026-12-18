@@ -9,12 +9,16 @@
 
 #include <game/mapitems.h>
 
+// bestclient
+#include <algorithm>
+#include <climits>
+#include <map>
+#include <vector>
+
 static constexpr const char *const TOOL_NAME = "map_replace_area";
 
-// global new layers data (set by ReplaceAreaTiles and ReplaceAreaQuads)
-static void *g_apNewData[1024];
-static void *g_apNewItem[1024];
-static int g_aNewDataSize[1024];
+using TQuadReplacements = std::map<int, std::vector<CQuad>>;
+// bestclient
 
 class CMapObject // quad pivot or tile layer
 {
@@ -32,18 +36,24 @@ public:
 
 static bool ReplaceArea(IStorage *, const char[3][64], const float[][2][2]);
 static bool OpenMaps(IStorage *, const char[3][64], IMap *[2], CDataFileWriter &);
-static void SaveOutputMap(IMap *, CDataFileWriter &);
+// bestclient
+static bool SaveOutputMap(IMap *, CDataFileWriter &, const TQuadReplacements &);
+// bestclient
 static bool CompareLayers(const char[3][64], IMap *[2]);
 static void CompareGroups(const char[3][64], IMap *[2]);
 static const CMapItemGroup *GetLayerGroup(IMap *, int);
 
-static void ReplaceAreaTiles(IMap *[2], const float[][2][2], const CMapItemGroup *[2], CMapItemLayer *[2]);
+// bestclient
+static bool ReplaceAreaTiles(IMap *[2], const float[][2][2], const CMapItemGroup *[2], CMapItemLayer *[2]);
+// bestclient
 static void RemoveDestinationTiles(CMapItemLayerTilemap *, CTile *, float[2][2]);
 static void ReplaceDestinationTiles(CMapItemLayerTilemap *[2], CTile *[2], float[2][2][2]);
 static bool AdaptVisibleAreas(const float[2][2][2], const CMapObject[2], float[2][2][2]);
 static bool AdaptReplaceableAreas(const float[2][2][2], const float[2][2][2], const CMapObject[2], float[2][2][2]);
 
-static void ReplaceAreaQuads(IMap *[2], const float[][2][2], const CMapItemGroup *[2], CMapItemLayer *[2], int);
+// bestclient
+static bool ReplaceAreaQuads(IMap *[2], const float[][2][2], const CMapItemGroup *[2], CMapItemLayer *[2], TQuadReplacements &);
+// bestclient
 static bool RemoveDestinationQuads(const float[2][2], const CQuad *, int, const CMapItemGroup *, CQuad *, int &);
 static bool InsertDestinationQuads(const float[2][2][2], const CQuad *, int, const CMapItemGroup *[2], CQuad *, int &);
 static bool AdaptVisiblePoint(const float[2][2][2], const float[2][2], const CMapObject[2], float[2]);
@@ -56,7 +66,9 @@ static bool GetReplaceableArea(const float[2][2], const CMapObject &, float[2][2
 static void GetGameAreaDistance(const float[2][2][2], const CMapObject[2], const float[2][2][2], float[2]);
 static void GetGameAreaDistance(const float[2][2][2], const CMapObject[2], const float[2][2], float[2]);
 static void GetSignificantScreenPos(const CMapObject &, const float[2][2], const float[2][2], float[2]);
-static void ConvertToTiles(const float[2][2], int[2][2]);
+// bestclient
+static void ConvertToTiles(const float[2][2], int[2][2], const CMapItemLayerTilemap *);
+// bestclient
 
 static bool GetLineIntersection(const float[2], const float[2], float[2]);
 static void SetInexistent(float *, int);
@@ -102,13 +114,9 @@ int main(int argc, const char *argv[])
 		return -1;
 	}
 
-	for(int i = 0; i < 1024; i++)
-	{
-		g_apNewData[i] = g_apNewItem[i] = nullptr;
-		g_aNewDataSize[i] = 0;
-	}
-
+	// bestclient
 	return ReplaceArea(pStorage.get(), aaMapNames, aaaGameAreas) ? 0 : 1;
+	// bestclient
 }
 
 bool ReplaceArea(IStorage *pStorage, const char aaMapNames[3][64], const float aaaGameAreas[][2][2])
@@ -124,6 +132,9 @@ bool ReplaceArea(IStorage *pStorage, const char aaMapNames[3][64], const float a
 		return false;
 	CompareGroups(aaMapNames, apInputMaps);
 
+	// bestclient
+	TQuadReplacements Replacements;
+	// bestclient
 	int aLayersStart[2], LayersCount;
 	for(int i = 0; i < 2; i++)
 		apInputMaps[i]->GetType(MAPITEMTYPE_LAYER, &aLayersStart[i], &LayersCount);
@@ -141,15 +152,15 @@ bool ReplaceArea(IStorage *pStorage, const char aaMapNames[3][64], const float a
 		if(!apLayerGroups[0] || !apLayerGroups[1])
 			continue;
 
-		if(apItem[0]->m_Type == LAYERTYPE_TILES)
-			ReplaceAreaTiles(apInputMaps, aaaGameAreas, apLayerGroups, apItem);
-		else if(apItem[0]->m_Type == LAYERTYPE_QUADS)
-			ReplaceAreaQuads(apInputMaps, aaaGameAreas, apLayerGroups, apItem, aLayersStart[1] + i);
+		// bestclient
+		if(apItem[0]->m_Type == LAYERTYPE_TILES && !ReplaceAreaTiles(apInputMaps, aaaGameAreas, apLayerGroups, apItem))
+			return false;
+		if(apItem[0]->m_Type == LAYERTYPE_QUADS && !ReplaceAreaQuads(apInputMaps, aaaGameAreas, apLayerGroups, apItem, Replacements))
+			return false;
 	}
 
-	SaveOutputMap(apInputMaps[1], OutputMap);
-
-	return true;
+	return SaveOutputMap(apInputMaps[1], OutputMap, Replacements);
+	// bestclient
 }
 
 bool OpenMaps(IStorage *pStorage, const char aaMapNames[3][64], IMap *apInputMaps[2], CDataFileWriter &OutputMap)
@@ -172,7 +183,8 @@ bool OpenMaps(IStorage *pStorage, const char aaMapNames[3][64], IMap *apInputMap
 	return true;
 }
 
-void SaveOutputMap(IMap *pInputMap, CDataFileWriter &OutputMap)
+// bestclient
+bool SaveOutputMap(IMap *pInputMap, CDataFileWriter &OutputMap, const TQuadReplacements &Replacements) // bestclient
 {
 	for(int i = 0; i < pInputMap->NumItems(); i++)
 	{
@@ -186,22 +198,33 @@ void SaveOutputMap(IMap *pInputMap, CDataFileWriter &OutputMap)
 			continue;
 		}
 
-		if(g_apNewItem[i])
-			pItem = g_apNewItem[i];
-
-		int Size = pInputMap->GetItemSize(i);
+		// bestclient
+		const int Size = pInputMap->GetItemSize(i);
+		// bestclient
 		OutputMap.AddItem(Type, Id, Size, pItem, &Uuid);
 	}
 
 	for(int i = 0; i < pInputMap->NumData(); i++)
 	{
-		void *pData = g_apNewData[i] ? g_apNewData[i] : pInputMap->GetData(i);
-		int Size = g_aNewDataSize[i] ? g_aNewDataSize[i] : pInputMap->GetDataSize(i);
+		// bestclient
+		const auto Replacement = Replacements.find(i);
+		if(Replacement != Replacements.end())
+		{
+			const auto &vQuads = Replacement->second;
+			OutputMap.AddData(vQuads.size() * sizeof(CQuad), vQuads.data());
+			continue;
+		}
+		const void *pData = pInputMap->GetData(i);
+		const int Size = pInputMap->GetDataSize(i);
+		if(!pData || Size <= 0)
+			return false;
 		OutputMap.AddData(Size, pData);
 	}
 
 	pInputMap->Unload();
 	OutputMap.Finish();
+	return true;
+	// bestclient
 }
 
 bool CompareLayers(const char aaMapNames[3][64], IMap *apInputMaps[2])
@@ -222,7 +245,14 @@ bool CompareLayers(const char aaMapNames[3][64], IMap *apInputMaps[2])
 	{
 		CMapItemLayer *apItem[2];
 		for(int j = 0; j < 2; j++)
+		{ // bestclient
+			const int Size = apInputMaps[j]->GetItemSize(aStart[j] + i);
 			apItem[j] = (CMapItemLayer *)apInputMaps[j]->GetItem(aStart[j] + i);
+			if(Size < (int)sizeof(CMapItemLayer) ||
+				(apItem[j]->m_Type == LAYERTYPE_TILES && Size < (int)sizeof(CMapItemLayerTilemap_v2)) ||
+				(apItem[j]->m_Type == LAYERTYPE_QUADS && Size < (int)(sizeof(CMapItemLayerQuads) - sizeof(CMapItemLayerQuads::m_aName))))
+				return false;
+		} // bestclient
 
 		if(apItem[0]->m_Type != apItem[1]->m_Type)
 		{
@@ -242,8 +272,12 @@ void CompareGroups(const char aaMapNames[3][64], IMap *apInputMaps[2])
 	for(int i = 0; i < 2; i++)
 		apInputMaps[i]->GetType(MAPITEMTYPE_GROUP, &aStart[i], &aNum[i]);
 
-	for(int i = 0; i < std::max(aNum[0], aNum[1]); i++)
+	// bestclient
+	for(int i = 0; i < std::min(aNum[0], aNum[1]); i++)
 	{
+		if(apInputMaps[0]->GetItemSize(aStart[0] + i) < (int)sizeof(CMapItemGroup) || apInputMaps[1]->GetItemSize(aStart[1] + i) < (int)sizeof(CMapItemGroup))
+			continue;
+		// bestclient
 		CMapItemGroup *apItem[2];
 		for(int j = 0; j < 2; j++)
 			apItem[j] = (CMapItemGroup *)apInputMaps[j]->GetItem(aStart[j] + i);
@@ -270,7 +304,8 @@ const CMapItemGroup *GetLayerGroup(IMap *pInputMap, const int LayerNumber)
 	return nullptr;
 }
 
-void ReplaceAreaTiles(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], const CMapItemGroup *apLayerGroups[2], CMapItemLayer *apItem[2])
+// bestclient
+bool ReplaceAreaTiles(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], const CMapItemGroup *apLayerGroups[2], CMapItemLayer *apItem[2]) // bestclient
 {
 	CMapItemLayerTilemap *apTilemap[2];
 	CTile *apTile[2];
@@ -281,11 +316,20 @@ void ReplaceAreaTiles(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], co
 	{
 		apTilemap[i] = (CMapItemLayerTilemap *)apItem[i];
 		apTile[i] = (CTile *)apInputMaps[i]->GetData(apTilemap[i]->m_Data);
-		aObs[i] = CreateMapObject(apLayerGroups[i], 0, 0, apTilemap[i]->m_Width * 32, apTilemap[i]->m_Height * 32);
+		// bestclient
+		const int Width = apTilemap[i]->m_Width;
+		const int Height = apTilemap[i]->m_Height;
+		if(!apTile[i] || Width <= 0 || Height <= 0 || Width > INT_MAX / 32 || Height > INT_MAX / 32 ||
+			(int64_t)Width * Height > apInputMaps[i]->GetDataSize(apTilemap[i]->m_Data) / (int)sizeof(CTile))
+			return false;
+		aObs[i] = CreateMapObject(apLayerGroups[i], 0, 0, Width * 32, Height * 32);
+		// bestclient
 	}
 
+	// bestclient
 	if(!GetVisibleArea(aaaGameAreas[1], aObs[1], aaaVisibleAreas[1]))
-		return;
+		return true;
+	// bestclient
 
 	GetReplaceableArea(aaaVisibleAreas[1], aObs[1], aaaReplaceableAreas[1]);
 	RemoveDestinationTiles(apTilemap[1], apTile[1], aaaReplaceableAreas[1]);
@@ -299,13 +343,17 @@ void ReplaceAreaTiles(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], co
 			ReplaceDestinationTiles(apTilemap, apTile, aaaReplaceableAreas);
 	}
 
-	g_apNewData[apTilemap[1]->m_Data] = apTile[1];
+	// bestclient
+	return true;
+	// bestclient
 }
 
 void RemoveDestinationTiles(CMapItemLayerTilemap *pTilemap, CTile *pTile, float aaReplaceableArea[2][2])
 {
 	int aaRange[2][2];
-	ConvertToTiles(aaReplaceableArea, aaRange);
+	// bestclient
+	ConvertToTiles(aaReplaceableArea, aaRange, pTilemap);
+	// bestclient
 
 	const CTile EmptyTile = {.m_Index = TILE_AIR, .m_Flags = 0, .m_Skip = 0, .m_MustBe0 = 0};
 
@@ -318,7 +366,9 @@ void ReplaceDestinationTiles(CMapItemLayerTilemap *apTilemap[2], CTile *apTile[2
 {
 	int aaaRanges[2][2][2];
 	for(int i = 0; i < 2; i++)
-		ConvertToTiles(aaaReplaceableAreas[i], aaaRanges[i]);
+	{ // bestclient
+		ConvertToTiles(aaaReplaceableAreas[i], aaaRanges[i], apTilemap[i]);
+	} // bestclient
 
 	for(int y0 = aaaRanges[0][1][0], y1 = aaaRanges[1][1][0]; y0 < aaaRanges[0][1][1] && y1 < aaaRanges[1][1][1]; y0++, y1++)
 		for(int x0 = aaaRanges[0][0][0], x1 = aaaRanges[1][0][0]; x0 < aaaRanges[0][0][1] && x1 < aaaRanges[1][0][1]; x0++, x1++)
@@ -377,31 +427,42 @@ bool AdaptReplaceableAreas(const float aaaGameAreas[2][2][2], const float aaaVis
 	return true;
 }
 
-void ReplaceAreaQuads(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], const CMapItemGroup *apLayerGroups[2], CMapItemLayer *apItem[2], const int ItemNumber)
+// bestclient
+bool ReplaceAreaQuads(IMap *apInputMaps[2], const float aaaGameAreas[][2][2], const CMapItemGroup *apLayerGroups[2], CMapItemLayer *apItem[2], TQuadReplacements &Replacements) // bestclient
 {
 	CMapItemLayerQuads *apQuadLayer[2];
 	for(int i = 0; i < 2; i++)
 		apQuadLayer[i] = (CMapItemLayerQuads *)apItem[i];
 
-	CQuad *apQuads[3];
+	// bestclient
+	const CQuad *apQuads[2];
+	size_t Capacity = 0;
 	for(int i = 0; i < 2; i++)
-		apQuads[i] = (CQuad *)apInputMaps[i]->GetDataSwapped(apQuadLayer[i]->m_Data);
-
-	apQuads[2] = new CQuad[apQuadLayer[0]->m_NumQuads + apQuadLayer[1]->m_NumQuads];
+	{
+		const int Data = apQuadLayer[i]->m_Data;
+		const int Count = apQuadLayer[i]->m_NumQuads;
+		apQuads[i] = static_cast<const CQuad *>(apInputMaps[i]->GetDataSwapped(Data));
+		if(!apQuads[i] || Count < 0 || Count > apInputMaps[i]->GetDataSize(Data) / (int)sizeof(CQuad))
+			return false;
+		Capacity += Count;
+	}
+	if(Capacity > INT_MAX / sizeof(CQuad))
+		return false;
+	std::vector<CQuad> vQuads(Capacity);
 	int QuadsCounter = 0;
 
-	bool DataChanged = RemoveDestinationQuads(aaaGameAreas[1], apQuads[1], apQuadLayer[1]->m_NumQuads, apLayerGroups[1], apQuads[2], QuadsCounter);
-	DataChanged |= InsertDestinationQuads(aaaGameAreas, apQuads[0], apQuadLayer[0]->m_NumQuads, apLayerGroups, apQuads[2], QuadsCounter);
+	bool DataChanged = RemoveDestinationQuads(aaaGameAreas[1], apQuads[1], apQuadLayer[1]->m_NumQuads, apLayerGroups[1], vQuads.data(), QuadsCounter);
+	DataChanged |= InsertDestinationQuads(aaaGameAreas, apQuads[0], apQuadLayer[0]->m_NumQuads, apLayerGroups, vQuads.data(), QuadsCounter);
 
 	if(DataChanged)
 	{
-		g_apNewData[apQuadLayer[1]->m_Data] = apQuads[2];
-		g_aNewDataSize[apQuadLayer[1]->m_Data] = ((int)sizeof(CQuad)) * QuadsCounter;
+		vQuads.resize(std::max(1, QuadsCounter));
+		if(!Replacements.emplace(apQuadLayer[1]->m_Data, std::move(vQuads)).second)
+			return false;
 		apQuadLayer[1]->m_NumQuads = QuadsCounter;
-		g_apNewItem[ItemNumber] = apItem[1];
 	}
-	else
-		delete[] apQuads[2];
+	return true;
+	// bestclient
 }
 
 bool RemoveDestinationQuads(const float aaGameArea[2][2], const CQuad *pQuads, const int NumQuads, const CMapItemGroup *pLayerGroup, CQuad *pDestQuads, int &QuadsCounter)
@@ -477,19 +538,26 @@ bool AdaptVisiblePoint(const float aaaGameAreas[2][2][2], const float aaVisibleA
 
 CMapObject CreateMapObject(const CMapItemGroup *pLayerGroup, const int PosX, const int PosY, const int Width, const int Height)
 {
-	CMapObject Ob;
+	// bestclient
+	CMapObject Ob{};
 
-	Ob.m_aaBaseArea[0][0] = PosX - pLayerGroup->m_OffsetX;
-	Ob.m_aaBaseArea[1][0] = PosY - pLayerGroup->m_OffsetY;
+	Ob.m_aaBaseArea[0][0] = (float)PosX - pLayerGroup->m_OffsetX;
+	Ob.m_aaBaseArea[1][0] = (float)PosY - pLayerGroup->m_OffsetY;
+	// bestclient
 	Ob.m_aaBaseArea[0][1] = Ob.m_aaBaseArea[0][0] + Width;
 	Ob.m_aaBaseArea[1][1] = Ob.m_aaBaseArea[1][0] + Height;
 	Ob.m_aLayerOffset[0] = pLayerGroup->m_OffsetX;
 	Ob.m_aLayerOffset[1] = pLayerGroup->m_OffsetY;
-	Ob.m_UseClipping = pLayerGroup->m_UseClipping;
-	Ob.m_aaClipArea[0][0] = pLayerGroup->m_ClipX;
-	Ob.m_aaClipArea[1][0] = pLayerGroup->m_ClipY;
-	Ob.m_aaClipArea[0][1] = pLayerGroup->m_ClipX + pLayerGroup->m_ClipW;
-	Ob.m_aaClipArea[1][1] = pLayerGroup->m_ClipY + pLayerGroup->m_ClipH;
+	// bestclient
+	Ob.m_UseClipping = pLayerGroup->m_Version >= 2 && pLayerGroup->m_UseClipping;
+	if(Ob.m_UseClipping)
+	{
+		Ob.m_aaClipArea[0][0] = pLayerGroup->m_ClipX;
+		Ob.m_aaClipArea[1][0] = pLayerGroup->m_ClipY;
+		Ob.m_aaClipArea[0][1] = (float)pLayerGroup->m_ClipX + pLayerGroup->m_ClipW;
+		Ob.m_aaClipArea[1][1] = (float)pLayerGroup->m_ClipY + pLayerGroup->m_ClipH;
+	}
+	// bestclient
 	Ob.m_aSpeed[0] = 1 - (pLayerGroup->m_ParallaxX / 100.0f);
 	Ob.m_aSpeed[1] = 1 - (pLayerGroup->m_ParallaxY / 100.0f);
 
@@ -630,14 +698,20 @@ void GetSignificantScreenPos(const CMapObject &Ob, const float aaVisibleArea[2][
 	}
 }
 
-void ConvertToTiles(const float aaArea[2][2], int aaTiles[2][2])
+// bestclient
+void ConvertToTiles(const float aaArea[2][2], int aaTiles[2][2], const CMapItemLayerTilemap *pTilemap)
 {
 	for(int i = 0; i < 2; i++)
 	{
-		aaTiles[i][0] = std::floor((std::floor(aaArea[i][0] * 100.0f) / 100.0f) / 32.0f);
-		aaTiles[i][1] = std::ceil((std::floor(aaArea[i][1] * 100.0f) / 100.0f) / 32.0f);
+		const int Limit = i == 0 ? pTilemap->m_Width : pTilemap->m_Height;
+		for(int j = 0; j < 2; j++)
+		{
+			const float Tile = std::floor(aaArea[i][j] * 100.0f) / 100.0f / 32.0f;
+			const float Rounded = j == 0 ? std::floor(Tile) : std::ceil(Tile);
+			aaTiles[i][j] = std::isfinite(Rounded) ? (int)std::clamp<double>(Rounded, 0, Limit) : 0;
+		}
 	}
-}
+} // bestclient
 
 bool GetLineIntersection(const float aLine1[2], const float aLine2[2], float aIntersection[2])
 {

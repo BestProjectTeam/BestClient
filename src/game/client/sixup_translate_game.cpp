@@ -9,6 +9,10 @@
 #include <game/gamecore.h>
 #include <game/localization.h>
 
+// bestclient
+#include <vector>
+// bestclient
+
 enum
 {
 	STR_TEAM_GAME,
@@ -374,17 +378,24 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 	else if(*pMsgId == protocol7::NETMSGTYPE_SV_VOTEOPTIONLISTADD)
 	{
 		::CNetMsg_Sv_VoteOptionListAdd *pMsg = (::CNetMsg_Sv_VoteOptionListAdd *)s_aRawMsg;
-		int NumOptions = pUnpacker->GetInt();
+		// bestclient
+		const int NumOptions = pUnpacker->GetInt();
+		if(pUnpacker->Error() || NumOptions < 0 || NumOptions > pUnpacker->CompleteSize())
+			return nullptr;
 		if(NumOptions > 14)
 		{
+			std::vector<const char *> vpDescriptions;
+			vpDescriptions.reserve(NumOptions);
 			for(int i = 0; i < NumOptions; i++)
 			{
 				const char *pDescription = pUnpacker->GetString(CUnpacker::SANITIZE_CC);
 				if(pUnpacker->Error())
-					continue;
-
-				m_Voting.AddOption(pDescription);
+					return nullptr;
+				vpDescriptions.push_back(pDescription);
 			}
+			for(const char *pDescription : vpDescriptions)
+				m_Voting.AddOption(pDescription);
+			// bestclient
 			// 0.7 can send more vote options than
 			// the 0.6 protocol fit
 			// in that case we do not translate it but just
@@ -395,8 +406,10 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 		for(int i = 0; i < NumOptions; i++)
 		{
 			const char *pDescription = pUnpacker->GetString(CUnpacker::SANITIZE_CC);
+			// bestclient
 			if(pUnpacker->Error())
-				continue;
+				return nullptr;
+			// bestclient
 
 			pMsg->m_NumOptions++;
 			switch(i)

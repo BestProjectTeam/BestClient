@@ -83,10 +83,12 @@ void CMovingTiles::OnMapLoad()
 		CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(GameClient()->Map()->GetItem(GroupsStart + GroupIndex));
 		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
 		{
-			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(GameClient()->Map()->GetItem(LayersStart + pGroup->m_StartLayer + LayerIndex));
-
-			if(pLayer->m_Type != LAYERTYPE_QUADS)
+			// bestclient
+			const int ItemIndex = LayersStart + pGroup->m_StartLayer + LayerIndex;
+			CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(GameClient()->Map()->GetItem(ItemIndex));
+			if(pLayer->m_Type != LAYERTYPE_QUADS || GameClient()->Map()->GetItemSize(ItemIndex) < (int)sizeof(CMapItemLayerQuads))
 				continue;
+			// bestclient
 
 			char aLayerName[30];
 			CMapItemLayerQuads *pTilemap = reinterpret_cast<CMapItemLayerQuads *>(pLayer);
@@ -104,6 +106,10 @@ void CMovingTiles::OnMapLoad()
 
 					// NumQuadLayers++;
 					CQuad *pQuads = (CQuad *)GameClient()->Map()->GetDataSwapped(pTilemap->m_Data);
+					// bestclient
+					if(!pQuads || pTilemap->m_NumQuads > GameClient()->Map()->GetDataSize(pTilemap->m_Data) / (int)sizeof(CQuad))
+						continue;
+					// bestclient
 					for(int NumQuads = 0; NumQuads < pTilemap->m_NumQuads; NumQuads++)
 					{
 						CQuadData QuadData;

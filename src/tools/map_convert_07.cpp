@@ -213,6 +213,13 @@ int main(int argc, const char **argv)
 	{
 		void *pData = pMap->GetData(Index);
 		int Size = pMap->GetDataSize(Index);
+		// bestclient
+		if(!pData || Size <= 0)
+		{
+			log_error(TOOL_NAME, "Failed to read map data %d.", Index);
+			return -1;
+		}
+		// bestclient
 		Writer.AddData(Size, pData);
 	}
 

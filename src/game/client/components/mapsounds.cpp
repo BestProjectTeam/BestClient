@@ -66,6 +66,14 @@ void CMapSounds::OnMapLoad()
 	bool ShowWarning = false;
 	for(int i = 0; i < m_Count; i++)
 	{
+		// bestclient
+		if(pMap->GetItemSize(Start + i) < (int)sizeof(CMapItemSound))
+		{
+			ShowWarning = true;
+			m_aSounds[i] = -1;
+			continue;
+		}
+		// bestclient
 		CMapItemSound *pSound = (CMapItemSound *)pMap->GetItem(Start + i);
 		const char *pName = pMap->GetDataString(pSound->m_SoundName);
 		if(pName == nullptr || pName[0] == '\0')

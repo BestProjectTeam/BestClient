@@ -255,7 +255,12 @@ void CPlayers::RenderHookCollLine(
 
 	// When the other player isn't predicted, we don't know their tunes.
 	// Use our own tunes instead. This is wrong, but a good heuristic.
-	const CCharacterCore &PlayerCore = GameClient()->m_aClients[ClientId].m_IsPredicted ? GameClient()->m_aClients[ClientId].m_Predicted : GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_Predicted;
+	// bestclient
+	const int CoreId = GameClient()->m_aClients[ClientId].m_IsPredicted ? ClientId : GameClient()->m_aLocalIds[g_Config.m_ClDummy];
+	if(!in_range(CoreId, MAX_CLIENTS - 1))
+		return;
+	const CCharacterCore &PlayerCore = GameClient()->m_aClients[CoreId].m_Predicted;
+	// bestclient
 	float HookLength = PlayerCore.m_Tuning.m_HookLength;
 	float HookFireSpeed = PlayerCore.m_Tuning.m_HookFireSpeed;
 

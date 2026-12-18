@@ -5759,9 +5759,17 @@ void CGameClient::LoadMapSettings()
 		if(!(pItem->m_Settings > -1))
 			break;
 
-		int Size = Map()->GetDataSize(pItem->m_Settings);
-		char *pSettings = (char *)Map()->GetData(pItem->m_Settings);
-		char *pNext = pSettings;
+		// bestclient
+		const char *pSettings = static_cast<const char *>(Map()->GetData(pItem->m_Settings));
+		const int Size = Map()->GetDataSize(pItem->m_Settings);
+		if(!pSettings || Size <= 0 || pSettings[Size - 1] != '\0')
+		{
+			log_error("map", "Invalid map settings block");
+			Map()->UnloadData(pItem->m_Settings);
+			break;
+		}
+		const char *pNext = pSettings;
+		// bestclient
 		Console()->SetUnknownCommandCallback(UnknownMapSettingCallback, nullptr);
 		while(pNext < pSettings + Size)
 		{

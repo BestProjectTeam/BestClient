@@ -4987,8 +4987,10 @@ void CClient::HandleConnectLink(const char *pLink)
 		str_copy(m_aCmdConnect, pLink);
 	// Edge appends / to the URL
 	const int Length = str_length(m_aCmdConnect);
-	if(m_aCmdConnect[Length - 1] == '/')
+	// bestclient
+	if(Length > 0 && m_aCmdConnect[Length - 1] == '/')
 		m_aCmdConnect[Length - 1] = '\0';
+	// bestclient
 }
 
 void CClient::HandleDemoPath(const char *pPath)
@@ -5643,6 +5645,9 @@ void CClient::RequestDDNetInfo()
 
 	m_pDDNetInfoTask = HttpGetFile(aUrl, Storage(), DDNET_INFO_FILE, IStorage::TYPE_SAVE);
 	m_pDDNetInfoTask->Timeout(CTimeout{10000, 0, 500, 10});
+	// bestclient
+	m_pDDNetInfoTask->MaxResponseSize(MAX_DDNET_INFO_SIZE);
+	// bestclient
 	m_pDDNetInfoTask->SkipByFileTime(false); // Always re-download.
 	// Use ipv4 so we can know the ingame ip addresses of players before they join game servers
 	m_pDDNetInfoTask->IpResolve(IPRESOLVE::V4);
