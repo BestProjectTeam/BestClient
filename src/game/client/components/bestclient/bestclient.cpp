@@ -47,11 +47,97 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
+#include <X11/Xlib.h>
+#include <langinfo.h>
+
+#include <clocale>
+#include <cstdlib>
+#undef Status
+#endif
 #if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID)
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <cerrno>
+#endif
+
+#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
+static const char *FindX11LocaleFallback()
+{
+	for(const char *pName : {"", "C.UTF-8", "en_US.UTF-8"})
+	{
+		locale_t Locale = newlocale(LC_ALL_MASK, pName, nullptr);
+		if(!Locale)
+			continue;
+		const bool Utf8 = str_comp_nocase(nl_langinfo_l(CODESET, Locale), "UTF-8") == 0;
+		freelocale(Locale);
+		if(Utf8)
+			return *pName ? pName : nullptr;
+	}
+	return nullptr;
+}
+
+static bool IsX11InputMethodMissing(const char *pModifiers)
+{
+	const char *pMethod = str_startswith(pModifiers, "@im=");
+	if(!pMethod || !*pMethod || str_comp(pMethod, "none") == 0 || str_comp(pMethod, "local") == 0)
+		return false;
+
+	void *pX11 = SDL_LoadObject("libX11.so.6");
+	if(!pX11)
+		return false;
+	const auto InitThreads = reinterpret_cast<decltype(&XInitThreads)>(SDL_LoadFunction(pX11, "XInitThreads"));
+	const auto OpenDisplay = reinterpret_cast<decltype(&XOpenDisplay)>(SDL_LoadFunction(pX11, "XOpenDisplay"));
+	const auto CloseDisplay = reinterpret_cast<decltype(&XCloseDisplay)>(SDL_LoadFunction(pX11, "XCloseDisplay"));
+	const auto InternAtom = reinterpret_cast<decltype(&XInternAtom)>(SDL_LoadFunction(pX11, "XInternAtom"));
+	const auto GetSelectionOwner = reinterpret_cast<decltype(&XGetSelectionOwner)>(SDL_LoadFunction(pX11, "XGetSelectionOwner"));
+	bool Missing = false;
+	if(InitThreads && OpenDisplay && CloseDisplay && InternAtom && GetSelectionOwner && InitThreads())
+	{
+		Display *pDisplay = OpenDisplay(nullptr);
+		if(pDisplay)
+		{
+			const std::string Selection = std::string("@server=") + pMethod;
+			const Atom Server = InternAtom(pDisplay, Selection.c_str(), True);
+			Missing = Server == None || GetSelectionOwner(pDisplay, Server) == None;
+			CloseDisplay(pDisplay);
+		}
+	}
+	SDL_UnloadObject(pX11);
+	return Missing;
+}
+
+int BestClientInitSdlVideo()
+{
+	const char *pDisplay = std::getenv("DISPLAY");
+	const char *pDriver = SDL_GetHint("SDL_VIDEODRIVER");
+	if(!pDisplay || !*pDisplay || (pDriver && *pDriver && !str_startswith_nocase(pDriver, "x11")))
+		return SDL_InitSubSystem(SDL_INIT_VIDEO);
+
+	const char *pFallback = FindX11LocaleFallback();
+	const char *pModifiers = std::getenv("XMODIFIERS");
+	const std::string Modifiers = pModifiers ? pModifiers : "";
+	const bool UseLocalInput = IsX11InputMethodMissing(Modifiers.c_str());
+	const char *pLocale = std::getenv("LC_ALL");
+	const bool HadLocale = pLocale != nullptr;
+	const std::string OriginalLocale = pLocale ? pLocale : "";
+	const bool OverrideLocale = pFallback && setenv("LC_ALL", pFallback, 1) == 0;
+	const bool OverrideModifiers = UseLocalInput && setenv("XMODIFIERS", "@im=none", 1) == 0;
+
+	const int Result = SDL_InitSubSystem(SDL_INIT_VIDEO);
+
+	if(OverrideModifiers)
+		setenv("XMODIFIERS", Modifiers.c_str(), 1);
+	if(OverrideLocale)
+	{
+		if(HadLocale)
+			setenv("LC_ALL", OriginalLocale.c_str(), 1);
+		else
+			unsetenv("LC_ALL");
+	}
+	return Result;
+}
 #endif
 
 IGraphics::CTextureHandle CMenus::LoadEntitiesPreview(const char *pName)

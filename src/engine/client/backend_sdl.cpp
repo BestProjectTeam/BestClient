@@ -51,6 +51,10 @@
 
 class IStorage;
 
+#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11) // bestclient
+int BestClientInitSdlVideo();
+#endif // bestclient
+
 // ------------ CCommandProcessorFragment_SDL
 void CCommandProcessorFragment_SDL::Cmd_Init(const SCommand_Init *pCommand)
 {
@@ -984,7 +988,12 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 
 	if(!SDL_WasInit(SDL_INIT_VIDEO))
 	{
-		if(SDL_InitSubSystem(SDL_INIT_VIDEO) < 0)
+#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11) // bestclient
+		const int InitResult = BestClientInitSdlVideo();
+#else
+		const int InitResult = SDL_InitSubSystem(SDL_INIT_VIDEO);
+#endif
+		if(InitResult < 0) // bestclient
 		{
 			log_error("gfx", "Unable to initialize SDL video: %s", SDL_GetError());
 			return EGraphicsBackendErrorCodes::GRAPHICS_BACKEND_ERROR_CODE_SDL_INIT_FAILED;
