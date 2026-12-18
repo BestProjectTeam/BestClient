@@ -96,7 +96,6 @@ private:
 	const char *CurrentGameServerAddress();
 	const char *PlayerNameForClient(int ClientId) const;
 
-	void FinishBrowserCacheRefresh();
 	void ResetBrowserTask();
 	void FinishTokenRefresh();
 	void ResetTokenTask();

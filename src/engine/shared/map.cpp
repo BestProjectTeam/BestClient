@@ -100,6 +100,29 @@ bool CMap::Load(const char *pFullName, IStorage *pStorage, const char *pPath, in
 		return false;
 	}
 
+	// bestclient
+	int EnvelopeStart, EnvelopeNum;
+	NewDataFile.GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
+	for(int i = EnvelopeStart; i < EnvelopeStart + EnvelopeNum; ++i)
+	{
+		const auto *pEnvelope = static_cast<const CMapItemEnvelope *>(NewDataFile.GetItem(i));
+		const size_t Size = NewDataFile.GetItemSize(i);
+		constexpr size_t UnnamedSize = sizeof(CMapItemEnvelope_v1) - sizeof(CMapItemEnvelope_v1::m_aName) + sizeof(int);
+		if(Size == UnnamedSize && pEnvelope->m_Version == 1 && pEnvelope->m_aName[0] == -1)
+		{
+			CMapItemEnvelope_v1 Unnamed{};
+			mem_copy(&Unnamed, pEnvelope, UnnamedSize);
+			if(!NewDataFile.OverrideItemData(i, &Unnamed, sizeof(Unnamed)))
+				return false;
+			continue;
+		}
+		if(Size < sizeof(CMapItemEnvelope_v1) || (pEnvelope->m_Version >= 2 && Size < sizeof(CMapItemEnvelope)))
+		{
+			log_error("map/load", "Truncated envelope %d.", i - EnvelopeStart);
+			return false;
+		}
+	} // bestclient
+
 	int GroupsStart, GroupsNum, LayersStart, LayersNum;
 	NewDataFile.GetType(MAPITEMTYPE_GROUP, &GroupsStart, &GroupsNum);
 	NewDataFile.GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
@@ -117,6 +140,15 @@ bool CMap::Load(const char *pFullName, IStorage *pStorage, const char *pPath, in
 			return false;
 		}
 		const CMapItemGroup *pGroup = static_cast<CMapItemGroup *>(NewDataFile.GetItem(GroupsStart + GroupIndex));
+		// bestclient
+		constexpr size_t GroupSizeV2 = sizeof(CMapItemGroup) - sizeof(CMapItemGroup::m_aName);
+		if(!in_range(pGroup->m_Version, 1, 3) ||
+			(pGroup->m_Version >= 2 && GroupItemSize < GroupSizeV2) ||
+			(pGroup->m_Version == 3 && GroupItemSize < sizeof(CMapItemGroup)))
+		{
+			log_error("map/load", "Invalid group %d (version %d, size %" PRIzu ").", GroupIndex, pGroup->m_Version, GroupItemSize);
+			return false;
+		} // bestclient
 		if(pGroup->m_StartLayer < 0 || pGroup->m_NumLayers < 0 ||
 			(int64_t)pGroup->m_StartLayer + pGroup->m_NumLayers > LayersNum)
 		{

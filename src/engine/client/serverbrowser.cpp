@@ -1615,7 +1615,7 @@ void CServerBrowser::LoadDDNetServers()
 			continue;
 		}
 		const json_value &Id = Community["id"];
-		if(Id.type != json_string)
+		if(Id.type != json_string || Id.u.string.length >= CServerInfo::MAX_COMMUNITY_ID_LENGTH || Id.u.string.length != (unsigned)str_length(Id.u.string.ptr)) // bestclient
 		{
 			log_error("serverbrowser", "invalid community id (CommunityIndex=%d)", (int)CommunityIndex);
 			continue;

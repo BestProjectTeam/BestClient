@@ -2946,6 +2946,8 @@ if(CLIENT)
     components/bestclient/better_preview.h
     components/bestclient/browser_utils.cpp
     components/bestclient/browser_utils.h
+    components/bestclient/cache_path.cpp # bestclient
+    components/bestclient/cache_path.h # bestclient
     components/bestclient/camera_demos.cpp
     components/bestclient/camera_demos.h
     components/bestclient/camera_extras.cpp
@@ -3034,6 +3036,7 @@ if(CLIENT)
     components/bestclient/fx/own_tee.h
     components/bestclient/gradient.cpp
     components/bestclient/gradient.h
+    components/bestclient/http_json.h # bestclient
     components/bestclient/hud_editor.cpp
     components/bestclient/hud_editor.h
     components/bestclient/hud_extras.cpp

@@ -123,13 +123,25 @@ private:
 	{
 		std::string m_Name;
 		std::string m_Address;
-		int m_Flag = 0;
 		NETADDR m_Addr = NETADDR_ZEROED;
-		bool m_HasAddr = false;
 		int m_PingMs = -1;
 		uint16_t m_PingToken = 0;
 		int64_t m_LastPingSendTick = 0;
 		bool m_PingInFlight = false;
+	};
+
+	class CServerListJob : public IJob
+	{
+		std::shared_ptr<IHttpRequest> m_pTask;
+		void Run() override;
+
+	public:
+		explicit CServerListJob(const std::shared_ptr<IHttpRequest> &pTask) :
+			m_pTask(pTask)
+		{
+			Abortable(true);
+		}
+		std::vector<CVoiceServerEntry> m_vServers;
 	};
 
 	enum class EVoiceNetOpen
@@ -218,6 +230,7 @@ private:
 	std::vector<CVoiceServerEntry> m_vServerEntries;
 	std::vector<CButtonContainer> m_ServerRowButtons;
 	std::shared_ptr<IHttpRequest> m_pServerListTask = nullptr;
+	std::shared_ptr<CServerListJob> m_pServerListJob;
 	std::string m_AdvertisedRoomKey;
 	std::string m_AdvertisedPlayerName;
 	int m_AdvertisedGameClientId = BestClientVoice::INVALID_GAME_CLIENT_ID - 1;

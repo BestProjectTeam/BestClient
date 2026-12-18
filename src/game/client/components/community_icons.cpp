@@ -7,6 +7,8 @@
 #include <engine/http.h>
 #include <engine/storage.h>
 
+#include <game/client/components/bestclient/cache_path.h> // bestclient
+
 CCommunityIcons::CAbstractCommunityIconJob::CAbstractCommunityIconJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, int StorageType) :
 	m_pCommunityIcons(pCommunityIcons),
 	m_StorageType(StorageType)
@@ -18,6 +20,8 @@ CCommunityIcons::CAbstractCommunityIconJob::CAbstractCommunityIconJob(CCommunity
 CCommunityIcons::CCommunityIconDownloadJob::CCommunityIconDownloadJob(CCommunityIcons *pCommunityIcons, const char *pCommunityId, const char *pUrl, const SHA256_DIGEST &Sha256) :
 	CAbstractCommunityIconJob(pCommunityIcons, pCommunityId, IStorage::TYPE_SAVE)
 {
+	if(!BestClient::IsSafeCachePath(pCommunityIcons->Storage(), m_StorageType, m_aPath, true)) // bestclient
+		return; // bestclient
 	m_pHttpRequest = CreateHttpRequest(pUrl);
 	m_pHttpRequest->WriteToFile(pCommunityIcons->Storage(), m_aPath, IStorage::TYPE_SAVE);
 	m_pHttpRequest->ExpectSha256(Sha256);
@@ -27,6 +31,8 @@ CCommunityIcons::CCommunityIconDownloadJob::CCommunityIconDownloadJob(CCommunity
 
 void CCommunityIcons::CCommunityIconLoadJob::Run()
 {
+	if(!BestClient::IsSafeCachePath(m_pCommunityIcons->Storage(), m_StorageType, m_aPath, false)) // bestclient
+		return; // bestclient
 	m_Success = m_pCommunityIcons->LoadFile(m_aPath, m_StorageType, m_ImageInfo, m_ImageInfoGrayscale, m_Sha256);
 }
 
@@ -51,6 +57,8 @@ int CCommunityIcons::FileScan(const char *pName, int IsDir, int DirType, void *p
 
 	char aCommunityId[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
 	str_truncate(aCommunityId, sizeof(aCommunityId), pName, str_length(pName) - str_length(pExtension));
+	if(!str_valid_filename(aCommunityId)) // bestclient
+		return 0; // bestclient
 
 	std::shared_ptr<CCommunityIconLoadJob> pJob = std::make_shared<CCommunityIconLoadJob>(pSelf, aCommunityId, DirType);
 	pSelf->Engine()->AddJob(pJob);
@@ -204,6 +212,8 @@ void CCommunityIcons::Update()
 		if(!Community.IconSha256().has_value())
 			continue;
 		const char *pCommunityId = Community.Id();
+		if(!str_valid_filename(pCommunityId)) // bestclient
+			continue; // bestclient
 		auto ExistingIcon = std::find_if(m_vCommunityIcons.begin(), m_vCommunityIcons.end(), [pCommunityId](const auto &Element) {
 			return str_comp(Element.m_aCommunityId, pCommunityId) == 0;
 		});
@@ -213,6 +223,8 @@ void CCommunityIcons::Update()
 		if(ExistingDownload == m_CommunityIconDownloadJobs.end() && (ExistingIcon == m_vCommunityIcons.end() || ExistingIcon->m_Sha256 != Community.IconSha256().value()))
 		{
 			std::shared_ptr<CCommunityIconDownloadJob> pJob = std::make_shared<CCommunityIconDownloadJob>(this, pCommunityId, Community.IconUrl(), Community.IconSha256().value());
+			if(!pJob->HttpRequest()) // bestclient
+				continue; // bestclient
 			Http()->Run(pJob->HttpRequest());
 			m_CommunityIconDownloadJobs.push_back(pJob);
 		}

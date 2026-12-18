@@ -349,7 +349,7 @@ void CMultiMappingSession::OpenSocket()
 	net_tcp_connect_non_blocking(m_Socket, m_ServerAddr);
 }
 
-void CMultiMappingSession::CloseSocket()
+void CMultiMappingSession::CloseSocket(bool PreserveEdits)
 {
 	if(m_Socket != nullptr)
 	{
@@ -362,6 +362,8 @@ void CMultiMappingSession::CloseSocket()
 	m_vSendBuf.clear();
 	m_SendBufOffset = 0;
 	m_SendBufFrameEnd = 0;
+	if(PreserveEdits)
+		return;
 	m_Revision = m_LastRemoteRevision = 0;
 	m_pRequestedHistory = nullptr;
 	m_pRequestedAction.reset();
@@ -388,12 +390,12 @@ void CMultiMappingSession::CloseSocket()
 	m_vMapSendBuf.shrink_to_fit();
 }
 
-void CMultiMappingSession::Fail(const char *pReason)
+void CMultiMappingSession::Fail(const char *pReason, bool PreserveEdits)
 {
 	str_copy(m_aErrorMsg, pReason);
 	PushLog(m_aErrorMsg);
 	m_State = STATE_ERROR;
-	CloseSocket();
+	CloseSocket(PreserveEdits);
 }
 
 void CMultiMappingSession::SendFrame(const std::vector<uint8_t> &vPayload)
@@ -430,9 +432,14 @@ void CMultiMappingSession::QueueFrame(const std::vector<uint8_t> &vPayload)
 			Fail("Unacknowledged edit limit reached");
 			return;
 		}
+		if(!ValidateEdit(vPayload))
+		{
+			Fail("Invalid local edit", true);
+			return;
+		}
 		m_PendingEdits.push_back({m_Revision, vPayload});
 		m_PendingBytes += vPayload.size();
-		m_StructuralEdits += ChangesIndices(vPayload.data());
+		m_StructuralEdits += ChangesIndices(vPayload);
 		return;
 	}
 	if(vPayload.size() > 32 * 1024 * 1024 || m_vSendBuf.size() - m_SendBufOffset + vPayload.size() + 4 > 64 * 1024 * 1024)
@@ -596,8 +603,9 @@ void CMultiMappingSession::ExcludeTiles(CLayerTiles *pLayer, int X, int Y, int C
 	FilterHistory(pMap->m_EditorHistory, [&](auto *pAction) { return Keep(Keep, pAction); });
 }
 
-void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
+void CMultiMappingSession::InvalidateHistory(std::span<const uint8_t> Edit)
 {
+	const uint8_t *pData = Edit.data();
 	auto *pMap = Editor()->Map();
 	const int Type = pData[4];
 	if(Type == PACKET_QUAD_BATCH || Type == PACKET_EDITOR_SETTINGS || Type == PACKET_MAP_NEW)
@@ -620,7 +628,7 @@ void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
 						uint8_t aEdit[10] = {};
 						aEdit[4] = PACKET_SETTING_EDIT;
 						SetIndex(aEdit + 6, pCommand->m_CommandIndex);
-						if(RemapEdit(aEdit, pData, 0, true))
+						if(RemapEdit(aEdit, Edit, true))
 						{
 							pCommand->m_CommandIndex = IndexAt(aEdit + 6);
 							continue;
@@ -672,7 +680,7 @@ void CMultiMappingSession::InvalidateHistory(const uint8_t *pData)
 					uint8_t aEdit[10] = {};
 					aEdit[4] = PACKET_ENVELOPE;
 					SetIndex(aEdit + 6, *pIndex);
-					if(!RemapEdit(aEdit, pData, 0, true))
+					if(!RemapEdit(aEdit, Edit, true))
 						return false;
 					*pIndex = IndexAt(aEdit + 6);
 					return true;
@@ -737,7 +745,7 @@ void CMultiMappingSession::ReceiveEdit(const uint8_t *pData, int Size, bool Stru
 	{
 		auto &vLocal = It->m_vPayload;
 		const size_t OldSize = vLocal.size();
-		const bool LocalStructure = ChangesIndices(vLocal.data());
+		const bool LocalStructure = ChangesIndices(vLocal);
 		RebaseEdits(vLocal, vRemote);
 		m_PendingBytes -= OldSize - vLocal.size();
 		if(vLocal.empty())
@@ -1139,8 +1147,17 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 
 	m_LastServerPacketTime = time_get();
 
-	if(m_RemoteEvent && IsEdit(Type))
-		InvalidateHistory(pData);
+	if(IsEdit(Type))
+	{
+		const std::span<const uint8_t> Edit(pData, Size);
+		if(!ValidateEdit(Edit))
+		{
+			Fail("Malformed edit", true);
+			return;
+		}
+		if(m_RemoteEvent && Type != PACKET_TILE_EDIT)
+			InvalidateHistory(Edit);
+	}
 
 	if(Type >= PACKET_STRUCT_ADD_GROUP && Type <= PACKET_STRUCT_DEL_LAYER)
 		InvalidateLayerCache();
@@ -1295,35 +1312,42 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 	case PACKET_EVENT:
 	case PACKET_ACK:
 	{
-		const uint64_t Revision = Reader.ReadU64();
-		if(Revision != m_Revision + 1)
+		if(!Reader.HasBytes(8) || Reader.ReadU64() != m_Revision + 1)
 		{
-			Fail("Edit sequence gap");
+			Fail("Edit sequence gap", true);
 			return;
 		}
-		m_Revision = Revision;
 		if(Type == PACKET_EVENT)
 		{
-			if(Size < 21 || !IsEdit(pData[19]))
+			if(!Reader.HasBytes(1 + MULTIMAPPING_HEADER_SIZE))
 			{
-				Fail("Invalid room edit");
+				Fail("Truncated room edit", true);
 				return;
 			}
+			const bool Structural = Reader.ReadU8() != 0;
+			const std::span<const uint8_t> Edit(pData + Size - Reader.Remaining(), Reader.Remaining());
+			if(!ValidateEdit(Edit))
+			{
+				Fail("Invalid room edit", true);
+				return;
+			}
+			++m_Revision;
 			m_RemoteEvent = true;
-			ReceiveEdit(pData + 15, Size - 15, pData[14] != 0);
+			ReceiveEdit(Edit.data(), (int)Edit.size(), Structural || ChangesIndices(Edit));
 			m_RemoteEvent = false;
 		}
 		else
 		{
 			if(!m_SentEdits || m_PendingEdits.empty())
 			{
-				Fail("Unexpected edit acknowledgement");
+				Fail("Unexpected edit acknowledgement", true);
 				return;
 			}
+			++m_Revision;
 			auto Edit = std::move(m_PendingEdits.front());
 			m_PendingEdits.pop_front();
 			--m_SentEdits;
-			m_StructuralEdits -= ChangesIndices(Edit.m_vPayload.data());
+			m_StructuralEdits -= ChangesIndices(Edit.m_vPayload);
 			m_PendingBytes -= Edit.m_vPayload.size();
 			const uint8_t Kind = Edit.m_vPayload[4];
 			const bool Absolute = Kind == PACKET_TILE_EDIT || Kind == PACKET_ENVELOPE || Kind == PACKET_STRUCT_EDIT_SOUND_SOURCE ||
@@ -1381,7 +1405,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		break;
 	}
 	case PACKET_TILE_EDIT:
-		ApplyTiles(Reader);
+		ApplyTiles(Reader, std::span<const uint8_t>(pData, Size));
 		break;
 	case PACKET_ERROR:
 	{
@@ -2760,8 +2784,6 @@ static int TileKind(const CLayerTiles *pLayer)
 							      0;
 }
 
-static constexpr int s_aTileStride[] = {2, 4, 7, 6, 4};
-
 void CMultiMappingSession::NotifyTileChange(const CLayerTiles *pLayer, int X, int Y)
 {
 	if(!IsLive() || m_ApplyingRemote || X < 0 || Y < 0 || X >= pLayer->m_Width || Y >= pLayer->m_Height)
@@ -2812,10 +2834,10 @@ void CMultiMappingSession::NotifyTileChange(const CLayerTiles *pLayer, int X, in
 		aData[2] = Extra.m_Number;
 		aData[3] = Extra.m_Type;
 	}
-	Batch.Append(Group, Layer, X, Y, Kind, aData, s_aTileStride[Kind]);
+	Batch.Append(Group, Layer, X, Y, Kind, aData, TILE_STRIDES[Kind]);
 }
 
-void CMultiMappingSession::ApplyTiles(CPacketReader &Reader)
+void CMultiMappingSession::ApplyTiles(CPacketReader &Reader, std::span<const uint8_t> Edit)
 {
 	const int Group = Reader.ReadS32();
 	const int Layer = Reader.ReadS32();
@@ -2827,13 +2849,14 @@ void CMultiMappingSession::ApplyTiles(CPacketReader &Reader)
 	if(Layer < 0 || Layer >= (int)vLayers.size())
 		return;
 	auto *pLayer = dynamic_cast<CLayerTiles *>(vLayers[Layer].get());
-	if(!pLayer || Kind != TileKind(pLayer))
+	if(!pLayer || Kind != TileKind(pLayer) || !ValidateTileRuns(Edit.subspan(MULTIMAPPING_HEADER_SIZE), pLayer->m_Width, pLayer->m_Height))
 		return;
+	if(m_RemoteEvent)
+		InvalidateHistory(Edit);
 	auto *pTele = dynamic_cast<CLayerTele *>(pLayer);
 	auto *pSpeedup = dynamic_cast<CLayerSpeedup *>(pLayer);
 	auto *pSwitch = dynamic_cast<CLayerSwitch *>(pLayer);
 	auto *pTune = dynamic_cast<CLayerTune *>(pLayer);
-	int Total = 0;
 	while(Reader.HasBytes(10))
 	{
 		const int X = Reader.ReadS32();
@@ -2841,16 +2864,13 @@ void CMultiMappingSession::ApplyTiles(CPacketReader &Reader)
 		const int Length = Reader.ReadU16();
 		const int Count = Length & 32767;
 		const bool Repeat = Length & 32768;
-		Total += Count;
-		if(!Count || Total > 4096 || X < 0 || Y < 0 || X > pLayer->m_Width - Count || Y >= pLayer->m_Height || !Reader.HasBytes((Repeat ? 1 : Count) * s_aTileStride[Kind]))
-			return;
 		if(m_RemoteEvent)
 			ExcludeTiles(pLayer, X, Y, Count);
 		uint8_t aData[7] = {};
 		for(int j = 0; j < Count; ++j)
 		{
 			if(!Repeat || !j)
-				Reader.ReadBytes(aData, s_aTileStride[Kind]);
+				Reader.ReadBytes(aData, TILE_STRIDES[Kind]);
 			const int I = Y * pLayer->m_Width + X + j;
 			pLayer->m_pTiles[I] = CTile{aData[0], (uint8_t)(aData[1] & 15)};
 			if(pTele)

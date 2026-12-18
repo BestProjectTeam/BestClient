@@ -3,6 +3,9 @@
 
 #include <cstdint>
 #include <cstring>
+#include <iterator>
+#include <limits>
+#include <span>
 #include <vector>
 
 namespace MultiMappingProtocol
@@ -182,8 +185,120 @@ namespace MultiMappingProtocol
 			p[i] = ((uint32_t)Value >> (24 - 8 * i)) & 255;
 	}
 
-	inline bool ChangesIndices(const uint8_t *p)
+	constexpr int TILE_STRIDES[] = {2, 4, 7, 6, 4};
+
+	inline bool ValidateTileRuns(std::span<const uint8_t> Body, int Width, int Height)
 	{
+		const size_t Size = Body.size();
+		if(Size <= 9 || Body[8] >= std::size(TILE_STRIDES))
+			return false;
+		int Total = 0;
+		for(size_t Offset = 9; Offset < Size;)
+		{
+			if(Size - Offset < 10)
+				return false;
+			const int X = IndexAt(Body.data() + Offset);
+			const int Y = IndexAt(Body.data() + Offset + 4);
+			const int Length = Body[Offset + 8] * 256 + Body[Offset + 9];
+			const int Count = Length & 0x7fff;
+			Total += Count;
+			const size_t Bytes = (Length & 0x8000 ? 1 : Count) * TILE_STRIDES[Body[8]];
+			if(!Count || Total > 4096 || X < 0 || Y < 0 || Y >= Height || Count > Width || X > Width - Count || Bytes > Size - Offset - 10)
+				return false;
+			Offset += 10 + Bytes;
+		}
+		return true;
+	}
+
+	inline bool ValidateEdit(std::span<const uint8_t> Edit)
+	{
+		if(Edit.size() < MULTIMAPPING_HEADER_SIZE || (uint32_t)IndexAt(Edit.data()) != MULTIMAPPING_MAGIC || Edit[5] != MULTIMAPPING_VERSION)
+			return false;
+		const auto Body = Edit.subspan(MULTIMAPPING_HEADER_SIZE);
+		const size_t Size = Body.size();
+		auto StringEnd = [&](size_t Offset) {
+			if(Size < Offset + 2)
+				return Size + 1;
+			return Offset + 2 + Body[Offset] * 256 + Body[Offset + 1];
+		};
+		auto Blob = [&](size_t Offset, bool AllowEmpty) {
+			return Offset + 4 <= Size && (AllowEmpty || Offset + 4 < Size) &&
+			       (uint32_t)IndexAt(Body.data() + Offset) == Size - Offset - 4;
+		};
+		switch(Edit[4])
+		{
+		case PACKET_MAP_NEW: return Size == 0;
+		case PACKET_STRUCT_ADD_GROUP:
+		case PACKET_STRUCT_DEL_GROUP:
+		case PACKET_STRUCT_DEL_IMAGE:
+		case PACKET_STRUCT_EXTERN_IMAGE:
+		case PACKET_STRUCT_DEL_SOUND:
+		case PACKET_SETTING_DEL:
+		case PACKET_ENVELOPE_DELETE: return Size == 4;
+		case PACKET_STRUCT_DEL_LAYER:
+		case PACKET_SETTING_MOVE:
+		case PACKET_ENVELOPE_MOVE: return Size == 8;
+		case PACKET_EDITOR_SETTINGS:
+		case PACKET_GROUP_PROP: return Size == 9;
+		case PACKET_STRUCT_SET_SOUND:
+		case PACKET_STRUCT_SET_IMAGE:
+		case PACKET_LAYER_FLAGS:
+		case PACKET_STRUCT_DEL_SOUND_SOURCE:
+		case PACKET_QUAD_DEL: return Size == 12;
+		case PACKET_STRUCT_LAYER_PROP: return Size == 13;
+		case PACKET_SHIFT: return Size == 13 && Body[8] <= 3 && (uint32_t)IndexAt(Body.data() + 9) - 1 < 100000;
+		case PACKET_QUAD_PROP:
+		case PACKET_STRUCT_EDIT_SOUND_SOURCE: return Size == 17;
+		case PACKET_QUAD_POINT_PROP: return Size == 18 && Body[12] < 4;
+		case PACKET_QUAD_ADD: return Size == 12 + 152;
+		case PACKET_QUAD_POINTS: return Size == 12 + 5 * 8;
+		case PACKET_QUAD_COLORS: return Size == 12 + 4 * 16;
+		case PACKET_STRUCT_ADD_SOUND_SOURCE: return Size == 12 + 49;
+		case PACKET_STRUCT_ADD_LAYER: return StringEnd(10) == Size && Size < 12 + 128;
+		case PACKET_STRUCT_RENAME_LAYER: return StringEnd(8) == Size;
+		case PACKET_STRUCT_RENAME_GROUP:
+		case PACKET_SETTING_ADD:
+		case PACKET_SETTING_EDIT: return StringEnd(4) == Size;
+		case PACKET_STRUCT_EMBED_IMAGE: return Blob(4, false);
+		case PACKET_STRUCT_ADD_SOUND: return Blob(StringEnd(0), false);
+		case PACKET_STRUCT_ADD_IMAGE: return Size > 0 && Blob(StringEnd(1), Body[0] != 0);
+		case PACKET_LAYER_MOVE: return Size >= 16 && Size % 8 == 0;
+		case PACKET_ENVELOPE:
+		case PACKET_ENVELOPE_INSERT:
+		{
+			const size_t Start = StringEnd(10);
+			return Start <= Size && Start < 12 + 32 && (Body[4] == 1 || Body[4] == 3 || Body[4] == 4) &&
+			       (int64_t)IndexAt(Body.data() + 6) * 88 == (int64_t)(Size - Start);
+		}
+		case PACKET_TILE_EDIT: return ValidateTileRuns(Body, std::numeric_limits<int>::max(), std::numeric_limits<int>::max());
+		case PACKET_QUAD_BATCH:
+		{
+			if(Size == 0)
+				return false;
+			for(size_t Offset = 0; Offset < Size;)
+			{
+				if(Size - Offset < 2)
+					return false;
+				const size_t Length = Body[Offset] * 256 + Body[Offset + 1];
+				Offset += 2;
+				if(Length < MULTIMAPPING_HEADER_SIZE || Length > Size - Offset)
+					return false;
+				const auto Quad = Body.subspan(Offset, Length);
+				if(Quad[4] < PACKET_QUAD_ADD || Quad[4] > PACKET_QUAD_POINT_PROP || Quad[4] != Body[6] || !ValidateEdit(Quad))
+					return false;
+				Offset += Length;
+			}
+			return true;
+		}
+		default: return false;
+		}
+	}
+
+	inline bool ChangesIndices(std::span<const uint8_t> Edit)
+	{
+		if(Edit.size() < MULTIMAPPING_HEADER_SIZE)
+			return false;
+		const auto *p = Edit.data();
 		switch(p[4])
 		{
 		case PACKET_SETTING_ADD:
@@ -203,9 +318,9 @@ namespace MultiMappingProtocol
 		case PACKET_LAYER_MOVE:
 		case PACKET_MAP_NEW:
 			return true;
-		case PACKET_GROUP_PROP: return p[10] == 0;
-		case PACKET_QUAD_PROP: return p[18] == 0;
-		case PACKET_QUAD_BATCH: return p[12] == PACKET_QUAD_ADD || p[12] == PACKET_QUAD_DEL;
+		case PACKET_GROUP_PROP: return Edit.size() > 10 && p[10] == 0;
+		case PACKET_QUAD_PROP: return Edit.size() > 18 && p[18] == 0;
+		case PACKET_QUAD_BATCH: return Edit.size() > 12 && (p[12] == PACKET_QUAD_ADD || p[12] == PACKET_QUAD_DEL);
 		default: return false;
 		}
 	}
@@ -216,12 +331,19 @@ namespace MultiMappingProtocol
 		if(Index == At && !Inserting && !Add)
 			return false;
 		if(Index > At || (Index == At && Add && (!Inserting || Later)))
+		{
+			if(Add && Index == std::numeric_limits<int>::max())
+				return false;
 			SetIndex(pValue, Index + (Add ? 1 : -1));
+		}
 		return true;
 	}
 
-	inline bool RemapEdit(uint8_t *pEdit, const uint8_t *pChange, int ChangeSize, bool Later)
+	inline bool RemapEdit(std::span<uint8_t> Edit, std::span<const uint8_t> ChangeData, bool Later)
 	{
+		auto *pEdit = Edit.data();
+		const auto *pChange = ChangeData.data();
+		const int ChangeSize = (int)ChangeData.size();
 		const int Type = pEdit[4];
 		const int Change = pChange[4];
 		if(Change == PACKET_MAP_NEW)
@@ -315,7 +437,7 @@ namespace MultiMappingProtocol
 		const int At = IndexAt(q + 4);
 		if(Change == PACKET_LAYER_MOVE)
 		{
-			int Dest = L;
+			int64_t Dest = L;
 			for(int i = 14; i + 8 <= ChangeSize; i += 8)
 			{
 				const int Source = IndexAt(pChange + i);
@@ -333,7 +455,9 @@ namespace MultiMappingProtocol
 				for(int i = 18; i + 4 <= ChangeSize; i += 8)
 					if(Dest >= IndexAt(pChange + i))
 						++Dest;
-			SetIndex(p + 4, Dest);
+			if(Dest < std::numeric_limits<int>::min() || Dest > std::numeric_limits<int>::max())
+				return false;
+			SetIndex(p + 4, (int)Dest);
 			return true;
 		}
 		if(G != From)
@@ -361,27 +485,32 @@ namespace MultiMappingProtocol
 	{
 		if(vLocal.empty() || vRemote.empty())
 			return;
-		const bool LocalStructure = ChangesIndices(vLocal.data());
-		const bool RemoteStructure = ChangesIndices(vRemote.data());
-		if(!LocalStructure && !RemoteStructure)
+		const bool LocalStructure = ChangesIndices(vLocal);
+		const bool RemoteStructure = ChangesIndices(vRemote);
+		if((!LocalStructure && !RemoteStructure) || !ValidateEdit(vLocal) || !ValidateEdit(vRemote))
 			return;
 		const bool LocalBatch = vLocal[4] == PACKET_QUAD_BATCH;
 		const bool RemoteBatch = vRemote[4] == PACKET_QUAD_BATCH;
 		for(size_t R = RemoteBatch ? 6 : 0; R < vRemote.size();)
 		{
 			const int RemoteLength = RemoteBatch ? 2 + vRemote[R] * 256 + vRemote[R + 1] : (int)vRemote.size();
-			auto *pRemote = vRemote.data() + R + (RemoteBatch ? 2 : 0);
+			auto Remote = std::span(vRemote).subspan(R, RemoteLength).subspan(RemoteBatch ? 2 : 0);
 			bool KeepRemote = true;
 			for(size_t L = LocalBatch ? 6 : 0; L < vLocal.size() && KeepRemote;)
 			{
 				const int LocalLength = LocalBatch ? 2 + vLocal[L] * 256 + vLocal[L + 1] : (int)vLocal.size();
-				auto *pLocal = vLocal.data() + L + (LocalBatch ? 2 : 0);
+				auto Local = std::span(vLocal).subspan(L, LocalLength).subspan(LocalBatch ? 2 : 0);
 				uint8_t aOriginal[24];
+				std::span<const uint8_t> Change = Local;
+				if(LocalStructure && Local[4] != PACKET_LAYER_MOVE)
+				{
+					const size_t Size = Local.size() < sizeof(aOriginal) ? Local.size() : sizeof(aOriginal);
+					memcpy(aOriginal, Local.data(), Size);
+					Change = std::span(aOriginal, Size);
+				}
+				const bool KeepLocal = !RemoteStructure || RemapEdit(Local, Remote, true);
 				if(LocalStructure)
-					memcpy(aOriginal, pLocal, (LocalLength - (LocalBatch ? 2 : 0)) < 24 ? LocalLength - (LocalBatch ? 2 : 0) : 24);
-				const bool KeepLocal = !RemoteStructure || RemapEdit(pLocal, pRemote, RemoteLength - (RemoteBatch ? 2 : 0), true);
-				if(LocalStructure)
-					KeepRemote = RemapEdit(pRemote, pLocal[4] == PACKET_LAYER_MOVE ? pLocal : aOriginal, LocalLength - (LocalBatch ? 2 : 0), false);
+					KeepRemote = RemapEdit(Remote, Change, false);
 				if(KeepLocal)
 					L += LocalLength;
 				else

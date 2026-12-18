@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "server_map_preview.h"
 
+#include "cache_path.h"
+
 #include <base/color.h>
 #include <base/io.h>
 #include <base/math.h>
@@ -670,19 +672,24 @@ void CServerMapPreview::FormatKey(char *pKey, int KeySize, const CServerInfo *pI
 	}
 }
 
-bool CServerMapPreview::FindLocalMap(const CServerInfo *pInfo)
+int CServerMapPreview::FindLocalMap(const CServerInfo *pInfo)
 {
 	if(pInfo->m_HasMapSha256)
 	{
 		char aSha256[SHA256_MAXSTRSIZE];
 		sha256_str(pInfo->m_MapSha256, aSha256, sizeof(aSha256));
 		str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s_%s.map", pInfo->m_aMap, aSha256);
-		if(Storage()->FileExists(m_aMapPath, IStorage::TYPE_SAVE))
-			return true;
+		if(BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, false))
+			return IStorage::TYPE_SAVE;
 	}
 
 	str_format(m_aMapPath, sizeof(m_aMapPath), "maps/%s.map", pInfo->m_aMap);
-	return Storage()->FileExists(m_aMapPath, IStorage::TYPE_ALL);
+	for(int Type = 0; Type < Storage()->NumPaths(); ++Type)
+	{
+		if(BestClient::IsSafeCachePath(Storage(), Type, m_aMapPath, false))
+			return Type;
+	}
+	return -1;
 }
 
 bool CServerMapPreview::BuildUrl(char *pUrl, int UrlSize, const CServerInfo *pInfo) const
@@ -702,7 +709,7 @@ bool CServerMapPreview::BuildUrl(char *pUrl, int UrlSize, const CServerInfo *pIn
 	sha256_str(pInfo->m_MapSha256, aSha256, sizeof(aSha256));
 	char aFilename[IO_MAX_PATH_LENGTH];
 	str_format(aFilename, sizeof(aFilename), "%s_%s.map", pInfo->m_aMap, aSha256);
-	char aEscaped[256];
+	char aEscaped[3 * (MAX_MAP_LENGTH + SHA256_MAXSTRSIZE + 5)];
 	EscapeUrl(aEscaped, aFilename);
 
 	char aBase[128];
@@ -729,6 +736,8 @@ bool CServerMapPreview::StartDownload(const CServerInfo *pInfo)
 	sha256_str(pInfo->m_MapSha256, aSha256, sizeof(aSha256));
 	str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s_%s.map", pInfo->m_aMap, aSha256);
 
+	if(!BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, true))
+		return false;
 	const int64_t MaxSize = pInfo->m_MapSize > 0 ? pInfo->m_MapSize : MAX_MAP_BYTES;
 	m_pDownload = HttpGetFile(aUrl, Storage(), m_aMapPath, IStorage::TYPE_SAVE);
 	m_pDownload->Timeout(CTimeout{g_Config.m_ClMapDownloadConnectTimeoutMs, 0, g_Config.m_ClMapDownloadLowSpeedLimit, g_Config.m_ClMapDownloadLowSpeedTime});
@@ -820,7 +829,7 @@ bool CServerMapPreview::LoadLocal(const char *pName, const char *pPath)
 	Clear();
 	str_copy(m_aMapName, pName);
 	str_copy(m_aMapPath, pPath);
-	if(!LoadMap())
+	if(!LoadMap(IStorage::TYPE_ALL))
 		return false;
 	m_State = EState::READY;
 	return true;
@@ -840,7 +849,7 @@ void CServerMapPreview::RenderLocal(const CUIRect &Rect, vec2 Center, float Tile
 	RenderMap(Rect);
 }
 
-bool CServerMapPreview::LoadMap()
+bool CServerMapPreview::LoadMap(int StorageType)
 {
 	ParkSlot();
 	m_pSlot = std::make_unique<SPreviewSlot>();
@@ -851,7 +860,7 @@ bool CServerMapPreview::LoadMap()
 	str_copy(m_pSlot->m_aMapPath, m_aMapPath);
 
 	m_pSlot->m_pMap = CreateMap();
-	if(!m_pSlot->m_pMap->Load(m_aMapName, Storage(), m_aMapPath, IStorage::TYPE_ALL))
+	if(!m_pSlot->m_pMap->Load(m_aMapName, Storage(), m_aMapPath, StorageType))
 	{
 		UnloadMap();
 		return false;
@@ -886,9 +895,9 @@ void CServerMapPreview::PollDownload()
 	if(m_State != EState::DOWNLOADING || m_pDownload == nullptr || !m_pDownload->Done())
 		return;
 
-	const bool Ok = m_pDownload->State() == EHttpState::DONE && Storage()->FileExists(m_aMapPath, IStorage::TYPE_SAVE);
+	const bool Ok = m_pDownload->State() == EHttpState::DONE && BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, false);
 	m_pDownload.reset();
-	if(Ok && LoadMap())
+	if(Ok && LoadMap(IStorage::TYPE_SAVE))
 		m_State = EState::READY;
 	else
 		m_State = EState::FAILED;
@@ -903,7 +912,7 @@ void CServerMapPreview::MarkUnavailable(const CServerInfo *pInfo)
 	FormatKey(aKey, sizeof(aKey), pInfo);
 	if(str_comp(aKey, m_aKey) == 0 && m_State != EState::EMPTY)
 		return;
-	if(pInfo->m_aMap[0] != '\0' && (pInfo->m_HasMapSha256 || FindLocalMap(pInfo)))
+	if(str_valid_filename(pInfo->m_aMap) && (pInfo->m_HasMapSha256 || FindLocalMap(pInfo) >= 0))
 		return;
 
 	AbortDownload();
@@ -916,7 +925,7 @@ void CServerMapPreview::MarkUnavailable(const CServerInfo *pInfo)
 
 void CServerMapPreview::SetServer(const CServerInfo *pInfo)
 {
-	if(pInfo == nullptr || pInfo->m_aMap[0] == '\0')
+	if(pInfo == nullptr || !str_valid_filename(pInfo->m_aMap))
 	{
 		MarkUnavailable(pInfo);
 		return;
@@ -940,9 +949,10 @@ void CServerMapPreview::SetServer(const CServerInfo *pInfo)
 	str_copy(m_aMapName, pInfo->m_aMap);
 	m_Zoom = ZOOM_MAX;
 
-	if(FindLocalMap(pInfo))
+	const int StorageType = FindLocalMap(pInfo);
+	if(StorageType >= 0)
 	{
-		m_State = LoadMap() ? EState::READY : EState::FAILED;
+		m_State = LoadMap(StorageType) ? EState::READY : EState::FAILED;
 		return;
 	}
 	if(pInfo->m_HasMapSha256 && StartDownload(pInfo))

@@ -114,6 +114,7 @@ private:
 	std::vector<SLine> m_vLines;
 	std::shared_ptr<IHttpRequest> m_pRequest;
 	std::unordered_map<std::string, SCacheEntry> m_Cache;
+	size_t m_CacheBytes = 0;
 	float m_NotFoundDisplayMs = 0.0f;
 	float m_OfflineDisplayMs = 0.0f;
 	float m_TitleMarqueeOffset = 0.0f;

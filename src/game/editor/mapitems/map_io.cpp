@@ -24,6 +24,8 @@
 #include <game/gamecore.h>
 #include <game/mapitems_ex.h>
 
+#include <cstring> // bestclient
+
 // compatibility with old sound layers
 class CSoundSourceDeprecated
 {
@@ -473,6 +475,27 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		return false;
 	}
 
+	// bestclient
+	auto InvalidItem = [&](const char *pReason) {
+		ErrorHandler(pReason);
+		return false;
+	};
+	size_t RemainingArrayBytes = 256 * 1024 * 1024;
+	auto ReserveArray = [&](int Count, size_t ElementSize) {
+		if(Count < 0 || (size_t)Count > RemainingArrayBytes / ElementSize)
+			return false;
+		RemainingArrayBytes -= Count * ElementSize;
+		return true;
+	};
+	auto ReserveLayerData = [&](int Index, int Count, size_t ElementSize, size_t RuntimeSize) {
+		if(Count == 0)
+			return true;
+		const int Bytes = pMap->GetDataSize(Index);
+		if(Count < 0 || Bytes <= 0 || (size_t)Count > (size_t)Bytes / ElementSize)
+			return false;
+		return ReserveArray(Bytes, 1) && ReserveArray(Count, RuntimeSize);
+	}; // bestclient
+
 	// load map info
 	{
 		int Start, Num;
@@ -484,6 +507,9 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			CMapItemInfoSettings *pItem = (CMapItemInfoSettings *)pMap->GetItem(i, nullptr, &ItemId);
 			if(!pItem || ItemId != 0)
 				continue;
+
+			if(ItemSize < (int)sizeof(CMapItemInfo)) // bestclient
+				return InvalidItem("Error: Truncated map info."); // bestclient
 
 			const auto &&ReadStringInfo = [&](int Index, char *pBuffer, size_t BufferSize, const char *pErrorContext) {
 				const char *pStr = pMap->GetDataString(Index);
@@ -511,15 +537,26 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			if(!(pItem->m_Settings > -1))
 				break;
 
-			const unsigned Size = pMap->GetDataSize(pItem->m_Settings);
-			char *pSettings = (char *)pMap->GetData(pItem->m_Settings);
-			char *pNext = pSettings;
-			while(pNext < pSettings + Size)
+			// bestclient
+			if(pItem->m_Settings >= pMap->NumData())
+				return InvalidItem("Error: Invalid settings block.");
+			const int Size = pMap->GetDataSize(pItem->m_Settings);
+			if(Size == 0)
+				break;
+			if(Size < 0 || (size_t)Size > RemainingArrayBytes)
+				return InvalidItem("Error: Invalid settings size.");
+			const auto *pSettings = static_cast<const char *>(pMap->GetData(pItem->m_Settings));
+			if(!pSettings || pSettings[Size - 1] != '\0')
+				return InvalidItem("Error: Failed to read map settings.");
+			const char *pEnd = pSettings + Size;
+			while(pSettings < pEnd)
 			{
-				int StrSize = str_length(pNext) + 1;
-				m_vSettings.emplace_back(pNext);
-				pNext += StrSize;
-			}
+				const auto *pTerminator = static_cast<const char *>(std::memchr(pSettings, '\0', pEnd - pSettings));
+				if(!pTerminator || !ReserveArray(1, sizeof(CEditorMapSetting)))
+					return InvalidItem("Error: Invalid map settings.");
+				m_vSettings.emplace_back(pSettings);
+				pSettings = pTerminator + 1;
+			} // bestclient
 		}
 	}
 
@@ -530,6 +567,9 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		for(int i = 0; i < Num; i++)
 		{
 			CMapItemImage_v2 *pItem = (CMapItemImage_v2 *)pMap->GetItem(Start + i);
+			const int ItemSize = pMap->GetItemSize(Start + i); // bestclient
+			if(ItemSize < (int)sizeof(CMapItemImage_v1) || (pItem->m_Version > 1 && ItemSize < (int)sizeof(CMapItemImage_v2)))
+				return InvalidItem("Error: Truncated image header."); // bestclient
 
 			// copy base info
 			std::shared_ptr<CEditorImage> pImg = std::make_shared<CEditorImage>(this);
@@ -580,26 +620,22 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				pImg->m_Height = pItem->m_Height;
 				pImg->m_Format = CImageInfo::FORMAT_RGBA;
 
+				// bestclient
+				const int ImageBytes = pMap->GetDataSize(pItem->m_ImageData);
+				if(pItem->m_Width <= 0 || pItem->m_Height <= 0 || ImageBytes <= 0 ||
+					pImg->m_Height > (size_t)ImageBytes / 4 / pImg->m_Width || !ReserveArray(ImageBytes, 1))
+					return InvalidItem("Error: Invalid embedded image size.");
 				const void *pData = pMap->GetData(pItem->m_ImageData);
-				if(pItem->m_Width <= 0 || pItem->m_Height <= 0 || pData == nullptr || (size_t)pMap->GetDataSize(pItem->m_ImageData) < pImg->DataSize())
-				{
-					pImg->m_Width = 0;
-					pImg->m_Height = 0;
-					char aBuf[128];
-					str_format(aBuf, sizeof(aBuf), "Error: Failed to load data of image %d '%s'.", i, pImg->m_aName);
-					ErrorHandler(aBuf);
-				}
-				else
-				{
-					pImg->Allocate();
-
-					// copy image data
-					mem_copy(pImg->m_pData, pData, pImg->DataSize());
-					int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
-					if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-						TextureLoadFlag = 0;
-					pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName);
-				}
+				if(!pData)
+					return InvalidItem("Error: Failed to load embedded image.");
+				pImg->Allocate();
+				if(!pImg->m_pData)
+					return InvalidItem("Error: Failed to allocate embedded image.");
+				mem_copy(pImg->m_pData, pData, pImg->DataSize());
+				int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
+				if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
+					TextureLoadFlag = 0;
+				pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName); // bestclient
 			}
 
 			// load auto mapper file
@@ -619,6 +655,8 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		pMap->GetType(MAPITEMTYPE_SOUND, &Start, &Num);
 		for(int i = 0; i < Num; i++)
 		{
+			if(pMap->GetItemSize(Start + i) < (int)sizeof(CMapItemSound)) // bestclient
+				return InvalidItem("Error: Truncated sound header."); // bestclient
 			CMapItemSound *pItem = (CMapItemSound *)pMap->GetItem(Start + i);
 
 			// copy base info
@@ -652,9 +690,16 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			}
 			else
 			{
-				pSound->m_DataSize = pMap->GetDataSize(pItem->m_SoundData);
-				void *pData = pMap->GetData(pItem->m_SoundData);
+				const int Size = pMap->GetDataSize(pItem->m_SoundData); // bestclient
+				if(Size <= 0 || !ReserveArray(Size, 1))
+					return InvalidItem("Error: Invalid embedded sound size.");
+				const void *pData = pMap->GetData(pItem->m_SoundData);
+				if(!pData)
+					return InvalidItem("Error: Failed to load embedded sound.");
+				pSound->m_DataSize = Size;
 				pSound->m_pData = malloc(pSound->m_DataSize);
+				if(!pSound->m_pData)
+					return InvalidItem("Error: Failed to allocate sound data."); // bestclient
 				mem_copy(pSound->m_pData, pData, pSound->m_DataSize);
 				pSound->m_SoundId = m_pEditor->Sound()->LoadOpusFromMem(pSound->m_pData, pSound->m_DataSize, true, pSound->m_aName);
 			}
@@ -706,6 +751,16 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				CMapItemLayer *pLayerItem = (CMapItemLayer *)pMap->GetItem(LayersStart + pGItem->m_StartLayer + l);
 				if(!pLayerItem)
 					continue;
+
+				// bestclient
+				if(pLayerItem->m_Type == LAYERTYPE_SOUNDS || pLayerItem->m_Type == LAYERTYPE_SOUNDS_DEPRECATED)
+				{
+					const auto *pSounds = reinterpret_cast<const CMapItemLayerSounds *>(pLayerItem);
+					const size_t ElementSize = pLayerItem->m_Type == LAYERTYPE_SOUNDS ? sizeof(CSoundSource) : sizeof(CSoundSourceDeprecated);
+					if(pMap->GetItemSize(LayersStart + pGItem->m_StartLayer + l) < (int)sizeof(*pSounds) ||
+						!ReserveLayerData(pSounds->m_Data, pSounds->m_NumSources, ElementSize, sizeof(CSoundSource)))
+						return InvalidItem("Error: Invalid sound layer.");
+				} // bestclient
 
 				if(pLayerItem->m_Type == LAYERTYPE_TILES)
 				{
@@ -865,6 +920,11 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				else if(pLayerItem->m_Type == LAYERTYPE_QUADS)
 				{
 					const CMapItemLayerQuads *pQuadsItem = (CMapItemLayerQuads *)pLayerItem;
+					const int Size = pMap->GetItemSize(LayersStart + pGItem->m_StartLayer + l); // bestclient
+					if(Size < (int)(sizeof(*pQuadsItem) - sizeof(pQuadsItem->m_aName)) ||
+						(pQuadsItem->m_Version >= 2 && Size < (int)sizeof(*pQuadsItem)) ||
+						!ReserveLayerData(pQuadsItem->m_Data, pQuadsItem->m_NumQuads, sizeof(CQuad), sizeof(CQuad)))
+						return InvalidItem("Error: Invalid quad layer."); // bestclient
 
 					std::shared_ptr<CLayerQuads> pQuads = std::make_shared<CLayerQuads>(this);
 					pQuads->m_Flags = pLayerItem->m_Flags;
@@ -883,17 +943,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 					if(pQuadsItem->m_NumQuads > 0)
 					{
 						const void *pData = pMap->GetDataSwapped(pQuadsItem->m_Data);
-						if(pData != nullptr && (size_t)pMap->GetDataSize(pQuadsItem->m_Data) >= sizeof(CQuad) * (size_t)pQuadsItem->m_NumQuads)
-						{
-							pQuads->m_vQuads.resize(pQuadsItem->m_NumQuads);
-							mem_copy(pQuads->m_vQuads.data(), pData, sizeof(CQuad) * pQuadsItem->m_NumQuads);
-						}
-						else
-						{
-							char aBuf[128];
-							str_format(aBuf, sizeof(aBuf), "Error: Failed to read quads of layer %d.", l);
-							ErrorHandler(aBuf);
-						}
+						if(!pData) // bestclient
+							return InvalidItem("Error: Failed to read quads.");
+						pQuads->m_vQuads.resize(pQuadsItem->m_NumQuads);
+						mem_copy(pQuads->m_vQuads.data(), pData, sizeof(CQuad) * pQuadsItem->m_NumQuads); // bestclient
 						pMap->UnloadData(pQuadsItem->m_Data);
 					}
 
@@ -922,17 +975,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 					if(pSoundsItem->m_NumSources > 0)
 					{
 						const void *pData = pMap->GetDataSwapped(pSoundsItem->m_Data);
-						if(pData != nullptr && (size_t)pMap->GetDataSize(pSoundsItem->m_Data) >= sizeof(CSoundSource) * (size_t)pSoundsItem->m_NumSources)
-						{
-							pSounds->m_vSources.resize(pSoundsItem->m_NumSources);
-							mem_copy(pSounds->m_vSources.data(), pData, sizeof(CSoundSource) * pSoundsItem->m_NumSources);
-						}
-						else
-						{
-							char aBuf[128];
-							str_format(aBuf, sizeof(aBuf), "Error: Failed to read sound sources of layer %d.", l);
-							ErrorHandler(aBuf);
-						}
+						if(!pData) // bestclient
+							return InvalidItem("Error: Failed to read sound sources.");
+						pSounds->m_vSources.resize(pSoundsItem->m_NumSources);
+						mem_copy(pSounds->m_vSources.data(), pData, sizeof(CSoundSource) * pSoundsItem->m_NumSources); // bestclient
 						pMap->UnloadData(pSoundsItem->m_Data);
 					}
 
@@ -964,36 +1010,29 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 					if(pSoundsItem->m_NumSources > 0)
 					{
 						const CSoundSourceDeprecated *pData = (const CSoundSourceDeprecated *)pMap->GetDataSwapped(pSoundsItem->m_Data);
-						if(pData == nullptr || (size_t)pMap->GetDataSize(pSoundsItem->m_Data) < sizeof(CSoundSourceDeprecated) * (size_t)pSoundsItem->m_NumSources)
+						if(!pData) // bestclient
+							return InvalidItem("Error: Failed to read legacy sound sources.");
+						pSounds->m_vSources.resize(pSoundsItem->m_NumSources);
+
+						for(int i = 0; i < pSoundsItem->m_NumSources; i++)
 						{
-							char aBuf[128];
-							str_format(aBuf, sizeof(aBuf), "Error: Failed to read sound sources of layer %d.", l);
-							ErrorHandler(aBuf);
-						}
-						else
-						{
-							pSounds->m_vSources.resize(pSoundsItem->m_NumSources);
+							const CSoundSourceDeprecated *pOldSource = &pData[i];
 
-							for(int i = 0; i < pSoundsItem->m_NumSources; i++)
-							{
-								const CSoundSourceDeprecated *pOldSource = &pData[i];
+							CSoundSource &Source = pSounds->m_vSources[i];
+							Source.m_Position = pOldSource->m_Position;
+							Source.m_Loop = pOldSource->m_Loop;
+							Source.m_Pan = true;
+							Source.m_TimeDelay = pOldSource->m_TimeDelay;
+							Source.m_Falloff = 0;
 
-								CSoundSource &Source = pSounds->m_vSources[i];
-								Source.m_Position = pOldSource->m_Position;
-								Source.m_Loop = pOldSource->m_Loop;
-								Source.m_Pan = true;
-								Source.m_TimeDelay = pOldSource->m_TimeDelay;
-								Source.m_Falloff = 0;
+							Source.m_PosEnv = pOldSource->m_PosEnv;
+							Source.m_PosEnvOffset = pOldSource->m_PosEnvOffset;
+							Source.m_SoundEnv = pOldSource->m_SoundEnv;
+							Source.m_SoundEnvOffset = pOldSource->m_SoundEnvOffset;
 
-								Source.m_PosEnv = pOldSource->m_PosEnv;
-								Source.m_PosEnvOffset = pOldSource->m_PosEnvOffset;
-								Source.m_SoundEnv = pOldSource->m_SoundEnv;
-								Source.m_SoundEnvOffset = pOldSource->m_SoundEnvOffset;
-
-								Source.m_Shape.m_Type = CSoundShape::SHAPE_CIRCLE;
-								Source.m_Shape.m_Circle.m_Radius = pOldSource->m_FalloffDistance;
-							}
-						}
+							Source.m_Shape.m_Type = CSoundShape::SHAPE_CIRCLE;
+							Source.m_Shape.m_Circle.m_Radius = pOldSource->m_FalloffDistance;
+						} // bestclient
 
 						pMap->UnloadData(pSoundsItem->m_Data);
 					}
@@ -1011,6 +1050,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		for(int EnvelopeIndex = 0; EnvelopeIndex < EnvelopeNum; EnvelopeIndex++)
 		{
 			CMapItemEnvelope *pItem = (CMapItemEnvelope *)pMap->GetItem(EnvelopeStart + EnvelopeIndex);
+			if(pItem->m_StartPoint < 0 || pItem->m_StartPoint > EnvelopePoints.NumPointsMax() || // bestclient
+				pItem->m_NumPoints > EnvelopePoints.NumPointsMax() - pItem->m_StartPoint ||
+				!ReserveArray(pItem->m_NumPoints, sizeof(CEnvPoint_runtime)))
+				return InvalidItem("Error: Invalid envelope point range."); // bestclient
 			int Channels = pItem->m_Channels;
 			if(Channels <= 0 || Channels == 2 || Channels > CEnvPoint::MAX_CHANNELS)
 			{
@@ -1049,6 +1092,8 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 		pMap->GetType(MAPITEMTYPE_AUTOMAPPER_CONFIG, &AutomapperConfigStart, &AutomapperConfigNum);
 		for(int i = 0; i < AutomapperConfigNum; i++)
 		{
+			if(pMap->GetItemSize(AutomapperConfigStart + i) < (int)sizeof(CMapItemAutomapperConfig)) // bestclient
+				return InvalidItem("Error: Truncated automapper configuration."); // bestclient
 			CMapItemAutomapperConfig *pItem = (CMapItemAutomapperConfig *)pMap->GetItem(AutomapperConfigStart + i);
 			if(pItem->m_Version == 1)
 			{

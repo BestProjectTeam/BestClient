@@ -229,7 +229,7 @@ public:
 	void Connect(const char *pRoomCode, bool Create);
 	void Disconnect();
 	void OpenSocket();
-	void CloseSocket();
+	void CloseSocket(bool PreserveEdits = false);
 	void DrainSendBuf();
 	bool DrainQueue(std::vector<uint8_t> &vBuf, int &Offset, int &FrameEnd);
 	void SendFrame(const std::vector<uint8_t> &vPayload);
@@ -240,8 +240,8 @@ public:
 	void FlushEdits();
 	void QueueFrame(const std::vector<uint8_t> &vPayload);
 	std::vector<uint8_t> m_vQuadBatch;
-	void Fail(const char *pReason);
-	void ApplyTiles(MultiMappingProtocol::CPacketReader &Reader);
+	void Fail(const char *pReason, bool PreserveEdits = false);
+	void ApplyTiles(MultiMappingProtocol::CPacketReader &Reader, std::span<const uint8_t> Edit);
 	void SendStructAddGroup(int InsertIdx);
 	void SendStructDelGroup(int GroupIdx);
 	void SendStructAddLayer(int GroupIdx, int LayerIdx, int LayerType, const char *pName, int SubType = 0);
@@ -301,7 +301,7 @@ private:
 	bool m_EndHistory = false;
 	bool m_RemoteEvent = false;
 	void RunHistory();
-	void InvalidateHistory(const uint8_t *pData);
+	void InvalidateHistory(std::span<const uint8_t> Edit);
 	void UpdateEnvelopeCache(int Index, int Other, bool Move);
 	void ExcludeTiles(CLayerTiles *pLayer, int X, int Y, int Count);
 	void TriggerEnvelopeResync();

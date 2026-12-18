@@ -3,6 +3,7 @@
 
 #include "chat_qol.h"
 #include "clientindicator/version_label.h"
+#include "http_json.h"
 
 #include <base/color.h>
 #include <base/fs.h>
@@ -45,6 +46,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #if defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID)
 #include <sys/wait.h>
 #include <unistd.h>
@@ -1299,12 +1301,12 @@ namespace
 	{
 		if(!pValue || pValue == &json_value_none || !pOut)
 			return false;
-		if(pValue->type == json_integer)
+		if(pValue->type == json_integer && pValue->u.integer >= 0 && pValue->u.integer <= std::numeric_limits<int>::max())
 		{
 			*pOut = (int)pValue->u.integer;
 			return true;
 		}
-		if(pValue->type == json_double)
+		if(pValue->type == json_double && pValue->u.dbl >= 0 && pValue->u.dbl <= std::numeric_limits<int>::max())
 		{
 			*pOut = (int)pValue->u.dbl;
 			return true;
@@ -1340,6 +1342,7 @@ void CBestClient::FetchFindHours(const char *pName)
 	str_format(aUrl, sizeof(aUrl), "https://ddstats.tw/player/json?player=%s", aEncoded);
 
 	m_pFindHoursTask = HttpGet(aUrl);
+	m_pFindHoursTask->MaxResponseSize(2 * 1024 * 1024);
 	m_pFindHoursTask->Timeout(CTimeout{20000, 0, 500, 10});
 	m_pFindHoursTask->LogProgress(HTTPLOG::FAILURE);
 	m_pFindHoursTask->FailOnErrorStatus(false);
@@ -1359,7 +1362,7 @@ void CBestClient::UpdateFindHours()
 		return;
 	}
 
-	json_value *pRoot = pTask->ResultJson();
+	json_value *pRoot = BestClient::ParseHttpJson(*pTask, 16 * 1024 * 1024);
 	int Seconds = 0;
 	int Points = 0;
 	bool Ok = false;

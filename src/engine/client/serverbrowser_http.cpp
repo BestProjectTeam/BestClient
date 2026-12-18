@@ -528,10 +528,14 @@ bool CServerBrowserHttp::Parse(json_value *pJson, std::vector<CServerInfo> *pvSe
 		SetInfo.m_Location = ParsedLocation;
 		SetInfo.m_NumAddresses = 0;
 		// bestclient
+		const json_value &MapName = Info["map"]["name"]; // bestclient
+		if(MapName.type != json_string || MapName.u.string.length >= sizeof(SetInfo.m_aMap) || MapName.u.string.length != (unsigned)str_length(MapName.u.string.ptr))
+			SetInfo.m_aMap[0] = '\0'; // bestclient
 		const json_value &MapUrl = Info["map"]["url"];
 		const json_value &MapSha256 = Info["map"]["sha256"];
 		const json_value &MapSize = Info["map"]["size"];
-		if(MapUrl.type == json_string && MapUrl.u.string.ptr != nullptr && !str_has_cc(MapUrl.u.string.ptr))
+		if(MapUrl.type == json_string && MapUrl.u.string.ptr != nullptr && MapUrl.u.string.length < sizeof(SetInfo.m_aMapUrl) && // bestclient
+			MapUrl.u.string.length == (unsigned)str_length(MapUrl.u.string.ptr) && !str_has_cc(MapUrl.u.string.ptr)) // bestclient
 			str_copy(SetInfo.m_aMapUrl, MapUrl.u.string.ptr);
 		if(MapSha256.type == json_string && MapSha256.u.string.ptr != nullptr)
 		{

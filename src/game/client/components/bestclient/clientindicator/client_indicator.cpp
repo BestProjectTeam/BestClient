@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
 #include "client_indicator.h"
 
+#include "../http_json.h"
 #include "../subsystem_runtime.h"
 #include "../version.h"
 #include "indicator_server_ca.h"
@@ -49,7 +50,7 @@ public:
 	{
 		if(State() == STATE_ABORTED || !m_pBrowserTask)
 			return;
-		json_value *pJson = m_pBrowserTask->ResultJson();
+		json_value *pJson = BestClient::ParseHttpJson(*m_pBrowserTask, 16 * 1024 * 1024, 8);
 		if(State() == STATE_ABORTED)
 		{
 			if(pJson)
@@ -469,7 +470,7 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 		DebugLog("browser refresh skipped: browser url is empty");
 		return;
 	}
-	if((m_pBrowserTask && !m_pBrowserTask->Done()) || (m_pBrowserJob && !m_pBrowserJob->Done()))
+	if(m_pBrowserTask || m_pBrowserJob)
 	{
 		if(!Force)
 		{
@@ -481,6 +482,7 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 	}
 
 	m_pBrowserTask = HttpGet(g_Config.m_BcClientIndicatorBrowserUrl);
+	m_pBrowserTask->MaxResponseSize(8 * 1024 * 1024);
 	m_pBrowserTask->Timeout(CTimeout{10000, 0, 500, 5});
 	m_pBrowserTask->IpResolve(IPRESOLVE::V4);
 	m_pBrowserTask->VerifyPeer(true);
@@ -517,6 +519,7 @@ void CClientIndicator::RefreshToken(bool Force)
 	}
 
 	m_pTokenTask = HttpGet(g_Config.m_BcClientIndicatorTokenUrl);
+	m_pTokenTask->MaxResponseSize(4096);
 	m_pTokenTask->Timeout(CTimeout{10000, 0, 500, 5});
 	m_pTokenTask->IpResolve(IPRESOLVE::V4);
 	m_pTokenTask->VerifyPeer(true);
@@ -595,11 +598,6 @@ void CClientIndicator::OnUpdate()
 	else if(m_pTokenTask && m_pTokenTask->State() == EHttpState::ERROR)
 	{
 		DebugLog("token request ended with error");
-		char aOldEffectiveToken[sizeof(m_aWebSharedToken)];
-		str_copy(aOldEffectiveToken, EffectiveSharedToken(), sizeof(aOldEffectiveToken));
-		m_aWebSharedToken[0] = '\0';
-		if(str_comp(aOldEffectiveToken, EffectiveSharedToken()) != 0)
-			StopPresence(true);
 		ResetTokenTask();
 	}
 	else if(m_pTokenTask && m_pTokenTask->State() == EHttpState::ABORTED)
@@ -1203,22 +1201,6 @@ void CClientIndicator::UpdatePresence()
 	m_WasPresenceEnabled = true;
 }
 
-void CClientIndicator::FinishBrowserCacheRefresh()
-{
-	if(!m_pBrowserTask)
-		return;
-	json_value *pJson = m_pBrowserTask->ResultJson();
-	if(!pJson)
-	{
-		DebugLog("browser request completed but JSON parsing returned null");
-		return;
-	}
-	m_BrowserCache.Load(*pJson);
-	json_value_free(pJson);
-	DebugLogF("browser cache loaded %llu entries", (unsigned long long)m_BrowserCache.Players().size());
-	ApplyBrowserSnapshot();
-}
-
 void CClientIndicator::ResetBrowserTask()
 {
 	if(m_pBrowserJob)
@@ -1237,41 +1219,22 @@ void CClientIndicator::FinishTokenRefresh()
 {
 	if(!m_pTokenTask)
 		return;
-	json_value *pJson = m_pTokenTask->ResultJson();
-	char aOldEffectiveToken[sizeof(m_aWebSharedToken)];
-	str_copy(aOldEffectiveToken, EffectiveSharedToken(), sizeof(aOldEffectiveToken));
-	m_aWebSharedToken[0] = '\0';
-
-	if(pJson)
+	json_value *pJson = BestClient::ParseHttpJson(*m_pTokenTask, 32 * 1024, 2);
+	if(!pJson)
 	{
-		const char *pToken = nullptr;
-		if(pJson->type == json_object)
-		{
-			const json_value &Token = (*pJson)["token"];
-			if(Token.type == json_string)
-				pToken = Token.u.string.ptr;
-		}
-
-		if(pToken && pToken[0] != '\0')
-			str_copy(m_aWebSharedToken, pToken, sizeof(m_aWebSharedToken));
-
-		json_value_free(pJson);
+		DebugLog("token request returned invalid data");
+		return;
 	}
-	else
+	const json_value &Token = (*pJson)["token"];
+	if(Token.type == json_string && Token.u.string.length > 0 && Token.u.string.length < sizeof(m_aWebSharedToken) &&
+		Token.u.string.length == std::strlen(Token.u.string.ptr) && !str_has_cc(Token.u.string.ptr))
 	{
-		DebugLog("token request completed but JSON parsing returned null");
+		const bool Changed = str_comp(EffectiveSharedToken(), Token.u.string.ptr) != 0;
+		str_copy(m_aWebSharedToken, Token.u.string.ptr);
+		if(Changed)
+			StopPresence(true);
 	}
-
-	if(m_aWebSharedToken[0] != '\0')
-		DebugLogF("token refresh succeeded, web token length=%d", str_length(m_aWebSharedToken));
-	else
-		DebugLogF("token refresh produced empty web token, fallback token length=%d", str_length(g_Config.m_BcClientIndicatorSharedToken));
-
-	if(str_comp(aOldEffectiveToken, EffectiveSharedToken()) != 0)
-	{
-		DebugLog("effective token changed, restarting presence state");
-		StopPresence(true);
-	}
+	json_value_free(pJson);
 }
 
 void CClientIndicator::ResetTokenTask()

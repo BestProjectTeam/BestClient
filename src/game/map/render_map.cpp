@@ -79,7 +79,7 @@ CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(IMap *pMap)
 		else
 			m_pPointsBezierUpstream = nullptr;
 
-		m_NumPointsMax = pMap->GetItemSize(EnvPointStart) / sizeof(CEnvPointBezier_upstream);
+		m_NumPointsMax = FakeEnvPointNum > 0 ? pMap->GetItemSize(EnvPointStart) / sizeof(CEnvPointBezier_upstream) : 0; // bestclient
 	}
 	else
 	{
@@ -90,11 +90,11 @@ CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(IMap *pMap)
 		else
 			m_pPoints = nullptr;
 
-		m_NumPointsMax = pMap->GetItemSize(EnvPointStart) / sizeof(CEnvPoint);
+		m_NumPointsMax = FakeEnvPointNum > 0 ? pMap->GetItemSize(EnvPointStart) / sizeof(CEnvPoint) : 0; // bestclient
 
 		int EnvPointBezierStart, FakeEnvPointBezierNum;
 		pMap->GetType(MAPITEMTYPE_ENVPOINTS_BEZIER, &EnvPointBezierStart, &FakeEnvPointBezierNum);
-		const int NumPointsBezier = pMap->GetItemSize(EnvPointBezierStart) / sizeof(CEnvPointBezier);
+		const int NumPointsBezier = FakeEnvPointBezierNum > 0 ? pMap->GetItemSize(EnvPointBezierStart) / sizeof(CEnvPointBezier) : 0; // bestclient
 		if(FakeEnvPointBezierNum > 0 && m_NumPointsMax == NumPointsBezier)
 			m_pPointsBezier = static_cast<CEnvPointBezier *>(pMap->GetItem(EnvPointBezierStart));
 		else

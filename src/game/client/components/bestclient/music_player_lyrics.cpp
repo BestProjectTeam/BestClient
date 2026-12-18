@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "music_player_lyrics.h"
 
+#include "http_json.h"
+
 #include <base/dbg.h>
 #include <base/math.h>
 #include <base/str.h>
@@ -26,6 +28,10 @@ namespace
 	constexpr ColorRGBA LYRICS_PASSED_COLOR(1.0f, 1.0f, 1.0f, 1.0f);
 	constexpr ColorRGBA LYRICS_UPCOMING_COLOR(0.45f, 0.45f, 0.48f, 1.0f);
 	constexpr size_t LYRICS_CACHE_MAX = 64;
+	constexpr size_t LYRICS_CACHE_BYTES = 8 * 1024 * 1024;
+	constexpr size_t LYRICS_MAX_BYTES = 1024 * 1024;
+	constexpr size_t LYRICS_MAX_LINES = 8192;
+	constexpr size_t LYRICS_MAX_LINE_BYTES = 4096;
 
 	const char *JsonStringOrEmpty(const json_value *pValue)
 	{
@@ -284,6 +290,9 @@ bool CMusicPlayerLyrics::ParseSyncedLyrics(const char *pSyncedLyrics, std::vecto
 
 	const char *p = pSyncedLyrics;
 	std::vector<int64_t> vTimestamps;
+	std::vector<SLine> vLines;
+	size_t RemainingBytes = LYRICS_MAX_BYTES;
+	size_t NumLines = 0;
 	while(*p)
 	{
 		while(*p == '\r' || *p == '\n')
@@ -295,6 +304,8 @@ bool CMusicPlayerLyrics::ParseSyncedLyrics(const char *pSyncedLyrics, std::vecto
 		while(*p && *p != '\n' && *p != '\r')
 			++p;
 		const char *pLineEnd = p;
+		if(++NumLines > LYRICS_MAX_LINES || (size_t)(pLineEnd - pLineStart) > LYRICS_MAX_LINE_BYTES)
+			return false;
 
 		vTimestamps.clear();
 		const char *pCursor = pLineStart;
@@ -321,22 +332,26 @@ bool CMusicPlayerLyrics::ParseSyncedLyrics(const char *pSyncedLyrics, std::vecto
 		if(Text.empty())
 			continue;
 
+		if(vTimestamps.size() > LYRICS_MAX_LINES - vLines.size() || vTimestamps.size() > RemainingBytes / Text.size())
+			return false;
+		RemainingBytes -= vTimestamps.size() * Text.size();
 		for(int64_t TimestampMs : vTimestamps)
 		{
 			SLine Line;
 			Line.m_StartMs = TimestampMs;
 			Line.m_Text = Text;
-			vOut.push_back(std::move(Line));
+			vLines.push_back(std::move(Line));
 		}
 	}
 
-	if(vOut.empty())
+	if(vLines.empty())
 		return false;
 
-	std::stable_sort(vOut.begin(), vOut.end(), [](const SLine &A, const SLine &B) {
+	std::stable_sort(vLines.begin(), vLines.end(), [](const SLine &A, const SLine &B) {
 		return A.m_StartMs < B.m_StartMs;
 	});
-	MergeConsecutiveIdenticalLines(vOut);
+	MergeConsecutiveIdenticalLines(vLines);
+	vOut = std::move(vLines);
 	return !vOut.empty();
 }
 
@@ -404,6 +419,7 @@ void CMusicPlayerLyrics::StartRequest(IHttp *pHttp, const char *pTitle, const ch
 	}
 
 	m_pRequest = HttpGet(aUrl);
+	m_pRequest->MaxResponseSize(LYRICS_MAX_BYTES);
 	m_pRequest->Timeout(CTimeout{10000, 0, 500, 10});
 	m_pRequest->LogProgress(HTTPLOG::FAILURE);
 	m_pRequest->FailOnErrorStatus(false);
@@ -449,7 +465,7 @@ void CMusicPlayerLyrics::ProcessRequest()
 	Entry.m_State = EDisplayState::NotFound;
 	if(StatusCode != 404)
 	{
-		json_value *pRoot = pFinished->ResultJson();
+		json_value *pRoot = BestClient::ParseHttpJson(*pFinished, 4 * LYRICS_MAX_BYTES);
 		if(pRoot != nullptr && pRoot != &json_value_none && pRoot->type == json_object)
 		{
 			const char *pSynced = JsonStringOrEmpty(json_object_get(pRoot, "syncedLyrics"));
@@ -460,14 +476,23 @@ void CMusicPlayerLyrics::ProcessRequest()
 			json_value_free(pRoot);
 	}
 
-	if(!FinishedKey.empty())
-	{
-		if(m_Cache.size() >= LYRICS_CACHE_MAX)
-			m_Cache.clear();
-		m_Cache[FinishedKey] = Entry;
-	}
 	if(ApplyToActive)
 		ApplyCacheEntry(Entry);
+	if(!FinishedKey.empty())
+	{
+		size_t Bytes = sizeof(decltype(m_Cache)::value_type) + FinishedKey.capacity() + 1 + Entry.m_vLines.capacity() * sizeof(SLine);
+		for(const SLine &Line : Entry.m_vLines)
+			Bytes += Line.m_Text.capacity() + 1;
+		if(Bytes > LYRICS_CACHE_BYTES)
+			return;
+		if(m_Cache.size() >= LYRICS_CACHE_MAX || Bytes > LYRICS_CACHE_BYTES - m_CacheBytes)
+		{
+			m_Cache.clear();
+			m_CacheBytes = 0;
+		}
+		if(m_Cache.try_emplace(FinishedKey, std::move(Entry)).second)
+			m_CacheBytes += Bytes;
+	}
 }
 
 int64_t CMusicPlayerLyrics::CurrentPositionMs() const

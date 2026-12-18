@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
 #include "voice.h"
 
+#include "../http_json.h"
 #include "../version.h"
 #include "protocol.h"
 
@@ -36,9 +37,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <string_view>
 #include <unordered_set>
 
 namespace BestClientVoice
@@ -804,15 +808,7 @@ void CVoiceChat::OnStateChange(int NewState, int OldState)
 
 void CVoiceChat::OnUpdate()
 {
-	if(m_pServerListTask && m_pServerListTask->State() == EHttpState::DONE)
-	{
-		FinishServerList();
-		ResetServerListTask();
-	}
-	else if(m_pServerListTask && (m_pServerListTask->State() == EHttpState::ERROR || m_pServerListTask->State() == EHttpState::ABORTED))
-	{
-		ResetServerListTask();
-	}
+	FinishServerList();
 
 	SyncNameLists();
 
@@ -865,10 +861,10 @@ void CVoiceChat::OnUpdate()
 	const bool ServerChanged = str_comp(m_aLastServerAddr, EffectiveServerAddr.c_str()) != 0;
 	const bool DeviceChanged = m_LastInputDevice != g_Config.m_BcVoiceChatInputDevice || m_LastOutputDevice != g_Config.m_BcVoiceChatOutputDevice;
 
-	if(Online && m_vServerEntries.empty() && !m_pServerListTask)
+	if(Online && m_vServerEntries.empty() && !m_pServerListTask && !m_pServerListJob)
 	{
 		const int64_t Now = time_get();
-		if(m_LastServerListAutoFetchTick == 0 || Now - m_LastServerListAutoFetchTick >= time_freq())
+		if(m_LastServerListAutoFetchTick == 0 || Now - m_LastServerListAutoFetchTick >= 30 * time_freq())
 		{
 			m_LastServerListAutoFetchTick = Now;
 			FetchServerList();
@@ -1122,11 +1118,6 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 		m_LastServerListAutoFetchTick = time_get();
 		FetchServerList();
 	};
-
-	const bool NeedAutoReload = g_Config.m_BcVoiceChatEnable && Client()->State() == IClient::STATE_ONLINE && m_vServerEntries.empty() &&
-				    (!m_pServerListTask || m_pServerListTask->Done() || m_pServerListTask->State() == EHttpState::ERROR || m_pServerListTask->State() == EHttpState::ABORTED);
-	if(NeedAutoReload)
-		ReloadServerList();
 
 	auto ConnectToServer = [&](const char *pAddress) {
 		if(!pAddress || pAddress[0] == '\0')
@@ -1409,7 +1400,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 		{
 			CUIRect EmptyRow;
 			ServerListView.HSplitTop(kVoiceMenuServerRowHeight, &EmptyRow, &ServerListView);
-			const bool IsLoadingServerList = m_pServerListTask && !m_pServerListTask->Done();
+			const bool IsLoadingServerList = m_pServerListTask || m_pServerListJob;
 			Ui()->DoLabel(&EmptyRow, IsLoadingServerList ? BcLocalize("Loading server list...") : BcLocalize("No servers loaded"), 12.0f, TEXTALIGN_ML);
 		}
 		else
@@ -3233,8 +3224,6 @@ void CVoiceChat::ProcessServerListPing()
 
 		for(auto &Entry : m_vServerEntries)
 		{
-			if(!Entry.m_HasAddr)
-				continue;
 			if(net_addr_comp(&From, &Entry.m_Addr) != 0)
 				continue;
 			if(!Entry.m_PingInFlight || Entry.m_LastPingSendTick <= 0 || Entry.m_PingToken != Token)
@@ -4022,77 +4011,149 @@ int CVoiceChat::GetNameVolumePercent(const char *pName) const
 	return std::clamp(It->second, 1, 100);
 }
 
+namespace
+{
+	bool IsPublicVoiceAddress(const NETADDR &Addr)
+	{
+		const auto *pIp = Addr.ip;
+		if(Addr.type == NETTYPE_IPV6)
+		{
+			return (pIp[0] & 0xe0) == 0x20 &&
+			       !(pIp[0] == 0x20 && pIp[1] == 0x02) &&
+			       !(pIp[0] == 0x3f && pIp[1] == 0xff && (pIp[2] & 0xf0) == 0) &&
+			       !(pIp[0] == 0x20 && pIp[1] == 0x01 && ((pIp[2] == 0 && pIp[3] < 0x20) || (pIp[2] == 0x0d && pIp[3] == 0xb8)));
+		}
+		return Addr.type == NETTYPE_IPV4 && !net_addr_is_local(&Addr) && pIp[0] != 0 && pIp[0] < 224 &&
+		       !(pIp[0] == 100 && pIp[1] >= 64 && pIp[1] <= 127) &&
+		       !(pIp[0] == 169 && pIp[1] == 254) &&
+		       !(pIp[0] == 192 && pIp[1] == 0 && (pIp[2] == 0 || pIp[2] == 2)) &&
+		       !(pIp[0] == 192 && pIp[1] == 88 && pIp[2] == 99) &&
+		       !(pIp[0] == 198 && (pIp[1] == 18 || pIp[1] == 19 || (pIp[1] == 51 && pIp[2] == 100))) &&
+		       !(pIp[0] == 203 && pIp[1] == 0 && pIp[2] == 113);
+	}
+
+	bool ResolveVoiceListAddress(std::string_view Address, NETADDR &Addr)
+	{
+		if(Address.empty())
+			return false;
+		const bool Ipv6 = Address.front() == '[';
+		const size_t HostEnd = Ipv6 ? Address.find(']') : Address.find(':');
+		if(Ipv6 && HostEnd == std::string_view::npos)
+			return false;
+		const size_t HostSize = HostEnd == std::string_view::npos ? Address.size() : HostEnd + (Ipv6 ? 1 : 0);
+		if(HostSize == 0)
+			return false;
+		uint16_t Port = BestClientVoice::DEFAULT_PORT;
+		if(HostSize < Address.size())
+		{
+			if(Address[HostSize] != ':')
+				return false;
+			const char *pEnd = Address.data() + Address.size();
+			const auto Result = std::from_chars(Address.data() + HostSize + 1, pEnd, Port);
+			if(Result.ec != std::errc() || Result.ptr != pEnd || Port == 0)
+				return false;
+		}
+
+		const std::string Host(Address.substr(0, HostSize));
+		if(net_addr_from_str(&Addr, Host.c_str()) != 0)
+		{
+			if(Ipv6 || Host.find('.') == std::string::npos || Host.front() == '.' || Host.find("..") != std::string::npos ||
+				Host.find_first_not_of("0123456789.") == std::string::npos || Host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.") != std::string::npos)
+				return false;
+			if(net_host_lookup(Host.c_str(), &Addr, NETTYPE_ALL) != 0)
+				return false;
+		}
+		Addr.port = Port;
+		return IsPublicVoiceAddress(Addr);
+	}
+}
+
+void CVoiceChat::CServerListJob::Run()
+{
+	std::unique_ptr<json_value, decltype(&json_value_free)> pJson(BestClient::ParseHttpJson(*m_pTask, 512 * 1024, 4), json_value_free);
+	if(!pJson || pJson->type != json_array || pJson->u.array.length > 64)
+		return;
+
+	const int64_t Deadline = time_get() + 10 * time_freq();
+	std::vector<CVoiceServerEntry> vServers;
+	for(unsigned i = 0; i < pJson->u.array.length; ++i)
+	{
+		if(State() == STATE_ABORTED || time_get() >= Deadline)
+			return;
+		const json_value &Item = *pJson->u.array.values[i];
+		if(Item.type != json_object)
+			continue;
+
+		const json_value &Name = Item["name"];
+		const json_value &Address = Item["address"].type == json_string ? Item["address"] : Item["ip"];
+		if(Name.type != json_string || Name.u.string.length == 0 || Name.u.string.length > 96 ||
+			Name.u.string.length != std::strlen(Name.u.string.ptr) || str_has_cc(Name.u.string.ptr) ||
+			Address.type != json_string || Address.u.string.length == 0 || Address.u.string.length >= 128 ||
+			Address.u.string.length != std::strlen(Address.u.string.ptr) || str_has_cc(Address.u.string.ptr))
+			continue;
+
+		CVoiceServerEntry Entry;
+		if(!ResolveVoiceListAddress(Address.u.string.ptr, Entry.m_Addr))
+			continue;
+		char aAddress[NETADDR_MAXSTRSIZE];
+		net_addr_str(&Entry.m_Addr, aAddress, sizeof(aAddress), true);
+		Entry.m_Address = aAddress;
+		Entry.m_Name = Name.u.string.ptr;
+		vServers.push_back(std::move(Entry));
+	}
+	if(time_get() < Deadline)
+		m_vServers = std::move(vServers);
+}
+
 void CVoiceChat::FetchServerList()
 {
-	if(m_pServerListTask && !m_pServerListTask->Done())
+	if(m_pServerListTask || m_pServerListJob)
 		return;
 
 	m_pServerListTask = HttpGet(VoiceMasterListUrl().c_str());
-	m_pServerListTask->Timeout(CTimeout{10000, 0, 500, 5});
+	m_pServerListTask->Timeout(CTimeout{10000, 15000, 500, 5});
 	m_pServerListTask->LogProgress(HTTPLOG::NONE);
 	m_pServerListTask->IpResolve(IPRESOLVE::V4);
-	m_pServerListTask->VerifyPeer(false);
+	m_pServerListTask->VerifyPeer(true);
+	m_pServerListTask->FollowRedirects(false);
+	m_pServerListTask->MaxResponseSize(64 * 1024);
 	Http()->Run(m_pServerListTask);
 }
 
 void CVoiceChat::ResetServerListTask()
 {
+	if(m_pServerListJob)
+	{
+		m_pServerListJob->Abort();
+		m_pServerListJob.reset();
+	}
 	if(m_pServerListTask)
 	{
 		m_pServerListTask->Abort();
-		m_pServerListTask = nullptr;
+		m_pServerListTask.reset();
 	}
 }
 
 void CVoiceChat::FinishServerList()
 {
-	json_value *pJson = m_pServerListTask->ResultJson();
-	if(!pJson)
-		return;
-
-	m_vServerEntries.clear();
-	m_ServerRowButtons.clear();
-
-	if(pJson->type == json_array)
+	if(m_pServerListTask && m_pServerListTask->Done())
 	{
-		for(unsigned int i = 0; i < pJson->u.array.length; ++i)
+		if(m_pServerListTask->State() == EHttpState::DONE)
 		{
-			const json_value &Item = *pJson->u.array.values[i];
-			if(Item.type != json_object)
-				continue;
-
-			const json_value &Name = Item["name"];
-			const json_value &Address = Item["address"];
-			const json_value &Ip = Item["ip"];
-			const json_value &Flag = Item["flag"];
-			if(Name.type != json_string)
-				continue;
-			const json_value *pAddressValue = nullptr;
-			if(Address.type == json_string)
-				pAddressValue = &Address;
-			else if(Ip.type == json_string)
-				pAddressValue = &Ip;
-			else
-				continue;
-
-			CVoiceServerEntry Entry;
-			Entry.m_Name = Name.u.string.ptr;
-			Entry.m_Address = pAddressValue->u.string.ptr;
-			if(Flag.type == json_integer)
-				Entry.m_Flag = (int)Flag.u.integer;
-			if(BestClientVoice::ParseAddress(ResolvedVoiceServerAddress(Entry.m_Address.c_str()), BestClientVoice::DEFAULT_PORT, Entry.m_Addr))
-				Entry.m_HasAddr = true;
-
-			m_vServerEntries.push_back(Entry);
+			m_pServerListJob = std::make_shared<CServerListJob>(m_pServerListTask);
+			Engine()->AddJob(m_pServerListJob);
 		}
+		m_pServerListTask.reset();
 	}
-
-	json_value_free(pJson);
-
-	if(!m_vServerEntries.empty())
+	if(m_pServerListJob && m_pServerListJob->Done())
 	{
-		m_ServerRowButtons.resize(m_vServerEntries.size());
-		StartServerListPings();
+		if(m_pServerListJob->State() == IJob::STATE_DONE)
+		{
+			m_vServerEntries = std::move(m_pServerListJob->m_vServers);
+			m_ServerRowButtons.resize(m_vServerEntries.size());
+			StartServerListPings();
+		}
+		m_pServerListJob.reset();
 	}
 }
 
@@ -4115,8 +4176,6 @@ void CVoiceChat::StartServerListPings()
 	static uint16_t s_NextPingToken = 1;
 	for(auto &Entry : m_vServerEntries)
 	{
-		if(!Entry.m_HasAddr)
-			continue;
 		std::vector<uint8_t> vPacket;
 		vPacket.reserve(16);
 		BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_PING);

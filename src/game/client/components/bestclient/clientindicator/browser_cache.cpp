@@ -22,12 +22,19 @@ namespace
 		std::string m_Version;
 	};
 
-	using TParsedPlayers = std::unordered_map<std::string, std::unordered_map<std::string, CParsedPlayerInfo>>;
+	constexpr unsigned MAX_BROWSER_PLAYERS = 5000;
+
+	struct CParsedPlayers
+	{
+		std::unordered_map<std::string, std::unordered_map<std::string, CParsedPlayerInfo>> m_Players;
+		unsigned m_Count = 0;
+		bool m_Valid = true;
+	};
 
 	const char *GetStringField(const json_value &Json, const char *pField)
 	{
 		const json_value &Field = Json[pField];
-		return Field.type == json_string ? Field.u.string.ptr : nullptr;
+		return Field.type == json_string && Field.u.string.length == std::strlen(Field.u.string.ptr) ? Field.u.string.ptr : nullptr;
 	}
 
 	bool GetBoolField(const json_value &Json, const char *pField)
@@ -65,16 +72,26 @@ namespace
 		return true;
 	}
 
-	void AddPlayer(TParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false)
+	void AddPlayer(CParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false)
 	{
-		if(!pServerAddress || !pName || pServerAddress[0] == '\0' || pName[0] == '\0')
+		if(!Map.m_Valid || Map.m_Count >= MAX_BROWSER_PLAYERS || !pServerAddress || str_length(pServerAddress) > 128 ||
+			!pName || str_length(pName) > 64 || (pVersion && str_length(pVersion) > 64))
+		{
+			Map.m_Valid = false;
+			return;
+		}
+		++Map.m_Count;
+		if(pName[0] == '\0')
 			return;
 
 		char aNormalizedAddress[MAX_SERVER_ADDRESSES * NETADDR_MAXSTRSIZE];
 		if(!NormalizeServerAddress(pServerAddress, aNormalizedAddress, sizeof(aNormalizedAddress)))
+		{
+			Map.m_Valid = false;
 			return;
+		}
 
-		CParsedPlayerInfo &Info = Map[aNormalizedAddress][pName];
+		CParsedPlayerInfo &Info = Map.m_Players[aNormalizedAddress][pName];
 		Info.m_Developer = Info.m_Developer || Developer;
 		Info.m_Fake = Info.m_Fake || Fake;
 		Info.m_Light = Info.m_Light || Light;
@@ -82,10 +99,15 @@ namespace
 			Info.m_Version = pVersion;
 	}
 
-	void ParsePlayerObject(TParsedPlayers &Map, const char *pServerAddress, const json_value &Player)
+	void ParsePlayerObject(CParsedPlayers &Map, const char *pServerAddress, const json_value &Player)
 	{
-		if(Player.type != json_object)
+		if(Player.type != json_object || Player.u.object.length > MAX_BROWSER_PLAYERS ||
+			(Player["name"].type != json_none && !GetStringField(Player, "name")) ||
+			(Player["player_name"].type != json_none && !GetStringField(Player, "player_name")))
+		{
+			Map.m_Valid = false;
 			return;
+		}
 		const bool Developer = GetBoolField(Player, "developer");
 		const bool Fake = GetBoolField(Player, "fake");
 		const bool Light = GetBoolField(Player, "light");
@@ -121,19 +143,23 @@ namespace
 		}
 	}
 
-	void ParsePlayersValue(TParsedPlayers &Map, const char *pServerAddress, const json_value &Players)
+	void ParsePlayersValue(CParsedPlayers &Map, const char *pServerAddress, const json_value &Players)
 	{
-		if(!pServerAddress || pServerAddress[0] == '\0')
+		if(!pServerAddress || pServerAddress[0] == '\0' || (Players.type != json_array && Players.type != json_object) ||
+			(Players.type == json_array && Players.u.array.length > MAX_BROWSER_PLAYERS))
+		{
+			Map.m_Valid = false;
 			return;
+		}
 
 		if(Players.type == json_array)
 		{
-			for(unsigned int i = 0; i < Players.u.array.length; ++i)
+			for(unsigned int i = 0; Map.m_Valid && i < Players.u.array.length; ++i)
 			{
 				const json_value &Player = *Players.u.array.values[i];
 				if(Player.type == json_string)
 					AddPlayer(Map, pServerAddress, Player.u.string.ptr);
-				else if(Player.type == json_object)
+				else
 					ParsePlayerObject(Map, pServerAddress, Player);
 			}
 		}
@@ -146,49 +172,56 @@ namespace
 
 bool CBrowserCache::Load(const json_value &Json)
 {
-	TParsedPlayers Parsed;
+	CParsedPlayers Parsed;
 
-	if(Json.type == json_array)
+	if(Json.type == json_array && Json.u.array.length <= MAX_BROWSER_PLAYERS)
 	{
 		for(unsigned int i = 0; i < Json.u.array.length; ++i)
 		{
 			const json_value &Entry = *Json.u.array.values[i];
 			if(Entry.type != json_object)
-				continue;
+				return false;
 			const char *pServerAddress = GetStringField(Entry, "server_address");
 			if(!pServerAddress)
 				pServerAddress = GetStringField(Entry, "address");
 			if(!pServerAddress)
 				pServerAddress = GetStringField(Entry, "server");
 			if(!pServerAddress)
-				continue;
+				return false;
 
 			const json_value &Players = Entry["players"];
 			if(Players.type != json_none)
 				ParsePlayersValue(Parsed, pServerAddress, Players);
+			else if(!GetStringField(Entry, "name") && !GetStringField(Entry, "player_name"))
+				return false;
 
 			if(const char *pName = GetStringField(Entry, "name"))
 				AddPlayer(Parsed, pServerAddress, pName);
 			if(const char *pName = GetStringField(Entry, "player_name"))
 				AddPlayer(Parsed, pServerAddress, pName);
+			if(!Parsed.m_Valid)
+				return false;
 		}
 	}
-	else if(Json.type == json_object)
+	else if(Json.type == json_object && Json.u.object.length <= MAX_BROWSER_PLAYERS)
 	{
 		for(unsigned int i = 0; i < Json.u.object.length; ++i)
 		{
 			const auto &Entry = Json.u.object.values[i];
-			if(Entry.value->type == json_object || Entry.value->type == json_array)
-				ParsePlayersValue(Parsed, Entry.name, *Entry.value);
+			ParsePlayersValue(Parsed, Entry.name, *Entry.value);
+			if(!Parsed.m_Valid)
+				return false;
 		}
 	}
+	else
+		return false;
 
 	m_vPlayers.clear();
 	m_PlayerVersionsByServer.clear();
 	m_DeveloperByServer.clear();
 	m_FakeByServer.clear();
 	m_LightByServer.clear();
-	for(const auto &ServerEntry : Parsed)
+	for(const auto &ServerEntry : Parsed.m_Players)
 	{
 		for(const auto &Name : ServerEntry.second)
 		{
