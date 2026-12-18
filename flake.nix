@@ -10,11 +10,11 @@
     in {
       packages.${system}.default = pkgs.stdenv.mkDerivation rec {
         pname = "bestclient";
-        version = "3.1.1";
+        version = "3.2";
 
         src = pkgs.fetchurl {
           url = "https://github.com/BestProjectTeam/BestClient/releases/download/v${version}/BestClient-linux.tar.xz";
-          hash = "sha256-VSKe2W8q7qR7dHhUYnuwAdhsQIdgG/pV5YkxOKY7+Hs=";
+          hash = "sha256-x9ZgOeioIK0NKXJtWFyzCPfPNJrEPIHuet7xd8OJYjE=";
         };
 
         nativeBuildInputs = [ 
