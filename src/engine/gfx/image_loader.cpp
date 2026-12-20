@@ -85,6 +85,24 @@ static CImageInfo::EImageFormat ImageFormatFromChannelCount(int ColorChannelCoun
 	}
 }
 
+// bestclient
+static void ExpandPaletteRow(png_bytep pRow, size_t Width, png_const_colorp pPalette, png_const_bytep pTransAlpha, int NumTrans, int ColorChannelCount)
+{
+	for(size_t x = Width; x > 0; --x)
+	{
+		const png_byte Index = pRow[x - 1];
+		png_bytep pDst = pRow + (x - 1) * ColorChannelCount;
+		pDst[0] = pPalette[Index].red;
+		pDst[1] = pPalette[Index].green;
+		pDst[2] = pPalette[Index].blue;
+		if(ColorChannelCount == 4)
+		{
+			pDst[3] = pTransAlpha != nullptr && Index < NumTrans ? pTransAlpha[Index] : 255;
+		}
+	}
+}
+// bestclient
+
 static int PngliteIncompatibility(png_structp pPngStruct, png_infop pPngInfo)
 {
 	int Result = 0;
@@ -226,7 +244,12 @@ bool CImageLoader::LoadPng(CByteBufferReader &Reader, const char *pContextName, 
 
 	if(ColorType == PNG_COLOR_TYPE_PALETTE)
 	{
-		png_set_palette_to_rgb(pPngStruct);
+		// bestclient
+		if(BitDepth < 8)
+		{
+			png_set_packing(pPngStruct);
+		}
+		// bestclient
 	}
 
 	if(ColorType == PNG_COLOR_TYPE_GRAY && BitDepth < 8)
@@ -234,16 +257,39 @@ bool CImageLoader::LoadPng(CByteBufferReader &Reader, const char *pContextName, 
 		png_set_expand_gray_1_2_4_to_8(pPngStruct);
 	}
 
-	if(png_get_valid(pPngStruct, pPngInfo, PNG_INFO_tRNS))
+	// bestclient
+	if(ColorType != PNG_COLOR_TYPE_PALETTE && png_get_valid(pPngStruct, pPngInfo, PNG_INFO_tRNS))
 	{
 		png_set_tRNS_to_alpha(pPngStruct);
 	}
+	// bestclient
 
 	png_read_update_info(pPngStruct, pPngInfo);
 
-	const int ColorChannelCount = png_get_channels(pPngStruct, pPngInfo);
-	const size_t BytesInRow = png_get_rowbytes(pPngStruct, pPngInfo);
+	// bestclient
+	int ColorChannelCount = png_get_channels(pPngStruct, pPngInfo);
+	size_t BytesInRow = png_get_rowbytes(pPngStruct, pPngInfo);
+	const bool IsPalette = ColorType == PNG_COLOR_TYPE_PALETTE;
+	png_colorp pPalette = nullptr;
+	int NumPalette = 0;
+	png_bytep pTransAlpha = nullptr;
+	int NumTrans = 0;
+	// bestclient
 	dbg_assert(BytesInRow == Width * ColorChannelCount, "bytes in row incorrect.");
+	// bestclient
+	if(IsPalette)
+	{
+		png_color_16p pTransColor = nullptr;
+		const bool HasTransparency = png_get_valid(pPngStruct, pPngInfo, PNG_INFO_tRNS) != 0;
+		png_get_PLTE(pPngStruct, pPngInfo, &pPalette, &NumPalette);
+		if(HasTransparency)
+		{
+			png_get_tRNS(pPngStruct, pPngInfo, &pTransAlpha, &NumTrans, &pTransColor);
+		}
+		ColorChannelCount = NumTrans > 0 ? 4 : 3;
+		BytesInRow = Width * ColorChannelCount;
+	}
+	// bestclient
 
 	pRowPointers = new png_bytep[Height];
 	for(size_t y = 0; y < Height; ++y)
@@ -252,6 +298,16 @@ bool CImageLoader::LoadPng(CByteBufferReader &Reader, const char *pContextName, 
 	}
 
 	png_read_image(pPngStruct, pRowPointers);
+
+	// bestclient
+	if(IsPalette && pPalette != nullptr && NumPalette > 0)
+	{
+		for(size_t y = 0; y < Height; ++y)
+		{
+			ExpandPaletteRow(pRowPointers[y], Width, pPalette, pTransAlpha, NumTrans, ColorChannelCount);
+		}
+	}
+	// bestclient
 
 	if(!Reader.Error())
 	{
