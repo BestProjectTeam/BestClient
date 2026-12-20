@@ -79,13 +79,19 @@ bool CHttpRequestEmscripten::ConfigureAndRun()
 		((!g_Config.m_HttpAllowInsecure && !m_AllowHttp) || !str_startswith(m_aUrl, "http://")))
 	// bestclient
 	{
-		log_error("http", "unsupported protocol: %s", m_aUrl);
+		// bestclient
+		if(m_LogProgress != HTTPLOG::SENSITIVE)
+			log_error("http", "unsupported protocol: %s", m_aUrl);
+		// bestclient
 		return false;
 	}
 
 	if(!IsValidUrlJsImpl(m_aUrl))
 	{
-		log_error("http", "invalid URL: %s", m_aUrl);
+		// bestclient
+		if(m_LogProgress != HTTPLOG::SENSITIVE)
+			log_error("http", "invalid URL: %s", m_aUrl);
+		// bestclient
 		return false;
 	}
 
@@ -264,14 +270,18 @@ void CHttpRequestEmscripten::OnCompletionInternal(EHttpState State, const char *
 
 	if(State == EHttpState::DONE)
 	{
-		if(g_Config.m_DbgHttp || m_LogProgress >= HTTPLOG::ALL)
+		// bestclient
+		if(DebugHttp() || m_LogProgress >= HTTPLOG::ALL)
+		// bestclient
 		{
 			log_info("http", "task done: %s", m_aUrl);
 		}
 	}
 	else
 	{
-		if(g_Config.m_DbgHttp || m_LogProgress >= HTTPLOG::FAILURE)
+		// bestclient
+		if(DebugHttp() || m_LogProgress >= HTTPLOG::FAILURE)
+		// bestclient
 		{
 			const char *pError =
 				pErrorDetail != nullptr                                  ? pErrorDetail :
@@ -445,7 +455,9 @@ void CHttpEmscripten::RunLoop()
 		while(!PendingRequests.empty())
 		{
 			auto &pRequest = PendingRequests.front();
-			if(g_Config.m_DbgHttp)
+			// bestclient
+			if(pRequest->DebugHttp())
+			// bestclient
 			{
 				log_debug("http", "task: %s %s", CHttpRequestEmscripten::GetRequestType(pRequest->m_Type), pRequest->m_aUrl);
 			}

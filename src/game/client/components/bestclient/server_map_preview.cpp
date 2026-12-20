@@ -695,14 +695,6 @@ int CServerMapPreview::FindLocalMap(const CServerInfo *pInfo)
 
 bool CServerMapPreview::BuildUrl(char *pUrl, int UrlSize, const CServerInfo *pInfo) const
 {
-	if(pInfo->m_aMapUrl[0] != '\0')
-	{
-		if(str_length(pInfo->m_aMapUrl) >= UrlSize || str_has_cc(pInfo->m_aMapUrl) || !str_startswith(pInfo->m_aMapUrl, "https://"))
-			return false;
-		str_copy(pUrl, pInfo->m_aMapUrl, UrlSize);
-		return true;
-	}
-
 	if(!pInfo->m_HasMapSha256 || str_has_cc(g_Config.m_ClMapDownloadUrl) || !str_startswith(g_Config.m_ClMapDownloadUrl, "https://"))
 		return false;
 
@@ -739,10 +731,11 @@ bool CServerMapPreview::StartDownload(const CServerInfo *pInfo)
 
 	if(!BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, true))
 		return false;
-	const int64_t MaxSize = pInfo->m_MapSize > 0 ? pInfo->m_MapSize : MAX_MAP_BYTES;
+	const int64_t MaxSize = pInfo->m_MapSize > 0 ? std::min<int64_t>(pInfo->m_MapSize, MAX_MAP_BYTES) : MAX_MAP_BYTES;
 	m_pDownload = HttpGetFile(aUrl, Storage(), m_aMapPath, IStorage::TYPE_SAVE);
 	m_pDownload->Timeout(CTimeout{g_Config.m_ClMapDownloadConnectTimeoutMs, 0, g_Config.m_ClMapDownloadLowSpeedLimit, g_Config.m_ClMapDownloadLowSpeedTime});
 	m_pDownload->MaxResponseSize(MaxSize);
+	m_pDownload->FollowRedirects(false);
 	m_pDownload->ExpectSha256(pInfo->m_MapSha256);
 	m_pDownload->SkipByFileTime(false);
 	m_pDownload->LogProgress(HTTPLOG::NONE);

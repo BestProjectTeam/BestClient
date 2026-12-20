@@ -16,6 +16,13 @@
 
 #include <algorithm>
 
+// bestclient
+bool IHttpRequest::DebugHttp() const
+{
+	return g_Config.m_DbgHttp && m_LogProgress != HTTPLOG::SENSITIVE;
+}
+// bestclient
+
 IHttpRequest::IHttpRequest(const char *pUrl)
 {
 	str_copy(m_aUrl, pUrl);
@@ -331,7 +338,9 @@ void IHttpRequest::OnCompletionInternal(EHttpState State)
 		m_ActualSha256 = sha256_finish(&m_ActualSha256Ctx);
 		if(m_ExpectedSha256.has_value() && m_ActualSha256.value() != m_ExpectedSha256.value())
 		{
-			if(g_Config.m_DbgHttp || m_LogProgress >= HTTPLOG::FAILURE)
+			// bestclient
+			if(DebugHttp() || m_LogProgress >= HTTPLOG::FAILURE)
+			// bestclient
 			{
 				char aActualSha256[SHA256_MAXSTRSIZE];
 				sha256_str(m_ActualSha256.value(), aActualSha256, sizeof(aActualSha256));

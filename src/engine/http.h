@@ -29,6 +29,9 @@ enum class EHttpState
 
 enum class HTTPLOG
 {
+	// bestclient
+	SENSITIVE = -1,
+	// bestclient
 	NONE,
 	FAILURE,
 	ALL,
@@ -61,6 +64,9 @@ public:
 	void Timeout(CTimeout Timeout) { m_Timeout = Timeout; }
 	// Skip the download if the local file is newer or as new as the remote file.
 	void MaxResponseSize(int64_t MaxResponseSize) { m_MaxResponseSize = MaxResponseSize; }
+	// bestclient
+	bool DebugHttp() const;
+	// bestclient
 	void LogProgress(HTTPLOG LogProgress) { m_LogProgress = LogProgress; }
 	void SkipByFileTime(bool SkipByFileTime) { m_SkipByFileTime = SkipByFileTime; }
 	void IpResolve(IPRESOLVE IpResolve) { m_IpResolve = IpResolve; }

@@ -68,7 +68,9 @@ bool CHttpRequestCurl::ConfigureHandle(CURL *pHandle)
 		return false;
 	}
 
-	if(g_Config.m_DbgHttp)
+	// bestclient
+	if(DebugHttp())
+	// bestclient
 	{
 		curl_easy_setopt(pHandle, CURLOPT_VERBOSE, 1L);
 		curl_easy_setopt(pHandle, CURLOPT_DEBUGFUNCTION, CurlDebug);
@@ -252,7 +254,9 @@ void CHttpRequestCurl::OnCompletionInternal(CURL *pHandle, CURLcode Code)
 	EHttpState State;
 	if(Code != CURLE_OK)
 	{
-		if(g_Config.m_DbgHttp || m_LogProgress >= HTTPLOG::FAILURE)
+		// bestclient
+		if(DebugHttp() || m_LogProgress >= HTTPLOG::FAILURE)
+		// bestclient
 		{
 			log_error("http", "%s failed. libcurl error (%u): %s", m_aUrl, Code, m_aErr[0] != '\0' ? m_aErr : curl_easy_strerror(Code));
 		}
@@ -260,7 +264,9 @@ void CHttpRequestCurl::OnCompletionInternal(CURL *pHandle, CURLcode Code)
 	}
 	else
 	{
-		if(g_Config.m_DbgHttp || m_LogProgress >= HTTPLOG::ALL)
+		// bestclient
+		if(DebugHttp() || m_LogProgress >= HTTPLOG::ALL)
+		// bestclient
 		{
 			log_info("http", "task done: %s", m_aUrl);
 		}
@@ -469,7 +475,9 @@ void CHttpCurl::RunLoop()
 		while(!NewRequests.empty())
 		{
 			auto &pRequest = NewRequests.front();
-			if(g_Config.m_DbgHttp)
+			// bestclient
+			if(pRequest->DebugHttp())
+			// bestclient
 				log_debug("http", "task: %s %s", CHttpRequestCurl::GetRequestType(pRequest->m_Type), pRequest->m_aUrl);
 
 			if(pRequest->ShouldSkipRequest())

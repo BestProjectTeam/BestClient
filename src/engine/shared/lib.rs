@@ -21,3 +21,9 @@ mod rust_version;
 pub use config::*;
 pub use indicator_signature::*;
 pub use rust_version::*;
+
+// bestclient
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../game/client/components/bestclient/voice/transport.rs"]
+mod voice_transport;
+// bestclient

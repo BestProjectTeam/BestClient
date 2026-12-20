@@ -27,6 +27,7 @@
 #include <unordered_set>
 #include <vector>
 
+struct CVoiceTransport;
 struct OpusEncoder;
 struct OpusDecoder;
 class IHttpRequest;
@@ -125,9 +126,9 @@ private:
 		std::string m_Name;
 		NETADDR m_Addr = NETADDR_ZEROED;
 		int m_PingMs = -1;
-		uint16_t m_PingToken = 0;
+		std::string m_Address;
+		std::shared_ptr<CVoiceTransport> m_pPing;
 		int64_t m_LastPingSendTick = 0;
-		bool m_PingInFlight = false;
 	};
 
 	class CServerListJob : public IJob
@@ -153,9 +154,10 @@ private:
 		READY,
 	};
 
-	NETSOCKET m_Socket = nullptr;
-	NETSOCKET m_SecondarySocket = nullptr;
-	NETSOCKET m_ServerListPingSocket = nullptr;
+	std::shared_ptr<CVoiceTransport> m_Socket;
+	std::shared_ptr<CVoiceTransport> m_SecondarySocket;
+	bool m_SecureConnectFailed = false;
+	int64_t m_SecondaryRetryTick = 0;
 	NETADDR m_ServerAddr = NETADDR_ZEROED;
 	std::shared_ptr<CHostLookup> m_pHostLookup;
 	bool m_HasServerAddr = false;
@@ -300,7 +302,7 @@ private:
 	void ClearPeerState();
 	void SendHello();
 	void SendHelloSecondary();
-	void SendHelloResponse(NETSOCKET Socket, const uint8_t *pNonce, const std::vector<uint8_t> &vHelloPayload);
+	void SendHelloResponse(CVoiceTransport *pSocket, const uint8_t *pNonce, const std::vector<uint8_t> &vHelloPayload);
 	void SendGoodbye();
 	void SendGoodbyeSecondary();
 	void SendVoiceFrame(const uint8_t *pOpusData, int OpusSize, int Team, vec2 Position);
@@ -339,7 +341,7 @@ private:
 	void FinishServerList();
 	void ResetServerListTask();
 	void StartServerListPings();
-	void CloseServerListPingSocket();
+	void StopServerListPings();
 	void LoadMutedNamesFromFile();
 	void SaveMutedNamesToFile();
 	void SyncNameLists();

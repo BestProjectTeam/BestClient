@@ -138,7 +138,7 @@ namespace
 	constexpr int SERVER_LIST_PING_INTERVAL_SEC = 30;
 	constexpr const char *MANAGED_VOICE_SERVER_CONFIG = "managed";
 	constexpr const char *VOICE_MUTED_CFG_PATH = "BestClient/voice_muted.cfg";
-	constexpr const char *DEFAULT_VOICE_SERVER_ADDRESS = "193.23.201.125:8777";
+	constexpr const char *LEGACY_VOICE_SERVER_ADDRESS = "193.23.201.125:8777";
 	constexpr uint8_t OBFUSCATION_KEY = 0x5a;
 	constexpr std::array<uint8_t, 23> OBFUSCATED_VOICE_AUTH_KEY = {
 		56, 57, 44, 110, 119, 40, 63, 54, 119, 107, 109, 107, 119, 44, 53, 51, 57, 63, 119, 54, 53, 57, 49};
@@ -158,7 +158,7 @@ namespace
 
 	const std::string &DefaultVoiceServerAddress()
 	{
-		static const std::string s_Address = DEFAULT_VOICE_SERVER_ADDRESS;
+		static const std::string s_Address = "193.23.201.125:" + std::to_string(BestClientVoice::DEFAULT_PORT);
 		return s_Address;
 	}
 
@@ -245,7 +245,9 @@ namespace
 
 	const char *ResolvedVoiceServerAddress(const char *pAddress)
 	{
-		return IsLegacyVoiceServerAddress(pAddress) ? DefaultVoiceServerAddress().c_str() : pAddress;
+		if(IsLegacyVoiceServerAddress(pAddress) || str_comp(pAddress, LEGACY_VOICE_SERVER_ADDRESS) == 0)
+			return DefaultVoiceServerAddress().c_str();
+		return pAddress;
 	}
 
 	void EnsureDefaultVoiceServerAddress()
@@ -623,19 +625,29 @@ namespace
 		return HudLayout::BackgroundCorners(IGraphics::CORNER_ALL, RectX, RectY, RectW, RectH, CanvasWidth, CanvasHeight);
 	}
 
-	void DrainUdp(NETSOCKET Socket)
-	{
-		if(!Socket)
-			return;
-		NETADDR From = NETADDR_ZEROED;
-		unsigned char *pData = nullptr;
-		int DataSize = 0;
-		do
-		{
-			DataSize = net_udp_recv(Socket, &From, &pData);
-		} while(DataSize > 0);
-	}
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+	CVoiceTransport *bc_voice_open(const char *, const char *) { return nullptr; }
+	void bc_voice_close(CVoiceTransport *) {}
+	int bc_voice_status(const CVoiceTransport *) { return -2; }
+	void bc_voice_send(const CVoiceTransport *, const unsigned char *, size_t) {}
+	int bc_voice_recv(const CVoiceTransport *, unsigned char *, size_t) { return 0; }
+#else
+	extern "C" CVoiceTransport *bc_voice_open(const char *pDestination, const char *pAddress);
+	extern "C" void bc_voice_close(CVoiceTransport *pTransport);
+	extern "C" int bc_voice_status(const CVoiceTransport *pTransport);
+	extern "C" void bc_voice_send(const CVoiceTransport *pTransport, const unsigned char *pData, size_t Size);
+	extern "C" int bc_voice_recv(const CVoiceTransport *pTransport, unsigned char *pBuffer, size_t Capacity);
+#endif
 
+	std::shared_ptr<CVoiceTransport> OpenTransport(const NETADDR &Addr, const char *pAddress)
+	{
+		char aDestination[NETADDR_MAXSTRSIZE];
+		net_addr_str(&Addr, aDestination, sizeof(aDestination), true);
+		auto *pTransport = bc_voice_open(aDestination, pAddress);
+		if(!pTransport)
+			return {};
+		return {pTransport, bc_voice_close};
+	}
 }
 
 void CVoiceChat::OnConsoleInit()
@@ -793,13 +805,13 @@ void CVoiceChat::OnStateChange(int NewState, int OldState)
 		m_ServerRowButtons.clear();
 		m_vServerEntries.clear();
 		ResetServerListTask();
-		CloseServerListPingSocket();
+		StopServerListPings();
 		m_LastServerListAutoFetchTick = 0;
 	}
 	else if(NewState == IClient::STATE_ONLINE)
 	{
 		ResetServerListTask();
-		CloseServerListPingSocket();
+		StopServerListPings();
 		m_vServerEntries.clear();
 		m_ServerRowButtons.clear();
 		m_LastServerListAutoFetchTick = time_get();
@@ -901,7 +913,7 @@ void CVoiceChat::OnUpdate()
 			dbg_msg("voice", "failed to resolve server address '%s'", EffectiveServerLabel());
 			m_LastStartAttempt = Now;
 		}
-		const int64_t RetryDelay = VOICE_CONNECT_RETRY_SECONDS * time_freq();
+		const int64_t RetryDelay = (m_SecureConnectFailed ? 5 : VOICE_CONNECT_RETRY_SECONDS) * time_freq();
 		const bool Pending = IsHostLookupPending();
 		const bool Due = m_LastStartAttempt == 0 || Now - m_LastStartAttempt > RetryDelay;
 		if(ShouldStartVoicePipeline(Online) && (Pending || Due))
@@ -915,6 +927,12 @@ void CVoiceChat::OnUpdate()
 	}
 
 	const int64_t Now = time_get();
+	if(bc_voice_status(m_Socket.get()) == -2)
+	{
+		dbg_msg("voice", "Secure voice connection failed or closed. Check the v5 server and TLS certificate.");
+		BeginReconnect();
+		return;
+	}
 	if(m_Registered && m_LastServerPacketTick > 0 && Now - m_LastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())
 	{
 		m_RuntimeState = RUNTIME_STALE;
@@ -948,7 +966,7 @@ void CVoiceChat::OnUpdate()
 	const bool TeamChanged = VoiceTeam != m_AdvertisedTeam;
 	const bool NameChanged = m_AdvertisedPlayerName != pCurrentName;
 	const bool IdentityChanged = RoomChanged || GameClientId != m_AdvertisedGameClientId || TeamChanged || NameChanged;
-	const bool NeedsRegistrationHello = !m_Registered && (m_LastHelloTick == 0 || Now - m_LastHelloTick > VOICE_CONNECT_RETRY_SECONDS * time_freq());
+	const bool NeedsRegistrationHello = !m_Registered && (m_LastHelloTick == 0 || Now - m_LastHelloTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 	const bool NeedsHeartbeatHello = m_Registered && (IdentityChanged || m_LastHeartbeatTick == 0 || Now - m_LastHeartbeatTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 	if(RoomChanged || TeamChanged)
 	{
@@ -972,24 +990,17 @@ void CVoiceChat::OnUpdate()
 	}
 	else
 	{
-		if(!m_SecondarySocket)
+		if(!m_SecondarySocket && Now >= m_SecondaryRetryTick && m_HasLinkToken)
 			OpenSecondaryNetworking();
 
+		if(m_SecondarySocket && (bc_voice_status(m_SecondarySocket.get()) == -2 ||
+				(m_SecondaryRegistered && m_SecondaryLastServerPacketTick > 0 && Now - m_SecondaryLastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())))
+		{
+			CloseSecondaryNetworking();
+			m_SecondaryRetryTick = Now + 5 * time_freq();
+		}
 		if(m_SecondarySocket)
 		{
-			if(m_SecondaryRegistered && m_SecondaryLastServerPacketTick > 0 && Now - m_SecondaryLastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())
-			{
-				DrainUdp(m_SecondarySocket);
-				m_SecondaryPendingHelloPayload.clear();
-				m_SecondaryRegistered = false;
-				m_SecondaryClientVoiceId = 0;
-				m_SecondaryLastHelloTick = Now;
-				m_SecondaryLastHeartbeatTick = Now;
-				m_SecondaryLastServerPacketTick = 0;
-				m_SecondaryHelloResetPending = true;
-				m_SecondaryChallengeActive = false;
-			}
-
 			ProcessSecondaryNetwork();
 
 			const int SecondaryTeam = LocalOwnVoiceTeam();
@@ -997,7 +1008,7 @@ void CVoiceChat::OnUpdate()
 			const bool SecondaryTeamChanged = SecondaryTeam != m_SecondaryAdvertisedTeam;
 			const bool SecondaryNameChanged = m_SecondaryAdvertisedPlayerName != pCurrentName;
 			const bool SecondaryIdentityChanged = SecondaryRoomChanged || GameClientId != m_SecondaryAdvertisedGameClientId || SecondaryTeamChanged || SecondaryNameChanged;
-			const bool SecondaryNeedsRegistrationHello = !m_SecondaryRegistered && (m_SecondaryLastHelloTick == 0 || Now - m_SecondaryLastHelloTick > VOICE_CONNECT_RETRY_SECONDS * time_freq());
+			const bool SecondaryNeedsRegistrationHello = !m_SecondaryRegistered && (m_SecondaryLastHelloTick == 0 || Now - m_SecondaryLastHelloTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 			const bool SecondaryNeedsHeartbeatHello = m_SecondaryRegistered && (SecondaryIdentityChanged || m_SecondaryLastHeartbeatTick == 0 || Now - m_SecondaryLastHeartbeatTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 			if(SecondaryIdentityChanged)
 				m_SecondaryHelloResetPending = true;
@@ -1049,7 +1060,7 @@ void CVoiceChat::OnShutdown()
 {
 	StopVoice();
 	ResetServerListTask();
-	CloseServerListPingSocket();
+	StopServerListPings();
 	m_ServerRowButtons.clear();
 	m_vServerEntries.clear();
 }
@@ -1113,7 +1124,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 
 	auto ReloadServerList = [&]() {
 		ResetServerListTask();
-		CloseServerListPingSocket();
+		StopServerListPings();
 		m_vServerEntries.clear();
 		m_ServerRowButtons.clear();
 		m_LastServerListAutoFetchTick = time_get();
@@ -1374,7 +1385,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 		char aStatus[256];
 		str_format(aStatus, sizeof(aStatus), "%s: %s",
 			BcLocalize("Status"),
-			m_Registered ? BcLocalize("Connected") : BcLocalize("Offline"));
+			m_Registered ? BcLocalize("Connected") : (m_SecureConnectFailed ? BcLocalize("Secure voice connection failed") : BcLocalize("Offline")));
 		Ui()->DoLabel(&Row, aStatus, 12.0f, TEXTALIGN_ML);
 	}
 
@@ -1422,11 +1433,9 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 					Ui()->DoLabel(&ServerRow, aServerLabel, 12.0f, TEXTALIGN_MC);
 				else
 				{
-					char aAddress[NETADDR_MAXSTRSIZE];
-					net_addr_str(&Entry.m_Addr, aAddress, sizeof(aAddress), true);
-					const bool Selected = str_comp(aAddress, EffectiveServerAddress().c_str()) == 0;
+					const bool Selected = Entry.m_Address == EffectiveServerAddress();
 					if(GameClient()->m_Menus.DoButton_Menu(&m_ServerRowButtons[(size_t)i], aServerLabel, Selected, &ServerRow))
-						ConnectToServer(aAddress);
+						ConnectToServer(Entry.m_Address == DefaultVoiceServerAddress() ? MANAGED_VOICE_SERVER_CONFIG : Entry.m_Address.c_str());
 				}
 				ServerListView.HSplitTop(kVoiceMenuServerRowGap, nullptr, &ServerListView);
 			}
@@ -2045,6 +2054,7 @@ void CVoiceChat::StopVoice()
 	CloseNetworking();
 	OnReset();
 	m_LastStartAttempt = 0;
+	m_SecureConnectFailed = false;
 	m_RuntimeState = RUNTIME_STOPPED;
 }
 
@@ -2096,16 +2106,13 @@ CVoiceChat::EVoiceNetOpen CVoiceChat::OpenNetworking()
 
 	m_ServerAddr = Resolved;
 
-	NETADDR Bind = NETADDR_ZEROED;
-	Bind.type = NETTYPE_ALL;
-	Bind.port = 0;
-	m_Socket = net_udp_create(Bind);
+	m_Socket = OpenTransport(Resolved, ServerAddress.c_str());
 	if(!m_Socket)
 	{
-		dbg_msg("voice", "failed to open UDP socket");
+		m_SecureConnectFailed = true;
 		return EVoiceNetOpen::FAILED;
 	}
-	net_set_non_blocking(m_Socket);
+	m_SecondaryRetryTick = 0;
 	m_HasServerAddr = true;
 	m_Registered = false;
 	m_ClientVoiceId = 0;
@@ -2135,11 +2142,9 @@ CVoiceChat::EVoiceNetOpen CVoiceChat::OpenNetworking()
 void CVoiceChat::CloseNetworking()
 {
 	CloseSecondaryNetworking();
-	if(m_Socket)
-	{
-		net_udp_close(m_Socket);
-		m_Socket = nullptr;
-	}
+	m_Socket.reset();
+	m_ChallengeActive = false;
+	m_PendingHelloPayload.clear();
 	m_HasServerAddr = false;
 	m_Registered = false;
 	m_ClientVoiceId = 0;
@@ -2167,16 +2172,12 @@ bool CVoiceChat::OpenSecondaryNetworking()
 	if(m_SecondarySocket)
 		return true;
 
-	NETADDR Bind = NETADDR_ZEROED;
-	Bind.type = NETTYPE_ALL;
-	Bind.port = 0;
-	m_SecondarySocket = net_udp_create(Bind);
+	m_SecondarySocket = OpenTransport(m_ServerAddr, EffectiveServerAddress().c_str());
 	if(!m_SecondarySocket)
 	{
-		dbg_msg("voice", "failed to open secondary UDP socket");
+		m_SecondaryRetryTick = time_get() + 5 * time_freq();
 		return false;
 	}
-	net_set_non_blocking(m_SecondarySocket);
 
 	m_SecondaryRegistered = false;
 	m_SecondaryClientVoiceId = 0;
@@ -2194,11 +2195,9 @@ bool CVoiceChat::OpenSecondaryNetworking()
 
 void CVoiceChat::CloseSecondaryNetworking()
 {
-	if(m_SecondarySocket)
-	{
-		net_udp_close(m_SecondarySocket);
-		m_SecondarySocket = nullptr;
-	}
+	m_SecondarySocket.reset();
+	m_SecondaryChallengeActive = false;
+	m_SecondaryPendingHelloPayload.clear();
 	m_SecondaryRegistered = false;
 	m_SecondaryClientVoiceId = 0;
 	m_SecondaryLastHelloTick = 0;
@@ -2213,17 +2212,12 @@ void CVoiceChat::CloseSecondaryNetworking()
 	m_SecondaryClientInstanceId = UUID_ZEROED;
 }
 
-void CVoiceChat::CloseServerListPingSocket()
+void CVoiceChat::StopServerListPings()
 {
-	if(m_ServerListPingSocket)
-	{
-		net_udp_close(m_ServerListPingSocket);
-		m_ServerListPingSocket = nullptr;
-	}
 	m_LastServerListPingSweepTick = 0;
 	for(auto &Entry : m_vServerEntries)
 	{
-		Entry.m_PingInFlight = false;
+		Entry.m_pPing.reset();
 		Entry.m_LastPingSendTick = 0;
 		Entry.m_PingMs = -1;
 	}
@@ -2475,7 +2469,7 @@ void CVoiceChat::SendHello()
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_HELLO);
 	vPacket.insert(vPacket.end(), vBody.begin(), vBody.end());
 
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 	m_LastHelloTick = time_get();
 	m_LastHeartbeatTick = m_LastHelloTick;
 	m_AdvertisedRoomKey.assign(RoomKey.begin(), RoomKey.begin() + RoomKeySize);
@@ -2519,7 +2513,7 @@ void CVoiceChat::SendHelloSecondary()
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_HELLO);
 	vPacket.insert(vPacket.end(), vBody.begin(), vBody.end());
 
-	net_udp_send(m_SecondarySocket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_SecondarySocket.get(), vPacket.data(), vPacket.size());
 	m_SecondaryLastHelloTick = time_get();
 	m_SecondaryLastHeartbeatTick = m_SecondaryLastHelloTick;
 	m_SecondaryAdvertisedRoomKey.assign(RoomKey.begin(), RoomKey.begin() + RoomKeySize);
@@ -2531,9 +2525,9 @@ void CVoiceChat::SendHelloSecondary()
 		m_SecondaryAdvertisedPlayerName.clear();
 }
 
-void CVoiceChat::SendHelloResponse(NETSOCKET Socket, const uint8_t *pNonce, const std::vector<uint8_t> &vHelloPayload)
+void CVoiceChat::SendHelloResponse(CVoiceTransport *pSocket, const uint8_t *pNonce, const std::vector<uint8_t> &vHelloPayload)
 {
-	if(!Socket || !m_HasServerAddr)
+	if(!pSocket || !m_HasServerAddr)
 		return;
 
 	const std::string &AuthKey = VoiceAuthKey();
@@ -2545,8 +2539,16 @@ void CVoiceChat::SendHelloResponse(NETSOCKET Socket, const uint8_t *pNonce, cons
 
 	const SHA256_DIGEST Proof = BestClientIndicator::ComputeHmacSha256(
 		AuthKey.c_str(), vHmacInput.data(), (int)vHmacInput.size());
+	const char *pBuildCode = BESTCLIENT_OFFICIAL_CODE;
+#if defined(CONF_DEBUG)
+	if(!pBuildCode[0] && m_ServerAddr.type == NETTYPE_IPV4 && m_ServerAddr.ip[0] == 127)
+	{
+		if(const char *pTestCode = SDL_getenv("BC_VOICE_TEST_CODE"))
+			pBuildCode = pTestCode;
+	}
+#endif
 	const SHA256_DIGEST OfficialProof = BestClientIndicator::ComputeHmacSha256(
-		BESTCLIENT_OFFICIAL_CODE, vHmacInput.data(), (int)vHmacInput.size());
+		pBuildCode, vHmacInput.data(), (int)vHmacInput.size());
 
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(8 + 2 + vHelloPayload.size() + SHA256_DIGEST_LENGTH * 2);
@@ -2556,7 +2558,7 @@ void CVoiceChat::SendHelloResponse(NETSOCKET Socket, const uint8_t *pNonce, cons
 	vPacket.insert(vPacket.end(), Proof.data, Proof.data + SHA256_DIGEST_LENGTH);
 	vPacket.insert(vPacket.end(), OfficialProof.data, OfficialProof.data + SHA256_DIGEST_LENGTH);
 
-	net_udp_send(Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(pSocket, vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendGoodbye()
@@ -2567,7 +2569,7 @@ void CVoiceChat::SendGoodbye()
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(8);
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_GOODBYE);
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendGoodbyeSecondary()
@@ -2578,7 +2580,7 @@ void CVoiceChat::SendGoodbyeSecondary()
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(8);
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_GOODBYE);
-	net_udp_send(m_SecondarySocket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_SecondarySocket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::VoiceModAuth(const char *pKey)
@@ -2592,7 +2594,7 @@ void CVoiceChat::VoiceModAuth(const char *pKey)
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(6);
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_MOD_AUTH_REQ);
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendModPlayerListReq()
@@ -2602,7 +2604,7 @@ void CVoiceChat::SendModPlayerListReq()
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(6);
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_MOD_PLAYER_LIST_REQ);
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendModMuteReq(uint16_t SessionId, bool Mute)
@@ -2614,7 +2616,7 @@ void CVoiceChat::SendModMuteReq(uint16_t SessionId, bool Mute)
 	BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_MOD_MUTE_REQ);
 	BestClientVoice::WriteU16(vPacket, SessionId);
 	BestClientVoice::WriteU8(vPacket, Mute ? 1 : 0);
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendVoiceFrame(const uint8_t *pOpusData, int OpusSize, int Team, vec2 Position)
@@ -2633,7 +2635,7 @@ void CVoiceChat::SendVoiceFrame(const uint8_t *pOpusData, int OpusSize, int Team
 	BestClientVoice::WriteU16(vPacket, m_SendSequence++);
 	BestClientVoice::WriteU16(vPacket, (uint16_t)OpusSize);
 	vPacket.insert(vPacket.end(), pOpusData, pOpusData + OpusSize);
-	net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_Socket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::SendVoiceFrameSecondary(const uint8_t *pOpusData, int OpusSize, int Team, vec2 Position)
@@ -2652,7 +2654,7 @@ void CVoiceChat::SendVoiceFrameSecondary(const uint8_t *pOpusData, int OpusSize,
 	BestClientVoice::WriteU16(vPacket, m_SecondarySendSequence++);
 	BestClientVoice::WriteU16(vPacket, (uint16_t)OpusSize);
 	vPacket.insert(vPacket.end(), pOpusData, pOpusData + OpusSize);
-	net_udp_send(m_SecondarySocket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
+	bc_voice_send(m_SecondarySocket.get(), vPacket.data(), vPacket.size());
 }
 
 void CVoiceChat::ProcessVoiceRelayPacket(const uint8_t *pRawData, int DataSize, int Offset, uint16_t SelfVoiceId)
@@ -2823,15 +2825,11 @@ void CVoiceChat::ProcessNetwork()
 {
 	for(int PacketCount = 0; PacketCount < MAX_RECEIVE_PACKETS_PER_TICK; ++PacketCount)
 	{
-		NETADDR From = NETADDR_ZEROED;
-		unsigned char *pRawData = nullptr;
-		const int DataSize = net_udp_recv(m_Socket, &From, &pRawData);
-		if(DataSize <= 0 || !pRawData)
+		unsigned char aRawData[16384];
+		const auto *pRawData = aRawData;
+		const int DataSize = bc_voice_recv(m_Socket.get(), aRawData, sizeof(aRawData));
+		if(DataSize <= 0)
 			break;
-
-		if(net_addr_comp(&From, &m_ServerAddr) != 0)
-			continue;
-
 		int Offset = 0;
 		BestClientVoice::EPacketType Type;
 		if(!BestClientVoice::ReadHeader(pRawData, DataSize, Type, Offset))
@@ -2856,7 +2854,7 @@ void CVoiceChat::ProcessNetwork()
 				continue;
 			mem_copy(m_ChallengeNonce, pRawData + Offset, BestClientVoice::CHALLENGE_NONCE_SIZE);
 			m_ChallengeActive = true;
-			SendHelloResponse(m_Socket, m_ChallengeNonce, m_PendingHelloPayload);
+			SendHelloResponse(m_Socket.get(), m_ChallengeNonce, m_PendingHelloPayload);
 			continue;
 		}
 
@@ -2884,6 +2882,7 @@ void CVoiceChat::ProcessNetwork()
 				}
 				m_ClientVoiceId = VoiceId;
 				m_Registered = true;
+				m_SecureConnectFailed = false;
 				m_RuntimeState = RUNTIME_REGISTERED;
 				m_HelloResetPending = false;
 			}
@@ -3014,7 +3013,7 @@ void CVoiceChat::ProcessNetwork()
 			vResp.reserve(6 + SHA256_DIGEST_LENGTH);
 			BestClientVoice::WriteHeader(vResp, BestClientVoice::PACKET_MOD_AUTH_RESPONSE);
 			vResp.insert(vResp.end(), Proof.data, Proof.data + SHA256_DIGEST_LENGTH);
-			net_udp_send(m_Socket, &m_ServerAddr, vResp.data(), (int)vResp.size());
+			bc_voice_send(m_Socket.get(), vResp.data(), vResp.size());
 			continue;
 		}
 
@@ -3126,15 +3125,11 @@ void CVoiceChat::ProcessSecondaryNetwork()
 
 	for(int PacketCount = 0; PacketCount < MAX_RECEIVE_PACKETS_PER_TICK; ++PacketCount)
 	{
-		NETADDR From = NETADDR_ZEROED;
-		unsigned char *pRawData = nullptr;
-		const int DataSize = net_udp_recv(m_SecondarySocket, &From, &pRawData);
-		if(DataSize <= 0 || !pRawData)
+		unsigned char aRawData[16384];
+		const auto *pRawData = aRawData;
+		const int DataSize = bc_voice_recv(m_SecondarySocket.get(), aRawData, sizeof(aRawData));
+		if(DataSize <= 0)
 			break;
-
-		if(net_addr_comp(&From, &m_ServerAddr) != 0)
-			continue;
-
 		int Offset = 0;
 		BestClientVoice::EPacketType Type;
 		if(!BestClientVoice::ReadHeader(pRawData, DataSize, Type, Offset))
@@ -3159,7 +3154,7 @@ void CVoiceChat::ProcessSecondaryNetwork()
 				continue;
 			mem_copy(m_SecondaryChallengeNonce, pRawData + Offset, BestClientVoice::CHALLENGE_NONCE_SIZE);
 			m_SecondaryChallengeActive = true;
-			SendHelloResponse(m_SecondarySocket, m_SecondaryChallengeNonce, m_SecondaryPendingHelloPayload);
+			SendHelloResponse(m_SecondarySocket.get(), m_SecondaryChallengeNonce, m_SecondaryPendingHelloPayload);
 			continue;
 		}
 
@@ -3194,7 +3189,7 @@ void CVoiceChat::ProcessSecondaryNetwork()
 
 void CVoiceChat::ProcessServerListPing()
 {
-	if(!m_ServerListPingSocket || m_vServerEntries.empty())
+	if(m_vServerEntries.empty())
 		return;
 
 	const int64_t Now = time_get();
@@ -3209,42 +3204,13 @@ void CVoiceChat::ProcessServerListPing()
 
 	for(auto &Entry : m_vServerEntries)
 	{
-		if(Entry.m_PingInFlight && Entry.m_LastPingSendTick > 0 && Now - Entry.m_LastPingSendTick > TimeoutTicks)
-		{
-			Entry.m_PingInFlight = false;
-			Entry.m_PingMs = -1;
-		}
-	}
-
-	for(int PacketCount = 0; PacketCount < MAX_RECEIVE_PACKETS_PER_TICK; ++PacketCount)
-	{
-		NETADDR From = NETADDR_ZEROED;
-		unsigned char *pRawData = nullptr;
-		const int DataSize = net_udp_recv(m_ServerListPingSocket, &From, &pRawData);
-		if(DataSize <= 0 || !pRawData)
-			break;
-
-		int Offset = 0;
-		BestClientVoice::EPacketType Type;
-		if(!BestClientVoice::ReadHeader(pRawData, DataSize, Type, Offset))
+		if(!Entry.m_pPing)
 			continue;
-		if(Type != BestClientVoice::PACKET_PONG)
+		const int Latency = bc_voice_status(Entry.m_pPing.get());
+		if(Latency == -1 && Now - Entry.m_LastPingSendTick <= TimeoutTicks)
 			continue;
-		uint16_t Token = 0;
-		if(!BestClientVoice::ReadU16(pRawData, DataSize, Offset, Token))
-			continue;
-
-		for(auto &Entry : m_vServerEntries)
-		{
-			if(net_addr_comp(&From, &Entry.m_Addr) != 0)
-				continue;
-			if(!Entry.m_PingInFlight || Entry.m_LastPingSendTick <= 0 || Entry.m_PingToken != Token)
-				continue;
-			const int LatencyMs = (int)((time_get() - Entry.m_LastPingSendTick) * 1000 / time_freq());
-			Entry.m_PingMs = std::clamp(LatencyMs, 0, 999);
-			Entry.m_PingInFlight = false;
-			break;
-		}
+		Entry.m_PingMs = Latency >= 0 ? Latency : -1;
+		Entry.m_pPing.reset();
 	}
 }
 
@@ -3627,38 +3593,10 @@ void CVoiceChat::CleanupPeers()
 
 void CVoiceChat::BeginReconnect()
 {
-	SendGoodbye();
-	SendGoodbyeSecondary();
-	DrainUdp(m_Socket);
-	DrainUdp(m_SecondarySocket);
+	StopVoice();
+	m_SecureConnectFailed = true;
 	m_RuntimeState = RUNTIME_RECONNECTING;
-	m_Registered = false;
-	m_ClientVoiceId = 0;
-	m_LastHelloTick = time_get();
-	m_LastHeartbeatTick = m_LastHelloTick;
-	m_LastServerPacketTick = 0;
-	m_HelloResetPending = true;
-	m_ChallengeActive = false;
-	m_PendingHelloPayload.clear();
-	m_SecondaryRegistered = false;
-	m_SecondaryClientVoiceId = 0;
-	m_SecondaryLastHelloTick = m_LastHelloTick;
-	m_SecondaryLastHeartbeatTick = m_LastHelloTick;
-	m_SecondaryLastServerPacketTick = 0;
-	m_SecondaryHelloResetPending = true;
-	m_SecondaryChallengeActive = false;
-	m_SecondaryPendingHelloPayload.clear();
-	mem_zero(m_LinkToken, sizeof(m_LinkToken));
-	m_HasLinkToken = false;
-	m_ModAuthed = false;
-	m_ModAuthFailed = false;
-	m_ModAuthPending = false;
-	m_PendingModKey.clear();
-	m_vModPlayers.clear();
-	m_LastModPlayerListReqTick = 0;
-	ClearPeerState();
-	if(m_PlaybackDevice)
-		SDL_ClearQueuedAudio(m_PlaybackDevice);
+	m_LastStartAttempt = time_get();
 }
 
 void CVoiceChat::InvalidatePeerCaches(bool MappingDirty, bool TalkingDirty)
@@ -4107,7 +4045,10 @@ void CVoiceChat::CServerListJob::Run()
 
 		CVoiceServerEntry Entry;
 		std::string LookupHost;
-		if(!ParseVoiceListAddress(Address.u.string.ptr, Entry.m_Addr, LookupHost))
+		Entry.m_Address = Address.u.string.ptr;
+		if(Entry.m_Address == LEGACY_VOICE_SERVER_ADDRESS)
+			Entry.m_Address = DefaultVoiceServerAddress();
+		if(!ParseVoiceListAddress(Entry.m_Address, Entry.m_Addr, LookupHost))
 			continue;
 		if(!LookupHost.empty())
 			vLookups.emplace_back(m_vServers.size(), std::move(LookupHost));
@@ -4190,36 +4131,12 @@ void CVoiceChat::FinishServerList()
 
 void CVoiceChat::StartServerListPings()
 {
-	if(std::ranges::none_of(m_vServerEntries, [](const auto &Entry) { return Entry.m_Addr.type != NETTYPE_INVALID; }))
-		return;
-
-	if(!m_ServerListPingSocket)
-	{
-		NETADDR Bind = NETADDR_ZEROED;
-		Bind.type = NETTYPE_ALL;
-		Bind.port = 0;
-		m_ServerListPingSocket = net_udp_create(Bind);
-		if(!m_ServerListPingSocket)
-			return;
-		net_set_non_blocking(m_ServerListPingSocket);
-	}
-
-	static uint16_t s_NextPingToken = 1;
 	for(auto &Entry : m_vServerEntries)
 	{
 		if(Entry.m_Addr.type == NETTYPE_INVALID)
 			continue;
-		std::vector<uint8_t> vPacket;
-		vPacket.reserve(16);
-		BestClientVoice::WriteHeader(vPacket, BestClientVoice::PACKET_PING);
-		if(s_NextPingToken == 0)
-			++s_NextPingToken;
-		const uint16_t PingToken = s_NextPingToken++;
-		BestClientVoice::WriteU16(vPacket, PingToken);
-		net_udp_send(m_ServerListPingSocket, &Entry.m_Addr, vPacket.data(), (int)vPacket.size());
+		Entry.m_pPing = OpenTransport(Entry.m_Addr, Entry.m_Address.c_str());
 		Entry.m_LastPingSendTick = time_get();
-		Entry.m_PingToken = PingToken;
-		Entry.m_PingInFlight = true;
 	}
 	m_LastServerListPingSweepTick = time_get();
 }

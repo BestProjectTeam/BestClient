@@ -72,7 +72,6 @@ namespace
 	constexpr const char *OLD_BC_TOKEN_URL = "http://150.241.70.188:8779/token.json";
 	constexpr const char *NEW_BC_BROWSER_URL = "https://150.241.70.188:8779/users.json";
 	constexpr const char *NEW_BC_TOKEN_URL = "https://150.241.70.188:8779/token.json";
-	constexpr int PACKET_DUMP_BYTES_PER_LINE = 64;
 
 	void TrimConfigString(char *pValue, int Size)
 	{
@@ -194,25 +193,6 @@ namespace
 			return "unknown";
 		}
 	}
-
-	void DumpUdpPacketBytes(const char *pDirection, const NETADDR &Addr, const void *pData, int DataSize)
-	{
-		if(!pDirection || !pData || DataSize <= 0)
-			return;
-
-		char aAddr[NETADDR_MAXSTRSIZE];
-		net_addr_str(&Addr, aAddr, sizeof(aAddr), true);
-		log_info(LOG_SCOPE, "%s udp packet bytes=%d addr=%s", pDirection, DataSize, aAddr);
-
-		const auto *pBytes = static_cast<const uint8_t *>(pData);
-		for(int Offset = 0; Offset < DataSize; Offset += PACKET_DUMP_BYTES_PER_LINE)
-		{
-			const int ChunkSize = std::min(PACKET_DUMP_BYTES_PER_LINE, DataSize - Offset);
-			char aHex[PACKET_DUMP_BYTES_PER_LINE * 2 + 1];
-			str_hex(aHex, sizeof(aHex), pBytes + Offset, ChunkSize);
-			log_info(LOG_SCOPE, "%s udp dump offset=%d size=%d hex=%s", pDirection, Offset, ChunkSize, aHex);
-		}
-	}
 }
 
 CClientIndicator::CClientIndicator()
@@ -225,7 +205,7 @@ void CClientIndicator::OnInit()
 	NormalizeBestClientIndicatorConfig();
 	if(m_ClientInstanceId == UUID_ZEROED)
 		m_ClientInstanceId = RandomUuid();
-	DebugLogF("init server=%s token_url=%s browser_url=%s", g_Config.m_BcClientIndicatorServerAddress, g_Config.m_BcClientIndicatorTokenUrl, g_Config.m_BcClientIndicatorBrowserUrl);
+	DebugLog("initialized");
 }
 
 void CClientIndicator::OnReset()
@@ -489,8 +469,8 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 	if(str_comp(g_Config.m_BcClientIndicatorBrowserUrl, NEW_BC_BROWSER_URL) == 0)
 		m_pBrowserTask->CaInfoBlob(INDICATOR_SERVER_CA, sizeof(INDICATOR_SERVER_CA) - 1);
 	m_pBrowserTask->FailOnErrorStatus(false);
-	m_pBrowserTask->LogProgress(HTTPLOG::FAILURE);
-	DebugLogF("starting browser request url=%s", g_Config.m_BcClientIndicatorBrowserUrl);
+	m_pBrowserTask->LogProgress(HTTPLOG::SENSITIVE);
+	DebugLog("starting browser request");
 	m_LastBrowserRefreshTick = time_get();
 	Http()->Run(m_pBrowserTask);
 }
@@ -526,8 +506,8 @@ void CClientIndicator::RefreshToken(bool Force)
 	if(str_comp(g_Config.m_BcClientIndicatorTokenUrl, NEW_BC_TOKEN_URL) == 0)
 		m_pTokenTask->CaInfoBlob(INDICATOR_SERVER_CA, sizeof(INDICATOR_SERVER_CA) - 1);
 	m_pTokenTask->FailOnErrorStatus(false);
-	m_pTokenTask->LogProgress(HTTPLOG::FAILURE);
-	DebugLogF("starting token request url=%s", g_Config.m_BcClientIndicatorTokenUrl);
+	m_pTokenTask->LogProgress(HTTPLOG::SENSITIVE);
+	DebugLog("starting token request");
 	m_LastTokenRefreshTick = time_get();
 	Http()->Run(m_pTokenTask);
 }
@@ -646,18 +626,12 @@ void CClientIndicator::OpenPresenceSocket()
 	}
 	if(!BestClientIndicator::ParseAddress(g_Config.m_BcClientIndicatorServerAddress, BestClientIndicator::DEFAULT_PORT, m_ServerAddr))
 	{
-		char aBuf[512];
-		str_format(aBuf, sizeof(aBuf), "presence socket open failed: cannot parse server address '%s'", g_Config.m_BcClientIndicatorServerAddress);
-		SetPresenceBlockReason(aBuf);
+		SetPresenceBlockReason("presence socket open failed: invalid server address");
 		return;
 	}
 	if(IsBlockedIndicatorAddress(m_ServerAddr))
 	{
-		char aServerAddr[NETADDR_MAXSTRSIZE];
-		net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-		char aBuf[512];
-		str_format(aBuf, sizeof(aBuf), "presence socket open blocked: target address %s is local", aServerAddr);
-		SetPresenceBlockReason(aBuf);
+		SetPresenceBlockReason("presence socket open blocked: local target");
 		return;
 	}
 
@@ -673,10 +647,8 @@ void CClientIndicator::OpenPresenceSocket()
 	net_set_non_blocking(m_Socket);
 	m_HasServerAddr = true;
 	str_copy(m_aLastPresenceServerAddr, g_Config.m_BcClientIndicatorServerAddress, sizeof(m_aLastPresenceServerAddr));
-	char aServerAddr[NETADDR_MAXSTRSIZE];
-	net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
 	ClearPresenceBlockReason();
-	DebugLogF("presence socket opened, udp target=%s", aServerAddr);
+	DebugLog("presence socket opened");
 }
 
 void CClientIndicator::ClosePresenceSocket()
@@ -720,7 +692,7 @@ void CClientIndicator::EnsurePresenceSocket()
 	const bool ServerChanged = HadPresenceServer && str_comp(m_aLastPresenceServerAddr, g_Config.m_BcClientIndicatorServerAddress) != 0;
 	if(ServerChanged)
 	{
-		DebugLogF("presence server address changed, resetting state old=%s new=%s", m_aLastPresenceServerAddr, g_Config.m_BcClientIndicatorServerAddress);
+		DebugLog("presence server address changed, resetting state");
 		StopPresence(true);
 	}
 
@@ -756,7 +728,7 @@ const char *CClientIndicator::CurrentGameServerAddress()
 		net_addr_str(&Client()->ServerAddress(), aAddr, sizeof(aAddr), true);
 		if(str_comp(m_aLastBlockedGameServerAddr, aAddr) != 0)
 		{
-			DebugLogF("current game server address blocked: %s is local", aAddr);
+			DebugLog("current game server blocked: local address");
 			str_copy(m_aLastBlockedGameServerAddr, aAddr, sizeof(m_aLastBlockedGameServerAddr));
 		}
 		return "";
@@ -802,14 +774,9 @@ void CClientIndicator::SendPresencePacket(int ClientId, int PacketType)
 	BestClientIndicator::WriteS16(vPacket, (int16_t)ClientId);
 	BestClientIndicator::AppendProof(vPacket, pSharedToken);
 
-	if(g_Config.m_DbgClientIndicator >= 2)
-		DumpUdpPacketBytes("sent", m_ServerAddr, vPacket.data(), (int)vPacket.size());
-
 	const int Sent = net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
-	char aServerAddr[NETADDR_MAXSTRSIZE];
-	net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-	DebugLogF("sent %s packet client_id=%d player='%s' game_server=%s indicator_server=%s bytes=%d result=%d",
-		PacketTypeName(PacketType), ClientId, PlayerNameForClient(ClientId), CurrentGameServerAddress(), aServerAddr, (int)vPacket.size(), Sent);
+	if(g_Config.m_DbgClientIndicator >= 2 || Sent < 0)
+		DebugLogF("sent %s bytes=%d result=%d", PacketTypeName(PacketType), (int)vPacket.size(), Sent);
 }
 
 void CClientIndicator::SendDevAuthPacket(int ClientId)
@@ -832,14 +799,9 @@ void CClientIndicator::SendDevAuthPacket(int ClientId)
 	BestClientIndicator::WriteS16(vPacket, (int16_t)ClientId);
 	BestClientIndicator::AppendHmacSha256(vPacket, g_Config.m_BcClientIndicatorSecretKey);
 
-	if(g_Config.m_DbgClientIndicator >= 2)
-		DumpUdpPacketBytes("sent", m_ServerAddr, vPacket.data(), (int)vPacket.size());
-
 	const int Sent = net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
-	char aServerAddr[NETADDR_MAXSTRSIZE];
-	net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-	DebugLogF("sent dev_auth packet client_id=%d player='%s' game_server=%s indicator_server=%s bytes=%d result=%d",
-		ClientId, PlayerNameForClient(ClientId), CurrentGameServerAddress(), aServerAddr, (int)vPacket.size(), Sent);
+	if(g_Config.m_DbgClientIndicator >= 2 || Sent < 0)
+		DebugLogF("sent %s bytes=%d result=%d", PacketTypeName(BestClientIndicator::PACKET_DEV_AUTH), (int)vPacket.size(), Sent);
 }
 
 void CClientIndicator::SendVersionPacket(int ClientId)
@@ -870,14 +832,9 @@ void CClientIndicator::SendVersionPacket(int ClientId)
 	BestClientIndicator::WriteString(vPacket, aOfficialCode);
 	BestClientIndicator::AppendProof(vPacket, pSharedToken);
 
-	if(g_Config.m_DbgClientIndicator >= 2)
-		DumpUdpPacketBytes("sent", m_ServerAddr, vPacket.data(), (int)vPacket.size());
-
 	const int Sent = net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
-	char aServerAddr[NETADDR_MAXSTRSIZE];
-	net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-	DebugLogF("sent %s packet client_id=%d version='%s' official_code=%s player='%s' game_server=%s indicator_server=%s bytes=%d result=%d",
-		PacketTypeName(BestClientIndicator::PACKET_VERSION_ANNOUNCE), ClientId, aVersion, aOfficialCode[0] != '\0' ? "set" : "empty", PlayerNameForClient(ClientId), CurrentGameServerAddress(), aServerAddr, (int)vPacket.size(), Sent);
+	if(g_Config.m_DbgClientIndicator >= 2 || Sent < 0)
+		DebugLogF("sent %s bytes=%d result=%d", PacketTypeName(BestClientIndicator::PACKET_VERSION_ANNOUNCE), (int)vPacket.size(), Sent);
 }
 
 void CClientIndicator::SendLeaveForAll()
@@ -909,31 +866,16 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		ReceivedPackets++;
 		if(g_Config.m_DbgClientIndicator >= 2)
 		{
-			char aFrom[NETADDR_MAXSTRSIZE];
-			net_addr_str(&From, aFrom, sizeof(aFrom), true);
 			BestClientIndicator::EPacketType Type = (BestClientIndicator::EPacketType)0;
 			int Offset = 0;
 			const bool HasHeader = BestClientIndicator::ReadHeader(pRawData, DataSize, Type, Offset);
-			char aServerAddr[NETADDR_MAXSTRSIZE];
-			net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-			if(HasHeader)
-				DebugLogF("received udp packet from=%s bytes=%d type=%d(%s) expected_indicator_server=%s", aFrom, DataSize, (int)Type, PacketTypeName((int)Type), aServerAddr);
-			else
-				DebugLogF("received udp packet from=%s bytes=%d type=invalid expected_indicator_server=%s", aFrom, DataSize, aServerAddr);
-
-			DumpUdpPacketBytes("recv", From, pRawData, DataSize);
+			DebugLogF("received udp bytes=%d type=%s", DataSize, HasHeader ? PacketTypeName((int)Type) : "invalid");
 		}
 
 		if(net_addr_comp(&From, &m_ServerAddr) != 0)
 		{
 			if(g_Config.m_DbgClientIndicator >= 2)
-			{
-				char aFrom[NETADDR_MAXSTRSIZE];
-				char aServerAddr[NETADDR_MAXSTRSIZE];
-				net_addr_str(&From, aFrom, sizeof(aFrom), true);
-				net_addr_str(&m_ServerAddr, aServerAddr, sizeof(aServerAddr), true);
-				DebugLogF("ignoring udp packet from=%s (expected indicator_server=%s)", aFrom, aServerAddr);
-			}
+				DebugLog("ignoring packet from unexpected source");
 			continue;
 		}
 
@@ -950,7 +892,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		BestClientIndicator::CPeerState PeerState;
 		if(BestClientIndicator::ReadPeerStatePacket(pRawData, PayloadSize, PeerState))
 		{
-			DebugLogF("received peer_state client_id=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
+			DebugLogF("received peer_state client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
 				m_PresenceCache.SetPresent(PeerState.m_ClientId, true);
@@ -960,7 +902,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 
 		if(BestClientIndicator::ReadPeerRemovePacket(pRawData, PayloadSize, PeerState))
 		{
-			DebugLogF("received peer_remove client_id=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
+			DebugLogF("received peer_remove client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
 				m_PresenceCache.SetPresent(PeerState.m_ClientId, false);
@@ -976,7 +918,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		if(BestClientIndicator::ReadPeerListPacket(pRawData, PayloadSize, PeerList) &&
 			PeerList.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
-			DebugLogF("received peer_list server=%s count=%llu", PeerList.m_ServerAddress.c_str(), (unsigned long long)PeerList.m_vClientIds.size());
+			DebugLogF("received peer_list count=%llu", (unsigned long long)PeerList.m_vClientIds.size());
 			PeerList.m_vClientIds.erase(std::remove_if(PeerList.m_vClientIds.begin(), PeerList.m_vClientIds.end(),
 							    [](int ClientId) { return !IsValidPeerClientId(ClientId); }),
 				PeerList.m_vClientIds.end());
@@ -993,7 +935,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 
 		if(BestClientIndicator::ReadPeerDevStatePacket(pRawData, PayloadSize, PeerState))
 		{
-			DebugLogF("received peer_dev_state client_id=%d developer=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_Developer ? 1 : 0, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
+			DebugLogF("received peer_dev_state client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
 				if(PeerState.m_Developer)
@@ -1007,7 +949,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		if(BestClientIndicator::ReadPeerDevListPacket(pRawData, PayloadSize, PeerList) &&
 			PeerList.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
-			DebugLogF("received peer_dev_list server=%s count=%llu", PeerList.m_ServerAddress.c_str(), (unsigned long long)PeerList.m_vClientIds.size());
+			DebugLogF("received peer_dev_list count=%llu", (unsigned long long)PeerList.m_vClientIds.size());
 			m_DeveloperClientIds.clear();
 			for(const int ClientId : PeerList.m_vClientIds)
 			{
@@ -1020,7 +962,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		BestClientIndicator::CPeerVersionState PeerVersionState;
 		if(BestClientIndicator::ReadPeerVersionStatePacket(pRawData, PayloadSize, PeerVersionState))
 		{
-			DebugLogF("received peer_version_state client_id=%d version='%s' fake=%d player='%s' server=%s", PeerVersionState.m_ClientId, PeerVersionState.m_ClientVersion.c_str(), PeerVersionState.m_Fake ? 1 : 0, PeerVersionState.m_PlayerName.c_str(), PeerVersionState.m_ServerAddress.c_str());
+			DebugLogF("received peer_version_state client_id=%d", PeerVersionState.m_ClientId);
 			if(IsValidPeerClientId(PeerVersionState.m_ClientId) && PeerVersionState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
 				m_ClientVersions[PeerVersionState.m_ClientId] = PeerVersionState.m_ClientVersion;
@@ -1034,7 +976,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 
 		if(BestClientIndicator::ReadPeerEditionStatePacket(pRawData, PayloadSize, PeerState))
 		{
-			DebugLogF("received peer_edition_state client_id=%d light=%d player='%s' server=%s", PeerState.m_ClientId, PeerState.m_Light ? 1 : 0, PeerState.m_PlayerName.c_str(), PeerState.m_ServerAddress.c_str());
+			DebugLogF("received peer_edition_state client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
 				if(PeerState.m_Light)
@@ -1049,7 +991,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		if(BestClientIndicator::ReadDevAuthResultPacket(pRawData, PayloadSize, DevAuthResult) &&
 			DevAuthResult.m_ServerAddress == m_PresenceCache.ServerAddress())
 		{
-			DebugLogF("received dev_auth_result client_id=%d success=%d server=%s", DevAuthResult.m_ClientId, DevAuthResult.m_Success ? 1 : 0, DevAuthResult.m_ServerAddress.c_str());
+			DebugLogF("received dev_auth_result success=%d", DevAuthResult.m_Success ? 1 : 0);
 			if(IsValidPeerClientId(DevAuthResult.m_ClientId))
 			{
 				if(DevAuthResult.m_Success)
@@ -1101,7 +1043,7 @@ void CClientIndicator::SyncLocalRegistrations(bool Force)
 			SendDevAuthPacket(ClientId);
 			m_RegisteredClientIds.insert(ClientId);
 			m_PresenceCache.SetPresent(ClientId, true);
-			DebugLogF("registered local client_id=%d name='%s'", ClientId, PlayerNameForClient(ClientId));
+			DebugLogF("registered local client_id=%d", ClientId);
 		}
 	}
 
@@ -1166,7 +1108,7 @@ void CClientIndicator::UpdatePresence()
 	}
 	if(m_PresenceCache.SetServerAddress(pCurrentGameServer))
 	{
-		DebugLogF("presence server changed to game server %s", pCurrentGameServer);
+		DebugLog("presence game server changed");
 		m_RegisteredClientIds.clear();
 		m_DeveloperClientIds.clear();
 		m_FakeClientIds.clear();

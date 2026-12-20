@@ -13,13 +13,13 @@
 namespace BestClientVoice
 {
 	constexpr uint32_t PROTOCOL_MAGIC = 0x42564331u;
-	constexpr uint8_t PROTOCOL_VERSION = 4;
+	constexpr uint8_t PROTOCOL_VERSION = 5;
 
 	constexpr int SAMPLE_RATE = 48000;
 	constexpr int CHANNELS = 1;
 	constexpr int FRAME_SIZE = 960;
 	constexpr int MAX_OPUS_PACKET_SIZE = 400;
-	constexpr int DEFAULT_PORT = 8777;
+	constexpr int DEFAULT_PORT = 8778;
 	constexpr int MAX_ROOM_KEY_LENGTH = 128;
 	constexpr int INVALID_GAME_CLIENT_ID = -1;
 	constexpr int CHALLENGE_NONCE_SIZE = 16;
