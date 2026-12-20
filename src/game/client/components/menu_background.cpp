@@ -80,11 +80,6 @@ void CMenuBackground::OnInterfacesInit(CGameClient *pClient)
 
 // bestclient
 void CMenuBackground::OnInit()
-{
-	InitMenuBackground(g_Config.m_ClMenuMap, true, true);
-}
-
-void CMenuBackground::InitMenuBackground(const char *pMenuMap, bool HasDayHint, bool HasNightHint)
 // bestclient
 {
 	m_pBackgroundMap = CreateMap();
@@ -93,8 +88,8 @@ void CMenuBackground::InitMenuBackground(const char *pMenuMap, bool HasDayHint, 
 	m_IsInit = true;
 
 	// bestclient
-	if(pMenuMap[0] != '\0')
-		LoadMenuBackground(pMenuMap, HasDayHint, HasNightHint);
+	if(g_Config.m_ClMenuMap[0] != '\0')
+		LoadMenuBackground();
 	// bestclient
 
 	m_Camera.m_ZoomSet = false;
@@ -176,11 +171,6 @@ int CMenuBackground::ThemeScan(const char *pName, int IsDir, int DirType, void *
 
 // bestclient
 void CMenuBackground::LoadMenuBackground(bool HasDayHint, bool HasNightHint)
-{
-	LoadMenuBackground(g_Config.m_ClMenuMap, HasDayHint, HasNightHint);
-}
-
-void CMenuBackground::LoadMenuBackground(const char *pMenuMap, bool HasDayHint, bool HasNightHint)
 // bestclient
 {
 	if(!m_IsInit)
@@ -197,6 +187,7 @@ void CMenuBackground::LoadMenuBackground(const char *pMenuMap, bool HasDayHint, 
 	ResetPositions();
 
 	// bestclient
+	const char *pMenuMap = g_Config.m_ClMenuMap;
 	str_copy(m_aMapName, pMenuMap);
 
 	if(pMenuMap[0] != '\0')

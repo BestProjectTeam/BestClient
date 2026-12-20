@@ -873,8 +873,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 	Ui()->MapScreen();
 
 	// bestclient
-	CBestClient &BestClient = GameClient()->m_BestClient;
-	if(GameClient()->m_MenuBackground.IsLoading() || BestClient.IsSeasonalMenuBackgroundLoading())
+	if(GameClient()->m_MenuBackground.IsLoading())
 	// bestclient
 	{
 		// Avoid rendering while loading the menu background as this would otherwise
@@ -883,7 +882,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 		return;
 	}
 	// bestclient
-	if(!BestClient.RenderSeasonalMenuBackground(Client()->State()) && !GameClient()->m_MenuBackground.Render())
+	if(!GameClient()->m_MenuBackground.Render())
 	// bestclient
 	{
 		RenderBackground();
@@ -1222,15 +1221,12 @@ void CMenus::Render()
 		CBestClient &BestClient = GameClient()->m_BestClient;
 		CMenuMediaBackground &MediaBackground = BestClient.MenuMediaBackground();
 		MediaBackground.SyncFromConfig(g_Config.m_BcMenuMediaBackground, g_Config.m_BcMenuMediaBackgroundPath);
-		if(!BestClient.RenderSeasonalMenuBackground(ClientState))
+		const float MediaScreenHeight = 300.0f;
+		const float MediaScreenWidth = MediaScreenHeight * Graphics()->ScreenAspect();
+		MediaBackground.Update();
+		if(!MediaBackground.Render(MediaScreenWidth, MediaScreenHeight) && !GameClient()->m_MenuBackground.Render())
 		{
-			const float MediaScreenHeight = 300.0f;
-			const float MediaScreenWidth = MediaScreenHeight * Graphics()->ScreenAspect();
-			MediaBackground.Update();
-			if(!MediaBackground.Render(MediaScreenWidth, MediaScreenHeight) && !GameClient()->m_MenuBackground.Render())
-			{
-				RenderBackground();
-			}
+			RenderBackground();
 		}
 		// bestclient
 		ms_ColorTabbarInactive = ms_ColorTabbarInactiveOutgame;

@@ -15,11 +15,9 @@
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
-#include <game/client/components/menu_background.h>
 #include <game/teamscore.h>
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,7 +51,6 @@ void BestClientPlayHammerHit(CGameClient *pGameClient, vec2 Pos, float Alpha, fl
 class CBestClient : public CComponent
 {
 	CMenuMediaBackground m_MenuMediaBackground;
-	std::optional<CMenuBackground> m_SeasonalMenuBackground;
 	IGraphics::CTextureHandle m_SeasonalButtonsTexture;
 	CChangelog m_Changelog;
 	CSharedGunpacks m_SharedGunpacks;
@@ -86,7 +83,6 @@ class CBestClient : public CComponent
 
 	void UpdateFindHours();
 	void ResetFindHours();
-	void UnloadSeasonalDecorations();
 	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
 	static void SaveUiThemeFileCallback(IConfigManager *pConfigManager, void *pUserData);
 	static void SaveChatMutePartsCallback(IConfigManager *pConfigManager, void *pUserData);
@@ -105,8 +101,6 @@ public:
 
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }
-	bool IsSeasonalMenuBackgroundLoading() const;
-	bool RenderSeasonalMenuBackground(IClient::EClientState State);
 	void RenderSeasonalButtonSnow(const CUIRect &Button);
 	void RenderSeasonalBestClientTabOrnament(const CUIRect &Button, const SUIAnimator *pAnimator = nullptr);
 	CChangelog &Changelog() { return m_Changelog; }
