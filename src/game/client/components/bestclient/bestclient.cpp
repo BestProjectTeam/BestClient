@@ -788,11 +788,13 @@ IGraphics::CTextureHandle CBestClient::SpectatedCursorTexture(int ClientId, int 
 void CBestClient::OnNewSnapshot()
 {
 	m_SharedGunpacks.OnNewSnapshot(*GameClient());
+	m_Titles.OnNewSnapshot(*GameClient());
 }
 
 void CBestClient::OnStateChange(int NewState, int OldState)
 {
 	m_SharedGunpacks.OnStateChange(*GameClient(), NewState);
+	m_Titles.OnStateChange(*GameClient(), NewState);
 }
 
 void CBestClient::OnUpdate()
@@ -800,6 +802,7 @@ void CBestClient::OnUpdate()
 	if(!g_Config.m_BcSeasonalDecorations && m_SeasonalButtonsTexture.IsValid())
 		Graphics()->UnloadTexture(&m_SeasonalButtonsTexture);
 	m_SharedGunpacks.OnUpdate(*GameClient());
+	m_Titles.OnUpdate(*GameClient());
 	m_AnimatedSkin.Update();
 	UpdateFindHours();
 	m_Changelog.Update();
@@ -831,6 +834,7 @@ void CBestClient::OnShutdown()
 {
 	Graphics()->UnloadTexture(&m_SeasonalButtonsTexture);
 	m_SharedGunpacks.OnShutdown(*GameClient());
+	m_Titles.OnShutdown(*GameClient());
 	m_AnimatedSkin.Shutdown();
 	m_Changelog.Shutdown();
 	ResetFindHours();

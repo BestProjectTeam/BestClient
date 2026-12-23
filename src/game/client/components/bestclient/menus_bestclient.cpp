@@ -2155,6 +2155,100 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
 
 	{
+		auto &Titles = GameClient()->m_BestClient.Titles();
+		const int Mode = g_Config.m_BcTitleAnimation;
+		const int Count = Mode == 2 ? 0 : Mode < 2 ? 1 : std::clamp(g_Config.m_BcTitleColorCount, 2, 4);
+		const float Target = 3.0f * MarginSmall + (5 + (Mode != 0) + (Mode >= 3)) * LineSize + Count * 25.0f;
+		const float Height = BC_MODULE_REVEAL(g_Config.m_BcTitles != 0, Target, Client()->RenderFrameTime());
+		CUIRect Block, Row;
+		RightColumn.HSplitTop(2 * LineSize + MarginSmall + Height, &Block, &RightColumn);
+		CUIRect Background{Block.x - BlockPadding * 0.5f, Block.y - BlockPadding * 0.5f, Block.w + BlockPadding, Block.h + BlockPadding};
+		BestClientUiTheme::DrawUiBlock(&Background, IGraphics::CORNER_ALL, 10.0f);
+		BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcTitles, &Background);
+		Block.HSplitTop(LineSize, &Label, &Block);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+		if(Titles.IsDeveloper())
+		{
+			CUIRect Crown;
+			Label.VSplitLeft(LineSize, &Crown, &Label);
+			Label.VSplitLeft(MarginSmall, nullptr, &Label);
+			BestClientRenderIndicatorIcon(Graphics(), Crown, true);
+		}
+		Ui()->DoLabel(&Label, BcLocalize("Animated Titles"), HeadlineFontSize, TEXTALIGN_ML);
+		Block.HSplitTop(MarginSmall, nullptr, &Block);
+		Block.HSplitTop(LineSize, &Row, &Block);
+		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcTitles, BcLocalize("Enable"), &g_Config.m_BcTitles, &Row, LineSize))
+			Ui()->ClosePopupMenus();
+		Ui()->DoToolTip(&g_Config.m_BcTitles, &Row, BcLocalize("Shares the game server address to show titles. A non-empty title also shares your nickname, slot and title style."), 360.0f);
+		if(Height > 0.5f)
+		{
+			Ui()->ClipEnable(&Block);
+			Block.h = Target;
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			Row.VSplitLeft(Row.w * 0.35f, &Label, &Row);
+			Ui()->DoLabel(&Label, BcLocalize("Title"), 13.0f, TEXTALIGN_ML);
+			static CLineInput s_TitleInput;
+			const size_t MaxChars = Titles.IsDeveloper() ? 128 : 16;
+			if(s_TitleInput.GetMaxChars() != MaxChars)
+				s_TitleInput.SetBuffer(nullptr, 0, 0);
+			s_TitleInput.SetBuffer(g_Config.m_BcTitleText, sizeof(g_Config.m_BcTitleText), MaxChars);
+			BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcTitleText, &Row);
+			Ui()->DoEditBox(&s_TitleInput, &Row, 13.0f);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			const char *pStatus = Titles.StatusText();
+			static const char *s_pPreviousStatus = nullptr;
+			static float s_StatusAlpha = 0.0f;
+			if(pStatus != s_pPreviousStatus)
+			{
+				s_pPreviousStatus = pStatus;
+				s_StatusAlpha = 0.0f;
+			}
+			s_StatusAlpha = std::min(1.0f, s_StatusAlpha + Client()->RenderFrameTime() * 6.0f);
+			TextRender()->TextColor(Titles.HasError() ? ColorRGBA(1.0f, 0.48f, 0.45f, s_StatusAlpha) : ColorRGBA(0.75f, 0.9f, 1.0f, s_StatusAlpha));
+			Ui()->DoLabel(&Row, pStatus, 12.0f, TEXTALIGN_ML);
+			TextRender()->TextColor(TextRender()->DefaultTextColor());
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			Row.VSplitLeft(Row.w * 0.35f, &Label, &Row);
+			Ui()->DoLabel(&Label, BcLocalize("Animation"), 13.0f, TEXTALIGN_ML);
+			static CUi::SDropDownState s_Mode;
+			static CScrollRegion s_ModeScroll;
+			s_Mode.m_SelectionPopupContext.m_pScrollRegion = &s_ModeScroll;
+			const char *apModes[] = {BcLocalize("Static"), BcLocalize("Pulse"), BcLocalize("RGB"), BcLocalize("Gradient"), BcLocalize("Wave")};
+			BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcTitleAnimation, &Row);
+			const int Choice = Ui()->DoDropDown(&Row, Mode, apModes, 5, s_Mode);
+			if(Choice >= 0 && Choice < 5)
+				g_Config.m_BcTitleAnimation = Choice;
+			if(Mode != 0)
+			{
+				Block.HSplitTop(LineSize, &Row, &Block);
+				Ui()->DoScrollbarOption(&g_Config.m_BcTitleSpeed, &g_Config.m_BcTitleSpeed, &Row, BcLocalize("Speed"), 1, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+			}
+			if(Mode >= 3)
+			{
+				Block.HSplitTop(LineSize, &Row, &Block);
+				Ui()->DoScrollbarOption(&g_Config.m_BcTitleColorCount, &g_Config.m_BcTitleColorCount, &Row, BcLocalize("Color count"), 2, 4);
+			}
+			static CButtonContainer s_aColors[4];
+			unsigned *apColors[] = {&g_Config.m_BcTitleColor1, &g_Config.m_BcTitleColor2, &g_Config.m_BcTitleColor3, &g_Config.m_BcTitleColor4};
+			const unsigned aDefaults[] = {DefaultConfig::BcTitleColor1, DefaultConfig::BcTitleColor2, DefaultConfig::BcTitleColor3, DefaultConfig::BcTitleColor4};
+			const char *apLabels[] = {BcLocalize("Color 1"), BcLocalize("Color 2"), BcLocalize("Color 3"), BcLocalize("Color 4")};
+			for(int i = 0; i < Count; ++i)
+				DoLine_ColorPicker(&s_aColors[i], 25.0f, 13.0f, 0.0f, &Block, apLabels[i], apColors[i], color_cast<ColorRGBA>(ColorHSLA(aDefaults[i])), false);
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			Block.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.18f), IGraphics::CORNER_ALL, 6.0f);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			const int Id = GameClient()->m_Snap.m_LocalClientId;
+			const char *pName = Id >= 0 && Id < MAX_CLIENTS ? GameClient()->m_aClients[Id].m_aName : g_Config.m_PlayerName;
+			Ui()->DoLabel(&Row, pName[0] ? pName : "BestClient", 15.0f, TEXTALIGN_MC);
+			Titles.Preview(*GameClient(), Block);
+			Ui()->ClipDisable();
+		}
+	}
+	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
+
+	{
 		CUIRect Block, Row;
 		const bool Enabled = g_Config.m_BcAnimatedSkin != 0;
 		const float ExpandedTargetHeight = MarginSmall + ANIMATED_SKIN_SETTINGS_HEIGHT;

@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_BESTCLIENT_H
 
 #include "animated_skin.h"
+#include "animated_titles.h"
 #include "changelog.h"
 #include "menu_media_background.h"
 #include "shared_gunpacks.h"
@@ -55,6 +56,7 @@ class CBestClient : public CComponent
 	CChangelog m_Changelog;
 	CSharedGunpacks m_SharedGunpacks;
 	CAnimatedSkin m_AnimatedSkin;
+	CAnimatedTitles m_Titles;
 	std::vector<std::string> m_vChatMuteParts;
 	bool m_GoresHeavyWeapon = false;
 	bool m_AbsoluteMenuCursor = false;
@@ -107,6 +109,7 @@ public:
 	void OnGunpackLoaded(const char *pPath);
 	IGraphics::CTextureHandle HeldWeaponTexture(int ClientId, int Weapon, bool Ghost);
 	CSharedGunpacks::SHookTextures HookTextures(int ClientId);
+	CAnimatedTitles &Titles() { return m_Titles; }
 	CAnimatedSkin &AnimatedSkin() { return m_AnimatedSkin; }
 	IGraphics::CTextureHandle SpectatedCursorTexture(int ClientId, int Weapon);
 

@@ -91,6 +91,11 @@ elseif(BESTCLIENT_VERSION_LINE MATCHES "([0-9]+)\\.([0-9]+)")
   set(BESTCLIENT_VERSION_MINOR ${CMAKE_MATCH_2})
   set(BESTCLIENT_VERSION_PATCH "0")
   set(BESTCLIENT_PACKAGE_VERSION "${BESTCLIENT_VERSION_MAJOR}.${BESTCLIENT_VERSION_MINOR}")
+elseif(BESTCLIENT_VERSION_LINE MATCHES "^#define BESTCLIENT_VERSION \"([0-9]+)([ -]|\")")
+  set(BESTCLIENT_VERSION_MAJOR ${CMAKE_MATCH_1})
+  set(BESTCLIENT_VERSION_MINOR "0")
+  set(BESTCLIENT_VERSION_PATCH "0")
+  set(BESTCLIENT_PACKAGE_VERSION "${BESTCLIENT_VERSION_MAJOR}")
 else()
   message(FATAL_ERROR "Couldn't parse BestClient version from src/game/client/components/bestclient/version.h")
 endif()
@@ -2935,6 +2940,8 @@ if(CLIENT)
     components/bestclient/admin_panel.h
     components/bestclient/animated_skin.cpp
     components/bestclient/animated_skin.h
+    components/bestclient/animated_titles.cpp
+    components/bestclient/animated_titles.h
     components/bestclient/aspect_ratio.cpp
     components/bestclient/aspect_ratio.h
     components/bestclient/asset_catalog.cpp
@@ -3103,6 +3110,8 @@ if(CLIENT)
     components/bestclient/settings_search_catalog.inl
     components/bestclient/shared_gunpacks.cpp
     components/bestclient/shared_gunpacks.h
+    components/bestclient/shared_service.cpp
+    components/bestclient/shared_service.h
     components/bestclient/show_points.cpp
     components/bestclient/show_points.h
     components/bestclient/snap_tap.cpp

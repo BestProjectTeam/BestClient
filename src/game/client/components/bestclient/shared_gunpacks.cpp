@@ -1,5 +1,6 @@
 /* Copyright © 2026 BestProject Team */
 #include "shared_gunpacks.h"
+#include "shared_service.h"
 
 #include <base/hash.h>
 #include <base/io.h>
@@ -90,79 +91,6 @@ namespace
 	bool IsLowerHex(std::string_view Value)
 	{
 		return std::all_of(Value.begin(), Value.end(), [](char C) { return (C >= '0' && C <= '9') || (C >= 'a' && C <= 'f'); });
-	}
-
-	std::string NormalizeEndpoint(std::string_view Value)
-	{
-#if defined(CONF_PLATFORM_EMSCRIPTEN)
-		return {};
-#else
-		if(Value.size() > 180)
-			return {};
-		if(!Value.empty() && Value.back() == '/')
-			Value.remove_suffix(1);
-		const bool Loopback = Value.compare(0, 7, "http://") == 0;
-		if(!Loopback && Value.compare(0, 8, "https://") != 0)
-			return {};
-		std::string_view Host = Value.substr(Loopback ? 7 : 8);
-		std::string_view Port;
-		if(!Host.empty() && Host.front() == '[')
-		{
-			const auto End = Host.find(']');
-			if(End == std::string_view::npos)
-				return {};
-			Port = Host.substr(End + 1);
-			Host = Host.substr(0, End + 1);
-			const std::string Address(Host);
-			NETADDR NetAddr;
-			if(net_addr_from_str(&NetAddr, Address.c_str()) != 0 || NetAddr.type != NETTYPE_IPV6)
-				return {};
-		}
-		else
-		{
-			const auto Colon = Host.find(':');
-			if(Colon != std::string_view::npos)
-			{
-				Port = Host.substr(Colon);
-				Host = Host.substr(0, Colon);
-			}
-			if(Host.empty() || !std::all_of(Host.begin(), Host.end(), [](char C) {
-				   return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '.' || C == '-';
-			   }))
-				return {};
-		}
-		if(Loopback && Host != "127.0.0.1" && Host != "[::1]")
-			return {};
-		if(!Port.empty())
-		{
-			if(Port.front() != ':' || Port.size() < 2 || Port.size() > 6)
-				return {};
-			unsigned Number = 0;
-			for(char C : Port.substr(1))
-			{
-				if(C < '0' || C > '9')
-					return {};
-				Number = Number * 10 + C - '0';
-			}
-			if(Number == 0 || Number > 65535)
-				return {};
-		}
-		return std::string(Value);
-#endif
-	}
-
-	std::string NewSession()
-	{
-		unsigned char aRandom[16];
-		secure_random_fill(aRandom, sizeof(aRandom));
-		constexpr char aHex[] = "0123456789abcdef";
-		std::string Token;
-		for(unsigned char Byte : aRandom)
-		{
-			Token += aHex[Byte >> 4];
-			Token += aHex[Byte & 15];
-		}
-		return Token;
 	}
 
 	uint32_t ReadU32(const uint8_t *pData)
@@ -314,7 +242,7 @@ namespace
 				}
 				if(Temp.empty())
 				{
-					std::string Candidate = "assets/game/.shared-" + NewSession() + ".tmp";
+					std::string Candidate = "assets/game/.shared-" + BestClientService::NewSession() + ".tmp";
 					m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, Candidate.c_str(), aTemp, sizeof(aTemp));
 #if defined(CONF_FAMILY_WINDOWS)
 					IOHANDLE File = _wfopen(windows_utf8_to_wide(aTemp).c_str(), L"wbx");
@@ -440,21 +368,6 @@ namespace
 		return Total;
 	}
 
-	std::shared_ptr<IHttpRequest> RunRequest(CGameClient &Game, const std::string &Endpoint, std::unique_ptr<IHttpRequest> pRequest, int MaxSize)
-	{
-		pRequest->Timeout(CTimeout{2000, 5000, 0, 0});
-		pRequest->MaxResponseSize(MaxSize);
-		pRequest->LogProgress(HTTPLOG::NONE);
-		const bool Loopback = Endpoint.compare(0, 7, "http://") == 0;
-		pRequest->AllowHttp(Loopback);
-		pRequest->DirectConnection(Loopback);
-		pRequest->FollowRedirects(false);
-		pRequest->FailOnErrorStatus(false);
-		std::shared_ptr<IHttpRequest> pShared(std::move(pRequest));
-		Game.Http()->Run(pShared);
-		return pShared;
-	}
-
 	int Status(const IHttpRequest &Request)
 	{
 		return Request.State() == EHttpState::DONE ? Request.StatusCode() : 0;
@@ -467,37 +380,7 @@ namespace
 			return nullptr;
 		auto pRequest = HttpGet((Endpoint + "/v1/packs/" + Hash).c_str());
 		pRequest->ExpectSha256(Digest);
-		return RunRequest(Game, Endpoint, std::move(pRequest), MAX_PNG_SIZE);
-	}
-
-	bool IsShallowJson(const unsigned char *pData, size_t Size)
-	{
-		int Depth = 0;
-		bool Quoted = false;
-		for(size_t Index = 0; Index < Size; ++Index)
-		{
-			const unsigned char Ch = pData[Index];
-			if(Quoted && Ch == '\\')
-			{
-				++Index;
-				continue;
-			}
-			if(Ch == '"')
-				Quoted = !Quoted;
-			if(Quoted)
-				continue;
-			if(Ch == '[' || Ch == '{')
-			{
-				if(++Depth > 3)
-					return false;
-			}
-			else if(Ch == ']' || Ch == '}')
-			{
-				if(--Depth < 0)
-					return false;
-			}
-		}
-		return !Quoted && Depth == 0;
+		return BestClientService::RunRequest(Game, Endpoint, std::move(pRequest), MAX_PNG_SIZE);
 	}
 }
 
@@ -629,7 +512,7 @@ public:
 		if(SendLeave && m_PresenceSent && (!m_pLeave || m_pLeave->Done()))
 		{
 			const std::string Body = ScopeJson() + "}";
-			m_pLeave = RunRequest(Game, m_Endpoint, HttpPostJson((m_Endpoint + "/v1/leave").c_str(), Body.c_str()), MAX_PRESENCE_SIZE);
+			m_pLeave = BestClientService::RunRequest(Game, m_Endpoint, HttpPostJson((m_Endpoint + "/v1/leave").c_str(), Body.c_str()), MAX_PRESENCE_SIZE);
 		}
 		m_PresenceValid = false;
 		m_PresenceSent = false;
@@ -675,7 +558,7 @@ public:
 		unsigned char *pData;
 		size_t Size;
 		Request.Result(&pData, &Size);
-		if(!pData || Size == 0 || !IsShallowJson(pData, Size))
+		if(!pData || Size == 0 || !BestClientService::IsShallowJson(pData, Size))
 			return;
 		json_settings Settings{};
 		Settings.max_memory = 256 * 1024;
@@ -758,7 +641,7 @@ public:
 			Peer.m_AtRequest = !Peer.m_Name.empty();
 		m_PresenceSent = true;
 		m_PresenceValid = true;
-		m_pPresence = RunRequest(Game, m_Endpoint, HttpPostJson((m_Endpoint + "/v1/presence").c_str(), Body.c_str()), MAX_PRESENCE_SIZE);
+		m_pPresence = BestClientService::RunRequest(Game, m_Endpoint, HttpPostJson((m_Endpoint + "/v1/presence").c_str(), Body.c_str()), MAX_PRESENCE_SIZE);
 		m_NextPresence = Now + POLL_INTERVAL;
 	}
 
@@ -792,7 +675,7 @@ public:
 				m_LocalConfirmed = false;
 				auto pPost = HttpPost((m_Endpoint + "/v1/packs/" + m_LocalHash).c_str(), m_vLocalPng.data(), m_vLocalPng.size());
 				pPost->Header("Content-Type: image/png");
-				m_pUpload = RunRequest(Game, m_Endpoint, std::move(pPost), MAX_PRESENCE_SIZE);
+				m_pUpload = BestClientService::RunRequest(Game, m_Endpoint, std::move(pPost), MAX_PRESENCE_SIZE);
 				m_Uploading = true;
 			}
 			else if(m_UploadValid)
@@ -808,7 +691,7 @@ public:
 		{
 			m_UploadValid = true;
 			m_Uploading = false;
-			m_pUpload = RunRequest(Game, m_Endpoint, HttpHead((m_Endpoint + "/v1/packs/" + m_LocalHash).c_str()), MAX_PNG_SIZE);
+			m_pUpload = BestClientService::RunRequest(Game, m_Endpoint, HttpHead((m_Endpoint + "/v1/packs/" + m_LocalHash).c_str()), MAX_PNG_SIZE);
 		}
 	}
 
@@ -1029,7 +912,7 @@ void CSharedGunpacks::OnUpdate(CGameClient &Game)
 	{
 		Impl.EndScope(Game);
 		Impl.m_ConfigEndpoint = g_Config.m_BcSharedGunpacksUrl;
-		Impl.m_Endpoint = NormalizeEndpoint(Impl.m_ConfigEndpoint);
+		Impl.m_Endpoint = BestClientService::NormalizeEndpoint(Impl.m_ConfigEndpoint);
 	}
 	if(Impl.m_Endpoint.empty())
 		return;
@@ -1047,7 +930,7 @@ void CSharedGunpacks::OnUpdate(CGameClient &Game)
 	{
 		Impl.EndScope(Game);
 		Impl.m_Room = aRoom;
-		Impl.m_Session = NewSession();
+		Impl.m_Session = BestClientService::NewSession();
 		Impl.TrackPlayers(Game);
 	}
 

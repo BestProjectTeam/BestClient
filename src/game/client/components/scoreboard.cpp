@@ -971,6 +971,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					NameTextOffset += Player.m_MuteMark.Width();
 				}
 				// bestclient
+				const auto &Titles = GameClient()->m_BestClient.Titles();
+				const CUIRect NameArea{NameTextOffset, Row.y, std::max(NameLength - (NameTextOffset - NameOffset), 0.0f), Row.h};
+				const auto TitleLayout = Titles.Layout(pInfo->m_ClientId, NameArea.w, TextY, FontSize, Row.h);
 				const bool HasWarNameColor = pInfo->m_ClientId >= 0 && g_Config.m_TcWarList && g_Config.m_TcWarListScoreboard && GameClient()->m_WarList.GetAnyWar(pInfo->m_ClientId);
 				if(!HasWarNameColor && pInfo->m_ClientId >= 0 && g_Config.m_BcNameplateGradient && CBcGradient::AppliesTo(pInfo->m_ClientId, GameClient()))
 				{
@@ -984,22 +987,22 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					}
 					else
 						vGradientSplits = CBcGradient::BuildAnimatedTextSplits(aBuf, pInfo->m_ClientId, GameClient(), Phase);
-					Player.m_Name.UpdateColored(TextRender(), aBuf, FontSize, vGradientSplits, std::max(NameLength - (NameTextOffset - NameOffset), 0.0f), TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END);
-					Player.m_Name.Render(TextRender(), vec2(NameTextOffset, TextY), ColorRGBA(1.0f, 1.0f, 1.0f, NameColor.a));
+					Player.m_Name.UpdateColored(TextRender(), aBuf, FontSize, vGradientSplits, TitleLayout.m_NameWidth, TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END);
+					Player.m_Name.Render(TextRender(), vec2(NameTextOffset, TitleLayout.m_NameY), ColorRGBA(1.0f, 1.0f, 1.0f, NameColor.a));
 				}
 				else
 				{
-					Player.m_Name.Update(TextRender(), aBuf, FontSize, std::max(NameLength - (NameTextOffset - NameOffset), 0.0f), TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END);
-					Player.m_Name.Render(TextRender(), vec2(NameTextOffset, TextY), NameColor);
+					Player.m_Name.Update(TextRender(), aBuf, FontSize, TitleLayout.m_NameWidth, TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END);
+					Player.m_Name.Render(TextRender(), vec2(NameTextOffset, TitleLayout.m_NameY), NameColor);
 				}
-				// bestclient
 
-				// ready / watching
 				if(Client()->IsSixup() && Client()->m_TranslationContext.m_aClients[pInfo->m_ClientId].m_PlayerFlags7 & protocol7::PLAYERFLAG_READY)
 				{
 					Player.m_ReadyMark.Update(TextRender(), "✓", FontSize);
-					Player.m_ReadyMark.Render(TextRender(), vec2(NameTextOffset + Player.m_Name.Width(), TextY), ColorRGBA(0.1f, 1.0f, 0.1f, TextColor.a));
+					Player.m_ReadyMark.Render(TextRender(), vec2(NameTextOffset + Player.m_Name.Width(), TitleLayout.m_NameY), ColorRGBA(0.1f, 1.0f, 0.1f, TextColor.a));
 				}
+				Titles.Render(*GameClient(), pInfo->m_ClientId, TitleLayout, NameArea, FontSize, TextColor.a, m_MouseUnlocked ? &Player.m_PlayerButtonId : nullptr);
+				// bestclient
 			}
 
 			// bestclient

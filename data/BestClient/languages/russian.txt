@@ -3316,3 +3316,75 @@ Skip MotD
 [BestClient]
 Hides the server welcome popup when joining. You can still read it in the Info tab.
 == Скрывает приветственное окно сервера при входе. Сообщение можно прочитать во вкладке «Информация».
+
+[BestClient]
+Animated Titles
+== Анимированные титулы
+
+[BestClient]
+Title
+== Титул
+
+[BestClient]
+Animation
+== Анимация
+
+[BestClient]
+Speed
+== Скорость
+
+[BestClient]
+RGB
+== RGB
+
+[BestClient]
+Wave
+== Волна
+
+[BestClient]
+Your title
+== Ваш титул
+
+[BestClient]
+Title accepted
+== Титул принят
+
+[BestClient]
+Checking title...
+== Проверяем титул…
+
+[BestClient]
+Use 1 to 16 visible characters.
+== Введите от 1 до 16 видимых символов.
+
+[BestClient]
+Leave empty to only see other titles.
+== Оставьте пустым, чтобы только видеть чужие титулы.
+
+[BestClient]
+Links are not allowed.
+== Ссылки запрещены.
+
+[BestClient]
+This title is not allowed.
+== Такой титул запрещён.
+
+[BestClient]
+Title verification unavailable.
+== Не удалось проверить титул.
+
+[BestClient]
+Shares the game server address to show titles. A non-empty title also shares your nickname, slot and title style.
+== Для просмотра титулов сервису передаётся адрес игрового сервера. При публикации также передаются ник, номер игрока, текст и оформление титула.
+
+[BestClient]
+Use 1 to 128 visible characters.
+== Введите от 1 до 128 видимых символов.
+
+[BestClient]
+Too many title updates. Try again in a minute.
+== Слишком много изменений. Повторите через минуту.
+
+[BestClient]
+Developer code not verified.
+== Код разработчика не подтверждён.
