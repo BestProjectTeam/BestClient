@@ -2147,6 +2147,10 @@ SPIN
 == 旋转
 
 [BestClient]
+Search settings
+== 搜索设置
+
+[BestClient]
 Type to search settings
 == 输入以搜索设置
 

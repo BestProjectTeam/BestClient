@@ -15,7 +15,6 @@
 #include <algorithm>
 
 // bestclient
-#include <game/client/bc_menu_badges.h>
 #include <game/client/components/bestclient/version.h>
 // bestclient
 #include <game/client/gameclient.h>
@@ -79,7 +78,6 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	static CButtonContainer s_TryLightButton;
 	if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
 		Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
-	BcMenuBadges::DrawCornerNew(Graphics(), Ui(), TextRender(), Button);
 	// bestclient
 
 	constexpr float LogoW = 360.0f;

@@ -2227,6 +2227,10 @@ SPIN
 == КРУТИТЬ
 
 [BestClient]
+Search settings
+== Поиск настроек
+
+[BestClient]
 Type to search settings
 == Введи текст для поиска настроек
 

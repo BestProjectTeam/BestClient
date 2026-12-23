@@ -23,7 +23,6 @@
 #include <generated/client_data.h>
 #include <generated/protocol.h>
 
-#include <game/client/bc_menu_badges.h> // bestclient
 #include <game/client/components/bestclient/demo_tee_editor.h> // bestclient
 #include <game/client/components/console.h>
 #include <game/client/gameclient.h>
@@ -1723,17 +1722,6 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			static CButtonContainer s_OpenExternalButton;
 			const bool OpenExternalPressed = DoButton_Menu(&s_OpenExternalButton, FontIcon::ARROW_UP_RIGHT_FROM_SQUARE, 0, &OpenExternalButton);
 			SetIconMode(false);
-			{
-				BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
-				CornerNew.m_FontSize = 8.0f;
-				CornerNew.m_Rounding = 3.0f;
-				CUIRect NewBadge;
-				NewBadge.h = 11.0f;
-				NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
-				NewBadge.x = OpenExternalButton.x + OpenExternalButton.w - NewBadge.w + 2.0f;
-				NewBadge.y = OpenExternalButton.y - 2.0f;
-				BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
-			}
 			if(OpenExternalPressed)
 			{
 				const int StorageType = m_vpFilteredDemos[m_DemolistSelectedIndex]->m_StorageType;

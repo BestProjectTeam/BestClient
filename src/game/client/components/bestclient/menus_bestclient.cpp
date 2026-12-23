@@ -313,7 +313,7 @@ void CMenus::RenderPopupStylePicker(CUIRect Box)
 		g_Config.m_BcMenuUiNewCheckbox = 1;
 		g_Config.m_BcMenuUiNewScrollbar = 1;
 		g_Config.m_BcMenuUiNewColorPicker = 1;
-		g_Config.m_BcMenuUiNewTabOption = 1;
+		g_Config.m_BcMenuUiNewTabOption = DefaultConfig::BcMenuUiNewTabOption;
 		g_Config.m_BcMenuUiTabSide = 1;
 		g_Config.m_BcMenuUiBetterFont = 1;
 		g_Config.m_BcShowStylePicker = 0;
@@ -1097,7 +1097,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect Row, Name;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		Row.VSplitLeft(Row.h + 5.0f, nullptr, &Name);
 		const char *pName = BcLocalize("Shared Gunpacks");
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSharedGunpacks, pName, &g_Config.m_BcSharedGunpacks, &Row, LineSize);
@@ -1111,7 +1110,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		CUIRect Row;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkipMotd, BcLocalize("Skip MotD"), &g_Config.m_BcSkipMotd, &Row, LineSize);
 		Ui()->DoToolTip(&g_Config.m_BcSkipMotd, &Row, BcLocalize("Hides the server welcome popup when joining. You can still read it in the Info tab."));
 	}
@@ -1144,12 +1142,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		VisualsQoLBlock.HSplitTop(LineSize, &FriendMarkRow, &VisualsQoLBlock);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcScoreboardFriendMark, BcLocalize("Show friend icon in scoreboard"), &g_Config.m_BcScoreboardFriendMark, &FriendMarkRow, LineSize);
 	}
-	{
-		CUIRect SpectatorNamesRow;
-		VisualsQoLBlock.HSplitTop(LineSize, &SpectatorNamesRow, &VisualsQoLBlock);
-		BcMenuBadges::DrawBeta(Graphics(), Ui(), TextRender(), &SpectatorNamesRow, MarginSmall);
-		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowSpectatorNames, BcLocalize("Show spectator nicknames"), &g_Config.m_BcShowSpectatorNames, &SpectatorNamesRow, LineSize);
-	}
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowSpectatorNames, BcLocalize("Show spectator nicknames"), &g_Config.m_BcShowSpectatorNames, &VisualsQoLBlock, LineSize);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowVotePercentage, BcLocalize("Show vote percentage"), &g_Config.m_BcShowVotePercentage, &VisualsQoLBlock, LineSize);
 	{
 		CUIRect MaxFpsRow;
@@ -1173,7 +1166,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcWatermark, &WatermarkBlockBg);
 
 	WatermarkBlock.HSplitTop(LineSize, &Label, &WatermarkBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 	Ui()->DoLabel(&Label, BcLocalize("Watermark"), HeadlineFontSize, TEXTALIGN_ML);
 	WatermarkBlock.HSplitTop(MarginSmall, nullptr, &WatermarkBlock);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermark, BcLocalize("Enable watermark"), &g_Config.m_BcWatermark, &WatermarkBlock, LineSize);
@@ -1303,13 +1295,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcCornerIndicatorColorFrozen = DefaultConfig::BcCornerIndicatorColorFrozen;
 		g_Config.m_BcCornerIndicatorLastTeammateColor = DefaultConfig::BcCornerIndicatorLastTeammateColor;
 	}
-	CUIRect CornerIndicatorAuthorBadge;
-	static CButtonContainer s_CornerIndicatorAuthorBadge;
-	CornerIndicatorTitleLabel.VSplitRight(6.0f, &CornerIndicatorTitleLabel, nullptr);
-	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &CornerIndicatorTitleLabel, 4.0f, &CornerIndicatorAuthorBadge);
-	Ui()->DoButtonLogic(&s_CornerIndicatorAuthorBadge, 0, &CornerIndicatorAuthorBadge, BUTTONFLAG_NONE);
-	Ui()->DoToolTip(&s_CornerIndicatorAuthorBadge, &CornerIndicatorAuthorBadge, "blanc");
-	Ui()->SetTooltipFadeTime(&s_CornerIndicatorAuthorBadge, 0.0f);
 	Ui()->DoLabel(&CornerIndicatorTitleLabel, BcLocalize("Corner indicator"), HeadlineFontSize, TEXTALIGN_ML);
 	CornerIndicatorView.HSplitTop(MarginSmall, nullptr, &CornerIndicatorView);
 
@@ -2017,13 +2002,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcCursorTrailDisableMovement = DefaultConfig::BcCursorTrailDisableMovement;
 		GameClient()->m_CursorTrail.Reload();
 	}
-	CUIRect CursorTrailAuthorBadge;
-	static CButtonContainer s_CursorTrailAuthorBadge;
-	CursorTrailTitleLabel.VSplitRight(MarginSmall, &CursorTrailTitleLabel, nullptr);
-	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &CursorTrailTitleLabel, 4.0f, &CursorTrailAuthorBadge);
-	Ui()->DoButtonLogic(&s_CursorTrailAuthorBadge, 0, &CursorTrailAuthorBadge, BUTTONFLAG_NONE);
-	Ui()->DoToolTip(&s_CursorTrailAuthorBadge, &CursorTrailAuthorBadge, "sneznyyy");
-	Ui()->SetTooltipFadeTime(&s_CursorTrailAuthorBadge, 0.0f);
 	Ui()->DoLabel(&CursorTrailTitleLabel, BcLocalize("Cursor Trail"), HeadlineFontSize, TEXTALIGN_ML);
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
@@ -2149,6 +2127,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		Ui()->ClipDisable();
 	}
 
+	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
+	RenderSettingsBestClientFx(Column, false);
 	const float LeftColumnEndY = Column.y;
 
 	CUIRect RightColumn = RightView;
@@ -2271,7 +2251,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Media.SetPlacement(Placement);
 		}
 		Ui()->DoToolTip(&s_ResetPlacement, &Reset, BcLocalize("Reset placement"));
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 		Ui()->DoLabel(&Label, BcLocalize("Animated Skin"), HeadlineFontSize, TEXTALIGN_ML);
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
 		Block.HSplitTop(LineSize, &Row, &Block);
@@ -2323,7 +2302,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		CUIRect Reset;
 		Label.VSplitRight(LineSize + 8.0f, &Label, &Reset);
 		Label.VSplitRight(2.0f, &Label, nullptr);
-		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 		Ui()->DoLabel(&Label, BcLocalize("Enchantment"), HeadlineFontSize, TEXTALIGN_ML);
 
 		int &Players = Weapon ? g_Config.m_BcEnchantmentWeaponPlayers : g_Config.m_BcEnchantmentPlayers;
@@ -2454,7 +2432,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcMenuUiStyle = 0;
 		g_Config.m_BcMenuUiNewCheckbox = 1;
 		g_Config.m_BcMenuUiNewScrollbar = 1;
-		g_Config.m_BcMenuUiNewTabOption = 1;
+		g_Config.m_BcMenuUiNewTabOption = DefaultConfig::BcMenuUiNewTabOption;
 		g_Config.m_BcMenuUiTabSide = 1;
 		g_Config.m_BcMenuUiNewColorPicker = 1;
 		g_Config.m_BcMenuUiBetterFont = 0;
@@ -2589,7 +2567,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcUiThemes, BcLocalize("Enable"), &g_Config.m_BcUiThemes, &Content, LineSize);
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSeasonalDecorations, BcLocalize("Seasonal decorations"), &g_Config.m_BcSeasonalDecorations, &Content, LineSize);
 
 	if(UiThemesExpandedHeight > 0.5f)
@@ -2821,8 +2798,6 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Ui()->DoToolTip(&s_MotionBlurResetButton, &MotionBlurResetButton, BcLocalize("Reset to defaults"));
 	if(MotionBlurResetClicked)
 		g_Config.m_BcMotionBlurStrength = DefaultConfig::BcMotionBlurStrength;
-	MotionBlurTitleLabel.VSplitRight(MarginSmall, &MotionBlurTitleLabel, nullptr);
-	BcMenuBadges::DrawBeta(Graphics(), Ui(), TextRender(), &MotionBlurTitleLabel, MarginSmall);
 	Ui()->DoLabel(&MotionBlurTitleLabel, BcLocalize("Motion Blur"), HeadlineFontSize, TEXTALIGN_ML);
 
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
@@ -3085,11 +3060,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 		MainView.HSplitTop(LineSize, &Content, &MainView);
-		{
-			CUIRect LyricsRow = Content;
-			BcMenuBadges::DrawBeta(Graphics(), Ui(), TextRender(), &LyricsRow, MarginSmall);
-			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMusicPlayerShowLyrics, BcLocalize("Show song lyrics"), &g_Config.m_BcMusicPlayerShowLyrics, &LyricsRow, LineSize);
-		}
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMusicPlayerShowLyrics, BcLocalize("Show song lyrics"), &g_Config.m_BcMusicPlayerShowLyrics, &Content, LineSize);
 
 		if(MusicPlayerLyricsExpandedHeight > 0.5f)
 		{
@@ -4330,7 +4301,6 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	{
 		CUIRect EgoTilesAntiLagRow;
 		GameplayQoLBlock.HSplitTop(LineSize, &EgoTilesAntiLagRow, &GameplayQoLBlock);
-		BcMenuBadges::DrawBeta(Graphics(), Ui(), TextRender(), &EgoTilesAntiLagRow, MarginSmall);
 		if(DoButton_CheckBox(&g_Config.m_TcEgoTilesAntiLag, BcLocalize("Moving/ego tiles prediction"), g_Config.m_TcEgoTilesAntiLag, &EgoTilesAntiLagRow))
 			g_Config.m_TcEgoTilesAntiLag ^= 1;
 	}
@@ -4346,7 +4316,6 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcDynamicCamera, &DynamicCameraBlockBg);
 
 	DynamicCameraBlock.HSplitTop(LineSize, &Label, &DynamicCameraBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 	Ui()->DoLabel(&Label, BcLocalize("Dynamic Camera"), HeadlineFontSize, TEXTALIGN_ML);
 	DynamicCameraBlock.HSplitTop(MarginSmall, nullptr, &DynamicCameraBlock);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDynamicCamera, BcLocalize("Enable Dynamic Camera"), &g_Config.m_BcDynamicCamera, &DynamicCameraBlock, LineSize);
@@ -4617,7 +4586,6 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 		FinishPredictionView.HSplitTop(MarginSmall, nullptr, &FinishPredictionView);
 		FinishPredictionView.HSplitTop(LineSize, &Content, &FinishPredictionView);
-		BcMenuBadges::DrawBeta(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 		const int PrevConsiderFreezeWalls = g_Config.m_BcFinishPredictionConsiderFreezeWalls;
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFinishPredictionConsiderFreezeWalls, BcLocalize("Consider freeze walls"), &g_Config.m_BcFinishPredictionConsiderFreezeWalls, &Content, LineSize);
 		if(PrevConsiderFreezeWalls != g_Config.m_BcFinishPredictionConsiderFreezeWalls)
@@ -5002,7 +4970,6 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcDiscordRPC, &DiscordBlockBg);
 
 	DiscordBlock.HSplitTop(LineSize, &Label, &DiscordBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
 	Ui()->DoLabel(&Label, BcLocalize("Discord RPC"), HeadlineFontSize, TEXTALIGN_ML);
 	DiscordBlock.HSplitTop(MarginSmall, nullptr, &DiscordBlock);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPC, BcLocalize("Enable Discord RPC"), &g_Config.m_BcDiscordRPC, &DiscordBlock, LineSize);
@@ -5129,7 +5096,6 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	ClientIndicatorBlock.HSplitTop(MarginSmall, nullptr, &ClientIndicatorBlock);
 
 	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcClientIndicatorDetectOtherClients, BcLocalize("Detect RushieClient"), &g_Config.m_BcClientIndicatorDetectOtherClients, &Content, LineSize);
 
 	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
@@ -5488,7 +5454,6 @@ void CMenus::RenderSettingsBestClientWeaponGlow(CUIRect &Column)
 	static CButtonContainer s_aModeButtons[4];
 	static CButtonContainer s_aResetColor[3];
 	static CButtonContainer s_ResetButton;
-	static CButtonContainer s_WeaponGlowAuthorBadge;
 	const char *apTitles[] = {BcLocalize("Laser Glow"), BcLocalize("Shotgun Glow"), BcLocalize("Rocket Glow")};
 	const char *apWeapons[] = {BcLocalize("Laser"), BcLocalize("Shotgun"), BcLocalize("Rocket")};
 	const char *apModes[] = {BcLocalize("Classic"), BcLocalize("Prism"), BcLocalize("Pulse"), BcLocalize("Crystal")};
@@ -5513,12 +5478,6 @@ void CMenus::RenderSettingsBestClientWeaponGlow(CUIRect &Column)
 	Row.VSplitRight(LineSize + 8.0f, &Row, &ResetButton);
 	const bool ResetClicked = Ui()->DoButton_FontIcon(&s_ResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &ResetButton, BUTTONFLAG_LEFT);
 	Ui()->DoToolTip(&s_ResetButton, &ResetButton, BcLocalize("Reset to defaults"));
-	CUIRect AuthorBadge;
-	Row.VSplitRight(MarginSmall, &Row, nullptr);
-	BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &Row, 8.0f, &AuthorBadge);
-	Ui()->DoButtonLogic(&s_WeaponGlowAuthorBadge, 0, &AuthorBadge, BUTTONFLAG_NONE);
-	Ui()->DoToolTip(&s_WeaponGlowAuthorBadge, &AuthorBadge, "motya");
-	Ui()->SetTooltipFadeTime(&s_WeaponGlowAuthorBadge, 0.0f);
 	Ui()->DoLabel(&Row, apTitles[s_Weapon], 20.0f, TEXTALIGN_ML);
 	Block.HSplitTop(MarginSmall, nullptr, &Block);
 	Block.HSplitTop(LineSize, &Row, &Block);

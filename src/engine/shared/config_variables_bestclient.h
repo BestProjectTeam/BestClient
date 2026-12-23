@@ -303,7 +303,7 @@ MACRO_CONFIG_INT(BcGameMediaBackgroundOffset, bc_game_media_background_offset, 0
 MACRO_CONFIG_INT(BcMenuUiStyle, bc_menu_ui_style, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Menu UI style (0 = legacy, 1 = Better UI)")
 MACRO_CONFIG_INT(BcMenuUiNewCheckbox, bc_menu_ui_new_checkbox, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better checkbox style when Better UI is enabled")
 MACRO_CONFIG_INT(BcMenuUiNewScrollbar, bc_menu_ui_new_scrollbar, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better scrollbar style when Better UI is enabled")
-MACRO_CONFIG_INT(BcMenuUiNewTabOption, bc_menu_ui_new_tab_option, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better settings tab navigation when Better UI is enabled")
+MACRO_CONFIG_INT(BcMenuUiNewTabOption, bc_menu_ui_new_tab_option, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better settings tab navigation when Better UI is enabled")
 MACRO_CONFIG_INT(BcMenuUiTabSide, bc_menu_ui_tab_side, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Settings tabs side when Better tab option is on (0 = left, 1 = right)")
 MACRO_CONFIG_INT(BcMenuUiNewColorPicker, bc_menu_ui_new_color_picker, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better color picker style when Better UI is enabled")
 MACRO_CONFIG_INT(BcMenuUiBetterFont, bc_menu_ui_better_font, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use Better font (Actay Wide Bold) instead of default/TClient font")

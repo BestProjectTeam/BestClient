@@ -2,7 +2,6 @@
 #include <engine/font_icons.h>
 #include <engine/shared/config.h>
 
-#include <game/client/bc_menu_badges.h>
 #include <game/client/bc_ui_animations.h>
 #include <game/client/components/bestclient/fx/fgf_weather.h>
 #include <game/client/components/bestclient/fx/hookgrip.h>
@@ -49,15 +48,6 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 		Ui()->DoLabel(&Label, pLabel, 14.0f, TEXTALIGN_ML);
 		State.m_SelectionPopupContext.m_pScrollRegion = &Scroll;
 		Value = Ui()->DoDropDown(&Select, Value, pItems, Num, State);
-	};
-	const auto DrawFxTitle = [&](CUIRect Title, const char *pText, CButtonContainer *pAuthor) {
-		CUIRect AuthorBadge;
-		Title.VSplitRight(6.0f, &Title, nullptr);
-		BcMenuBadges::DrawAuthor(Graphics(), Ui(), TextRender(), &Title, 4.0f, &AuthorBadge);
-		Ui()->DoButtonLogic(pAuthor, 0, &AuthorBadge, BUTTONFLAG_NONE);
-		Ui()->DoToolTip(pAuthor, &AuthorBadge, "recidivismnational");
-		Ui()->SetTooltipFadeTime(pAuthor, 0.0f);
-		Ui()->DoLabel(&Title, pText, HeadlineFontSize, TEXTALIGN_ML);
 	};
 
 	if(HookColumn)
@@ -143,8 +133,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcHookTentacleSlime = DefaultConfig::BcHookTentacleSlime;
 		}
 		Ui()->DoToolTip(&s_Reset, &ResetButton, BcLocalize("Reset to defaults"));
-		static CButtonContainer s_HooksAuthor;
-		DrawFxTitle(Title, BcLocalize("Custom hooks"), &s_HooksAuthor);
+		Ui()->DoLabel(&Title, BcLocalize("Custom hooks"), HeadlineFontSize, TEXTALIGN_ML);
 
 		CUIRect Visible = Block;
 		Visible.h = ExpandedTarget;
@@ -270,8 +259,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 			g_Config.m_BcGatheredEnergyAmount = DefaultConfig::BcGatheredEnergyAmount;
 		}
 		Ui()->DoToolTip(&s_EffectsReset, &EffectsResetButton, BcLocalize("Reset to defaults"));
-		static CButtonContainer s_EffectsAuthor;
-		DrawFxTitle(EffectsTitle, BcLocalize("Hook effects"), &s_EffectsAuthor);
+		Ui()->DoLabel(&EffectsTitle, BcLocalize("Hook effects"), HeadlineFontSize, TEXTALIGN_ML);
 		RowCheck(EffectsBlock, &g_Config.m_BcAirJump, BcLocalize("Air jump ring"));
 		if(g_Config.m_BcAirJump)
 			RowCheck(EffectsBlock, &g_Config.m_BcAirJumpHideParticles, BcLocalize("Disable jump particles"));
@@ -293,7 +281,9 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 		}
 
 		Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
-
+	}
+	else
+	{
 		{
 			const bool Expanded = g_Config.m_BcAtmosphere != 0;
 			float WeatherExpandedRows = 5.0f;
@@ -339,8 +329,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 				g_Config.m_BcWeatherDustSpeed = DefaultConfig::BcWeatherDustSpeed;
 			}
 			Ui()->DoToolTip(&s_WeatherReset, &WeatherResetButton, BcLocalize("Reset to defaults"));
-			static CButtonContainer s_WeatherAuthor;
-			DrawFxTitle(WeatherTitle, BcLocalize("Weather"), &s_WeatherAuthor);
+			Ui()->DoLabel(&WeatherTitle, BcLocalize("Weather"), HeadlineFontSize, TEXTALIGN_ML);
 			WeatherBlock.HSplitTop(MarginSmall, nullptr, &WeatherBlock);
 			CUIRect Enable;
 			WeatherBlock.HSplitTop(LineSize, &Enable, &WeatherBlock);
@@ -439,8 +428,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 				g_Config.m_BcFreezePullHookColor = DefaultConfig::BcFreezePullHookColor;
 			}
 			Ui()->DoToolTip(&s_PullReset, &PullResetButton, BcLocalize("Reset to defaults"));
-			static CButtonContainer s_PullAuthor;
-			DrawFxTitle(PullTitle, BcLocalize("Freeze lifesteal"), &s_PullAuthor);
+			Ui()->DoLabel(&PullTitle, BcLocalize("Freeze lifesteal"), HeadlineFontSize, TEXTALIGN_ML);
 			PullBlock.HSplitTop(MarginSmall, nullptr, &PullBlock);
 			CUIRect Enable;
 			PullBlock.HSplitTop(LineSize, &Enable, &PullBlock);
@@ -496,8 +484,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 				g_Config.m_BcFreezeLightningColor = DefaultConfig::BcFreezeLightningColor;
 			}
 			Ui()->DoToolTip(&s_BoltReset, &BoltResetButton, BcLocalize("Reset to defaults"));
-			static CButtonContainer s_LightningAuthor;
-			DrawFxTitle(BoltTitle, BcLocalize("Freeze lightning"), &s_LightningAuthor);
+			Ui()->DoLabel(&BoltTitle, BcLocalize("Freeze lightning"), HeadlineFontSize, TEXTALIGN_ML);
 			BoltBlock.HSplitTop(MarginSmall, nullptr, &BoltBlock);
 			CUIRect Enable;
 			BoltBlock.HSplitTop(LineSize, &Enable, &BoltBlock);
@@ -533,7 +520,5 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 				Ui()->ClipDisable();
 			}
 		}
-
-		Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 	}
 }

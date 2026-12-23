@@ -271,34 +271,29 @@ namespace BestClientSettingsSearch
 
 	void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner)
 	{
-		CUIRect Button = Corner;
-		if(BestClientUiTheme::IsSettingsNavOnLeft())
-		{
-			Button.VSplitLeft(12.0f, nullptr, &Button);
-			Button.VSplitLeft(28.0f, &Button, nullptr);
-		}
-		else
-		{
-			Button.VSplitRight(12.0f, &Button, nullptr);
-			Button.VSplitRight(28.0f, nullptr, &Button);
-		}
-		Button.HMargin(11.0f, &Button);
+		CUIRect Button, Icon, Label;
+		Corner.VMargin(4.0f, &Button);
+		Button.HMargin(12.0f, &Button);
+		Button.VMargin(7.0f, &Label);
+		Label.VSplitLeft(11.0f, &Icon, &Label);
+		Label.VSplitLeft(4.0f, nullptr, &Label);
 
-		static char s_IconId;
+		static char s_SearchButtonId;
 		const bool Open = pUi->IsPopupOpen(&gs_PopupContext);
-		const bool Hot = pUi->HotItem() == &s_IconId;
+		const bool Highlight = Open || pUi->HotItem() == &s_SearchButtonId;
+		DrawUiEditBox(&Button, ColorRGBA(1.0f, 1.0f, 1.0f, Highlight ? 0.14f : 0.08f), Highlight, IGraphics::CORNER_ALL, Button.h * 0.5f);
 
+		SLabelProperties Props;
+		Props.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, Highlight ? 0.95f : 0.55f));
 		pUi->TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 		pUi->TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-		{
-			SLabelProperties Props;
-			Props.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, Open || Hot ? 1.0f : 0.65f));
-			pUi->DoLabel(&Button, FontIcon::MAGNIFYING_GLASS, Button.h * 0.85f, TEXTALIGN_MC, Props);
-		}
+		pUi->DoLabel(&Icon, FontIcon::MAGNIFYING_GLASS, 10.0f, TEXTALIGN_MC, Props);
 		pUi->TextRender()->SetRenderFlags(0);
 		pUi->TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+		Props.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, Highlight ? 1.0f : 0.8f));
+		pUi->DoLabel(&Label, BcLocalize("Search settings"), 11.5f, TEXTALIGN_ML, Props);
 
-		if(pUi->DoButtonLogic(&s_IconId, 0, &Button, BUTTONFLAG_LEFT))
+		if(pUi->DoButtonLogic(&s_SearchButtonId, 0, &Button, BUTTONFLAG_LEFT))
 		{
 			if(Open)
 				pUi->ClosePopupMenu(&gs_PopupContext);
