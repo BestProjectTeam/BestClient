@@ -35,3 +35,13 @@ allow = ["Unicode-3.0"]
 name = "webpki-roots"
 version = "=1.0.12"
 allow = ["CDLA-Permissive-2.0"]
+
+[[licenses.exceptions]]
+name = "aws-lc-rs"
+version = "=1.20.0"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "aws-lc-sys"
+version = "=0.48.0"
+allow = ["ISC", "BSD-3-Clause"]

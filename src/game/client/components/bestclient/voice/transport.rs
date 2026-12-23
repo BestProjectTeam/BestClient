@@ -31,13 +31,15 @@ fn config(_addr: SocketAddr) -> Option<ClientConfig> {
     } else {
         roots
     };
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .ok()?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    let provider = rustls::crypto::ring::default_provider();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .ok()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     tls.alpn_protocols = vec![b"bestclient-voice/5".to_vec()];
     let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls).ok()?;
     let mut config = ClientConfig::new(Arc::new(crypto));
