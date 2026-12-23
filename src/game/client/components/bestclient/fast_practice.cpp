@@ -86,6 +86,7 @@ void CFastPractice::ResetPracticeState()
 	}
 	m_Enabled = false;
 	m_LocalSpectating = false;
+	m_SpectatorStartId = -1;
 	m_WantSpec = m_SpecCharacter = false;
 	m_SpectatorId = SPEC_FREEVIEW;
 	m_SpectatorWaitTick = -1;
@@ -143,31 +144,18 @@ bool CFastPractice::CanEnable() const
 	if(Client()->State() != IClient::STATE_ONLINE || GameClient()->m_Training.Active())
 		return false;
 
-	if(!GameClient()->m_Snap.m_pLocalInfo || !GameClient()->m_Snap.m_pLocalCharacter)
+	const auto &Snap = GameClient()->m_Snap;
+	if(!Snap.m_pLocalInfo)
 		return false;
 
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS)
+	if(Snap.m_pGameInfoObj && (Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
 		return false;
 
-	if(GameClient()->m_Snap.m_pGameInfoObj && (GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
+	const int Id = Snap.m_LocalClientId;
+	if(!in_range(Id, MAX_CLIENTS - 1) || GameClient()->m_aLocalIds[g_Config.m_ClDummy] != Id)
 		return false;
 
-	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
-	if(LocalClientId < 0 || LocalClientId >= MAX_CLIENTS)
-		return false;
-
-	if(!GameClient()->m_Snap.m_aCharacters[LocalClientId].m_Active || GameClient()->m_aClients[LocalClientId].m_Paused)
-		return false;
-
-	const int ActiveConn = g_Config.m_ClDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN;
-	const int ActiveClientId = GameClient()->m_aLocalIds[ActiveConn];
-	if(ActiveClientId >= 0 && ActiveClientId < MAX_CLIENTS)
-	{
-		if(!GameClient()->m_Snap.m_aCharacters[ActiveClientId].m_Active || GameClient()->m_aClients[ActiveClientId].m_Paused)
-			return false;
-	}
-
-	return true;
+	return Snap.m_SpecInfo.m_Active || (Snap.m_pLocalCharacter && Snap.m_aCharacters[Id].m_Active && !GameClient()->m_aClients[Id].m_Paused);
 }
 
 int CFastPractice::ControlledPracticeId() const
@@ -222,6 +210,8 @@ void CFastPractice::UpdateFreezeSkinDebounce()
 
 bool CFastPractice::Spectating() const
 {
+	if(m_SpectatorStartId >= 0 && ControlledPracticeId() == m_SpectatorStartId)
+		return LocalSpectating();
 	return LocalSpectating() || GameClient()->m_Snap.m_SpecInfo.m_Active ||
 	       (GameClient()->m_Snap.m_pLocalInfo && GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS);
 }
@@ -722,7 +712,21 @@ bool CFastPractice::InitParticipant(int Id, int Conn)
 	CNetObj_Character Character{};
 	CNetObj_DDNetCharacter Extended{};
 	bool HasExtended = Snap.m_HasExtendedData;
-	if(Snap.m_Active)
+	if(Id == m_SpectatorStartId)
+	{
+		Character.m_X = Character.m_HookX = round_to_int(m_aSpawnPos[Id].x);
+		Character.m_Y = Character.m_HookY = round_to_int(m_aSpawnPos[Id].y);
+		Character.m_HookedPlayer = -1;
+		Character.m_HookState = HOOK_IDLE;
+		Character.m_Health = 10;
+		Character.m_Weapon = WEAPON_GUN;
+		Character.m_AmmoCount = 10;
+		HasExtended = true;
+		Extended.m_Flags = CHARACTERFLAG_WEAPON_HAMMER | CHARACTERFLAG_WEAPON_GUN;
+		Extended.m_Jumps = 2;
+		Extended.m_TuneZoneOverride = TuneZone::OVERRIDE_NONE;
+	}
+	else if(Snap.m_Active)
 	{
 		Character = Snap.m_Cur;
 		if(HasExtended)
@@ -761,7 +765,7 @@ bool CFastPractice::InitParticipant(int Id, int Conn)
 	m_aHealth[Conn] = Character.m_Health;
 	m_aArmor[Conn] = Character.m_Armor;
 	m_aPracticeRaceState[Id] = {};
-	if(Conn == g_Config.m_ClDummy)
+	if(Conn == g_Config.m_ClDummy && Id != m_SpectatorStartId)
 		m_aPracticeRaceState[Id].m_StartTick = GameClient()->LastRaceTick();
 	m_aSpawnPos[Id] = Core.m_Pos;
 	TrackSafeRescuePosition(Id, pChar);
@@ -839,6 +843,8 @@ void CFastPractice::OnDummyDisconnect()
 	const int Id = m_aPracticeIds[IClient::CONN_DUMMY];
 	if(Id >= 0)
 	{
+		if(Id == m_SpectatorStartId)
+			m_SpectatorStartId = -1;
 		m_aPracticeCommandState[Id] = {};
 		m_aPracticeRaceState[Id] = {};
 		m_aPublishedValid[Id] = false;
@@ -877,8 +883,12 @@ void CFastPractice::Enable()
 
 	const int Conn = g_Config.m_ClDummy;
 	const int Id = GameClient()->m_aLocalIds[Conn];
-	if(Id < 0 || Id != GameClient()->m_Snap.m_LocalClientId)
-		return;
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
+	{
+		m_SpectatorStartId = Id;
+		m_aSpawnPos[Id] = GameClient()->m_Camera.m_Center;
+		GameClient()->m_Camera.RestorePracticeCursor(Conn);
+	}
 	m_aPracticeIds[Conn] = Id;
 	const int Partner = Client()->DummyConnected() ? GameClient()->m_aLocalIds[!Conn] : -1;
 	if(Partner >= 0 && Partner < MAX_CLIENTS && Partner != Id && !GameClient()->m_aClients[Partner].m_Paused)
@@ -904,6 +914,9 @@ void CFastPractice::Disable()
 {
 	if(!m_Enabled)
 		return;
+	const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
+	if(m_SpectatorStartId >= 0 && ControlledPracticeId() == m_SpectatorStartId && Spec.m_Active && Spec.m_SpectatorId == SPEC_FREEVIEW)
+		GameClient()->m_Camera.RestorePracticeFreeview(m_aSpawnPos[m_SpectatorStartId]);
 	ReleaseBufferedInputState();
 	for(const int Id : m_aPracticeIds)
 	{
@@ -1156,7 +1169,7 @@ void CFastPractice::UpdateCharacterView(int ClientId)
 
 bool CFastPractice::GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const
 {
-	if(!IsPracticeParticipant(ClientId) || GameClient()->m_Snap.m_SpecInfo.m_Active || !m_aFastRenderValid[ClientId])
+	if(!IsPracticeParticipant(ClientId) || !Playing() || !m_aFastRenderValid[ClientId])
 		return false;
 
 	const CGameClient &Game = *GameClient();

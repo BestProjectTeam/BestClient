@@ -1578,6 +1578,11 @@ int CGameClient::MeowClientOthersTicks(bool SnowHookLogic) const
 
 const CGameClient::CSnapState::CSpectateInfo &CGameClient::ViewSpecInfo() const
 {
+	if(m_Snap.m_SpecInfo.m_Active && m_FastPractice.Playing())
+	{
+		static const CSnapState::CSpectateInfo s_PlayerView{};
+		return s_PlayerView;
+	}
 	return m_FastPractice.LocalSpectating() ? m_PracticeSpecInfo : m_Snap.m_SpecInfo;
 }
 

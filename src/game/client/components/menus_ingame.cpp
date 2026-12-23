@@ -217,10 +217,14 @@ void CMenus::RenderGame(CUIRect MainView)
 		}
 	}
 
-	if(!GameClient()->m_Training.Active() && GameClient()->m_ReceivedDDNetPlayer && GameClient()->m_Snap.m_pLocalInfo && (ShowDDRaceButtons || !GameClient()->IsTeamPlay())) // bestclient
+	// bestclient
+	const bool ShowSpecButtons = GameClient()->m_Snap.m_pLocalInfo && (GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS || Paused || Spec);
+	constexpr float AutoCameraWidth = 32.0f;
+	if(!GameClient()->m_Training.Active() && GameClient()->m_ReceivedDDNetPlayer && GameClient()->m_Snap.m_pLocalInfo && (ShowDDRaceButtons || !GameClient()->IsTeamPlay()))
 	{
-		if(GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS || Paused || Spec)
+		if(ShowSpecButtons)
 		{
+			// bestclient
 			ButtonBar.VSplitLeft((!Paused && !Spec) ? 65.0f : 120.0f, &Button, &ButtonBar);
 			ButtonBar.VSplitLeft(5.0f, nullptr, &ButtonBar);
 
@@ -232,19 +236,14 @@ void CMenus::RenderGame(CUIRect MainView)
 			}
 		}
 		// bestclient
-		else
 		{
 			constexpr float NormalPracticeButtonWidth = 120.0f;
 			constexpr float CompactPracticeButtonWidth = 52.0f;
-			constexpr float PracticeButtonMinWidth = 32.0f;
 			constexpr float ButtonSpacing = 5.0f;
 
-			const bool CompactPractice = ButtonBar.w < NormalPracticeButtonWidth + ButtonSpacing;
-			float PracticeButtonWidth = CompactPractice ? CompactPracticeButtonWidth : NormalPracticeButtonWidth;
-			if(ButtonBar.w < PracticeButtonMinWidth)
-				PracticeButtonWidth = ButtonBar.w;
-			else
-				PracticeButtonWidth = std::clamp(PracticeButtonWidth, PracticeButtonMinWidth, ButtonBar.w);
+			const float AvailableWidth = ButtonBar.w - (ShowSpecButtons ? AutoCameraWidth + ButtonSpacing : 0.0f);
+			const bool CompactPractice = AvailableWidth < NormalPracticeButtonWidth + ButtonSpacing;
+			const float PracticeButtonWidth = std::min(AvailableWidth, CompactPractice ? CompactPracticeButtonWidth : NormalPracticeButtonWidth);
 
 			if(PracticeButtonWidth > 0.0f)
 			{
@@ -253,8 +252,7 @@ void CMenus::RenderGame(CUIRect MainView)
 					ButtonBar.VSplitLeft(ButtonSpacing, nullptr, &ButtonBar);
 
 				static CButtonContainer s_FastPracticeButton;
-				const bool UseCompactLabel = CompactPractice || PracticeButtonWidth <= CompactPracticeButtonWidth;
-				const char *pFastPracticeLabel = UseCompactLabel ? "fp" : (GameClient()->m_FastPractice.Enabled() ? Localize("Stop practice") : Localize("Fast practice"));
+				const char *pFastPracticeLabel = CompactPractice ? "fp" : (GameClient()->m_FastPractice.Enabled() ? Localize("Stop practice") : Localize("Fast practice"));
 				if(DoButton_Menu(&s_FastPracticeButton, pFastPracticeLabel, GameClient()->m_FastPractice.Enabled() ? 1 : 0, &Button))
 					Console()->ExecuteLine("fast_practice_toggle", IConsole::CLIENT_ID_UNSPECIFIED);
 				Ui()->DoToolTip(&s_FastPracticeButton, &Button, BcLocalize("Practice part of the map as a ghost. The ghost's movements do not move your character on the server."), 300.0f);
@@ -263,9 +261,11 @@ void CMenus::RenderGame(CUIRect MainView)
 		// bestclient
 	}
 
-	if(GameClient()->m_Snap.m_pLocalInfo && (GameClient()->m_Snap.m_pLocalInfo->m_Team == TEAM_SPECTATORS || Paused || Spec))
+	// bestclient
+	if(ShowSpecButtons)
 	{
-		ButtonBar.VSplitLeft(32.0f, &Button, &ButtonBar);
+		ButtonBar.VSplitLeft(AutoCameraWidth, &Button, &ButtonBar);
+		// bestclient
 		ButtonBar.VSplitLeft(5.0f, nullptr, &ButtonBar);
 
 		static CButtonContainer s_AutoCameraButton;

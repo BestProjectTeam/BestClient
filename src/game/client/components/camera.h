@@ -108,7 +108,10 @@ public:
 	int FollowFactor() const;
 	int CamType() const { return m_CamType; }
 
-	void RestorePracticeCursor(int Conn); // bestclient
+	// bestclient
+	void RestorePracticeCursor(int Conn);
+	void RestorePracticeFreeview(vec2 Pos) { m_PrevCenter = Pos; }
+	// bestclient
 	void UpdateCamera();
 	void ResetAutoSpecCamera();
 	bool SpectatingPlayer() const { return m_CanUseCameraInfo; }

@@ -151,6 +151,7 @@ private:
 	int m_DummyHook = 0;
 	int m_DummyJump = 0;
 	bool m_LocalSpectating = false;
+	int m_SpectatorStartId = -1;
 	bool m_WantSpec = false;
 	bool m_SpecCharacter = false;
 	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aSpectatorInputs{};

@@ -1440,9 +1440,11 @@ bool CScoreboard::IsActive() const
 	if(GameClient()->m_Snap.m_pLocalInfo && !GameClient()->ViewSpecInfo().m_Active) // bestclient
 	{
 		// we are not a spectator, check if we are dead and the game isn't paused
-		if(!GameClient()->m_Snap.m_pLocalCharacter && g_Config.m_ClScoreboardOnDeath &&
+		// bestclient
+		if(!GameClient()->ViewLocalCharacter() && g_Config.m_ClScoreboardOnDeath &&
 			!(pGameInfoObj && pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
 			return true;
+		// bestclient
 	}
 
 	// if the game is over
