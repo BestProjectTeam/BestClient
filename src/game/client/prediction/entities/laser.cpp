@@ -27,8 +27,6 @@ CLaser::CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEner
 	m_Type = Type;
 	m_ZeroEnergyBounceInLastTick = false;
 	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
-	GameWorld()->InsertEntity(this);
-	DoBounce();
 }
 
 bool CLaser::HitCharacter(vec2 From, vec2 To)

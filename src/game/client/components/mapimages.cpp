@@ -102,15 +102,15 @@ namespace
 
 			const size_t Width = bytes_be_to_uint(m_aHeader + 16);
 			const size_t Height = bytes_be_to_uint(m_aHeader + 20);
-			constexpr size_t BYTES_PER_PIXEL = 8;
-			constexpr size_t ROW_OVERHEAD = sizeof(void *) + 32;
-			constexpr size_t MAX_BYTES = std::numeric_limits<size_t>::max();
-			if(Width == 0 || Height == 0 || Width > (MAX_BYTES - ROW_OVERHEAD) / BYTES_PER_PIXEL ||
-				Height > (MAX_BYTES - (size_t)Size) / (Width * BYTES_PER_PIXEL + ROW_OVERHEAD))
+			constexpr size_t BytesPerPixel = 8;
+			constexpr size_t RowOverhead = sizeof(void *) + 32;
+			constexpr size_t MaxBytes = std::numeric_limits<size_t>::max();
+			if(Width == 0 || Height == 0 || Width > (MaxBytes - RowOverhead) / BytesPerPixel ||
+				Height > (MaxBytes - (size_t)Size) / (Width * BytesPerPixel + RowOverhead))
 				return false;
 
 			m_FileSize = (unsigned)Size;
-			m_EstimatedBytes = m_FileSize + Height * (Width * BYTES_PER_PIXEL + ROW_OVERHEAD);
+			m_EstimatedBytes = m_FileSize + Height * (Width * BytesPerPixel + RowOverhead);
 			return true;
 		}
 

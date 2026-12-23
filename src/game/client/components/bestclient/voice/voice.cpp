@@ -994,7 +994,7 @@ void CVoiceChat::OnUpdate()
 			OpenSecondaryNetworking();
 
 		if(m_SecondarySocket && (bc_voice_status(m_SecondarySocket.get()) == -2 ||
-				(m_SecondaryRegistered && m_SecondaryLastServerPacketTick > 0 && Now - m_SecondaryLastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())))
+						(m_SecondaryRegistered && m_SecondaryLastServerPacketTick > 0 && Now - m_SecondaryLastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())))
 		{
 			CloseSecondaryNetworking();
 			m_SecondaryRetryTick = Now + 5 * time_freq();

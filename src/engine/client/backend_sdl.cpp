@@ -51,10 +51,6 @@
 
 class IStorage;
 
-#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11) // bestclient
-int BestClientInitSdlVideo();
-#endif // bestclient
-
 // ------------ CCommandProcessorFragment_SDL
 void CCommandProcessorFragment_SDL::Cmd_Init(const SCommand_Init *pCommand)
 {

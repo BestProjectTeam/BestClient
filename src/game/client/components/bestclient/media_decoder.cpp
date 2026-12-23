@@ -167,8 +167,8 @@ namespace
 			const auto Format = IdentifyFormat(m_pData, m_Size);
 			if(!Format.m_pName)
 				return false;
-			auto *pInput = av_find_input_format(Format.m_pName);
-			auto *pDecoder = avcodec_find_decoder(Format.m_Codec);
+			const auto *pInput = av_find_input_format(Format.m_pName);
+			const auto *pDecoder = avcodec_find_decoder(Format.m_Codec);
 			if(!pInput || !pDecoder)
 				return false;
 

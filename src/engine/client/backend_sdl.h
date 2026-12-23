@@ -47,6 +47,10 @@ public:
 };
 #endif
 
+#if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
+int BestClientInitSdlVideo();
+#endif
+
 // basic threaded backend, abstract, missing init and shutdown functions
 class CGraphicsBackend_Threaded : public IGraphicsBackend
 {

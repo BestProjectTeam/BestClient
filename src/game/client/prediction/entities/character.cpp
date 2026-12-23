@@ -401,7 +401,7 @@ void CCharacter::FireWeapon()
 		{
 			int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GunLifetime);
 
-			new CProjectile(
+			GameWorld()->InsertEntity(new CProjectile(
 				GameWorld(),
 				WEAPON_GUN, //Type
 				GetCid(), //Owner
@@ -412,9 +412,9 @@ void CCharacter::FireWeapon()
 				false, //Explosive
 				0, //Force
 				-1 //SoundImpact
-			);
+				));
 
-			GameWorld()->CreatePredictedSound(m_Pos, SOUND_GUN_FIRE, GetCid()); // NOLINT(clang-analyzer-unix.Malloc)
+			GameWorld()->CreatePredictedSound(m_Pos, SOUND_GUN_FIRE, GetCid());
 		}
 	}
 	break;
@@ -431,7 +431,7 @@ void CCharacter::FireWeapon()
 				a += aSpreading[i + 2];
 				float v = 1 - (absolute(i) / (float)ShotSpread);
 				float Speed = mix((float)GlobalTuning()->m_ShotgunSpeeddiff, 1.0f, v);
-				new CProjectile(
+				GameWorld()->InsertEntity(new CProjectile(
 					GameWorld(),
 					WEAPON_SHOTGUN, //Type
 					GetCid(), //Owner
@@ -441,14 +441,14 @@ void CCharacter::FireWeapon()
 					false, //Freeze
 					false, //Explosive
 					-1 //SoundImpact
-				);
+					));
 			}
 		}
 		else if(GameWorld()->m_WorldConfig.m_IsDDRace)
 		{
 			float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-			new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
+			GameWorld()->CreateLaser(m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
 		}
 
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_SHOTGUN_FIRE, GetCid());
@@ -459,7 +459,7 @@ void CCharacter::FireWeapon()
 	{
 		int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GrenadeLifetime);
 
-		new CProjectile(
+		GameWorld()->InsertEntity(new CProjectile(
 			GameWorld(),
 			WEAPON_GRENADE, //Type
 			GetCid(), //Owner
@@ -469,7 +469,7 @@ void CCharacter::FireWeapon()
 			false, //Freeze
 			true, //Explosive
 			SOUND_GRENADE_EXPLODE //SoundImpact
-		); //SoundImpact
+			)); //SoundImpact
 
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_GRENADE_FIRE, GetCid());
 	}
@@ -479,7 +479,7 @@ void CCharacter::FireWeapon()
 	{
 		float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-		new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
+		GameWorld()->CreateLaser(m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_LASER_FIRE, GetCid());
 	}
 	break;
@@ -500,7 +500,7 @@ void CCharacter::FireWeapon()
 	break;
 	}
 
-	m_AttackTick = GameWorld()->GameTick(); // NOLINT(clang-analyzer-unix.Malloc)
+	m_AttackTick = GameWorld()->GameTick();
 
 	// -1 is no weapon, handled here so pain sound still plays when firing in freeze
 	if(!m_ReloadTimer && m_Core.m_ActiveWeapon != -1)

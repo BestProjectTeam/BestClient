@@ -137,6 +137,13 @@ void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 	}
 }
 
+void CGameWorld::CreateLaser(vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type)
+{
+	auto *pLaser = new CLaser(this, Pos, Direction, StartEnergy, Owner, Type);
+	InsertEntity(pLaser);
+	pLaser->DoBounce();
+}
+
 void CGameWorld::RemoveEntity(CEntity *pEnt)
 {
 	// not in the list

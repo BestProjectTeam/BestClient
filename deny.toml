@@ -15,3 +15,23 @@ allow = ["ISC"]
 name = "untrusted"
 version = "=0.9.0"
 allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "rustls-webpki"
+version = "=0.103.17"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "subtle"
+version = "=2.6.1"
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+name = "unicode-ident"
+version = "=1.0.27"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+name = "webpki-roots"
+version = "=1.0.12"
+allow = ["CDLA-Permissive-2.0"]

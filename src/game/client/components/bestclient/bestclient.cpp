@@ -47,6 +47,8 @@
 #include <cmath>
 #include <limits>
 #if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
+#include <engine/client/backend_sdl.h>
+
 #include <X11/Xlib.h>
 #include <langinfo.h>
 
@@ -180,9 +182,9 @@ bool BestClientShouldEnchant(const CGameClient *pGameClient, int ClientId, bool 
 	return Players == 2 || Local == (Players == 0);
 }
 
-void BestClientSetSkinPreview(CTeeRenderInfo &Info, float Time)
+void BestClientSetSkinPreview(CTeeRenderInfo &Info, float AnimationTime)
 {
-	Info.m_EnchantmentTime = g_Config.m_BcEnchantment && g_Config.m_BcEnchantmentSkin ? Time : -1.0f;
+	Info.m_EnchantmentTime = g_Config.m_BcEnchantment && g_Config.m_BcEnchantmentSkin ? AnimationTime : -1.0f;
 	Info.m_EnchantmentPreview = true;
 }
 
@@ -301,7 +303,7 @@ namespace
 	};
 }
 
-void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Angle, float Time, float Alpha, int Flip, const CDataSprite *pSprite, bool Weapon, bool Preview)
+void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Angle, float AnimationTime, float Alpha, int Flip, const CDataSprite *pSprite, bool Weapon, bool Preview)
 {
 	if(!Weapon && !g_Config.m_BcEnchantmentSkin)
 		return;
@@ -325,7 +327,7 @@ void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Ang
 	SGlintPattern &Pattern = s_aPatterns[Weapon];
 	const int Speed = Weapon ? g_Config.m_BcEnchantmentWeaponSpeed : g_Config.m_BcEnchantmentSpeed;
 	const int Density = Weapon ? g_Config.m_BcEnchantmentWeaponDensity : g_Config.m_BcEnchantmentDensity;
-	Pattern.Update(Time * (Speed / 100.0f),
+	Pattern.Update(AnimationTime * (Speed / 100.0f),
 		Weapon ? g_Config.m_BcEnchantmentWeaponPattern : g_Config.m_BcEnchantmentPattern,
 		Weapon ? g_Config.m_BcEnchantmentWeaponAngle : g_Config.m_BcEnchantmentAngle,
 		Weapon ? g_Config.m_BcEnchantmentWeaponSize : g_Config.m_BcEnchantmentSize,
@@ -463,11 +465,11 @@ int CBestClient::HudFramesPerSecond(float FrameTimeAverage)
 	if(!g_Config.m_BcDisplayMaxFps)
 		return round_to_int(1.0f / FrameTimeAverage);
 
-	constexpr float Window = 0.5f;
+	constexpr float WindowDuration = 0.5f;
 	const float FrameTime = std::max(Client()->RenderFrameTime(), 0.000001f);
 	m_HudMaxFpsShortest = std::min(m_HudMaxFpsShortest, FrameTime);
 	m_HudMaxFpsWindow += FrameTime;
-	if(m_HudMaxFpsWindow >= Window)
+	if(m_HudMaxFpsWindow >= WindowDuration)
 	{
 		m_HudMaxFps = std::clamp(round_to_int(1.0f / m_HudMaxFpsShortest), 1, 99999);
 		m_HudMaxFpsWindow = 0.0f;
@@ -912,12 +914,12 @@ void CBestClient::PrepareDynamicCamera(const CComponent *pComponent)
 		Graphics()->SetScreenRotation({});
 }
 
-vec2 CBestClient::DynamicCameraCursorPosition(const CScreenRect &Screen, vec2 Target) const
+vec2 CBestClient::DynamicCameraCursorPosition(const CScreenRect &ScreenRect, vec2 Target) const
 {
 	if(!m_DynamicCameraRotation.Active())
 		return Target;
-	const vec2 Center = (Screen.m_TopLeft + Screen.m_BottomRight) * 0.5f;
-	return Center + m_DynamicCameraRotation.Apply((Target - Center) / Screen.Size()) * Screen.Size();
+	const vec2 Center = (ScreenRect.m_TopLeft + ScreenRect.m_BottomRight) * 0.5f;
+	return Center + m_DynamicCameraRotation.Apply((Target - Center) / ScreenRect.Size()) * ScreenRect.Size();
 }
 
 void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const char *pNewClan)

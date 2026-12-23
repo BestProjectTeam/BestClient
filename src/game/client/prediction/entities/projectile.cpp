@@ -42,8 +42,6 @@ CProjectile::CProjectile(
 	m_Freeze = Freeze;
 
 	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
-
-	GameWorld()->InsertEntity(this);
 }
 
 vec2 CProjectile::GetPos(float Time)

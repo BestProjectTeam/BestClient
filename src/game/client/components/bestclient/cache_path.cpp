@@ -12,8 +12,9 @@
 #if defined(CONF_FAMILY_WINDOWS)
 #include <windows.h>
 #else
-#include <cerrno>
 #include <sys/stat.h>
+
+#include <cerrno>
 #endif
 
 namespace

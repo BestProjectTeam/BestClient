@@ -477,7 +477,7 @@ void CHttpCurl::RunLoop()
 			auto &pRequest = NewRequests.front();
 			// bestclient
 			if(pRequest->DebugHttp())
-			// bestclient
+				// bestclient
 				log_debug("http", "task: %s %s", CHttpRequestCurl::GetRequestType(pRequest->m_Type), pRequest->m_aUrl);
 
 			if(pRequest->ShouldSkipRequest())

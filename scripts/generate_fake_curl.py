@@ -45,6 +45,8 @@ def main():
 	p.add_argument("--output", help=f"Output filename (default: {DEFAULT_OUTPUT})", default=DEFAULT_OUTPUT)
 	p.add_argument("--soname", help=f"soname of the produced shared object (default: {DEFAULT_SONAME})", default=DEFAULT_SONAME)
 	p.add_argument("--functions", metavar="FUNCTION", nargs="+", help="Function symbols that should be put into the shared object (default: look for curl_* names in the source code)")
+	p.add_argument("--compiler", default="cc", help="C compiler used to produce the stub")
+	p.add_argument("--strip", default="strip", help="Strip executable")
 	p.add_argument("--link-args", help="Colon-separated list of additional linking arguments")
 	args = p.parse_args()
 
@@ -63,7 +65,7 @@ def main():
 		f.flush()
 		subprocess.check_call(
 			[
-				"cc",
+				args.compiler,
 			]
 			+ extra_link_args
 			+ [
@@ -75,7 +77,7 @@ def main():
 				f.name,
 			]
 		)
-		subprocess.check_call(["strip", args.output])
+		subprocess.check_call([args.strip, args.output])
 
 
 if __name__ == "__main__":

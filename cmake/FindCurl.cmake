@@ -25,6 +25,20 @@ mark_as_advanced(CURL_LIBRARY CURL_INCLUDEDIR)
 if(CURL_FOUND)
   is_bundled(CURL_BUNDLED "${CURL_LIBRARY}")
   set(CURL_LIBRARIES ${CURL_LIBRARY})
+  if(CURL_BUNDLED AND TARGET_OS STREQUAL "linux" AND NOT CMAKE_CROSSCOMPILING AND TARGET_CPU_ARCHITECTURE MATCHES "^x86(_64)?$")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(CURL_LINK_STUB "${PROJECT_BINARY_DIR}/curl-link-only/libcurl-link-only.so")
+    file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/curl-link-only")
+    execute_process(
+      COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/generate_fake_curl.py"
+        --output "${CURL_LINK_STUB}" --compiler "${CMAKE_C_COMPILER}" --strip "${CMAKE_STRIP}" "--link-args=-m${TARGET_BITS}"
+      RESULT_VARIABLE CURL_LINK_STUB_RESULT
+    )
+    if(NOT CURL_LINK_STUB_RESULT EQUAL 0)
+      message(FATAL_ERROR "Failed to generate the libcurl link-only stub")
+    endif()
+    set(CURL_LIBRARIES "${CURL_LINK_STUB}")
+  endif()
   set(CURL_INCLUDE_DIRS ${CURL_INCLUDEDIR})
   if (CURL_BUNDLED AND TARGET_OS STREQUAL "windows" AND TARGET_CPU_ARCHITECTURE STREQUAL "arm64")
     set(CURL_COPY_FILES
