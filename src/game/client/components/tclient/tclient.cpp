@@ -242,7 +242,12 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 				if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME)
 					RaceTime = (Client()->GameTick(g_Config.m_ClDummy) + GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer) / Client()->GameTickSpeed();
 
-				if(RaceTime / 60 >= g_Config.m_TcAutoVoteWhenFarTime)
+				// bestclient
+				const bool FarEnough = g_Config.m_BcAutoVoteUseProgress ?
+							       GameClient()->m_FinishPrediction.HasLocalProgress(g_Config.m_BcAutoVoteMinProgress) :
+							       RaceTime / 60 >= g_Config.m_TcAutoVoteWhenFarTime;
+				if(FarEnough)
+				// bestclient
 				{
 					CGameClient::CClientData *pVoteCaller = nullptr;
 					int CallerId = -1;

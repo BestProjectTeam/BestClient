@@ -36,6 +36,8 @@ public:
 	void OnNewSnapshot() override;
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void RequestPathRebuild();
+	bool IsPercentageEnabled() const;
+	bool HasLocalProgress(int MinPercent);
 
 private:
 	CUIRect GetRect(bool ForcePreview) const;

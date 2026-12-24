@@ -1023,6 +1023,9 @@ private:
 	void RenderSettingsBestClientVisuals(CUIRect MainView);
 	void RenderAnimatedSkinSettings(CUIRect View); // bestclient
 	void RenderSettingsBestClientGameplay(CUIRect MainView);
+	// bestclient
+	void RenderAutoVoteThreshold(CUIRect &Column, float LineSize);
+	// bestclient
 	void RenderSettingsBestClientOthers(CUIRect MainView);
 	// bestclient
 	void RenderSettingsBestClientFun(CUIRect MainView);

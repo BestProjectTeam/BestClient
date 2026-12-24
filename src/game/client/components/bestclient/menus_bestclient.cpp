@@ -3618,6 +3618,36 @@ void CMenus::DoTickAmountSlider(int *pValue, const CUIRect *pRect, const char *p
 	*pValue = std::clamp(Value, Min, Max);
 }
 
+void CMenus::RenderAutoVoteThreshold(CUIRect &Column, float LineSize)
+{
+	static CButtonContainer s_Time, s_Progress;
+	CUIRect Row, TimeButton, ProgressButton;
+	Column.HSplitTop(LineSize, &Row, &Column);
+	Row.HMargin(2.0f, &Row);
+	Row.VSplitMid(&TimeButton, &ProgressButton, 2.0f);
+	if(DoButton_Menu(&s_Time, BcLocalize("Time"), !g_Config.m_BcAutoVoteUseProgress, &TimeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+		g_Config.m_BcAutoVoteUseProgress = 0;
+	if(DoButton_Menu(&s_Progress, BcLocalize("Map progress"), g_Config.m_BcAutoVoteUseProgress, &ProgressButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+		g_Config.m_BcAutoVoteUseProgress = 1;
+
+	Column.HSplitTop(LineSize, &Row, &Column);
+	if(!g_Config.m_BcAutoVoteUseProgress)
+	{
+		Ui()->DoScrollbarOption(&g_Config.m_TcAutoVoteWhenFarTime, &g_Config.m_TcAutoVoteWhenFarTime, &Row, TCLocalize("Minimum Time"), 1, 20, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE, " minutes");
+		return;
+	}
+
+	Ui()->DoScrollbarOption(&g_Config.m_BcAutoVoteMinProgress, &g_Config.m_BcAutoVoteMinProgress, &Row, BcLocalize("Minimum progress"), 1, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+	if(!GameClient()->m_FinishPrediction.IsPercentageEnabled())
+	{
+		Column.HSplitTop(LineSize, &Row, &Column);
+		const auto PreviousColor = TextRender()->GetTextColor();
+		TextRender()->TextColor(1.0f, 0.4f, 0.4f, 1.0f);
+		Ui()->DoLabel(&Row, BcLocalize("Enable Finish Prediction and Show percentage"), 12.0f, TEXTALIGN_ML);
+		TextRender()->TextColor(PreviousColor);
+	}
+}
+
 void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 {
 	const float LineSize = 20.0f;

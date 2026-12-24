@@ -1222,6 +1222,18 @@ Show milliseconds
 Show percentage
 == Показывать процент
 
+Time
+== Время
+
+Map progress
+== Прогресс карты
+
+Minimum progress
+== Минимальный прогресс
+
+Enable Finish Prediction and Show percentage
+== Включите «Финиш предикшен» и «Показывать процент»
+
 [BestClient]
 Show always
 == Показывать всегда

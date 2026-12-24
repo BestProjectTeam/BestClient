@@ -655,6 +655,20 @@ int64_t CFinishPrediction::GetAverageTimeMs() const
 	return Count > 0 ? Sum / Count : -1;
 }
 
+bool CFinishPrediction::IsPercentageEnabled() const
+{
+	return g_Config.m_BcFinishPrediction && g_Config.m_BcFinishPredictionShowPercentage && HudLayout::IsEnabled(HudLayout::MODULE_FINISH_PREDICTION);
+}
+
+bool CFinishPrediction::HasLocalProgress(int MinPercent)
+{
+	if(!IsPercentageEnabled() || GameClient()->ViewSpecInfo().m_Active)
+		return false;
+
+	SFinishPredictionState State;
+	return GetState(State, false) && m_TrackedClientId == GameClient()->m_aLocalIds[g_Config.m_ClDummy] && State.m_Progress >= MinPercent / 100.0f;
+}
+
 bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePreview)
 {
 	const int CurrentGameTick = Client()->GameTick(g_Config.m_ClDummy);

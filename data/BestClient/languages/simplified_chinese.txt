@@ -1146,6 +1146,18 @@ Show milliseconds
 Show percentage
 == 显示百分比
 
+Time
+== 时间
+
+Map progress
+== 地图进度
+
+Minimum progress
+== 最低进度
+
+Enable Finish Prediction and Show percentage
+== 请启用终点预测和显示百分比
+
 [BestClient]
 Show always
 == 始终显示
