@@ -85,6 +85,9 @@
 	{"Blend strength", SETTINGS_NAV_LEAF_BC_VISUALS, "Motion Blur", &g_Config.m_BcMotionBlurStrength, &g_Config.m_BcMotionBlur},
 
 	{"Animations", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcAnimations, nullptr},
+#if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
+	{"Startup animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcStartupAnimation, &g_Config.m_BcAnimations},
+#endif
 	{"Settings animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcModuleUiRevealAnimation, &g_Config.m_BcAnimations},
 	{"Settings (ms)", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcModuleUiRevealAnimationMs, &g_Config.m_BcAnimations},
 	{"Chat message animations", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcChatAnimation, &g_Config.m_BcAnimations},

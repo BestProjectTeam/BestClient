@@ -1382,6 +1382,7 @@ set(EXPECTED_DATA
   BestClient/languages/russian.txt
   BestClient/languages/simplified_chinese.txt
   BestClient/seasonal_buttons.png # bestclient
+  BestClient/startup.png
   BestClient/trollface.png
   announcement.txt
   arrow.png
@@ -3122,6 +3123,8 @@ if(CLIENT)
     components/bestclient/snow_input.h # bestclient
     components/bestclient/spec_pause_radio.cpp
     components/bestclient/spec_pause_radio.h
+    components/bestclient/startup_animation.cpp
+    components/bestclient/startup_animation.h
     components/bestclient/subsystem_runtime.h
     components/bestclient/training/training_catalog.cpp # bestclient
     components/bestclient/training/training_catalog.h
@@ -3604,6 +3607,14 @@ if(CLIENT)
       PROPERTY OUTPUT_NAME ${CLIENT_EXECUTABLE}
   )
   target_link_libraries(game-client ${LIBS_CLIENT})
+  if(TARGET_OS STREQUAL "linux")
+    find_package(X11 QUIET)
+    if(X11_FOUND AND X11_Xext_FOUND AND X11_Xshape_FOUND)
+      target_compile_definitions(game-client PRIVATE BC_STARTUP_X11)
+      target_include_directories(game-client PRIVATE ${X11_INCLUDE_DIR})
+      target_link_libraries(game-client ${X11_Xext_LIB} ${X11_X11_LIB})
+    endif()
+  endif()
   if(WIN32)
     target_link_libraries(game-client psapi)
   endif()

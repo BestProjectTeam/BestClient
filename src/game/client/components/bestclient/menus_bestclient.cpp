@@ -28,6 +28,7 @@
 #include <game/client/components/bestclient/menu_media_background.h>
 #include <game/client/components/bestclient/physicball.h>
 #include <game/client/components/bestclient/settings_search.h>
+#include <game/client/components/bestclient/startup_animation.h>
 #include <game/client/components/bestclient/training/training_catalog.h>
 #include <game/client/components/bestclient/training/training_editor.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
@@ -2845,7 +2846,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
 	const bool AnimationsExpanded = g_Config.m_BcAnimations != 0;
-	const float AnimationsExpandedTargetHeight = 12.0f * (MarginSmall + LineSize);
+	const bool ShowStartupAnimation = BestClientStartup::Supported();
+	const float AnimationsExpandedTargetHeight = (ShowStartupAnimation ? 13.0f : 12.0f) * (MarginSmall + LineSize);
 	const float AnimationsExpandedHeight = BC_MODULE_REVEAL(AnimationsExpanded, AnimationsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float AnimationsBlockHeight = LineSize + MarginSmall + LineSize + AnimationsExpandedHeight;
 
@@ -2871,6 +2873,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	if(AnimationsResetClicked)
 	{
 		g_Config.m_BcAnimations = DefaultConfig::BcAnimations;
+#if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
+		g_Config.m_BcStartupAnimation = DefaultConfig::BcStartupAnimation;
+#endif
 		g_Config.m_BcModuleUiRevealAnimation = DefaultConfig::BcModuleUiRevealAnimation;
 		g_Config.m_BcModuleUiRevealAnimationMs = DefaultConfig::BcModuleUiRevealAnimationMs;
 		g_Config.m_BcChatAnimation = DefaultConfig::BcChatAnimation;
@@ -2896,6 +2901,16 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		CUIRect Visible = MainView;
 		Visible.h = AnimationsExpandedHeight;
 		Ui()->ClipEnable(&Visible);
+
+#if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
+		if(ShowStartupAnimation)
+		{
+			MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+			MainView.HSplitTop(LineSize, &Content, &MainView);
+			BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
+			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcStartupAnimation, BcLocalize("Startup animation"), &g_Config.m_BcStartupAnimation, &Content, LineSize);
+		}
+#endif
 
 		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 		MainView.HSplitTop(LineSize, &Content, &MainView);

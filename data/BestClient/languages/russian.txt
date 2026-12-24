@@ -667,6 +667,10 @@ Enable animations
 == Включить анимации
 
 [BestClient]
+Startup animation
+== Анимация запуска
+
+[BestClient]
 Settings animation
 == Анимация настроек
 

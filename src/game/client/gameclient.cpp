@@ -6,6 +6,9 @@
 #include "components/background.h"
 #include "components/bestclient/inputs.h" // bestclient
 #include "components/bestclient/profiler.h" // bestclient
+// bestclient
+#include "components/bestclient/startup_animation.h"
+// bestclient
 #include "components/binds.h"
 #include "components/broadcast.h"
 #include "components/camera.h"
@@ -471,6 +474,9 @@ void CGameClient::OnInit()
 
 	// update and swap after font loading, they are quite huge
 	Client()->UpdateAndSwap();
+	// bestclient
+	BestClientStartup::Stage("interfaces and fonts");
+	// bestclient
 
 	const char *pLoadingDDNetCaption = Localize("Loading DDNet Client");
 	const char *pLoadingMessageComponents = Localize("Initializing components");
@@ -483,7 +489,17 @@ void CGameClient::OnInit()
 	const int NumComponents = ComponentCount();
 	for(int i = NumComponents - 1; i >= 0; --i)
 	{
+		// bestclient
+#if defined(CONF_FAMILY_WINDOWS) || defined(BC_STARTUP_X11)
+		const auto ComponentStart = time_get_nanoseconds();
+#endif
 		m_vpAll[i]->OnInit();
+#if defined(CONF_FAMILY_WINDOWS) || defined(BC_STARTUP_X11)
+		const auto ComponentTime = time_get_nanoseconds() - ComponentStart;
+		if(ComponentTime >= 50ms)
+			log_info("startup", "slow component %s: %.0f ms", GetComponentName(m_vpAll[i]), (double)(ComponentTime / 1.0ms));
+#endif
+		// bestclient
 		// try to render a frame after each component, also flushes GPU uploads
 		if(m_Menus.IsInit())
 		{
@@ -500,6 +516,7 @@ void CGameClient::OnInit()
 
 	// bestclient
 	BestClientApplyMenuFont(TextRender());
+	BestClientStartup::Stage("components");
 	// bestclient
 
 	// setup load amount, load textures
@@ -523,7 +540,10 @@ void CGameClient::OnInit()
 		m_Menus.RenderLoading(pLoadingDDNetCaption, pLoadingMessageAssets, 1);
 	}
 
-	m_BestClient.EnsureAudioDefaultPack(); // bestclient
+	// bestclient
+	BestClientStartup::Stage("textures");
+	m_BestClient.EnsureAudioDefaultPack();
+	// bestclient
 	LoadCursorAsset(g_Config.m_ClAssetCursor); // bestclient
 	LoadArrowAsset(g_Config.m_ClAssetArrow); // bestclient
 
@@ -551,6 +571,9 @@ void CGameClient::OnInit()
 	}
 
 	m_Menus.FinishLoading();
+	// bestclient
+	BestClientStartup::Stage("game initialization complete");
+	// bestclient
 	log_trace("gameclient", "initialization finished after %.2fms", (time_get() - OnInitStart) * 1000.0f / (float)time_freq());
 }
 

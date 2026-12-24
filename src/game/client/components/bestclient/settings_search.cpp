@@ -1,5 +1,6 @@
 /* Copyright © 2026 BestProject Team */
 #include "settings_search.h"
+#include "startup_animation.h"
 
 #include <base/str.h>
 #include <base/vmath.h>
@@ -118,6 +119,10 @@ namespace BestClientSettingsSearch
 		for(int i = 0; i < (int)std::size(gs_aCatalog); ++i)
 		{
 			const SEntry &Entry = gs_aCatalog[i];
+#if defined(CONF_PLATFORM_LINUX)
+			if(Entry.m_pId == &g_Config.m_BcStartupAnimation && !BestClientStartup::Supported())
+				continue;
+#endif
 			if((!Sixup || Entry.m_Leaf != SETTINGS_NAV_LEAF_TEE) && EntryMatches(Entry, pQuery))
 				gs_vFiltered.push_back(i);
 		}

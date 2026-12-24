@@ -111,6 +111,9 @@ static bool IsX11InputMethodMissing(const char *pModifiers)
 
 int BestClientInitSdlVideo()
 {
+#if defined(BC_STARTUP_X11)
+	XInitThreads();
+#endif
 	const char *pDisplay = std::getenv("DISPLAY");
 	const char *pDriver = SDL_GetHint("SDL_VIDEODRIVER");
 	if(!pDisplay || !*pDisplay || (pDriver && *pDriver && !str_startswith_nocase(pDriver, "x11")))

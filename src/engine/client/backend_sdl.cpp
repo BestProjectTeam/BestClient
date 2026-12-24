@@ -13,6 +13,10 @@
 #include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 
+// bestclient
+#include <game/client/components/bestclient/startup_animation.h>
+// bestclient
+
 #if defined(CONF_PLATFORM_IOS)
 #include <ios/ios_main.h>
 #endif
@@ -1159,6 +1163,11 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 		}
 	}
 
+	// bestclient
+	if(BestClientStartup::Start(pStorage, *pScreen))
+		SdlFlags |= SDL_WINDOW_HIDDEN;
+	// bestclient
+
 	m_pWindow = SDL_CreateWindow(
 		pName,
 		SDL_WINDOWPOS_CENTERED_DISPLAY(*pScreen),
@@ -1371,11 +1380,17 @@ int CGraphicsBackend_SDL_GL::Init(const char *pName, int *pScreen, int *pWidth, 
 		CmdBuffer.Reset();
 	}
 
+	// bestclient
+	BestClientStartup::Attach(m_pWindow);
+	// bestclient
 	return EGraphicsBackendErrorCodes::GRAPHICS_BACKEND_ERROR_CODE_NONE;
 }
 
 int CGraphicsBackend_SDL_GL::Shutdown()
 {
+	// bestclient
+	BestClientStartup::Stop();
+	// bestclient
 	if(m_pProcessor != nullptr)
 	{
 		// issue a shutdown command

@@ -611,6 +611,10 @@ Enable animations
 == 启用动画
 
 [BestClient]
+Startup animation
+== 启动动画
+
+[BestClient]
 Settings animation
 == 设置动画
 

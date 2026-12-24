@@ -65,7 +65,10 @@
 #include <generated/protocol7.h>
 #include <generated/protocolglue.h>
 
-#include <game/client/components/bestclient/profiler.h> // bestclient
+// bestclient
+#include <game/client/components/bestclient/profiler.h>
+#include <game/client/components/bestclient/startup_animation.h>
+// bestclient
 #include <game/localization.h>
 #include <game/version.h>
 
@@ -3375,6 +3378,9 @@ void CClient::Run()
 	}
 
 	// init graphics
+	// bestclient
+	BestClientStartup::Stage("before graphics");
+	// bestclient
 	m_pGraphics = CreateEngineGraphicsThreaded();
 	Kernel()->RegisterInterface(m_pGraphics); // IEngineGraphics
 	Kernel()->RegisterInterface(static_cast<IGraphics *>(m_pGraphics), false);
@@ -3388,6 +3394,9 @@ void CClient::Run()
 		}
 		if(!Success)
 		{
+			// bestclient
+			BestClientStartup::Stop();
+			// bestclient
 			log_error("client", "Failed to initialize the graphics (see details above)");
 			const std::string Message = std::string(
 							    "Failed to initialize the graphics. See details below.\n\n"
@@ -3408,6 +3417,9 @@ void CClient::Run()
 	}
 
 	// make sure the first frame just clears everything to prevent undesired colors when waiting for io
+	// bestclient
+	BestClientStartup::Stage("graphics");
+	// bestclient
 	Graphics()->Clear(0, 0, 0);
 	Graphics()->Swap();
 
@@ -3445,6 +3457,9 @@ void CClient::Run()
 
 	Graphics()->AddWindowResizeListener([this] { OnWindowResize(); });
 
+	// bestclient
+	BestClientStartup::Stage("engine and editor");
+	// bestclient
 	GameClient()->OnInit();
 
 	m_Fifo.Init(m_pConsole, g_Config.m_ClInputFifo, CFGFLAG_CLIENT);
@@ -3617,13 +3632,18 @@ void CClient::Run()
 			// bestclient
 			int64_t Now = time_get();
 
-			bool IsRenderActive = (g_Config.m_GfxBackgroundRender || m_pGraphics->WindowOpen());
+			// bestclient
+			const bool StartupActive = BestClientStartup::Active();
+			const bool IsRenderActive = StartupActive || g_Config.m_GfxBackgroundRender || m_pGraphics->WindowOpen();
+			// bestclient
 
 			bool AsyncRenderOld = g_Config.m_GfxAsyncRenderOld;
 
 			// Update at cl_refresh_rate, or at cl_refresh_rate_inactive while the window is inactive.
 			Inactive = g_Config.m_ClRefreshRateInactive && !m_pGraphics->WindowActive();
-			const int RefreshRate = Inactive ? g_Config.m_ClRefreshRateInactive : g_Config.m_ClRefreshRate;
+			// bestclient
+			const int RefreshRate = StartupActive ? 120 : (Inactive ? g_Config.m_ClRefreshRateInactive : g_Config.m_ClRefreshRate);
+			// bestclient
 			bool UpdateDue = true;
 			if(RefreshRate)
 			{
@@ -3636,7 +3656,9 @@ void CClient::Run()
 			}
 
 			// Render on the updates, unless gfx_refresh_rate is lower.
-			int GfxRefreshRate = g_Config.m_GfxRefreshRate;
+			// bestclient
+			int GfxRefreshRate = StartupActive ? 0 : g_Config.m_GfxRefreshRate;
+			// bestclient
 			if(RefreshRate && GfxRefreshRate >= RefreshRate)
 				GfxRefreshRate = 0;
 
@@ -3682,6 +3704,8 @@ void CClient::Run()
 				Render();
 				int64_t TimeRender1 = (g_Config.m_Debug || g_Config.m_BcProfiler) ? time_get_nanoseconds().count() : 0;
 				m_pGraphics->Swap();
+				if(StartupActive)
+					BestClientStartup::OnFrame(m_pGraphics);
 				if(g_Config.m_Debug || g_Config.m_BcProfiler)
 				{
 					int64_t TimeRender2 = time_get_nanoseconds().count();
@@ -4590,7 +4614,12 @@ void CClient::BenchmarkQuit(int Seconds, const char *pFilename)
 void CClient::UpdateAndSwap()
 {
 	Input()->Update();
-	Graphics()->Swap();
+	// bestclient
+	if(BestClientStartup::Hidden())
+		Graphics()->SubmitCommands();
+	else
+		Graphics()->Swap();
+	// bestclient
 	Graphics()->Clear(0, 0, 0);
 	m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
 }

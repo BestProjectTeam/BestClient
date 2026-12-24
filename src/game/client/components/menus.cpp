@@ -6,6 +6,7 @@
 // bestclient
 #include <game/client/components/bestclient/menu_media_background.h>
 #include <game/client/components/bestclient/settings_search.h>
+#include <game/client/components/bestclient/startup_animation.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/bestclient/ui_theme/widgets.h>
 // bestclient
@@ -860,6 +861,18 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 	// make sure we otherwise update the progressbar if we have one for a smoother animation
 	const std::chrono::nanoseconds Now = time_get_nanoseconds();
 
+	// bestclient
+	if(BestClientStartup::Hidden())
+	{
+		if(Now - m_LoadingState.m_LastRender >= 16ms)
+		{
+			m_LoadingState.m_LastRender = Now;
+			Client()->UpdateAndSwap();
+		}
+		return;
+	}
+	// bestclient
+
 	/* Limit FPS to something reasonable. Ideally the values would just be stored and the rendering would be on a **consistent** timer with 60Hz
 	 * Waiting for calls of this function makes the rendering stutter, which you can notice with the background
 	 */
@@ -926,6 +939,10 @@ void CMenus::RenderLoading(const char *pCaption, const char *pContent, int Incre
 	const int CurLoadRenderCount = m_LoadingState.m_Current;
 	m_LoadingState.m_Current += IncreaseCounter;
 	dbg_assert(m_LoadingState.m_Current <= m_LoadingState.m_Total, "Invalid progress for RenderLoading");
+	// bestclient
+	if(m_LoadingState.m_Total > 0)
+		BestClientStartup::Loading(m_LoadingState.m_Current / (float)m_LoadingState.m_Total);
+	// bestclient
 	RenderLoadingDirect(pCaption, pContent, m_LoadingState.m_Total > 0 ? std::make_optional(CurLoadRenderCount / (float)m_LoadingState.m_Total) : std::nullopt);
 }
 
