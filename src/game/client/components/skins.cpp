@@ -618,6 +618,13 @@ void CSkins::UpdateUnloadSkins(CSkinLoadingStats &Stats)
 		}
 		if(pSkinContainer->m_State == CSkinContainer::EState::LOADED)
 		{
+			// bestclient
+			if(GameClient()->m_DeathShatter.UsesSkin(*pSkinContainer->m_pSkin))
+			{
+				NumSkipped++;
+				continue;
+			}
+			// bestclient
 			pSkinContainer->m_pSkin->m_OriginalSkin.Unload(Graphics());
 			pSkinContainer->m_pSkin->m_ColorableSkin.Unload(Graphics());
 			pSkinContainer->m_pSkin = nullptr;

@@ -75,6 +75,14 @@ Real hitbox dot color
 == 真实碰撞箱点颜色
 
 [BestClient]
+Shatter tees on death
+== 死亡时角色碎裂
+
+[BestClient]
+Shatter duration
+== 碎裂持续时间
+
+[BestClient]
 Show player below indicator
 == 显示下方玩家指示
 

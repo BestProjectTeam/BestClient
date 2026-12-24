@@ -182,6 +182,7 @@ void CGameClient::OnConsoleInit()
 					      &m_FgfKi,
 					      &m_FgfIceWard,
 					      &m_WeaponVfx,
+					      &m_DeathShatter,
 					      // bestclient
 					      &m_Particles.m_RenderExplosions,
 					      &m_NamePlates,
@@ -5584,6 +5585,9 @@ void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pMan
 
 void CGameClient::RefreshSkins(int SkinDescriptorFlags)
 {
+	// bestclient
+	m_DeathShatter.OnReset();
+	// bestclient
 	dbg_assert(SkinDescriptorFlags != 0, "SkinDescriptorFlags invalid");
 
 	const auto SkinStartLoadTime = time_get_nanoseconds();
@@ -6180,6 +6184,10 @@ const char *CGameClient::GetComponentName(const CComponent *pComp) const
 		return "FgfIceWard";
 	if(pComp == &m_WeaponVfx)
 		return "WeaponVfx";
+	// bestclient
+	if(pComp == &m_DeathShatter)
+		return "DeathShatter";
+	// bestclient
 	if(pComp == &m_Particles.m_RenderExplosions)
 		return "Particles.RenderExplosions";
 	if(pComp == &m_NamePlates)

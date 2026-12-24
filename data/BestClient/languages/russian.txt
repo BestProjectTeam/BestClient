@@ -127,6 +127,14 @@ Real hitbox dot color
 == Цвет точки реального хитбокса
 
 [BestClient]
+Shatter tees on death
+== Разбивать игрока при смерти
+
+[BestClient]
+Shatter duration
+== Время разлёта
+
+[BestClient]
 Show player below indicator
 == Показывать индикатор игрока снизу
 

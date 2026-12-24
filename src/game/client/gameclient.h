@@ -35,6 +35,9 @@
 #include "components/bestclient/bestclient.h" // bestclient
 #include "components/bestclient/browser_utils.h" // bestclient
 #include "components/bestclient/config_presets.h" // bestclient
+// bestclient
+#include "components/bestclient/death_shatter.h"
+// bestclient
 #include "components/bestclient/demo_tee_editor.h" // bestclient
 #include "components/bestclient/edgehelper.h" // bestclient
 #include "components/bestclient/ego_finished_maps.h" // bestclient
@@ -277,6 +280,7 @@ public:
 	CKeystrokes m_Keystrokes; // bestclient
 	// bestclient
 	CWeaponVfx m_WeaponVfx;
+	CDeathShatter m_DeathShatter;
 	CFgfWeather m_FgfWeather;
 	CLightning m_Lightning;
 	CHookWind m_HookWind;

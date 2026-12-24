@@ -2990,6 +2990,8 @@ if(CLIENT)
     components/bestclient/corner_indicator.h
     components/bestclient/cursor_trail.cpp
     components/bestclient/cursor_trail.h
+    components/bestclient/death_shatter.cpp
+    components/bestclient/death_shatter.h
     components/bestclient/demo_tee_editor.cpp
     components/bestclient/demo_tee_editor.h
     components/bestclient/discord_rpc.cpp

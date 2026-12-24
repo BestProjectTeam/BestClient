@@ -1078,7 +1078,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 15.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 16.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1133,6 +1133,30 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			pMenus->DoLine_ColorPicker(&s_RealHitboxDotColorButton, View.h, 13.0f, 0.0f, &View, BcLocalize("Real hitbox dot color"), &g_Config.m_BcShowRealHitboxColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::BcShowRealHitboxColor, true)), false, nullptr, true);
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowRealHitbox, pLabel, &g_Config.m_BcShowRealHitbox, &Row, LineSize);
+	}
+	{
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		static SQolSettingsPopup s_ShatterPopup;
+		s_ShatterPopup.DoGear(this, Ui(), Row, g_Config.m_BcDeathShatter, &g_Config.m_BcDeathShatterDuration, LineSize, [](CMenus *pMenus, CUIRect View) {
+			int &Duration = g_Config.m_BcDeathShatterDuration;
+			char aValue[16];
+			str_format(aValue, sizeof(aValue), "%.1fs", Duration / 10.0f);
+			CUIRect Label, Slider;
+			View.VSplitMid(&Label, &Slider, 8.0f);
+			pMenus->Ui()->DoLabel(&Label, BcLocalize("Shatter duration"), 13.0f, TEXTALIGN_ML);
+			const bool NewScrollbar = BestClientUiTheme::IsNewScrollbar();
+			if(!NewScrollbar)
+			{
+				CUIRect Value;
+				Slider.VSplitRight(35.0f, &Slider, &Value);
+				pMenus->Ui()->DoLabel(&Value, aValue, 13.0f, TEXTALIGN_MR);
+			}
+			const auto &Scale = CUi::ms_LinearScrollbarScale;
+			Duration = Scale.ToAbsolute(pMenus->Ui()->DoScrollbarH(&Duration, &Slider, Scale.ToRelative(Duration, 1, 20), nullptr, NewScrollbar ? aValue : nullptr), 1, 20);
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDeathShatter, BcLocalize("Shatter tees on death"), &g_Config.m_BcDeathShatter, &Row, LineSize);
 	}
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowhudDummyCoordIndicator, BcLocalize("Show player below indicator"), &g_Config.m_BcShowhudDummyCoordIndicator, &VisualsQoLBlock, LineSize);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcShowCorrectCheckpoint, BcLocalize("Show current checkpoint in hud"), &g_Config.m_BcShowCorrectCheckpoint, &VisualsQoLBlock, LineSize);

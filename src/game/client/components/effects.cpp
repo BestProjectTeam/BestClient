@@ -233,6 +233,10 @@ void CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume)
 
 void CEffects::PlayerDeath(vec2 Pos, int ClientId, float Alpha)
 {
+	// bestclient
+	if(g_Config.m_BcDeathShatter && GameClient()->m_DeathShatter.Spawn(Pos, ClientId, Alpha))
+		return;
+	// bestclient
 	ColorRGBA BloodColor(1.0f, 1.0f, 1.0f);
 
 	if(ClientId >= 0)

@@ -101,6 +101,10 @@ public:
 	void Shutdown();
 	void Update();
 	void Attach(CTeeRenderInfo &Info, bool Preview = false);
+	bool HasTexture(IGraphics::CTextureHandle Texture) const
+	{
+		return Texture.IsValid() && (m_aRenderSlots[0].m_Texture.Id() == Texture.Id() || m_aRenderSlots[1].m_Texture.Id() == Texture.Id());
+	}
 	void RefreshFiles(bool ReloadSelected = true);
 	bool OpenFolder(IClient &Client);
 	SPlacement Placement() const;
