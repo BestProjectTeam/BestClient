@@ -288,14 +288,48 @@ namespace
 		std::chrono::nanoseconds m_Reveal{};
 		std::jthread m_Thread;
 
+#if defined(CONF_FAMILY_WINDOWS)
+		bool PrepareWindow()
+		{
+			m_WindowMode = SDL_GetWindowFlags(m_pWindow) & (SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS);
+			if(m_WindowMode & SDL_WINDOW_FULLSCREEN)
+			{
+				SDL_DisplayMode Mode;
+				if(SDL_GetWindowDisplayMode(m_pWindow, &Mode) != 0)
+					return false;
+				if(SDL_SetWindowFullscreen(m_pWindow, 0) != 0)
+					return false;
+				int Width, Height;
+				SDL_GetWindowSize(m_pWindow, &Width, &Height);
+				if(Width != Mode.w || Height != Mode.h)
+				{
+					SDL_SetWindowSize(m_pWindow, Mode.w, Mode.h);
+					const int Center = SDL_WINDOWPOS_CENTERED_DISPLAY(g_Config.m_GfxScreen);
+					SDL_SetWindowPosition(m_pWindow, Center, Center);
+				}
+			}
+			if(m_WindowMode & SDL_WINDOW_BORDERLESS)
+				SDL_SetWindowBordered(m_pWindow, SDL_TRUE);
+			return true;
+		}
+#endif
+
 		bool ClipWindow(float Progress)
 		{
 #if defined(CONF_FAMILY_WINDOWS)
 			RECT Rect;
 			if(!GetWindowRect(m_Game, &Rect))
 				return false;
-			const int X = (Rect.right - Rect.left) / 2;
-			const int Y = (Rect.bottom - Rect.top) / 2;
+			RECT Area{0, 0, Rect.right - Rect.left, Rect.bottom - Rect.top};
+			if(m_WindowMode)
+			{
+				POINT Origin{};
+				if(!GetClientRect(m_Game, &Area) || !ClientToScreen(m_Game, &Origin))
+					return false;
+				OffsetRect(&Area, Origin.x - Rect.left, Origin.y - Rect.top);
+			}
+			const int X = (Area.right - Area.left) / 2;
+			const int Y = (Area.bottom - Area.top) / 2;
 #else
 			int Width, Height;
 			SDL_GetWindowSize(m_pWindow, &Width, &Height);
@@ -304,9 +338,23 @@ namespace
 #endif
 			const int Radius = std::max(1, (int)std::ceil(std::hypot(X, Y) * Progress));
 #if defined(CONF_FAMILY_WINDOWS)
-			HRGN Region = CreateEllipticRgn(X - Radius, Y - Radius, X + Radius, Y + Radius);
+			const int CenterX = Area.left + X;
+			const int CenterY = Area.top + Y;
+			HRGN Region = CreateEllipticRgn(CenterX - Radius, CenterY - Radius, CenterX + Radius, CenterY + Radius);
 			if(!Region)
 				return false;
+			if(m_WindowMode)
+			{
+				HRGN Bounds = CreateRectRgnIndirect(&Area);
+				const bool Clipped = Bounds && CombineRgn(Region, Region, Bounds, RGN_AND) != ERROR;
+				if(Bounds)
+					DeleteObject(Bounds);
+				if(!Clipped)
+				{
+					DeleteObject(Region);
+					return false;
+				}
+			}
 			if(SetWindowRgn(m_Game, Region, TRUE))
 				return true;
 			DeleteObject(Region);
@@ -331,6 +379,7 @@ namespace
 		SDL_Window *m_pWindow = nullptr;
 #if defined(CONF_FAMILY_WINDOWS)
 		HWND m_Game = nullptr;
+		Uint32 m_WindowMode = 0;
 #else
 		Display *m_pDisplay = nullptr;
 		Window m_Game = None;
@@ -338,11 +387,16 @@ namespace
 
 		~CStartupAnimation()
 		{
+#if defined(CONF_FAMILY_WINDOWS)
+			if(m_WindowMode & SDL_WINDOW_BORDERLESS)
+				SDL_SetWindowBordered(m_pWindow, SDL_FALSE);
+			if((m_WindowMode & SDL_WINDOW_FULLSCREEN) && SDL_SetWindowFullscreen(m_pWindow, m_WindowMode & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+				log_error("startup", "Failed to restore fullscreen: %s", SDL_GetError());
+			if(m_LastFrame != 0ns)
+				SetWindowRgn(m_Game, nullptr, TRUE);
+#else
 			if(m_LastFrame == 0ns)
 				return;
-#if defined(CONF_FAMILY_WINDOWS)
-			SetWindowRgn(m_Game, nullptr, TRUE);
-#else
 			XShapeCombineMask(m_pDisplay, m_Game, ShapeBounding, 0, 0, None, ShapeSet);
 			XFlush(m_pDisplay);
 #endif
@@ -393,6 +447,10 @@ namespace
 				if(!m_Filled)
 					return true;
 				pGraphics->WaitForIdle();
+#if defined(CONF_FAMILY_WINDOWS)
+				if(!PrepareWindow())
+					return false;
+#endif
 				if(!ClipWindow(0.0f))
 					return false;
 				SDL_ShowWindow(m_pWindow);
@@ -504,13 +562,20 @@ void BestClientStartup::Stage(const char *pName)
 void BestClientStartup::OnFrame(IGraphics *pGraphics)
 {
 	if(s_pAnimation && !s_pAnimation->Update(pGraphics))
+	{
+#if defined(CONF_FAMILY_WINDOWS)
+		if(s_pAnimation->m_WindowMode)
+			pGraphics->WaitForIdle();
+#endif
 		Stop();
+	}
 }
 
 void BestClientStartup::Stop()
 {
-	if(s_pAnimation && s_pAnimation->m_pWindow && (SDL_GetWindowFlags(s_pAnimation->m_pWindow) & SDL_WINDOW_HIDDEN))
-		SDL_ShowWindow(s_pAnimation->m_pWindow);
+	SDL_Window *pWindow = s_pAnimation ? s_pAnimation->m_pWindow : nullptr;
 	s_pAnimation.reset();
+	if(pWindow && (SDL_GetWindowFlags(pWindow) & SDL_WINDOW_HIDDEN))
+		SDL_ShowWindow(pWindow);
 }
 #endif
