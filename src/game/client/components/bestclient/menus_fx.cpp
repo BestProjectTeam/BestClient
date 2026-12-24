@@ -157,7 +157,7 @@ void CMenus::RenderSettingsBestClientFx(CUIRect &Column, bool HookColumn)
 		{
 			RowCheck(Block, &g_Config.m_BcHookRope, BcLocalize("Style the hook"));
 			RowCheck(Block, &g_Config.m_BcHookTip, BcLocalize("Style the tip"));
-			RowSlider(Block, &g_Config.m_BcHookChargeTime, BcLocalize("Grow time"), 200, 4000, "ms");
+			RowSlider(Block, &g_Config.m_BcHookChargeTime, BcLocalize("Grow time"), 200, 4000, BcLocalize(" ms"));
 			RowSlider(Block, &g_Config.m_BcHookSize, BcLocalize("Size"), 50, 200, "%");
 
 			if(g_Config.m_BcHookStyle == FGF_HOOK_STYLE_WHIRLWIND)

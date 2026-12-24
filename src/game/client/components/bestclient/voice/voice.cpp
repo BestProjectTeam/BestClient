@@ -1219,7 +1219,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 	AddSpacing(kVoiceMenuTitleToEnableSpacing);
 	if(AddRow(kVoiceMenuEnableRowHeight, Row))
 	{
-		if(GameClient()->m_Menus.DoButton_CheckBox(&m_EnableVoiceButton, BcLocalize("Enable voice chat"), g_Config.m_BcVoiceChatEnable, &Row))
+		if(GameClient()->m_Menus.DoButton_CheckBox(&m_EnableVoiceButton, BcLocalize("Enable"), g_Config.m_BcVoiceChatEnable, &Row))
 		{
 			g_Config.m_BcVoiceChatEnable ^= 1;
 			if(!g_Config.m_BcVoiceChatEnable && m_Socket)
@@ -1426,7 +1426,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 				ServerListView.HSplitTop(kVoiceMenuServerRowHeight, &ServerRow, &ServerListView);
 				char aServerLabel[256];
 				if(Entry.m_PingMs >= 0)
-					str_format(aServerLabel, sizeof(aServerLabel), "%s (%dms)", Entry.m_Name.c_str(), Entry.m_PingMs);
+					str_format(aServerLabel, sizeof(aServerLabel), BcLocalize("%s (%dms)"), Entry.m_Name.c_str(), Entry.m_PingMs);
 				else
 					str_format(aServerLabel, sizeof(aServerLabel), "%s (--)", Entry.m_Name.c_str());
 				if(Entry.m_Addr.type == NETTYPE_INVALID)

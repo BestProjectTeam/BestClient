@@ -107,7 +107,9 @@ namespace BestClientSettingsSearch
 	{
 		if(!pQuery || !pQuery[0])
 			return false;
-		return str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pQuery) || str_utf8_find_nocase(Entry.m_pName, pQuery);
+		if(str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pQuery) || str_utf8_find_nocase(Entry.m_pName, pQuery))
+			return true;
+		return Entry.m_pEnableLabel && (str_utf8_find_nocase(BcLocalize(Entry.m_pEnableLabel), pQuery) || str_utf8_find_nocase(Entry.m_pEnableLabel, pQuery));
 	}
 
 	static void RebuildFilter(bool Sixup)
@@ -238,7 +240,14 @@ namespace BestClientSettingsSearch
 					Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), IGraphics::CORNER_ALL, 4.0f);
 
 				Row.HSplitTop(18.0f, &Title, &Path);
-				pUi->DoLabel(&Title, CatalogText(Entry, Entry.m_pName), 13.0f, TEXTALIGN_ML);
+				const char *pTitle = CatalogText(Entry, Entry.m_pName);
+				if(Entry.m_pEnableLabel)
+				{
+					const char *pEnable = BcLocalize(Entry.m_pEnableLabel);
+					if(pEnable != Entry.m_pEnableLabel || pTitle == Entry.m_pName)
+						pTitle = pEnable;
+				}
+				pUi->DoLabel(&Title, pTitle, 13.0f, TEXTALIGN_ML);
 
 				char aPath[256];
 				FormatPath(Entry, aPath, sizeof(aPath));

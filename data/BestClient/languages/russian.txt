@@ -1,6 +1,6 @@
 [BestClient]
 Checkbox
-== Чекбокс
+== Флажок
 
 [BestClient]
 Sample text Aa
@@ -12,7 +12,7 @@ Legacy
 
 [BestClient]
 Better UI
-== Улучшенный UI
+== Улучшенный интерфейс
 
 [BestClient]
 Choose Legacy
@@ -20,7 +20,7 @@ Choose Legacy
 
 [BestClient]
 Choose Better UI
-== Выбрать улучшенный UI
+== Выбрать улучшенный интерфейс
 
 [BestClient]
 Client-side skin
@@ -44,7 +44,7 @@ Info
 
 [BestClient]
 high fps intake
-== Высокий FPS
+== Может снизить FPS
 
 [BestClient]
 HUD editor
@@ -60,15 +60,15 @@ Join a game first
 
 [BestClient]
 Visuals QoL
-== Удобства визуала
+== Дополнительные настройки графики
 
 [BestClient]
 Watermark
-== Вотермарка
+== Водяной знак
 
 [BestClient]
-Enable watermark
-== Включить вотермарку
+Enable Watermark
+== Включить водяной знак
 
 [BestClient]
 Show nickname
@@ -112,7 +112,7 @@ Shows weapons and hooks from other players' gunpacks, plus their aim cursors whe
 
 [BestClient]
 Map preview in server list
-== Превью карты в списке серверов
+== Предпросмотр карты в списке серверов
 
 [BestClient]
 Show coordinates above tees
@@ -144,11 +144,11 @@ Show current checkpoint in hud
 
 [BestClient]
 Show points in tab
-== Показывать поинты в табе
+== Показывать очки в таблице счёта
 
 [BestClient]
 Show friend icon in scoreboard
-== Показывать иконку друга в скорборде
+== Показывать значок друга в таблице счёта
 
 [BestClient]
 Show spectator nicknames
@@ -216,39 +216,39 @@ Bind/Emote wheel scale
 
 [BestClient]
 Scoreboard scale
-== Масштаб скорборда
+== Масштаб таблицы счёта
 
 [BestClient]
 UI scale
-== Масштаб UI
+== Масштаб интерфейса
 
 [BestClient]
 Jelly Tee
-== Джелли тии
+== Эффект желе
 
 [BestClient]
 Enable Jelly Tee
-== Включить джелли тии
+== Включить эффект желе
 
 [BestClient]
 Jelly Others
-== Джелли других
+== Применять к другим игрокам
 
 [BestClient]
 Jelly strength
-== Сила джелли
+== Сила эффекта
 
 [BestClient]
 Jelly duration
-== Длительность джелли
+== Длительность эффекта
 
 [BestClient]
 Corner indicator
-== Индикатор углов
+== Индикатор игроков за экраном
 
 [BestClient]
-Enable corner indicator
-== Включить индикатор углов
+Enable Corner Indicator
+== Включить индикатор игроков за экраном
 
 [BestClient]
 Only in team
@@ -256,35 +256,35 @@ Only in team
 
 [BestClient]
 Show alive teammates
-== Показывать живых тиммейтов
+== Показывать живых союзников
 
 [BestClient]
 Show frozen teammates
-== Показывать зафриженных тиммейтов
+== Показывать замороженных союзников
 
 [BestClient]
 Indicate last teammate
-== Указывать последнего тиммейта
+== Выделять последнего союзника
 
 [BestClient]
 Scale by distance
-== Масштаб от дистанции
+== Масштаб по расстоянию
 
 [BestClient]
 Ninja skin when frozen
-== Ниндзя-скин во фризе
+== Скин ниндзя при заморозке
 
 [BestClient]
 Alive size
-== Размер живого
+== Размер метки живого игрока
 
 [BestClient]
 Frozen size
-== Размер во фризе
+== Размер метки замороженного игрока
 
 [BestClient]
 Last teammate size
-== Размер последнего тиммейта
+== Размер метки последнего союзника
 
 [BestClient]
 Use custom colors
@@ -292,35 +292,35 @@ Use custom colors
 
 [BestClient]
 Alive color
-== Цвет живого
+== Цвет метки живого игрока
 
 [BestClient]
 Frozen color
-== Цвет фриза
+== Цвет метки замороженного игрока
 
 [BestClient]
 Last teammate color
-== Цвет последнего тиммейта
+== Цвет метки последнего союзника
 
 [BestClient]
 Chat Bubbles
-== Чат-баблы
+== Сообщения над игроками
 
 [BestClient]
-Show chat bubbles above players
-== Показывать чат-баблы над игроками
+Enable Chat Bubbles
+== Включить сообщения над игроками
 
 [BestClient]
 Show chat bubbles above you
-== Показывать чат-баблы над тобой
+== Показывать сообщения над собой
 
 [BestClient]
 Show chat bubbles in demo
-== Показывать чат-баблы в демо
+== Показывать сообщения в демо
 
 [BestClient]
 Chat bubble size
-== Размер чат-бабла
+== Размер сообщения
 
 [BestClient]
 Show for
@@ -336,7 +336,7 @@ Fade out
 
 [BestClient]
 Stack animation
-== Стек-анимация
+== Анимация сдвига сообщений
 
 [BestClient]
 Corner rounding
@@ -408,11 +408,11 @@ Color 4
 
 [BestClient]
 Flying Name Plates
-== Летающие неймплейты
+== Летающие имена
 
 [BestClient]
-Enable flying name plates
-== Включить летающие неймплейты
+Enable Flying Name Plates
+== Включить летающие имена
 
 [BestClient]
 Hide line
@@ -424,7 +424,7 @@ Lift above player
 
 [BestClient]
 Movement drag
-== Драг движения
+== Отставание при движении
 
 [BestClient]
 Follow speed
@@ -432,11 +432,11 @@ Follow speed
 
 [BestClient]
 3D Particles
-== 3D частицы
+== 3D-частицы
 
 [BestClient]
 Enable 3D Particles
-== Включить 3D частицы
+== Включить 3D-частицы
 
 [BestClient]
 Density
@@ -456,7 +456,7 @@ Heart
 
 [BestClient]
 Mixed
-== Микс
+== Смесь
 
 [BestClient]
 Size
@@ -472,15 +472,15 @@ Glow
 
 [BestClient]
 Media Background
-== Медиа-фон
+== Медиафон
 
 [BestClient]
 Enable to main menu
-== Включить в главном меню
+== В главном меню
 
 [BestClient]
 Enable to game background
-== Включить на фоне игры
+== В игре
 
 [BestClient]
 No media files in backgrounds folder
@@ -496,7 +496,7 @@ Map offset
 
 [BestClient]
 Hidden: overlay entities is 0.
-== Скрыто: overlay entities = 0.
+== Фон скрыт. Наложение игровых объектов выключено.
 
 [BestClient]
 Cursor Trail
@@ -524,7 +524,7 @@ Opacity
 
 [BestClient]
 Sampling FPS
-== FPS сэмплинга
+== Частота выборки (FPS)
 
 [BestClient]
 Disable movement
@@ -539,16 +539,16 @@ No images in CTrails folder
 == Нет картинок в папке CTrails
 
 [BestClient]
-Enable better UI
-== Включить улучшенный UI
+Enable Better UI
+== Включить улучшенный интерфейс
 
 [BestClient]
 Better checkbox
-== Улучшенный чекбокс
+== Улучшенный флажок
 
 [BestClient]
 Better scrollbar
-== Улучшенный скроллбар
+== Улучшенная полоса прокрутки
 
 [BestClient]
 Better tab option
@@ -572,7 +572,7 @@ Better font
 
 [BestClient]
 UI Themes
-== Темы UI
+== Темы интерфейса
 
 [BestClient]
 Seasonal decorations
@@ -580,7 +580,7 @@ Seasonal decorations
 
 [BestClient]
 Scrollbar
-== Скроллбар
+== Полоса прокрутки
 
 [BestClient]
 Button
@@ -588,7 +588,7 @@ Button
 
 [BestClient]
 Droplist
-== Дроплист
+== Выпадающий список
 
 [BestClient]
 Input field
@@ -600,7 +600,7 @@ Function block
 
 [BestClient]
 UI background
-== Фон UI
+== Фон интерфейса
 
 [BestClient]
 Settings tabs
@@ -608,7 +608,7 @@ Settings tabs
 
 [BestClient]
 Badge
-== Бейдж
+== Значок
 
 [BestClient]
 Binds
@@ -651,19 +651,19 @@ Paste theme from clipboard
 == Вставить тему из буфера
 
 [BestClient]
-Enable motion blur
-== Включить Motion Blur
+Enable Motion Blur
+== Включить размытие в движении
 
 [BestClient]
 Blend strength
-== Сила смешивания
+== Сила размытия
 
 [BestClient]
 Animations
 == Анимации
 
 [BestClient]
-Enable animations
+Enable Animations
 == Включить анимации
 
 [BestClient]
@@ -704,11 +704,11 @@ Chat typing (ms)
 
 [BestClient]
 Killfeed animation
-== Анимация киллфида
+== Анимация ленты убийств
 
 [BestClient]
 Killfeed (ms)
-== Киллфид (мс)
+== Лента убийств (мс)
 
 [BestClient]
 Main menu animation
@@ -723,12 +723,12 @@ Music Player
 == Музыкальный плеер
 
 [BestClient]
-Enable music player
+Enable Music Player
 == Включить музыкальный плеер
 
 [BestClient]
 Static
-== Статик
+== Без анимации
 
 [BestClient]
 Cover
@@ -736,11 +736,11 @@ Cover
 
 [BestClient]
 Static color
-== Статик-цвет
+== Постоянный цвет
 
 [BestClient]
 Visualizer mode
-== Режим визуалайзера
+== Режим визуализации
 
 [BestClient]
 Bottom
@@ -760,7 +760,7 @@ Text scale
 
 [BestClient]
 Columns
-== Колонки
+== Столбцы
 
 [BestClient]
 Rounding
@@ -768,7 +768,7 @@ Rounding
 
 [BestClient]
 Soft
-== Софт
+== Скруглённые
 
 [BestClient]
 Show song lyrics
@@ -780,7 +780,7 @@ Show current time
 
 [BestClient]
 Keystrokes
-== Кейстроки
+== Нажатия клавиш
 
 [BestClient]
 Classic
@@ -796,11 +796,11 @@ Enable keyboard
 
 [BestClient]
 Full
-== Фулл
+== Полный
 
 [BestClient]
 Minimal
-== Минимал
+== Компактный
 
 [BestClient]
 Micro
@@ -816,15 +816,15 @@ Pressed opacity
 
 [BestClient]
 Enable LMB
-== Включить ЛКМ
+== Показывать ЛКМ
 
 [BestClient]
 Enable RMB
-== Включить ПКМ
+== Показывать ПКМ
 
 [BestClient]
 Enable Space
-== Включить Space
+== Показывать пробел
 
 [BestClient]
 Enable mouse
@@ -836,7 +836,7 @@ Arrow
 
 [BestClient]
 Dot Dot
-== Дот дот
+== Две точки
 
 [BestClient]
 Nothing
@@ -852,7 +852,7 @@ Off (default)
 
 [BestClient]
 Preset
-== Пресет
+== Вариант
 
 [BestClient]
 Game only
@@ -868,11 +868,11 @@ Custom size
 
 [BestClient]
 Cursor as without stretch
-== Курсор как без растяжения
+== Не растягивать курсор
 
 [BestClient]
 Looks like you're on a server where this feature is forbidden
-== Похоже, на этом сервере эта фича запрещена
+== Похоже, на этом сервере эта функция запрещена
 
 [BestClient]
 Unavailable while camera zoom is disabled
@@ -880,7 +880,7 @@ Unavailable while camera zoom is disabled
 
 [BestClient]
 Physic Balls
-== Физик боллы
+== Шары с физикой
 
 [BestClient]
 Ball amount: %d
@@ -896,7 +896,7 @@ Ball skin
 
 [BestClient]
 Spawn count
-== Число спавна
+== Сколько шаров создать
 
 [BestClient]
 New Ball
@@ -908,7 +908,7 @@ New Ball Cursor
 
 [BestClient]
 ticks
-== тики
+== тик.
 
 [BestClient]
 Inputs
@@ -940,11 +940,11 @@ Cloud
 
 [BestClient]
 Prediction offset
-== Предикшен оффсет
+== Смещение предсказания
 
 [BestClient]
 Fast Input others
-== Фаст инпут других
+== Применять к другим игрокам
 
 [BestClient]
 Smoothing
@@ -972,39 +972,39 @@ Smooth
 
 [BestClient]
 Best input others
-== Бест инпут других
+== Применять к другим игрокам
 
 [BestClient]
 Saiko input others
-== Сайко инпут других
+== Применять к другим игрокам
 
 [BestClient]
 Delta input others
-== Дельта инпут других
+== Применять к другим игрокам
 
 [BestClient]
 F input others
-== F инпут других
+== Применять к другим игрокам
 
 [BestClient]
 Cloud input others
-== Клауд инпут других
+== Применять к другим игрокам
 
 [BestClient]
 Sub-Tick aiming
-== Сабтик аиминг
+== Прицеливание между тиками
 
 [BestClient]
 Repredict on mid-tick hook direction change (may lag)
-== Репредикт при смене направления хука в середине тика (может лагать)
+== Пересчёт предсказания при смене направления хука внутри тика (может вызвать задержку)
 
 [BestClient]
 Auto margin
-== Автомаргин
+== Автоподстройка запаса
 
 [BestClient]
 Input Debounce
-== Инпут дебаунс
+== Учёт коротких нажатий
 
 [BestClient]
 Snap Tap
@@ -1023,7 +1023,7 @@ Gores mode
 == Режим горес
 
 [BestClient]
-Enable gores mode
+Enable Gores Mode
 == Включить режим горес
 
 [BestClient]
@@ -1035,16 +1035,16 @@ Optimizer
 == Оптимизатор
 
 [BestClient]
-Enable optimizer
+Enable Optimizer
 == Включить оптимизатор
 
 [BestClient]
 Disable all particles render
-== Отключить рендер всех частиц
+== Отключить отрисовку всех частиц
 
 [BestClient]
 Disable map quads render
-== Отключить рендер квадов карты
+== Отключить отрисовку квадов карты
 
 [BestClient]
 Disable high detail
@@ -1052,19 +1052,19 @@ Disable high detail
 
 [BestClient]
 FPS fog (cull outside limit)
-== FPS-туман (отрезать за лимитом)
+== Ограничение области отрисовки
 
 [BestClient]
 FPS fog
-== FPS-туман
+== Ограничение области отрисовки
 
 [BestClient]
 Render FPS fog rectangle
-== Рендерить прямоугольник FPS-тумана
+== Показывать границу области отрисовки
 
 [BestClient]
 Cull map tiles outside FPS fog
-== Отсекать тайлы карты за FPS-туманом
+== Не рисовать тайлы за границей области
 
 [BestClient]
 Radius
@@ -1096,7 +1096,7 @@ Lower Discords Process Priority
 
 [BestClient]
 Gameplay QoL
-== Удобства геймплея
+== Дополнительные настройки игры
 
 [BestClient]
 Automatic update
@@ -1104,7 +1104,7 @@ Automatic update
 
 [BestClient]
 Cinematic camera
-== Синематик камера
+== Кинематографичная камера
 
 [BestClient]
 Dynamic Camera
@@ -1132,19 +1132,19 @@ Extend zoom (0.5 steps)
 
 [BestClient]
 Better spectate
-== Беттер спектейт
+== Улучшенное наблюдение
 
 [BestClient]
 Replace your say /pause bind (default: Q) with +specpause (pause/spec radio)
-== Заменить бинд say /pause (по умолчанию: Q) на +specpause (пауза/спек радио)
+== Назначь +specpause вместо say /pause (по умолчанию Q), чтобы открыть круговое меню паузы и наблюдения
 
 [BestClient]
 Show delay
-== Показывать задержку
+== Задержка появления меню
 
 [BestClient]
 Notify when moved in spec
-== Уведомлять, когда тебя двигают в спеке
+== Уведомлять, если персонажа сдвинули во время наблюдения
 
 [BestClient]
 Notification text
@@ -1152,11 +1152,11 @@ Notification text
 
 [BestClient]
 Lock team automatically after joining
-== Автолок команды после входа
+== Автоблокировка команды после входа
 
 [BestClient]
 Auto lock delay
-== Задержка автолока
+== Задержка автоблокировки
 
 [BestClient]
 Hold kill bind for /kill
@@ -1172,15 +1172,15 @@ Confirm before quitting
 
 [BestClient]
 Moving/ego tiles prediction
-== Предикшен мувинг/эго тайлов
+== Предсказание движения тайлов Moving/EGO
 
 [BestClient]
 Fast Actions
-== Фаст экшенс
+== Быстрые действия
 
 [BestClient]
 Enable Fast Actions
-== Включить фаст экшенс
+== Включить быстрые действия
 
 [BestClient]
 Selected slot
@@ -1204,15 +1204,15 @@ In game: hold bind key, press 1..6, release key to execute
 
 [BestClient]
 Fast Actions key
-== Клавиша фаст экшенс
+== Клавиша быстрых действий
 
 [BestClient]
 Finish Prediction
-== Финиш предикшен
+== Прогноз финиша
 
 [BestClient]
-Enable finish prediction
-== Включить финиш предикшен
+Enable Finish Prediction
+== Включить прогноз финиша
 
 [BestClient]
 Show time
@@ -1244,7 +1244,7 @@ Minimum progress
 == Минимальный прогресс
 
 Enable Finish Prediction and Show percentage
-== Включите «Финиш предикшен» и «Показывать процент»
+== Включи «Прогноз финиша» и «Показывать процент»
 
 [BestClient]
 Show always
@@ -1256,19 +1256,19 @@ Consider freeze walls
 
 [BestClient]
 Edge Info
-== Эдж инфо
+== Информация о краях
 
 [BestClient]
 Show edge info
-== Показывать эдж инфо
+== Показывать информацию о краях
 
 [BestClient]
 Show edge info about freeze
-== Эдж инфо про фриз
+== Показывать края заморозки
 
 [BestClient]
 Show edge info about jumps
-== Эдж инфо про прыжки
+== Показывать края для прыжков
 
 [BestClient]
 Color when over freeze
@@ -1284,7 +1284,7 @@ Color when falling safely
 
 [BestClient]
 Chat QoL
-== Удобства чата
+== Дополнительные настройки чата
 
 [BestClient]
 Save unsent messages
@@ -1292,7 +1292,7 @@ Save unsent messages
 
 [BestClient]
 Silent typing
-== Тихая печать
+== Скрывать набор текста
 
 [BestClient]
 Commands in other layout
@@ -1304,7 +1304,7 @@ Reply/copy message menu
 
 [BestClient]
 Notify about saves on map
-== Уведомлять о сейвах на карте
+== Уведомлять о сохранениях на карте
 
 [BestClient]
 Twitch Chat
@@ -1312,7 +1312,7 @@ Twitch Chat
 
 [BestClient]
 Nick
-== Ник
+== Канал
 
 [BestClient]
 Stop
@@ -1352,27 +1352,27 @@ Use BestClient MasterServer
 
 [BestClient]
 Rollback Demo
-== Роллбэк демо
+== Запись повторов
 
 [BestClient]
-Enable rollback demo recording
-== Включить запись роллбэк демо
+Enable Rollback Demo
+== Включить запись повторов
 
 [BestClient]
 Rollback length
-== Длина роллбэка
+== Длительность повтора
 
 [BestClient]
 Rollback bind
-== Бинд роллбэка
+== Сохранить повтор
 
 [BestClient]
 Focus Mode
-== Фокус-режим
+== Режим фокусировки
 
 [BestClient]
 Enable Focus Mode
-== Включить фокус-режим
+== Включить режим фокусировки
 
 [BestClient]
 Hide Player Names
@@ -1392,7 +1392,7 @@ Hide Song Player
 
 [BestClient]
 Hide Unnecessary UI
-== Скрыть лишний UI
+== Скрыть лишние элементы интерфейса
 
 [BestClient]
 Hide Chat
@@ -1400,7 +1400,7 @@ Hide Chat
 
 [BestClient]
 Hide Scoreboard
-== Скрыть скорборд
+== Скрыть таблицу счёта
 
 [BestClient]
 Auto reply when chat is hidden
@@ -1408,31 +1408,31 @@ Auto reply when chat is hidden
 
 [BestClient]
 Focus mode bind
-== Бинд фокус-режима
+== Клавиша режима фокусировки
 
 [BestClient]
 Voice Moderation
-== Модерация войса
+== Модерация голосового чата
 
 [BestClient]
 Voice Binds
-== Войс-бинды
+== Клавиши голосового чата
 
 [BestClient]
 Voice
-== Войс
+== Голосовой чат
 
 [BestClient]
 Push-to-talk
-== Пуш-ту-толк
+== Говорить по нажатию
 
 [BestClient]
 Mute microphone
-== Мут микрофона
+== Выключить микрофон
 
 [BestClient]
 Mute headphones
-== Мут наушников
+== Выключить звук в наушниках
 
 [BestClient]
 System default
@@ -1443,8 +1443,8 @@ Device #%d
 == Устройство #%d
 
 [BestClient]
-Enable voice chat
-== Включить войс-чат
+Enable Voice Chat
+== Включить голосовой чат
 
 [BestClient]
 In-Game Only
@@ -1452,7 +1452,7 @@ In-Game Only
 
 [BestClient]
 Use team0
-== Использовать team0
+== Использовать команду 0
 
 [BestClient]
 Enable your group
@@ -1476,11 +1476,11 @@ Automatic
 
 [BestClient]
 VAD threshold (%)
-== Порог VAD (%)
+== Порог активации голосом (%)
 
 [BestClient]
 VAD release delay (ms)
-== Задержка отпускания VAD (мс)
+== Задержка отключения после речи (мс)
 
 [BestClient]
 Mic check (loopback)
@@ -1496,7 +1496,7 @@ Mic gain
 
 [BestClient]
 Voice volume
-== Громкость войса
+== Громкость голосового чата
 
 [BestClient]
 Microphone
@@ -1536,7 +1536,7 @@ No servers loaded
 
 [BestClient]
 Voice commands
-== Команды войса
+== Команды голосового чата
 
 [BestClient]
 !vmute "name" / !vunmute "name"
@@ -1560,7 +1560,7 @@ Detect RushieClient
 
 [BestClient]
 Show indicator in name plates
-== Показывать индикатор в неймплейтах
+== Показывать индикатор рядом с именем
 
 [BestClient]
 Show above yourself
@@ -1568,27 +1568,27 @@ Show above yourself
 
 [BestClient]
 Name plate indicator size
-== Размер индикатора в неймплейте
+== Размер индикатора рядом с именем
 
 [BestClient]
 Show indicator in scoreboard
-== Показывать индикатор в скорборде
+== Показывать индикатор в таблице счёта
 
 [BestClient]
 Scoreboard indicator size
-== Размер индикатора в скорборде
+== Размер индикатора в таблице счёта
 
 [BestClient]
 Not connected to voice server
-== Нет подключения к войс-серверу
+== Нет подключения к голосовому серверу
 
 [BestClient]
 Voice Moderator Login
-== Вход модератора войса
+== Вход модератора голосового чата
 
 [BestClient]
 Mod key:
-== Мод-ключ:
+== Ключ модератора:
 
 [BestClient]
 Authenticating...
@@ -1600,11 +1600,11 @@ Wrong key
 
 [BestClient]
 Login as Voice Mod
-== Войти как мод войса
+== Войти как модератор
 
 [BestClient]
 Voice players on this server
-== Игроки войса на этом сервере
+== Участники голосового чата на сервере
 
 [BestClient]
 Refresh
@@ -1612,7 +1612,7 @@ Refresh
 
 [BestClient]
 No players in current voice room
-== В текущей войс-комнате нет игроков
+== В голосовой комнате нет игроков
 
 [BestClient]
 Action
@@ -1696,11 +1696,11 @@ Power
 
 [BestClient]
 Nuke effects
-== Эффекты ньюка
+== Эффекты ядерного взрыва
 
 [BestClient]
-Enable Nuke effects
-== Включить эффекты ньюка
+Enable Nuke Effects
+== Включить эффекты ядерного взрыва
 
 [BestClient]
 Screen shake
@@ -1708,7 +1708,7 @@ Screen shake
 
 [BestClient]
 Nuke size
-== Размер ньюка
+== Размер взрыва
 
 [BestClient]
 Custom hooks
@@ -1764,7 +1764,7 @@ Grow time
 
 [BestClient]
 Grab gust
-== Порыв захвата
+== Порыв при зацепе
 
 [BestClient]
 Eye
@@ -1924,7 +1924,7 @@ Hook lasso
 
 [BestClient]
 Hook box
-== Бокс хука
+== Рамка хука
 
 [BestClient]
 Hook hold
@@ -1988,7 +1988,7 @@ Snow color
 
 [BestClient]
 Freeze lifesteal
-== Фриз лайфстил
+== Ледяные нити
 
 [BestClient]
 Shield
@@ -2012,7 +2012,7 @@ Cold color
 
 [BestClient]
 Freeze lightning
-== Фриз-молния
+== Молния при заморозке
 
 [BestClient]
 Impact
@@ -2164,7 +2164,7 @@ Press any key to start
 
 [BestClient]
 Game Over
-== Гейм овер
+== Игра окончена
 
 [BestClient]
 Victory
@@ -2232,7 +2232,7 @@ Clear
 
 [BestClient]
 Sudoku Solved
-== Судоку решён
+== Судоку решено
 
 [BestClient]
 Get $200
@@ -2244,7 +2244,7 @@ Multiplier:
 
 [BestClient]
 Locked
-== Лок
+== Закреплено
 
 [BestClient]
 Not enough funds
@@ -2276,11 +2276,11 @@ Casino
 
 [BestClient]
 Snake
-== Снейк
+== Змейка
 
 [BestClient]
 Minesweeper
-== Майнсвипер
+== Сапёр
 
 [BestClient]
 Chess
@@ -2288,7 +2288,7 @@ Chess
 
 [BestClient]
 Memory
-== Мемори
+== Найди пару
 
 [BestClient]
 Pong
@@ -2296,7 +2296,7 @@ Pong
 
 [BestClient]
 Brick Breaker
-== Брик брейкер
+== Арканоид
 
 [BestClient]
 Sudoku
@@ -2308,7 +2308,7 @@ Spin the reels, bet & win
 
 [BestClient]
 Arrows/WASD, Space restart
-== Стрелки/WASD, Space — рестарт
+== Стрелки/WASD — движение, пробел — начать заново
 
 [BestClient]
 LMB open, RMB flag, hover hints
@@ -2415,7 +2415,7 @@ Enchantment
 == Зачарование
 
 [BestClient]
-Enable enchantment
+Enable Enchantment
 == Включить зачарование
 
 [BestClient]
@@ -3347,7 +3347,7 @@ Invalid training switch
 
 [BestClient]
 Skip MotD
-== Пропускать MotD
+== Скрывать приветствие сервера
 
 [BestClient]
 Hides the server welcome popup when joining. You can still read it in the Info tab.
@@ -3424,3 +3424,347 @@ Too many title updates. Try again in a minute.
 [BestClient]
 Developer code not verified.
 == Код разработчика не подтверждён.
+
+[Inputs]
+Snow
+== Сноу
+
+[Inputs]
+Next
+== Некст
+
+[Visualizer rounding]
+Cube
+== Прямые
+
+[Aspect ratio]
+Full
+== Весь экран
+
+[BestClient]
+Motion Blur
+== Размытие в движении
+
+[BestClient]
+Tilt
+== Наклон
+
+[BestClient]
+Failed to create video texture.
+== Не удалось создать текстуру для видео.
+
+[BestClient]
+F
+== Ф
+
+[BestClient]
+Meow
+== Мяу
+
+[BestClient]
+Separate hook amount
+== Отдельное смещение для хука
+
+[BestClient]
+Hook amount
+== Смещение хука
+
+[BestClient]
+Apply to other tees
+== Применять к другим игрокам
+
+[BestClient]
+Secure voice connection failed
+== Не удалось установить защищённое голосовое соединение
+
+[BestClient]
+Configs
+== Конфиги
+
+[BestClient]
+Configs Folder
+== Папка конфигов
+
+[BestClient]
+Override
+== Перезаписать
+
+[BestClient]
+Saved: %d
+== Сохранено: %d
+
+[BestClient]
+Changes: %d
+== Изменений: %d
+
+[BestClient]
+you moved in game
+== Твоего персонажа сдвинули
+
+[BestClient]
+channel
+== Название канала
+
+[BestClient]
+my chat is hidden
+== У меня скрыт чат
+
+[BestClient]
+Enable for selected element
+== Включить для элемента
+
+[BestClient]
+Meow prediction offset
+== Мяу — смещение предсказания
+
+[BestClient]
+Meow apply to other tees
+== Мяу — применять к другим игрокам
+
+[BestClient]
+Snow prediction offset
+== Сноу — смещение предсказания
+
+[BestClient]
+Snow separate hook amount
+== Сноу — отдельное смещение для хука
+
+[BestClient]
+Snow hook amount
+== Сноу — смещение хука
+
+[BestClient]
+Snow apply to other tees
+== Сноу — применять к другим игрокам
+
+[BestClient]
+Next prediction offset
+== Некст — смещение предсказания
+
+[BestClient]
+Next apply to other tees
+== Некст — применять к другим игрокам
+
+[BestClient]
+Not connected
+== Нет подключения
+
+[BestClient]
+msgs
+== сообщ.
+
+[BestClient]
+Invalid Twitch nick
+== Неверное имя канала Twitch
+
+[BestClient]
+Failed to initialize TLS
+== Не удалось запустить TLS
+
+[BestClient]
+Connecting...
+== Подключение…
+
+[BestClient]
+Refreshing connection...
+== Обновление соединения…
+
+[BestClient]
+Disconnected, reconnecting...
+== Связь прервана. Переподключение…
+
+[BestClient]
+Stopped
+== Остановлено
+
+[BestClient]
+Twitch IRC requires TLS support
+== Для чата Twitch нужна поддержка TLS
+
+[BestClient]
+Failed to configure Twitch TLS
+== Не удалось настроить TLS для Twitch
+
+[BestClient]
+Connection error
+== Ошибка подключения
+
+[BestClient]
+Failed to send handshake
+== Не удалось начать сеанс связи
+
+[BestClient]
+Connected to
+== Подключено к
+
+[BestClient]
+Authentication failed
+== Ошибка авторизации
+
+[BestClient]
+Connection lost
+== Соединение потеряно
+
+[BestClient]
+Disconnected
+== Соединение закрыто
+
+[BestClient]
+Connection timed out
+== Время ожидания подключения истекло
+
+[BestClient]
+%.1fs
+== %.1f с
+
+[BestClient]
+%dms
+== %d мс
+
+[BestClient]
+%s: %dms
+== %s: %d мс
+
+[BestClient]
+%s (%dms)
+== %s (%d мс)
+
+[BestClient]
+ s
+==  с
+
+[BestClient]
+ ms
+==  мс
+
+[BestClient]
+Score: %d   Best: %d
+== Счёт: %d   Рекорд: %d
+
+[BestClient]
+Bombs: %d   Flags: %d
+== Мины: %d   Флажки: %d
+
+[BestClient]
+Moves: %d   Pairs: %d/%d
+== Ходы: %d   Пары: %d/%d
+
+[BestClient]
+You %d : %d Bot
+== Ты %d : %d Бот
+
+[BestClient]
+Score: %d   Bricks: %d   Lives: %d   Best: %d
+== Счёт: %d   Блоки: %d   Жизни: %d   Рекорд: %d
+
+[BestClient]
+Empty: %d   Mistakes: %d
+== Пустые клетки: %d   Ошибки: %d
+
+[BestClient]
+Balance:  $%d
+== Баланс:  $%d
+
+[BestClient]
+Get $200  (%ds)
+== Получить $200  (%d с)
+
+[BestClient]
+Chance: %.0f%%   Max win: $%d%s
+== Шанс: %.0f%%   Макс. выигрыш: $%d%s
+
+[BestClient]
+  [streak!]
+==   [серия побед!]
+
+[BestClient]
+%s  (Bet $%d)
+== %s  (Ставка $%d)
+
+[BestClient]
+Restart
+== Заново
+
+[BestClient]
+Random
+== Случайно
+
+[BestClient]
+Fast input
+== Инпут Фаст
+
+[BestClient]
+Best input
+== Инпут Бест
+
+[BestClient]
+Saiko input
+== Инпут Сайко
+
+[BestClient]
+Delta input
+== Инпут Дельта
+
+[BestClient]
+F input
+== Инпут Ф
+
+[BestClient]
+Cloud input
+== Инпут Клауд
+
+[BestClient]
+Meow input
+== Инпут Мяу
+
+[BestClient]
+Snow input
+== Инпут Сноу
+
+[BestClient]
+Next input
+== Инпут Некст
+
+[BestClient]
+Enable Cursor Trail
+== Включить след курсора
+
+[BestClient]
+Enable Animated Titles
+== Включить анимированные титулы
+
+[BestClient]
+Enable Animated Skin
+== Включить анимированный скин
+
+[BestClient]
+Enable UI Themes
+== Включить темы интерфейса
+
+[BestClient]
+Enable Laser Glow
+== Включить свечение лазера
+
+[BestClient]
+Enable Shotgun Glow
+== Включить свечение дробовика
+
+[BestClient]
+Enable Rocket Glow
+== Включить свечение ракеты
+
+[BestClient]
+Enable Weather
+== Включить погоду
+
+[BestClient]
+Enable Freeze Lifesteal
+== Включить ледяные нити
+
+[BestClient]
+Enable Freeze Lightning
+== Включить молнию при заморозке
+
+[BestClient]
+Enable Snap Tap
+== Включить Снап тап

@@ -280,7 +280,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		BtnArea.VSplitRight(110.0f, &BtnArea, &RestartButton);
 
 		char aScore[128];
-		str_format(aScore, sizeof(aScore), "Score: %d   Best: %d", s_Snake.m_Score, s_Snake.m_BestScore);
+		str_format(aScore, sizeof(aScore), BcLocalize("Score: %d   Best: %d"), s_Snake.m_Score, s_Snake.m_BestScore);
 		Ui()->DoLabel(&ScoreLabel, aScore, FONT_SIZE, TEXTALIGN_ML);
 		static CButtonContainer s_SnakeRestartButton;
 		if(DoButton_Menu(&s_SnakeRestartButton, BcLocalize("Restart"), 0, &RestartButton))
@@ -565,7 +565,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		BtnArea.VSplitRight(110.0f, &BtnArea, &RestartButton);
 
 		char aStats[128];
-		str_format(aStats, sizeof(aStats), "Bombs: %d   Flags: %d", s_Mines.m_Bombs, s_Mines.m_Flags);
+		str_format(aStats, sizeof(aStats), BcLocalize("Bombs: %d   Flags: %d"), s_Mines.m_Bombs, s_Mines.m_Flags);
 		Ui()->DoLabel(&Stats, aStats, FONT_SIZE, TEXTALIGN_ML);
 		static CButtonContainer s_MinesRestartButton;
 		if(DoButton_Menu(&s_MinesRestartButton, BcLocalize("Restart"), 0, &RestartButton))
@@ -1865,7 +1865,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		BtnArea.VSplitRight(110.0f, &BtnArea, &RestartButton);
 
 		char aStats[128];
-		str_format(aStats, sizeof(aStats), "Moves: %d   Pairs: %d/%d", s_Memory.m_Moves, s_Memory.m_PairsFound, (int)s_Memory.m_vCards.size() / 2);
+		str_format(aStats, sizeof(aStats), BcLocalize("Moves: %d   Pairs: %d/%d"), s_Memory.m_Moves, s_Memory.m_PairsFound, (int)s_Memory.m_vCards.size() / 2);
 		Ui()->DoLabel(&StatsLabel, aStats, FONT_SIZE, TEXTALIGN_ML);
 		static CButtonContainer s_MemoryRestartButton;
 		if(DoButton_Menu(&s_MemoryRestartButton, BcLocalize("Restart"), 0, &RestartButton))
@@ -1996,7 +1996,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		BtnArea.VSplitRight(110.0f, &BtnArea, &RestartButton);
 
 		char aStats[128];
-		str_format(aStats, sizeof(aStats), "You %d : %d Bot", s_Pong.m_PlayerScore, s_Pong.m_BotScore);
+		str_format(aStats, sizeof(aStats), BcLocalize("You %d : %d Bot"), s_Pong.m_PlayerScore, s_Pong.m_BotScore);
 		Ui()->DoLabel(&Stats, aStats, FONT_SIZE, TEXTALIGN_ML);
 		static CButtonContainer s_PongRestartButton;
 		if(DoButton_Menu(&s_PongRestartButton, BcLocalize("Restart"), 0, &RestartButton))
@@ -2215,7 +2215,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		BtnArea.VSplitRight(110.0f, &BtnArea, &RestartButton);
 
 		char aStats[160];
-		str_format(aStats, sizeof(aStats), "Score: %d   Bricks: %d   Lives: %d   Best: %d", s_Brick.m_Score, s_Brick.m_RemainingBricks, s_Brick.m_Lives, s_Brick.m_BestScore);
+		str_format(aStats, sizeof(aStats), BcLocalize("Score: %d   Bricks: %d   Lives: %d   Best: %d"), s_Brick.m_Score, s_Brick.m_RemainingBricks, s_Brick.m_Lives, s_Brick.m_BestScore);
 		Ui()->DoLabel(&Stats, aStats, FONT_SIZE, TEXTALIGN_ML);
 		static CButtonContainer s_BrickRestartButton;
 		if(DoButton_Menu(&s_BrickRestartButton, BcLocalize("Restart"), 0, &RestartButton))
@@ -2632,7 +2632,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		DiffArea.VSplitRight(110.0f, &DiffArea, &RestartButton);
 
 		char aStats[128];
-		str_format(aStats, sizeof(aStats), "Empty: %d   Mistakes: %d", s_Sudoku.m_EmptyCells, s_Sudoku.m_Mistakes);
+		str_format(aStats, sizeof(aStats), BcLocalize("Empty: %d   Mistakes: %d"), s_Sudoku.m_EmptyCells, s_Sudoku.m_Mistakes);
 		Ui()->DoLabel(&StatsLabel, aStats, FONT_SIZE, TEXTALIGN_ML);
 
 		static const char *s_apDiffNames[3] = {"Easy", "Medium", "Hard"};
@@ -2943,7 +2943,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		ClaimRect.VSplitLeft(MARGIN_SMALL, nullptr, &ClaimRect);
 
 		char aBuf[128];
-		str_format(aBuf, sizeof(aBuf), "Balance:  $%d", g_Config.m_BcCasinoBalance);
+		str_format(aBuf, sizeof(aBuf), BcLocalize("Balance:  $%d"), g_Config.m_BcCasinoBalance);
 		TextRender()->TextColor(ColorRGBA(0.75f, 1.f, 0.55f, 1.f));
 		Ui()->DoLabel(&BalRect, aBuf, FONT_SIZE, TEXTALIGN_ML);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
@@ -2962,7 +2962,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		}
 		else
 		{
-			str_format(aBuf, sizeof(aBuf), "Get $200  (%ds)", (int)(CooldownSec - Elapsed));
+			str_format(aBuf, sizeof(aBuf), BcLocalize("Get $200  (%ds)"), (int)(CooldownSec - Elapsed));
 			DoButton_Menu(&s_ClaimBtn, aBuf, -1, &ClaimRect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.f, 0.f, ColorRGBA(0.3f, 0.3f, 0.3f, 0.85f));
 		}
 
@@ -2989,10 +2989,10 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		Area.HSplitTop(MARGIN_SMALL, nullptr, &Area);
 		{
 			const int MaxWin = ActualBet * s_aSym[0].m_Payout;
-			str_format(aBuf, sizeof(aBuf), "Chance: %.0f%%   Max win: $%d%s",
+			str_format(aBuf, sizeof(aBuf), BcLocalize("Chance: %.0f%%   Max win: $%d%s"),
 				CalcWinChance(CurMult) * 100.f,
 				MaxWin,
-				s_Casino.m_SpinStreak > 0 ? "  [streak!]" : "");
+				s_Casino.m_SpinStreak > 0 ? BcLocalize("  [streak!]") : "");
 		}
 		TextRender()->TextColor(ColorRGBA(0.85f, 0.85f, 0.85f, 0.8f));
 		Ui()->DoLabel(&BetInfo, aBuf, FONT_SIZE * 0.88f, TEXTALIGN_ML);
@@ -3098,7 +3098,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		}
 		else
 		{
-			str_format(aBuf, sizeof(aBuf), "%s  (Bet $%d)", BcLocalize("SPIN"), ActualBet);
+			str_format(aBuf, sizeof(aBuf), BcLocalize("%s  (Bet $%d)"), BcLocalize("SPIN"), ActualBet);
 			if(DoButton_Menu(&s_SpinBtn, aBuf, 0, &SpinBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 6.f, 0.f, ColorRGBA(0.7f, 0.25f, 0.25f, 0.92f)) ||
 				Input()->KeyPress(KEY_SPACE))
 			{

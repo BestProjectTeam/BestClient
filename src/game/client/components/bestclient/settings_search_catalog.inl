@@ -1,8 +1,7 @@
 	{"Client-side skin", SETTINGS_NAV_LEAF_TEE, "Tee", &g_Config.m_BcPlayerClientSideSkin, nullptr},
 	{"Training", SETTINGS_NAV_LEAF_BC_TRAINING, "Training", &g_Config.m_UiSettingsPage, nullptr},
 
-	{"Enchantment", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcEnchantment, nullptr},
-	{"Enable enchantment", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, nullptr},
+	{"Enchantment", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcEnchantment, nullptr, "Enable Enchantment"},
 	{"Skins", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, nullptr},
 	{"Weapons", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, nullptr},
 	{"Enchant skin", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, nullptr},
@@ -19,12 +18,12 @@
 	{"Glint speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, &g_Config.m_BcEnchantment},
 	{"Glint blur", SETTINGS_NAV_LEAF_BC_VISUALS, "Enchantment", &g_Config.m_BcEnchantment, &g_Config.m_BcEnchantment},
 
-	{"Jelly Tee", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcJellyTee, nullptr},
+	{"Jelly Tee", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcJellyTee, nullptr, "Enable Jelly Tee"},
 	{"Jelly Others", SETTINGS_NAV_LEAF_BC_VISUALS, "Jelly Tee", &g_Config.m_BcJellyTeeOthers, &g_Config.m_BcJellyTee},
 	{"Jelly strength", SETTINGS_NAV_LEAF_BC_VISUALS, "Jelly Tee", &g_Config.m_BcJellyTeeStrength, &g_Config.m_BcJellyTee},
 	{"Jelly duration", SETTINGS_NAV_LEAF_BC_VISUALS, "Jelly Tee", &g_Config.m_BcJellyTeeDuration, &g_Config.m_BcJellyTee},
 
-	{"Corner indicator", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcCornerIndicator, nullptr},
+	{"Corner indicator", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcCornerIndicator, nullptr, "Enable Corner Indicator"},
 	{"Only in team", SETTINGS_NAV_LEAF_BC_VISUALS, "Corner indicator", &g_Config.m_BcCornerIndicatorOnlyInTeam, &g_Config.m_BcCornerIndicator},
 	{"Show alive teammates", SETTINGS_NAV_LEAF_BC_VISUALS, "Corner indicator", &g_Config.m_BcCornerIndicatorShowAlive, &g_Config.m_BcCornerIndicator},
 	{"Show frozen teammates", SETTINGS_NAV_LEAF_BC_VISUALS, "Corner indicator", &g_Config.m_BcCornerIndicatorShowFrozen, &g_Config.m_BcCornerIndicator},
@@ -39,7 +38,7 @@
 	{"Frozen color", SETTINGS_NAV_LEAF_BC_VISUALS, "Corner indicator", &g_Config.m_BcCornerIndicatorColorFrozen, &g_Config.m_BcCornerIndicatorCustomColors},
 	{"Last teammate color", SETTINGS_NAV_LEAF_BC_VISUALS, "Corner indicator", &g_Config.m_BcCornerIndicatorLastTeammateColor, &g_Config.m_BcCornerIndicatorCustomColors},
 
-	{"Chat Bubbles", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcChatBubbles, nullptr},
+	{"Chat Bubbles", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcChatBubbles, nullptr, "Enable Chat Bubbles"},
 	{"Show chat bubbles above you", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Bubbles", &g_Config.m_BcChatBubblesSelf, &g_Config.m_BcChatBubbles},
 	{"Show chat bubbles in demo", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Bubbles", &g_Config.m_BcChatBubblesDemo, &g_Config.m_BcChatBubbles},
 	{"Chat bubble size", SETTINGS_NAV_LEAF_BC_VISUALS, "Chat Bubbles", &g_Config.m_BcChatBubbleSize, &g_Config.m_BcChatBubbles},
@@ -57,13 +56,13 @@
 	{"Gradient everything", SETTINGS_NAV_LEAF_BC_VISUALS, "Gradient", &g_Config.m_BcNameplateGradientEverything, nullptr},
 	{"Animate speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Gradient", &g_Config.m_BcNameplateGradientAnimateSpeed, &g_Config.m_BcNameplateGradient},
 
-	{"Flying Name Plates", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFlyingNamePlates, nullptr},
+	{"Flying Name Plates", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFlyingNamePlates, nullptr, "Enable Flying Name Plates"},
 	{"Hide line", SETTINGS_NAV_LEAF_BC_VISUALS, "Flying Name Plates", &g_Config.m_BcFlyingNamePlatesHideLine, &g_Config.m_BcFlyingNamePlates},
 	{"Lift above player", SETTINGS_NAV_LEAF_BC_VISUALS, "Flying Name Plates", &g_Config.m_BcFlyingNamePlatesLift, &g_Config.m_BcFlyingNamePlates},
 	{"Movement drag", SETTINGS_NAV_LEAF_BC_VISUALS, "Flying Name Plates", &g_Config.m_BcFlyingNamePlatesDrag, &g_Config.m_BcFlyingNamePlates},
 	{"Follow speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Flying Name Plates", &g_Config.m_BcFlyingNamePlatesFollow, &g_Config.m_BcFlyingNamePlates},
 
-	{"3D Particles", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_Bc3dParticles, nullptr},
+	{"3D Particles", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_Bc3dParticles, nullptr, "Enable 3D Particles"},
 	{"Density", SETTINGS_NAV_LEAF_BC_VISUALS, "3D Particles", &g_Config.m_Bc3dParticlesDensity, &g_Config.m_Bc3dParticles},
 	{"Particle type", SETTINGS_NAV_LEAF_BC_VISUALS, "3D Particles", &g_Config.m_Bc3dParticlesType, &g_Config.m_Bc3dParticles},
 	{"Size", SETTINGS_NAV_LEAF_BC_VISUALS, "3D Particles", &g_Config.m_Bc3dParticlesSizeMax, &g_Config.m_Bc3dParticles},
@@ -74,17 +73,17 @@
 	{"Enable to game background", SETTINGS_NAV_LEAF_BC_VISUALS, "Media Background", &g_Config.m_BcGameMediaBackground, nullptr},
 	{"Map offset", SETTINGS_NAV_LEAF_BC_VISUALS, "Media Background", &g_Config.m_BcGameMediaBackgroundOffset, &g_Config.m_BcGameMediaBackground},
 
-	{"Cursor Trail", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcCursorTrail, nullptr},
+	{"Cursor Trail", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcCursorTrail, nullptr, "Enable Cursor Trail"},
 	{"Trail size", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailTrailSize, &g_Config.m_BcCursorTrail},
 	{"Number of frames", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailNumberOfFrames, &g_Config.m_BcCursorTrail},
 	{"Opacity", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailOpacity, &g_Config.m_BcCursorTrail},
 	{"Sampling FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailSamplingFps, &g_Config.m_BcCursorTrail},
 	{"Disable movement", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailDisableMovement, &g_Config.m_BcCursorTrail},
 
-	{"Motion Blur", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMotionBlur, nullptr},
+	{"Motion Blur", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMotionBlur, nullptr, "Enable Motion Blur"},
 	{"Blend strength", SETTINGS_NAV_LEAF_BC_VISUALS, "Motion Blur", &g_Config.m_BcMotionBlurStrength, &g_Config.m_BcMotionBlur},
 
-	{"Animations", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcAnimations, nullptr},
+	{"Animations", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcAnimations, nullptr, "Enable Animations"},
 #if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
 	{"Startup animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcStartupAnimation, &g_Config.m_BcAnimations},
 #endif
@@ -101,7 +100,7 @@
 	{"Main menu animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcMainMenuAnimation, &g_Config.m_BcAnimations},
 	{"Main menu speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcMainMenuAnimationSpeed, &g_Config.m_BcAnimations},
 
-	{"Music Player", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMusicPlayer, nullptr},
+	{"Music Player", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMusicPlayer, nullptr, "Enable Music Player"},
 	{"Show song lyrics", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerShowLyrics, &g_Config.m_BcMusicPlayer},
 	{"Show current time", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerShowCurrentTime, &g_Config.m_BcMusicPlayer},
 	{"Text scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerTextScale, &g_Config.m_BcMusicPlayer},
@@ -117,10 +116,10 @@
 	{"Physic Balls", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcPhysicBallsSpawnCount, nullptr},
 	{"Spawn count", SETTINGS_NAV_LEAF_BC_VISUALS, "Physic Balls", &g_Config.m_BcPhysicBallsSpawnCount, nullptr},
 
-	{"Laser Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcLaserGlow, nullptr},
-	{"Shotgun Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcShotgunGlow, nullptr},
-	{"Rocket Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcRocketGlow, nullptr},
-	{"Enable Nuke effects", SETTINGS_NAV_LEAF_BC_VISUALS, "Rocket Glow", &g_Config.m_BcMemeNukeExplosion, &g_Config.m_BcRocketGlow},
+	{"Laser Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcLaserGlow, nullptr, "Enable Laser Glow"},
+	{"Shotgun Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcShotgunGlow, nullptr, "Enable Shotgun Glow"},
+	{"Rocket Glow", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcRocketGlow, nullptr, "Enable Rocket Glow"},
+	{"Nuke effects", SETTINGS_NAV_LEAF_BC_VISUALS, "Rocket Glow", &g_Config.m_BcMemeNukeExplosion, &g_Config.m_BcRocketGlow, "Enable Nuke Effects"},
 	{"Screen shake", SETTINGS_NAV_LEAF_BC_VISUALS, "Rocket Glow", &g_Config.m_BcMemeNukeShake, &g_Config.m_BcMemeNukeExplosion},
 	{"Nuke size", SETTINGS_NAV_LEAF_BC_VISUALS, "Rocket Glow", &g_Config.m_BcMemeNukeScale, &g_Config.m_BcMemeNukeExplosion},
 
@@ -141,7 +140,7 @@
 	{"Hold burst", SETTINGS_NAV_LEAF_BC_VISUALS, "Hook effects", &g_Config.m_BcGatheredEnergyBurst, &g_Config.m_BcGatheredEnergy},
 	{"Energy motes", SETTINGS_NAV_LEAF_BC_VISUALS, "Hook effects", &g_Config.m_BcGatheredEnergyAmount, &g_Config.m_BcGatheredEnergy},
 
-	{"Weather", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcAtmosphere, nullptr},
+	{"Weather", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcAtmosphere, nullptr, "Enable Weather"},
 	{"Size", SETTINGS_NAV_LEAF_BC_VISUALS, "Weather", &g_Config.m_BcWeatherSnowSize, &g_Config.m_BcAtmosphere},
 	{"Speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Weather", &g_Config.m_BcWeatherSnowSpeed, &g_Config.m_BcAtmosphere},
 	{"Size", SETTINGS_NAV_LEAF_BC_VISUALS, "Weather", &g_Config.m_BcWeatherRainSize, &g_Config.m_BcAtmosphere},
@@ -152,7 +151,7 @@
 	{"Size", SETTINGS_NAV_LEAF_BC_VISUALS, "Weather", &g_Config.m_BcWeatherDustSize, &g_Config.m_BcAtmosphere},
 	{"Speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Weather", &g_Config.m_BcWeatherDustSpeed, &g_Config.m_BcAtmosphere},
 
-	{"Freeze lifesteal", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFreezePull, nullptr},
+	{"Freeze lifesteal", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFreezePull, nullptr, "Enable Freeze Lifesteal"},
 	{"Shield", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lifesteal", &g_Config.m_BcFreezePullShield, &g_Config.m_BcFreezePull},
 	{"Reach", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lifesteal", &g_Config.m_BcFreezePullRange, &g_Config.m_BcFreezePull},
 	{"Amount", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lifesteal", &g_Config.m_BcFreezePullStrands, &g_Config.m_BcFreezePull},
@@ -160,7 +159,7 @@
 	{"Custom hook color", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lifesteal", &g_Config.m_BcFreezePullHookColor, &g_Config.m_BcFreezePull},
 	{"Cold color", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lifesteal", &g_Config.m_BcFreezePullColor, &g_Config.m_BcFreezePull},
 
-	{"Freeze lightning", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFreezeLightning, nullptr},
+	{"Freeze lightning", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFreezeLightning, nullptr, "Enable Freeze Lightning"},
 	{"Impact", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningImpact, &g_Config.m_BcFreezeLightning},
 	{"Height", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningHeight, &g_Config.m_BcFreezeLightning},
 	{"Thickness", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningThickness, &g_Config.m_BcFreezeLightning},
@@ -168,15 +167,14 @@
 	{"Shake", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningShake, &g_Config.m_BcFreezeLightning},
 	{"Color", SETTINGS_NAV_LEAF_BC_VISUALS, "Freeze lightning", &g_Config.m_BcFreezeLightningColor, &g_Config.m_BcFreezeLightning},
 
-	{"Watermark", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermark, nullptr},
-	{"Enable watermark", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermark, nullptr},
+	{"Watermark", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermark, nullptr, "Enable Watermark"},
 	{"Show nickname", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowName, &g_Config.m_BcWatermark},
 	{"Show ping", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowPing, &g_Config.m_BcWatermark},
 	{"Show FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowFps, &g_Config.m_BcWatermark},
 	{"Show local time", SETTINGS_NAV_LEAF_BC_VISUALS, "Watermark", &g_Config.m_BcWatermarkShowTime, &g_Config.m_BcWatermark},
 
 	{"Shared Gunpacks", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSharedGunpacks, nullptr},
-	{"Animated Titles", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitles, nullptr},
+	{"Animated Titles", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitles, nullptr, "Enable Animated Titles"},
 	{"Title", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleText, &g_Config.m_BcTitles},
 	{"Animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleAnimation, &g_Config.m_BcTitles},
 	{"Speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleSpeed, &g_Config.m_BcTitles},
@@ -185,7 +183,7 @@
 	{"Color 2", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleColor2, &g_Config.m_BcTitles},
 	{"Color 3", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleColor3, &g_Config.m_BcTitles},
 	{"Color 4", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Titles", &g_Config.m_BcTitleColor4, &g_Config.m_BcTitles},
-	{"Animated Skin", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &g_Config.m_BcAnimatedSkin, nullptr},
+	{"Animated Skin", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &g_Config.m_BcAnimatedSkin, nullptr, "Enable Animated Skin"},
 	{"Select a media file", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &g_Config.m_BcAnimatedSkinFile, &g_Config.m_BcAnimatedSkin},
 	{"Horizontal offset", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_X, &g_Config.m_BcAnimatedSkin},
 	{"Vertical offset", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_Y, &g_Config.m_BcAnimatedSkin},
@@ -210,8 +208,7 @@
 	{"Scoreboard scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcScoreboardScale, nullptr},
 	{"UI scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_UiScale, nullptr},
 
-	{"Better UI", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiStyle, nullptr},
-	{"Enable better UI", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiStyle, nullptr},
+	{"Better UI", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiStyle, nullptr, "Enable Better UI"},
 	{"Better checkbox", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiNewCheckbox, &g_Config.m_BcMenuUiStyle},
 	{"Better scrollbar", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiNewScrollbar, &g_Config.m_BcMenuUiStyle},
 	{"Better tab option", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiNewTabOption, &g_Config.m_BcMenuUiStyle},
@@ -220,7 +217,7 @@
 	{"Better color picker", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiNewColorPicker, &g_Config.m_BcMenuUiStyle},
 	{"Better font", SETTINGS_NAV_LEAF_BC_VISUALS, "Better UI", &g_Config.m_BcMenuUiBetterFont, &g_Config.m_BcMenuUiStyle},
 
-	{"UI Themes", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, nullptr},
+	{"UI Themes", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, nullptr, "Enable UI Themes"},
 	{"Seasonal decorations", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcSeasonalDecorations, nullptr},
 	{"Export", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, &g_Config.m_BcUiThemes},
 	{"Import", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcUiThemes, &g_Config.m_BcUiThemes},
@@ -243,34 +240,40 @@
 	{"Animate speed", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcCustomUiTextAnimateSpeed, &g_Config.m_BcUiThemes},
 	{"Opacity", SETTINGS_NAV_LEAF_BC_VISUALS, "UI Themes", &g_Config.m_BcCustomUiBlockOpacity, &g_Config.m_BcUiThemes},
 
-	{"Inputs", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcInputs, nullptr},
-	{"Meow", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Inputs", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcInputs, nullptr, "Enable Inputs"},
+	{"Fast input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Best input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Saiko input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Delta input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"F input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Cloud input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Meow input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
 	{"Meow prediction offset", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcMeowInputAmount, &g_Config.m_BcInputs},
 	{"Meow apply to other tees", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcMeowInputOthers, &g_Config.m_BcInputs},
-	{"Snow", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Snow input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
 	{"Snow prediction offset", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcSnowInputAmount, &g_Config.m_BcInputs},
 	{"Snow separate hook amount", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcSnowInputHookAmountEnabled, &g_Config.m_BcInputs},
 	{"Snow hook amount", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcSnowInputHookAmount, &g_Config.m_BcInputs},
 	{"Snow apply to other tees", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcSnowInputOthers, &g_Config.m_BcInputs},
-	{"Next", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
+	{"Next input", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputs, nullptr},
 	{"Next prediction offset", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcNextInputAmount, &g_Config.m_BcInputs},
 	{"Next apply to other tees", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcNextInputOthers, &g_Config.m_BcInputs},
 	{"Sub-Tick aiming", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_ClSubTickAiming, nullptr},
 	{"Auto margin", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcAutoMargin, nullptr},
 	{"Input Debounce", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Inputs", &g_Config.m_BcInputDebounce, nullptr},
 
-	{"Snap Tap", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcSnapTap, nullptr},
+	{"Snap Tap", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcSnapTap, nullptr, "Enable Snap Tap"},
 	{"Delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Snap Tap", &g_Config.m_BcSnapTapDelay, &g_Config.m_BcSnapTap},
 
-	{"Gores mode", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcGoresMode, nullptr},
+	{"Gores mode", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcGoresMode, nullptr, "Enable Gores Mode"},
 	{"Disable if you have shotgun, grenade or laser", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gores mode", &g_Config.m_BcGoresModeDisableIfWeapons, &g_Config.m_BcGoresMode},
 
-	{"Optimizer", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcOptimizer, nullptr},
+	{"Optimizer", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcOptimizer, nullptr, "Enable Optimizer"},
 	{"FPS fog", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Optimizer", &g_Config.m_BcOptimizerFpsFog, &g_Config.m_BcOptimizer},
 
-	{"Fast Actions", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcFastActions, nullptr},
+	{"Fast Actions", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcFastActions, nullptr, "Enable Fast Actions"},
 
-	{"Finish Prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcFinishPrediction, nullptr},
+	{"Finish Prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_BcFinishPrediction, nullptr, "Enable Finish Prediction"},
 	{"Show time", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Finish Prediction", &g_Config.m_BcFinishPredictionShowTime, &g_Config.m_BcFinishPrediction},
 	{"Show percentage", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Finish Prediction", &g_Config.m_BcFinishPredictionShowPercentage, &g_Config.m_BcFinishPrediction},
 	{"Show always", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Finish Prediction", &g_Config.m_BcFinishPredictionShowAlways, &g_Config.m_BcFinishPrediction},
@@ -284,7 +287,7 @@
 	{"Automatic update", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoUpdate, nullptr},
 	{"Cinematic camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCamera, nullptr},
 	{"Strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCameraStrength, &g_Config.m_BcCinematicCamera},
-	{"Enable Dynamic Camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCamera, nullptr},
+	{"Dynamic Camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCamera, nullptr, "Enable Dynamic Camera"},
 	{"Tilt strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraStrength, &g_Config.m_BcDynamicCamera},
 	{"Tilt speed", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCameraSpeed, &g_Config.m_BcDynamicCamera},
 	{"Extend zoom (0.5 steps)", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcExtendZoom, nullptr},
@@ -299,12 +302,12 @@
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
 	{"Moving/ego tiles prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_TcEgoTilesAntiLag, nullptr},
 
-	{"Rollback Demo", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClReplays, nullptr},
+	{"Rollback Demo", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClReplays, nullptr, "Enable Rollback Demo"},
 	{"Rollback length", SETTINGS_NAV_LEAF_BC_OTHERS, "Rollback Demo", &g_Config.m_ClReplayLength, &g_Config.m_ClReplays},
 
-	{"Focus Mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClFocusMode, nullptr},
+	{"Focus Mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClFocusMode, nullptr, "Enable Focus Mode"},
 
-	{"Voice", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcVoiceChatEnable, nullptr},
+	{"Voice", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcVoiceChatEnable, nullptr, "Enable Voice Chat"},
 
 	{"Client Indicator", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcClientIndicatorInNamePlate, nullptr},
 	{"Detect RushieClient", SETTINGS_NAV_LEAF_BC_OTHERS, "Client Indicator", &g_Config.m_BcClientIndicatorDetectOtherClients, nullptr},
@@ -318,7 +321,7 @@
 
 	{"Twitch Chat", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcTwitchChatNick, nullptr},
 
-	{"Enable Discord RPC", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPC, nullptr},
+	{"Discord RPC", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPC, nullptr, "Enable Discord RPC"},
 	{"Show nickname and skin in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowNick, &g_Config.m_BcDiscordRPC},
 	{"Show map and player count in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowMap, &g_Config.m_BcDiscordRPC},
 	{"Discord logo mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCModernLogo, &g_Config.m_BcDiscordRPC},

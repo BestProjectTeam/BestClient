@@ -11,6 +11,7 @@
 
 #include <game/client/components/chat.h>
 #include <game/client/gameclient.h>
+#include <game/localization.h>
 
 #include <algorithm>
 #include <cctype>
@@ -65,22 +66,23 @@ void CTwitchChat::GetStatusText(char *pBuf, int BufSize) const
 	if(!pBuf || BufSize <= 0)
 		return;
 	std::lock_guard<std::mutex> Lock(m_StatusMutex);
-	const EState State = m_State.load(std::memory_order_relaxed);
-	if(m_aStatusText[0] == '\0')
-		str_copy(pBuf, "Not connected", BufSize);
-	else if(State == EState::Connected)
-		str_format(pBuf, BufSize, "%s | %" PRIu64 " msgs", m_aStatusText, m_ReceivedMessages.load(std::memory_order_relaxed));
+	const char *pStatus = m_aStatusText[0] ? BcLocalize(m_aStatusText) : BcLocalize("Not connected");
+	if(m_aStatusDetail[0] == '\0')
+		str_copy(pBuf, pStatus, BufSize);
+	else if(State() == EState::Connected)
+		str_format(pBuf, BufSize, "%s #%s | %" PRIu64 " %s", pStatus, m_aStatusDetail, m_ReceivedMessages.load(std::memory_order_relaxed), BcLocalize("msgs"));
 	else
-		str_copy(pBuf, m_aStatusText, BufSize);
+		str_format(pBuf, BufSize, "%s: %s", pStatus, m_aStatusDetail);
 }
 
-void CTwitchChat::SetStatus(const char *pMessage)
+void CTwitchChat::SetStatus(const char *pMessage, const char *pDetail)
 {
 	if(!pMessage)
 		return;
 
 	std::lock_guard<std::mutex> Lock(m_StatusMutex);
-	str_copy(m_aStatusText, pMessage, sizeof(m_aStatusText));
+	str_copy(m_aStatusText, pMessage);
+	str_copy(m_aStatusDetail, pDetail);
 }
 
 void CTwitchChat::SetState(EState State)
@@ -221,10 +223,7 @@ void CTwitchChat::Start()
 	}
 #endif
 
-	{
-		std::lock_guard<std::mutex> Lock(m_StatusMutex);
-		m_aStatusText[0] = '\0';
-	}
+	SetStatus("Connecting...");
 	m_State.store(EState::Connecting, std::memory_order_relaxed);
 	m_ReceivedMessages.store(0, std::memory_order_relaxed);
 	m_DroppedMessages.store(0, std::memory_order_relaxed);
@@ -235,7 +234,6 @@ void CTwitchChat::Start()
 
 	m_StopRequested.store(false, std::memory_order_relaxed);
 	m_WorkerRunning.store(true, std::memory_order_relaxed);
-	SetStatus("Connecting...");
 	m_Worker = std::thread([this, Channel = std::string(aChannel)]() {
 		WorkerMain(Channel);
 	});
@@ -323,7 +321,7 @@ bool CTwitchChat::RunConnection(const std::string &Channel, bool &ImmediateRecon
 	if(ConnectResult != CURLE_OK)
 	{
 		SetState(EState::Error);
-		SetStatus(curl_easy_strerror(ConnectResult));
+		SetStatus("Connection error", curl_easy_strerror(ConnectResult));
 		return true;
 	}
 
@@ -425,9 +423,7 @@ bool CTwitchChat::RunConnection(const std::string &Channel, bool &ImmediateRecon
 						Joined = true;
 						ConnectedAt = time_get_impl();
 						SetState(EState::Connected);
-						char aMsg[128];
-						str_format(aMsg, sizeof(aMsg), "Connected to #%s", Channel.c_str());
-						SetStatus(aMsg);
+						SetStatus("Connected to", Channel.c_str());
 					}
 					if(str_find(pStart, "Login authentication failed") || str_find(pStart, "NOTICE * :Login unsuccessful"))
 					{
@@ -462,7 +458,10 @@ bool CTwitchChat::RunConnection(const std::string &Channel, bool &ImmediateRecon
 		else
 		{
 			SetState(EState::Error);
-			SetStatus(Result == CURLE_OK ? "Disconnected" : curl_easy_strerror(Result));
+			if(Result == CURLE_OK)
+				SetStatus("Disconnected");
+			else
+				SetStatus("Connection error", curl_easy_strerror(Result));
 			break;
 		}
 

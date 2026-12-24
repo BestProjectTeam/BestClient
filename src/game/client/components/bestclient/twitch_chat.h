@@ -56,11 +56,12 @@ private:
 	std::atomic<bool> m_WorkerRunning{false};
 	std::atomic<EState> m_State{EState::Disconnected};
 	char m_aStatusText[MAX_STATUS_LENGTH] = "";
+	char m_aStatusDetail[MAX_STATUS_LENGTH] = "";
 	std::atomic<uint64_t> m_ReceivedMessages{0};
 	std::atomic<uint64_t> m_DroppedMessages{0};
 	moodycamel::ReaderWriterQueue<SQueuedMessage> m_MessageQueue{MAX_QUEUED_MESSAGES};
 
-	void SetStatus(const char *pMessage) REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
+	void SetStatus(const char *pMessage, const char *pDetail = "") REQUIRES_STD_MUTEX_UNLOCKED(m_StatusMutex);
 	void SetState(EState State);
 	void QueueChatMessage(const char *pName, const char *pText);
 	void FlushChatMessages();

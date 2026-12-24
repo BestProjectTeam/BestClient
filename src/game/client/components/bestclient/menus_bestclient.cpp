@@ -677,9 +677,7 @@ void CMenus::RenderSettingsBestClientConfigPresets(CUIRect MainView)
 		Bottom.HSplitTop(MarginSmall, nullptr, &Bottom);
 		Bottom.VSplitLeft(170.0f, &Button, &Bottom);
 		static CButtonContainer s_FolderButton;
-		char aFolder[64];
-		str_format(aFolder, sizeof(aFolder), "%s %s", BcLocalize("Configs"), BcLocalize("Folder"));
-		if(DoButton_Menu(&s_FolderButton, aFolder, 0, &Button))
+		if(DoButton_Menu(&s_FolderButton, BcLocalize("Configs Folder"), 0, &Button))
 			Presets.OpenFolder();
 		Bottom.VSplitRight(120.0f, nullptr, &Saved);
 		char aBuf[64];
@@ -1143,7 +1141,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		s_ShatterPopup.DoGear(this, Ui(), Row, g_Config.m_BcDeathShatter, &g_Config.m_BcDeathShatterDuration, LineSize, [](CMenus *pMenus, CUIRect View) {
 			int &Duration = g_Config.m_BcDeathShatterDuration;
 			char aValue[16];
-			str_format(aValue, sizeof(aValue), "%.1fs", Duration / 10.0f);
+			str_format(aValue, sizeof(aValue), BcLocalize("%.1fs"), Duration / 10.0f);
 			CUIRect Label, Slider;
 			View.VSplitMid(&Label, &Slider, 8.0f);
 			pMenus->Ui()->DoLabel(&Label, BcLocalize("Shatter duration"), 13.0f, TEXTALIGN_ML);
@@ -1193,7 +1191,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	WatermarkBlock.HSplitTop(LineSize, &Label, &WatermarkBlock);
 	Ui()->DoLabel(&Label, BcLocalize("Watermark"), HeadlineFontSize, TEXTALIGN_ML);
 	WatermarkBlock.HSplitTop(MarginSmall, nullptr, &WatermarkBlock);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermark, BcLocalize("Enable watermark"), &g_Config.m_BcWatermark, &WatermarkBlock, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcWatermark, BcLocalize("Enable"), &g_Config.m_BcWatermark, &WatermarkBlock, LineSize);
 	if(WatermarkExpandedHeight > 0.5f)
 	{
 		Ui()->ClipEnable(&WatermarkBlock);
@@ -1242,7 +1240,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcJellyTee, BcLocalize("Enable Jelly Tee"), &g_Config.m_BcJellyTee, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcJellyTee, BcLocalize("Enable"), &g_Config.m_BcJellyTee, &Content, LineSize);
 
 	if(JellyExpandedHeight > 0.5f)
 	{
@@ -1324,7 +1322,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	CornerIndicatorView.HSplitTop(MarginSmall, nullptr, &CornerIndicatorView);
 
 	CornerIndicatorView.HSplitTop(LineSize, &Content, &CornerIndicatorView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCornerIndicator, BcLocalize("Enable corner indicator"), &g_Config.m_BcCornerIndicator, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCornerIndicator, BcLocalize("Enable"), &g_Config.m_BcCornerIndicator, &Content, LineSize);
 
 	if(CornerIndicatorExpandedHeight > 0.5f)
 	{
@@ -1452,7 +1450,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatBubbles, BcLocalize("Show chat bubbles above players"), &g_Config.m_BcChatBubbles, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcChatBubbles, BcLocalize("Enable"), &g_Config.m_BcChatBubbles, &Content, LineSize);
 
 	if(ChatBubblesExpandedHeight > 0.5f)
 	{
@@ -1691,7 +1689,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFlyingNamePlates, BcLocalize("Enable flying name plates"), &g_Config.m_BcFlyingNamePlates, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFlyingNamePlates, BcLocalize("Enable"), &g_Config.m_BcFlyingNamePlates, &Content, LineSize);
 
 	if(FlyingNamePlatesExpandedHeight > 0.5f)
 	{
@@ -1768,7 +1766,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_Bc3dParticles, BcLocalize("Enable 3D Particles"), &g_Config.m_Bc3dParticles, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_Bc3dParticles, BcLocalize("Enable"), &g_Config.m_Bc3dParticles, &Content, LineSize);
 
 	if(Particles3DExpandedHeight > 0.5f)
 	{
@@ -2342,7 +2340,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		Ui()->DoToolTip(&s_ResetAppearance, &Reset, BcLocalize("Reset to defaults"));
 
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
-		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcEnchantment, BcLocalize("Enable enchantment"), &g_Config.m_BcEnchantment, &Block, LineSize))
+		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcEnchantment, BcLocalize("Enable"), &g_Config.m_BcEnchantment, &Block, LineSize))
 			Ui()->ClosePopupMenus();
 		if(VisibleProfileHeight > 0.5f)
 		{
@@ -2468,7 +2466,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
 	const int BetterUiOld = g_Config.m_BcMenuUiStyle;
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMenuUiStyle, BcLocalize("Enable better UI"), &g_Config.m_BcMenuUiStyle, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMenuUiStyle, BcLocalize("Enable"), &g_Config.m_BcMenuUiStyle, &Content, LineSize);
 	if(BetterUiOld != g_Config.m_BcMenuUiStyle)
 	{
 		g_Config.m_BcMenuUiBetterFont = g_Config.m_BcMenuUiStyle != 0 ? 1 : 0;
@@ -2654,7 +2652,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Content.VSplitRight(*apEnable[Elem] ? ColorPickerLineSize : 0.0f, &CheckArea, &ColorPicker);
 			CUIRect CheckLine = CheckArea;
 			CheckLine.HMargin((CheckArea.h - LineSize) * 0.5f, &CheckLine);
-			DoButton_CheckBoxAutoVMarginAndSet(apEnable[Elem], BcLocalize("Enable"), apEnable[Elem], &CheckLine, LineSize);
+			DoButton_CheckBoxAutoVMarginAndSet(apEnable[Elem], BcLocalize("Enable for selected element"), apEnable[Elem], &CheckLine, LineSize);
 			if(*apEnable[Elem])
 			{
 				DoButton_ColorPicker(&ColorPicker, apColor[Elem], true, aDefaults[Elem], true);
@@ -2828,7 +2826,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMotionBlur, BcLocalize("Enable motion blur"), &g_Config.m_BcMotionBlur, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMotionBlur, BcLocalize("Enable"), &g_Config.m_BcMotionBlur, &Content, LineSize);
 
 	if(MotionBlurExpandedHeight > 0.5f)
 	{
@@ -2894,7 +2892,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAnimations, BcLocalize("Enable animations"), &g_Config.m_BcAnimations, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAnimations, BcLocalize("Enable"), &g_Config.m_BcAnimations, &Content, LineSize);
 
 	if(AnimationsExpandedHeight > 0.5f)
 	{
@@ -3021,7 +3019,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
 	const CUIRect MusicPlayerEnableRow = Content;
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMusicPlayer, BcLocalize("Enable music player"), &g_Config.m_BcMusicPlayer, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMusicPlayer, BcLocalize("Enable"), &g_Config.m_BcMusicPlayer, &Content, LineSize);
 	DoHighFpsIntakeTooltip(&g_Config.m_BcMusicPlayer, MusicPlayerEnableRow);
 
 	if(MusicPlayerExpandedHeight > 0.5f)
@@ -3092,7 +3090,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		const float MusicPlayerRoundingButtonWidth = (MusicPlayerRoundingButtons.w - MusicPlayerRoundingSpacing) / 2.0f;
 		MusicPlayerRoundingButtons.VSplitLeft(MusicPlayerRoundingButtonWidth, &MusicPlayerCubeButton, &MusicPlayerSoftButton);
 		MusicPlayerSoftButton.VSplitLeft(MusicPlayerRoundingSpacing, nullptr, &MusicPlayerSoftButton);
-		if(DoButton_Menu(&s_MusicPlayerVisualizerRoundingCube, BcLocalize("Cube"), MusicPlayerRoundingPreset == 0, &MusicPlayerCubeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+		if(DoButton_Menu(&s_MusicPlayerVisualizerRoundingCube, Localize("Cube", "Visualizer rounding"), MusicPlayerRoundingPreset == 0, &MusicPlayerCubeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
 			g_Config.m_BcMusicPlayerVisualizerRounding = 0;
 		if(DoButton_Menu(&s_MusicPlayerVisualizerRoundingSoft, BcLocalize("Soft"), MusicPlayerRoundingPreset == 1, &MusicPlayerSoftButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
 			g_Config.m_BcMusicPlayerVisualizerRounding = 200;
@@ -3422,7 +3420,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Ui()->DoLabel(&ApplyLabel, BcLocalize("Apply"), 14.0f, TEXTALIGN_ML);
 	const char *apAspectApplyNames[3] = {
 		BcLocalize("Game only"),
-		BcLocalize("Full"),
+		Localize("Full", "Aspect ratio"),
 		BcLocalize("Game no HUD"),
 	};
 	static CUi::SDropDownState s_AspectApplyState;
@@ -3750,7 +3748,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		static int s_LastNonOffMode = BC_INPUTS_FAST;
 		if(InputsEnabled)
 			s_LastNonOffMode = InputsMode;
-		if(DoButton_CheckBox(&s_InputsEnabledButton, BcLocalize("Enable Inputs"), InputsEnabled, &Content))
+		if(DoButton_CheckBox(&s_InputsEnabledButton, BcLocalize("Enable"), InputsEnabled, &Content))
 			g_Config.m_BcInputs = InputsEnabled ? BC_INPUTS_OFF : s_LastNonOffMode;
 	}
 
@@ -3810,7 +3808,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
 		{
 			static CButtonContainer s_aModeButtons[3];
-			const char *apLabels[] = {BcLocalize("Meow"), BcLocalize("Snow"), BcLocalize("Next")};
+			const char *apLabels[] = {BcLocalize("Meow"), Localize("Snow", "Inputs"), Localize("Next", "Inputs")};
 			CUIRect ButtonsRect = Button;
 			const float Spacing = 2.0f;
 			const float Width = (ButtonsRect.w - 2.0f * Spacing) / 3.0f;
@@ -3860,7 +3858,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		{
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-			DoSliderWithScaledValue(&g_Config.m_TcFastInputAmount, &g_Config.m_TcFastInputAmount, &Button, BcLocalize("Prediction offset"), 1, 40, 1, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE, "ms");
+			DoSliderWithScaledValue(&g_Config.m_TcFastInputAmount, &g_Config.m_TcFastInputAmount, &Button, BcLocalize("Prediction offset"), 1, 40, 1, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE, BcLocalize(" ms"));
 
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
@@ -3987,7 +3985,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 					InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 					InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
 					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmount, &Button);
-					DoSliderWithScaledValue(&g_Config.m_BcSnowInputHookAmount, &g_Config.m_BcSnowInputHookAmount, &Button, BcLocalize("Hook amount"), 1, 100, 1, &CUi::ms_LinearScrollbarScale, 0, "ms");
+					DoSliderWithScaledValue(&g_Config.m_BcSnowInputHookAmount, &g_Config.m_BcSnowInputHookAmount, &Button, BcLocalize("Hook amount"), 1, 100, 1, &CUi::ms_LinearScrollbarScale, 0, BcLocalize(" ms"));
 				}
 			}
 
@@ -4082,13 +4080,13 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			if(Value == 0)
 				str_copy(aValueBuf, BcLocalize("Off"));
 			else
-				str_format(aValueBuf, sizeof(aValueBuf), "%dms", Value);
+				str_format(aValueBuf, sizeof(aValueBuf), BcLocalize("%dms"), Value);
 			str_copy(aBuf, BcLocalize("Delay"));
 		}
 		else if(Value == 0)
 			str_format(aBuf, sizeof(aBuf), "%s: %s", BcLocalize("Delay"), BcLocalize("Off"));
 		else
-			str_format(aBuf, sizeof(aBuf), "%s: %dms", BcLocalize("Delay"), Value);
+			str_format(aBuf, sizeof(aBuf), BcLocalize("%s: %dms"), BcLocalize("Delay"), Value);
 		// bestclient
 
 		CUIRect DelayLabel, ScrollBar;
@@ -4140,7 +4138,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	GoresModeView.HSplitTop(MarginSmall, nullptr, &GoresModeView);
 
 	GoresModeView.HSplitTop(LineSize, &Content, &GoresModeView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcGoresMode, BcLocalize("Enable gores mode"), &g_Config.m_BcGoresMode, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcGoresMode, BcLocalize("Enable"), &g_Config.m_BcGoresMode, &Content, LineSize);
 
 	if(GoresModeExpandedHeight > 0.5f)
 	{
@@ -4183,7 +4181,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	MainLeft.HSplitTop(MarginSmall, nullptr, &MainLeft);
 
 	MainLeft.HSplitTop(LineSize, &Content, &MainLeft);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcOptimizer, BcLocalize("Enable optimizer"), &g_Config.m_BcOptimizer, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcOptimizer, BcLocalize("Enable"), &g_Config.m_BcOptimizer, &Content, LineSize);
 
 	if(OptimizerExpandedHeight > 0.5f)
 	{
@@ -4326,7 +4324,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		const char *pLabel = BcLocalize("Better spectate");
 		static SQolSettingsPopup s_BetterSpectatePopup;
 		s_BetterSpectatePopup.DoGear(this, Ui(), BetterSpectateRow, g_Config.m_BcBetterSpectate, &g_Config.m_BcSpecPauseShowDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
-			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcSpecPauseShowDelay, &g_Config.m_BcSpecPauseShowDelay, &View, BcLocalize("Show delay"), 0, 1000, &CUi::ms_LinearScrollbarScale, 0, "ms");
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcSpecPauseShowDelay, &g_Config.m_BcSpecPauseShowDelay, &View, BcLocalize("Show delay"), 0, 1000, &CUi::ms_LinearScrollbarScale, 0, BcLocalize(" ms"));
 		});
 		if(DoButton_CheckBox(&g_Config.m_BcBetterSpectate, pLabel, g_Config.m_BcBetterSpectate, &BetterSpectateRow))
 		{
@@ -4343,7 +4341,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		s_SpecMovedNotifyPopup.DoGear(this, Ui(), Row, g_Config.m_BcSpecMovedNotify, &g_Config.m_BcSpecMovedNotifyText, LineSize, [](CMenus *pMenus, CUIRect View) {
 			static CLineInput s_SpecMovedNotifyTextInput;
 			s_SpecMovedNotifyTextInput.SetBuffer(g_Config.m_BcSpecMovedNotifyText, sizeof(g_Config.m_BcSpecMovedNotifyText));
-			s_SpecMovedNotifyTextInput.SetEmptyText("you moved in game");
+			s_SpecMovedNotifyTextInput.SetEmptyText(BcLocalize("you moved in game"));
 			CUIRect TextLabel, TextField;
 			View.VSplitMid(&TextLabel, &TextField, std::min(10.0f, View.w * 0.05f));
 			pMenus->Ui()->DoLabel(&TextLabel, BcLocalize("Notification text"), 14.0f, TEXTALIGN_ML);
@@ -4357,7 +4355,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		const char *pLabel = BcLocalize("Lock team automatically after joining");
 		static SQolSettingsPopup s_AutoTeamLockPopup;
 		s_AutoTeamLockPopup.DoGear(this, Ui(), Row, g_Config.m_BcAutoTeamLock, &g_Config.m_BcAutoTeamLockDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
-			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLockDelay, &View, BcLocalize("Auto lock delay"), 0, 30, &CUi::ms_LinearScrollbarScale, 0, "s");
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLockDelay, &View, BcLocalize("Auto lock delay"), 0, 30, &CUi::ms_LinearScrollbarScale, 0, BcLocalize(" s"));
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoTeamLock, pLabel, &g_Config.m_BcAutoTeamLock, &Row, LineSize);
 	}
@@ -4367,7 +4365,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		static SQolSettingsPopup s_HoldKillPopup;
 		s_HoldKillPopup.DoGear(this, Ui(), Row, g_Config.m_BcHoldKill, &g_Config.m_BcHoldKillDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
-			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKillDelay, &View, BcLocalize("Hold duration"), 1, 10, &CUi::ms_LinearScrollbarScale, 0, "s");
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKillDelay, &View, BcLocalize("Hold duration"), 1, 10, &CUi::ms_LinearScrollbarScale, 0, BcLocalize(" s"));
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcHoldKill, BcLocalize("Hold kill bind for /kill"), &g_Config.m_BcHoldKill, &Row, LineSize);
 	}
@@ -4397,7 +4395,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	DynamicCameraBlock.HSplitTop(LineSize, &Label, &DynamicCameraBlock);
 	Ui()->DoLabel(&Label, BcLocalize("Dynamic Camera"), HeadlineFontSize, TEXTALIGN_ML);
 	DynamicCameraBlock.HSplitTop(MarginSmall, nullptr, &DynamicCameraBlock);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDynamicCamera, BcLocalize("Enable Dynamic Camera"), &g_Config.m_BcDynamicCamera, &DynamicCameraBlock, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDynamicCamera, BcLocalize("Enable"), &g_Config.m_BcDynamicCamera, &DynamicCameraBlock, LineSize);
 	if(DynamicCameraSettingsHeight > 0.5f)
 	{
 		Ui()->ClipEnable(&DynamicCameraBlock);
@@ -4437,7 +4435,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 
 	MainView.HSplitTop(LineSize, &Content, &MainView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFastActions, BcLocalize("Enable Fast Actions"), &g_Config.m_BcFastActions, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFastActions, BcLocalize("Enable"), &g_Config.m_BcFastActions, &Content, LineSize);
 
 	if(FastActionsExpandedHeight > 0.5f)
 	{
@@ -4618,7 +4616,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	FinishPredictionView.HSplitTop(MarginSmall, nullptr, &FinishPredictionView);
 
 	FinishPredictionView.HSplitTop(LineSize, &Content, &FinishPredictionView);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFinishPrediction, BcLocalize("Enable finish prediction"), &g_Config.m_BcFinishPrediction, &Content, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFinishPrediction, BcLocalize("Enable"), &g_Config.m_BcFinishPrediction, &Content, LineSize);
 	HudLayout::SetEnabled(HudLayout::MODULE_FINISH_PREDICTION, g_Config.m_BcFinishPrediction != 0);
 
 	if(FinishPredictionExpandedHeight > 0.5f)
@@ -4828,7 +4826,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	TwitchChatBlock.HSplitTop(LineSize, &Button, &TwitchChatBlock);
 	static CLineInput s_TwitchChatNickInput;
 	s_TwitchChatNickInput.SetBuffer(g_Config.m_BcTwitchChatNick, sizeof(g_Config.m_BcTwitchChatNick));
-	s_TwitchChatNickInput.SetEmptyText("channel");
+	s_TwitchChatNickInput.SetEmptyText(BcLocalize("channel"));
 	CUIRect TwitchNickLabel, TwitchNickField;
 	Button.VSplitLeft(std::min(70.0f, Button.w * 0.28f), &TwitchNickLabel, &TwitchNickField);
 	Ui()->DoLabel(&TwitchNickLabel, BcLocalize("Nick"), 14.0f, TEXTALIGN_ML);
@@ -4848,7 +4846,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		else
 			GameClient()->m_TwitchChat.Start();
 	}
-	char aTwitchStatus[128];
+	char aTwitchStatus[256];
 	GameClient()->m_TwitchChat.GetStatusText(aTwitchStatus, sizeof(aTwitchStatus));
 	Ui()->DoLabel(&TwitchLogRect, aTwitchStatus, TwitchLogLineSize, TEXTALIGN_ML);
 
@@ -4876,7 +4874,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 
 	BrowserUtilsBlock.HSplitTop(MarginSmall, nullptr, &BrowserUtilsBlock);
 	BrowserUtilsBlock.HSplitTop(LineSize, &Button, &BrowserUtilsBlock);
-	Ui()->DoScrollbarOption(&g_Config.m_BcAutoServerListRefreshSeconds, &g_Config.m_BcAutoServerListRefreshSeconds, &Button, BcLocalize("Seconds"), 1, 300, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_DELAYUPDATE, " s");
+	Ui()->DoScrollbarOption(&g_Config.m_BcAutoServerListRefreshSeconds, &g_Config.m_BcAutoServerListRefreshSeconds, &Button, BcLocalize("Seconds"), 1, 300, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_DELAYUPDATE, BcLocalize(" s"));
 
 	BrowserUtilsBlock.HSplitTop(MarginSmall, nullptr, &BrowserUtilsBlock);
 	BrowserUtilsBlock.HSplitTop(LineSize, &Content, &BrowserUtilsBlock);
@@ -4920,7 +4918,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		Ui()->DoLabel(&Label, BcLocalize("Rollback Demo"), HeadlineFontSize, TEXTALIGN_ML);
 		RollbackMain.HSplitTop(MarginSmall, nullptr, &RollbackMain);
 
-		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClReplays, BcLocalize("Enable rollback demo recording"), &g_Config.m_ClReplays, &RollbackMain, LineSize))
+		if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClReplays, BcLocalize("Enable"), &g_Config.m_ClReplays, &RollbackMain, LineSize))
 		{
 			if(Client()->State() == IClient::STATE_ONLINE)
 				Client()->DemoRecorder_UpdateReplayRecorder();
@@ -4936,7 +4934,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 			Expand.HSplitTop(MarginSmall, nullptr, &Expand);
 
 			Expand.HSplitTop(LineSize, &Button, &Expand);
-			Ui()->DoScrollbarOption(&g_Config.m_ClReplayLength, &g_Config.m_ClReplayLength, &Button, BcLocalize("Rollback length"), 10, 300, &CUi::ms_LinearScrollbarScale, 0, "s");
+			Ui()->DoScrollbarOption(&g_Config.m_ClReplayLength, &g_Config.m_ClReplayLength, &Button, BcLocalize("Rollback length"), 10, 300, &CUi::ms_LinearScrollbarScale, 0, BcLocalize(" s"));
 
 			Expand.HSplitTop(MarginSmall, nullptr, &Expand);
 			Expand.HSplitTop(LineSize, &Label, &Expand);
@@ -4975,7 +4973,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		FocusMain.HSplitTop(MarginSmall, nullptr, &FocusMain);
 
 		FocusMain.HSplitTop(LineSize, &Content, &FocusMain);
-		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClFocusMode, BcLocalize("Enable Focus Mode"), &g_Config.m_ClFocusMode, &Content, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClFocusMode, BcLocalize("Enable"), &g_Config.m_ClFocusMode, &Content, LineSize);
 
 		if(FocusModeExpandedHeight > 0.5f)
 		{
@@ -5020,7 +5018,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 				FocusMain.HSplitTop(MarginSmall, nullptr, &FocusMain);
 				FocusMain.HSplitTop(LineSize, &Content, &FocusMain);
 				static CLineInput s_FocusModeAutoReplyMessage(g_Config.m_ClFocusModeAutoReplyMessage, sizeof(g_Config.m_ClFocusModeAutoReplyMessage));
-				s_FocusModeAutoReplyMessage.SetEmptyText("my chat is hidden");
+				s_FocusModeAutoReplyMessage.SetEmptyText(BcLocalize("my chat is hidden"));
 				Ui()->DoEditBox(&s_FocusModeAutoReplyMessage, &Content, EditBoxFontSize);
 			}
 
@@ -5051,7 +5049,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	DiscordBlock.HSplitTop(LineSize, &Label, &DiscordBlock);
 	Ui()->DoLabel(&Label, BcLocalize("Discord RPC"), HeadlineFontSize, TEXTALIGN_ML);
 	DiscordBlock.HSplitTop(MarginSmall, nullptr, &DiscordBlock);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPC, BcLocalize("Enable Discord RPC"), &g_Config.m_BcDiscordRPC, &DiscordBlock, LineSize);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDiscordRPC, BcLocalize("Enable"), &g_Config.m_BcDiscordRPC, &DiscordBlock, LineSize);
 	if(DiscordExpandedHeight > 0.5f)
 	{
 		Ui()->ClipEnable(&DiscordBlock);
@@ -5551,6 +5549,7 @@ void CMenus::RenderSettingsBestClientWeaponGlow(CUIRect &Column)
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcLaserGlow, &Background);
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcShotgunGlow, &Background);
 	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcRocketGlow, &Background);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcMemeNukeExplosion, &Background);
 	CUIRect Row, Button;
 	Block.HSplitTop(LineSize, &Row, &Block);
 	CUIRect ResetButton;
@@ -5608,7 +5607,7 @@ void CMenus::RenderSettingsBestClientWeaponGlow(CUIRect &Column)
 		Block.HSplitTop(MarginSmall, nullptr, &Block);
 		Block.HSplitTop(LineSize, &Row, &Block);
 		const bool NukeExpanded = g_Config.m_BcMemeNukeExplosion != 0;
-		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMemeNukeExplosion, BcLocalize("Enable Nuke effects"), &g_Config.m_BcMemeNukeExplosion, &Row, LineSize);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMemeNukeExplosion, BcLocalize("Enable"), &g_Config.m_BcMemeNukeExplosion, &Row, LineSize);
 		if(NukeExpanded)
 		{
 			Block.HSplitTop(MarginSmall, nullptr, &Block);
