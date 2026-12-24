@@ -69,6 +69,10 @@ public:
 	};
 
 	bool m_HandlingNewBind;
+	// bestclient
+	int m_BindPressKey = KEY_UNKNOWN;
+	bool m_BindRepeat = false;
+	// bestclient
 
 	CBindsSpecial m_SpecialBinds;
 

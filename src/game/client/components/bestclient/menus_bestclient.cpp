@@ -4274,7 +4274,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 #else
 	const float AutoUpdateHeight = 0.0f;
 #endif
-	const float GameplayQoLBlockHeight = LineSize + MarginSmall + 7.0f * LineSize + AutoUpdateHeight;
+	const float GameplayQoLBlockHeight = LineSize + MarginSmall + 8.0f * LineSize + AutoUpdateHeight;
 	CUIRect GameplayQoLBlock;
 	RightColumn.HSplitTop(GameplayQoLBlockHeight, &GameplayQoLBlock, &RightColumn);
 
@@ -4345,6 +4345,16 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLockDelay, &View, BcLocalize("Auto lock delay"), 0, 30, &CUi::ms_LinearScrollbarScale, 0, "s");
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoTeamLock, pLabel, &g_Config.m_BcAutoTeamLock, &Row, LineSize);
+	}
+	{
+		CUIRect Row;
+		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		static SQolSettingsPopup s_HoldKillPopup;
+		s_HoldKillPopup.DoGear(this, Ui(), Row, g_Config.m_BcHoldKill, &g_Config.m_BcHoldKillDelay, LineSize, [](CMenus *pMenus, CUIRect View) {
+			pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKillDelay, &View, BcLocalize("Hold duration"), 1, 10, &CUi::ms_LinearScrollbarScale, 0, "s");
+		});
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcHoldKill, BcLocalize("Hold kill bind for /kill"), &g_Config.m_BcHoldKill, &Row, LineSize);
 	}
 	{
 		CUIRect ConfirmQuitRow;

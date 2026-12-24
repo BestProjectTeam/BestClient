@@ -4242,6 +4242,8 @@ void CGameClient::SendKill()
 	// bestclient
 	if(m_FastPractice.ConsumeKillCommand())
 		return;
+	if(m_BestClient.HandleKillBind())
+		return;
 	// bestclient
 	CNetMsg_Cl_Kill Msg;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);

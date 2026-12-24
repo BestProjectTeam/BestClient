@@ -787,6 +787,8 @@ IGraphics::CTextureHandle CBestClient::SpectatedCursorTexture(int ClientId, int 
 
 void CBestClient::OnNewSnapshot()
 {
+	if(!GameClient()->m_Snap.m_pLocalCharacter)
+		m_HoldKillKey = KEY_UNKNOWN;
 	m_SharedGunpacks.OnNewSnapshot(*GameClient());
 	m_Titles.OnNewSnapshot(*GameClient());
 }
@@ -799,6 +801,7 @@ void CBestClient::OnStateChange(int NewState, int OldState)
 
 void CBestClient::OnUpdate()
 {
+	UpdateHoldKill();
 	if(!g_Config.m_BcSeasonalDecorations && m_SeasonalButtonsTexture.IsValid())
 		Graphics()->UnloadTexture(&m_SeasonalButtonsTexture);
 	m_SharedGunpacks.OnUpdate(*GameClient());
@@ -845,6 +848,7 @@ void CBestClient::OnShutdown()
 
 void CBestClient::OnReset()
 {
+	m_HoldKillKey = KEY_UNKNOWN;
 	ResetFindHours();
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 	{
@@ -952,6 +956,50 @@ void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const 
 
 	pFoes->RemoveFriend(ClientData.m_aName, ClientData.m_aClan);
 	pFoes->AddFriend(pNewName, pNewClan);
+}
+
+bool CBestClient::HandleKillBind()
+{
+	const auto &Binds = GameClient()->m_Binds;
+	if(!g_Config.m_BcHoldKill || Binds.m_BindPressKey == KEY_UNKNOWN || Client()->State() != IClient::STATE_ONLINE)
+		return false;
+	if(Binds.m_BindRepeat || !Binds.m_HandlingNewBind)
+		return true;
+	if(!GameClient()->m_Snap.m_pLocalCharacter)
+		return false;
+
+	m_HoldKillKey = Binds.m_BindPressKey;
+	m_HoldKillClientId = GameClient()->m_Snap.m_LocalClientId;
+	m_HoldKillDeadline = time_get() + time_freq() * g_Config.m_BcHoldKillDelay;
+	return false;
+}
+
+void CBestClient::OnBindRelease(int Key)
+{
+	if(Key == m_HoldKillKey)
+		m_HoldKillKey = KEY_UNKNOWN;
+}
+
+void CBestClient::UpdateHoldKill()
+{
+	if(m_HoldKillKey == KEY_UNKNOWN)
+		return;
+
+	if(!g_Config.m_BcHoldKill || Client()->State() != IClient::STATE_ONLINE ||
+		!Input()->KeyIsPressed(m_HoldKillKey) || !static_cast<IEngineGraphics *>(Graphics())->WindowActive() ||
+		GameClient()->m_aLocalIds[g_Config.m_ClDummy] != m_HoldKillClientId ||
+		GameClient()->m_FastPractice.Enabled() || GameClient()->m_Menus.IsActive() ||
+		GameClient()->m_GameConsole.IsActive() || GameClient()->m_Chat.IsActive())
+	{
+		m_HoldKillKey = KEY_UNKNOWN;
+		return;
+	}
+
+	if(time_get() >= m_HoldKillDeadline)
+	{
+		m_HoldKillKey = KEY_UNKNOWN;
+		GameClient()->m_Chat.SendChat(0, "/kill");
+	}
 }
 
 void CBestClient::UpdateAutoTeamLock()

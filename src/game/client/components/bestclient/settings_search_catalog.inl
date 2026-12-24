@@ -291,6 +291,8 @@
 	{"Notification text", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecMovedNotifyText, &g_Config.m_BcSpecMovedNotify},
 	{"Lock team automatically after joining", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLock, nullptr},
 	{"Auto lock delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLock},
+	{"Hold kill bind for /kill", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKill, nullptr},
+	{"Hold duration", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKill},
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
 	{"Moving/ego tiles prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_TcEgoTilesAntiLag, nullptr},
 

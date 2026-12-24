@@ -14,6 +14,7 @@
 #include <engine/client.h>
 #include <engine/client/enums.h>
 #include <engine/graphics.h>
+#include <engine/keys.h>
 
 #include <game/client/component.h>
 #include <game/teamscore.h>
@@ -67,6 +68,9 @@ class CBestClient : public CComponent
 	int m_aAutoTeamLockLastTeam[NUM_DUMMIES] = {TEAM_FLOCK, TEAM_FLOCK};
 	int64_t m_aAutoTeamLockDeadlineTick[NUM_DUMMIES] = {};
 	bool m_aAutoTeamLockPending[NUM_DUMMIES] = {};
+	int m_HoldKillKey = KEY_UNKNOWN;
+	int m_HoldKillClientId = -1;
+	int64_t m_HoldKillDeadline = 0;
 	int m_SpecMovedActiveTick = -1;
 	int m_SpecMovedLastTick = -1;
 	float m_SpecMovedNotifyTime = -999.0f;
@@ -84,6 +88,7 @@ class CBestClient : public CComponent
 	SScreenRotation m_DynamicCameraRotation;
 
 	void UpdateFindHours();
+	void UpdateHoldKill();
 	void ResetFindHours();
 	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
 	static void SaveUiThemeFileCallback(IConfigManager *pConfigManager, void *pUserData);
@@ -128,6 +133,8 @@ public:
 	void OnGoresFireInput(int Pressed);
 
 	void UpdateAutoTeamLock();
+	bool HandleKillBind();
+	void OnBindRelease(int Key);
 	void UpdateSpecMovedNotify();
 	void RenderSpecMovedNotify();
 	void UpdateDynamicCamera();

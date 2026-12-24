@@ -1079,6 +1079,14 @@ Auto lock delay
 == 自动锁定延迟
 
 [BestClient]
+Hold kill bind for /kill
+== 长按自杀键发送 /kill
+
+[BestClient]
+Hold duration
+== 长按时长
+
+[BestClient]
 Confirm before quitting
 == 退出前确认
 

@@ -1155,6 +1155,14 @@ Auto lock delay
 == Задержка автолока
 
 [BestClient]
+Hold kill bind for /kill
+== Удерживать бинд kill для /kill
+
+[BestClient]
+Hold duration
+== Время удержания
+
+[BestClient]
 Confirm before quitting
 == Подтверждение перед выходом
 

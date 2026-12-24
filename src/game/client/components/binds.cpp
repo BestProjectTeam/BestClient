@@ -136,6 +136,8 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			if(Chord || g_Config.m_BcProfiler)
 				return false;
 		}
+		m_BindPressKey = Event.m_Key;
+		m_BindRepeat = (Event.m_Flags & IInput::FLAG_REPEAT) != 0;
 		// bestclient
 		auto ActiveBind = std::find_if(m_vActiveBinds.begin(), m_vActiveBinds.end(), [&](const CBindSlot &Bind) {
 			return Event.m_Key == Bind.m_Key;
@@ -172,11 +174,18 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			}
 			Handled = true;
 		}
+		// bestclient
+		m_BindPressKey = KEY_UNKNOWN;
+		m_BindRepeat = false;
+		// bestclient
 	}
 
 	if(Event.m_Flags & IInput::FLAG_RELEASE)
 	{
 		const auto &&OnKeyRelease = [&](const CBindSlot &Bind) {
+			// bestclient
+			GameClient()->m_BestClient.OnBindRelease(Bind.m_Key);
+			// bestclient
 			// Prevent binds from being deactivated while chat, console and menus are open, as these components will
 			// still allow key release events to be forwarded to this component, so the active binds can be cleared.
 			if(GameClient()->m_Chat.IsActive() ||
