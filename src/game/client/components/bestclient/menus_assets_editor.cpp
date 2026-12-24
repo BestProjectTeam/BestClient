@@ -60,6 +60,7 @@ namespace
 	{
 		CMenus *m_pMenus = nullptr;
 		int m_SlotIndex = -1;
+		unsigned m_Color = 0;
 		CButtonContainer m_DoneButton;
 		CButtonContainer m_ClearButton;
 		CButtonContainer m_aBlendButtons[ASSETS_EDITOR_COLOR_BLEND_COUNT];
@@ -643,9 +644,7 @@ void CMenus::AssetsEditorColorize(CImageInfo &Image, int X, int Y, int W, int H,
 		return;
 
 	const ColorRGBA Tint = color_cast<ColorRGBA>(ColorHSLA(Slot.m_CustomColor).UnclampLighting(ColorHSLA::DARKEST_LGT));
-	const float Opacity = std::clamp(Slot.m_ColorOpacity, 0, 100) / 100.0f;
-	if(Opacity <= 0.0f)
-		return;
+	const float Opacity = Slot.m_UseCustomColor ? std::clamp(Slot.m_ColorOpacity, 0, 100) / 100.0f : 0.0f;
 
 	const int BlendMode = std::clamp(Slot.m_ColorBlendMode, 0, ASSETS_EDITOR_COLOR_BLEND_COUNT - 1);
 	uint8_t *pData = Image.m_pData;
@@ -654,7 +653,8 @@ void CMenus::AssetsEditorColorize(CImageInfo &Image, int X, int Y, int W, int H,
 		for(int Px = 0; Px < W; ++Px)
 		{
 			const int Off = ((Y + Py) * (int)Image.m_Width + (X + Px)) * 4;
-			if(pData[Off + 3] == 0)
+			pData[Off + 3] = (uint8_t)((pData[Off + 3] * Slot.m_Alpha + 127) / 255);
+			if(pData[Off + 3] == 0 || Opacity <= 0.0f)
 				continue;
 			const float SrcR = pData[Off + 0] / 255.0f;
 			const float SrcG = pData[Off + 1] / 255.0f;
@@ -720,7 +720,8 @@ bool CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 	for(const SAssetsEditorPartSlot &Slot : m_AssetsEditorState.m_vTargetSlots)
 	{
 		const CImageInfo &Part = Slot.m_DonorImage;
-		if(Part.m_pData == nullptr && !Slot.m_UseCustomColor)
+		const bool ApplyColor = Slot.m_UseCustomColor || Slot.m_Alpha != 255;
+		if(Part.m_pData == nullptr && !ApplyColor)
 			continue;
 		if(DestCellW <= 0 || DestCellH <= 0 || Slot.m_DstW <= 0 || Slot.m_DstH <= 0)
 		{
@@ -736,7 +737,7 @@ bool CMenus::AssetsEditorComposeImage(CImageInfo &OutputImage)
 			++SkippedSlots;
 			continue;
 		}
-		if(Slot.m_UseCustomColor)
+		if(ApplyColor)
 			AssetsEditorColorize(OutputImage, DestX, DestY, DestW, DestH, Slot);
 	}
 
@@ -1027,6 +1028,7 @@ void CMenus::AssetsEditorClearSlotColor(int SlotIndex)
 		return;
 	SAssetsEditorPartSlot &Slot = m_AssetsEditorState.m_vTargetSlots[SlotIndex];
 	Slot.m_UseCustomColor = false;
+	Slot.m_Alpha = 255;
 	Slot.m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
 	Slot.m_ColorOpacity = 100;
 	m_AssetsEditorState.m_DirtyPreview = true;
@@ -1039,17 +1041,13 @@ void CMenus::AssetsEditorResetSlot(int SlotIndex)
 		return;
 	SAssetsEditorPartSlot &Slot = m_AssetsEditorState.m_vTargetSlots[SlotIndex];
 	Slot.m_DonorImage.Free();
-	Slot.m_UseCustomColor = false;
-	Slot.m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
-	Slot.m_ColorOpacity = 100;
+	AssetsEditorClearSlotColor(SlotIndex);
 	if(m_AssetsEditorState.m_ColorEditSlot == SlotIndex)
 	{
 		if(Ui()->IsPopupOpen(&gs_AssetsEditorColorPopup))
 			Ui()->ClosePopupMenu(&gs_AssetsEditorColorPopup);
 		m_AssetsEditorState.m_ColorEditSlot = -1;
 	}
-	m_AssetsEditorState.m_DirtyPreview = true;
-	m_AssetsEditorState.m_HasUnsavedChanges = true;
 	str_copy(m_AssetsEditorState.m_aStatusMessage, Localize("Part reset."), sizeof(m_AssetsEditorState.m_aStatusMessage));
 	m_AssetsEditorState.m_StatusIsError = false;
 }
@@ -1059,7 +1057,7 @@ void CMenus::AssetsEditorOpenColorPopup(int SlotIndex, float X, float Y)
 	if(SlotIndex < 0 || SlotIndex >= (int)m_AssetsEditorState.m_vTargetSlots.size())
 		return;
 	SAssetsEditorPartSlot &Slot = m_AssetsEditorState.m_vTargetSlots[SlotIndex];
-	if(!Slot.m_UseCustomColor && m_AssetsEditorState.m_HasLastColor)
+	if(!Slot.m_UseCustomColor && Slot.m_Alpha == 255 && m_AssetsEditorState.m_HasLastColor)
 	{
 		Slot.m_CustomColor = m_AssetsEditorState.m_LastCustomColor;
 		Slot.m_ColorBlendMode = m_AssetsEditorState.m_LastColorBlendMode;
@@ -1118,7 +1116,10 @@ CUi::EPopupMenuFunctionResult CMenus::AssetsEditorPopupColorEditor(void *pContex
 	pMenus->Ui()->DoLabel(&Title, Localize("Custom color"), FontSize, TEXTALIGN_ML);
 	View.HSplitTop(MarginExtraSmall, nullptr, &View);
 	View.HSplitTop(95.0f, &Colors, &View);
-	pMenus->RenderHslaScrollbars(&Colors, &Slot.m_CustomColor, false, ColorHSLA::DARKEST_LGT);
+	pPopup->m_Color = Slot.m_CustomColor | (Slot.m_Alpha << 24);
+	const bool ColorChanged = pMenus->RenderHslaScrollbars(&Colors, &pPopup->m_Color, true, ColorHSLA::DARKEST_LGT);
+	Slot.m_CustomColor = pPopup->m_Color & 0x00ffffff;
+	Slot.m_Alpha = pPopup->m_Color >> 24;
 
 	View.HSplitTop(MarginSmall, nullptr, &View);
 	CUIRect BlendLabelRow, BlendRow1, BlendRow2;
@@ -1162,13 +1163,17 @@ CUi::EPopupMenuFunctionResult CMenus::AssetsEditorPopupColorEditor(void *pContex
 		pMenus->m_AssetsEditorState.m_ColorEditSlot = -1;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
-	if(PrevColor != Slot.m_CustomColor || PrevBlend != Slot.m_ColorBlendMode || PrevOpacity != Slot.m_ColorOpacity)
+	const bool TintChanged = PrevColor != Slot.m_CustomColor || PrevBlend != Slot.m_ColorBlendMode || PrevOpacity != Slot.m_ColorOpacity;
+	if(TintChanged)
 	{
 		Slot.m_UseCustomColor = true;
 		pMenus->m_AssetsEditorState.m_HasLastColor = true;
 		pMenus->m_AssetsEditorState.m_LastCustomColor = Slot.m_CustomColor;
 		pMenus->m_AssetsEditorState.m_LastColorBlendMode = Slot.m_ColorBlendMode;
 		pMenus->m_AssetsEditorState.m_LastColorOpacity = Slot.m_ColorOpacity;
+	}
+	if(ColorChanged || TintChanged)
+	{
 		pMenus->m_AssetsEditorState.m_DirtyPreview = true;
 		pMenus->m_AssetsEditorState.m_HasUnsavedChanges = true;
 		pMenus->AssetsEditorUpdatePreview();
@@ -1316,6 +1321,7 @@ void CMenus::RenderAssetsEditorScreen(CUIRect MainView)
 		{
 			Slot.m_DonorImage.Free();
 			Slot.m_UseCustomColor = false;
+			Slot.m_Alpha = 255;
 			Slot.m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
 			Slot.m_ColorOpacity = 100;
 		}

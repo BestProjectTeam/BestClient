@@ -1086,6 +1086,7 @@ private:
 		CImageInfo m_DonorImage;
 		bool m_UseCustomColor = false;
 		unsigned m_CustomColor = 65408;
+		unsigned m_Alpha = 255;
 		int m_ColorBlendMode = ASSETS_EDITOR_COLOR_BLEND_TEELIKE;
 		int m_ColorOpacity = 100;
 	};
