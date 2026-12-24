@@ -2957,6 +2957,143 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
+	const bool Modern = g_Config.m_BcMusicPlayerMode != 0;
+	auto ResetModernPlayer = [&]() {
+		g_Config.m_BcMusicPlayerModernShape = DefaultConfig::BcMusicPlayerModernShape;
+		g_Config.m_BcMusicPlayerModernOrbitAngle = DefaultConfig::BcMusicPlayerModernOrbitAngle;
+		g_Config.m_BcMusicPlayerModernOrbitAuto = DefaultConfig::BcMusicPlayerModernOrbitAuto;
+		g_Config.m_BcMusicPlayerModernOrbitSpeed = DefaultConfig::BcMusicPlayerModernOrbitSpeed;
+		g_Config.m_BcMusicPlayerModernOrbitDirection = DefaultConfig::BcMusicPlayerModernOrbitDirection;
+		g_Config.m_BcMusicPlayerModernSatAngle = DefaultConfig::BcMusicPlayerModernSatAngle;
+		g_Config.m_BcMusicPlayerModernSatAuto = DefaultConfig::BcMusicPlayerModernSatAuto;
+		g_Config.m_BcMusicPlayerModernSatSpeed = DefaultConfig::BcMusicPlayerModernSatSpeed;
+		g_Config.m_BcMusicPlayerModernSatDirection = DefaultConfig::BcMusicPlayerModernSatDirection;
+		g_Config.m_BcMusicPlayerModernRing = DefaultConfig::BcMusicPlayerModernRing;
+		g_Config.m_BcMusicPlayerModernPicture = DefaultConfig::BcMusicPlayerModernPicture;
+		g_Config.m_BcMusicPlayerModernSpin = DefaultConfig::BcMusicPlayerModernSpin;
+		g_Config.m_BcMusicPlayerModernPrimary = DefaultConfig::BcMusicPlayerModernPrimary;
+		g_Config.m_BcMusicPlayerModernSecondary = DefaultConfig::BcMusicPlayerModernSecondary;
+		g_Config.m_BcMusicPlayerModernLyrics = DefaultConfig::BcMusicPlayerModernLyrics;
+		g_Config.m_BcMusicPlayerModernMotion = DefaultConfig::BcMusicPlayerModernMotion;
+		g_Config.m_BcMusicPlayerModernColor = DefaultConfig::BcMusicPlayerModernColor;
+		g_Config.m_BcMusicPlayerModernSize = DefaultConfig::BcMusicPlayerModernSize;
+		g_Config.m_BcMusicPlayerModernScale = DefaultConfig::BcMusicPlayerModernScale;
+		g_Config.m_BcMusicPlayerModernAnchorX = DefaultConfig::BcMusicPlayerModernAnchorX;
+		g_Config.m_BcMusicPlayerModernAnchorY = DefaultConfig::BcMusicPlayerModernAnchorY;
+		g_Config.m_BcMusicPlayerModernFixed = DefaultConfig::BcMusicPlayerModernFixed;
+		g_Config.m_BcMusicPlayer = 1;
+		HudLayout::SetEnabled(HudLayout::MODULE_MUSIC_PLAYER, true);
+		GameClient()->m_MusicPlayer.ResetModern();
+	};
+	auto ModernRows = [&](bool Draw) {
+		float Height = 0;
+		const float Caption = RightColumn.w * .33f;
+		auto Row = [&](float H) {
+			CUIRect Area{};
+			Height += H + MarginSmall;
+			if(Draw)
+			{
+				MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+				MainView.HSplitTop(H, &Area, &MainView);
+			}
+			return Area;
+		};
+		auto Toggle = [&](int &Value, const char *pTitle) {
+			CUIRect Area = Row(LineSize);
+			if(Draw)
+				DoButton_CheckBoxAutoVMarginAndSet(&Value, pTitle, &Value, &Area, LineSize);
+		};
+		auto Slider = [&](int &Value, const char *pTitle, int Min, int Max, const char *pSuffix) {
+			CUIRect Area = Row(LineSize);
+			if(Draw)
+				Ui()->DoScrollbarOption(&Value, &Value, &Area, pTitle, Min, Max, &CUi::ms_LinearScrollbarScale, 0, pSuffix);
+		};
+		auto Choices = [&](int Index, int &Value, const char *pTitle, std::initializer_list<const char *> Names, const char *pHint = nullptr) {
+			static CButtonContainer s_Buttons[9][6];
+			const int Count = (int)Names.size();
+			float MaxWidth = 0;
+			for(const char *pName : Names)
+				MaxWidth = std::max(MaxWidth, TextRender()->TextWidth(LineSize * .65f, pName) + 10);
+			const int Columns = (RightColumn.w - Caption) >= Count * MaxWidth ? Count : Count == 6 ? 3 : (Count + 1) / 2;
+			const int Rows = (Count + Columns - 1) / Columns;
+			CUIRect Area = Row(LineSize * Rows + (Rows - 1) * 2.0f);
+			if(!Draw)
+				return;
+			CUIRect Title, Options;
+			Area.VSplitLeft(Caption, &Title, &Options);
+			Ui()->DoLabel(&Title, pTitle, 13.0f, TEXTALIGN_ML);
+			if(pHint)
+				Ui()->DoToolTip(&Value, &Title, pHint);
+			int i = 0;
+			for(const char *pName : Names)
+			{
+				const int Col = i % Columns, Line = i / Columns;
+				const int InLine = std::min(Columns, Count - Line * Columns);
+				const float W = (Options.w + 2.0f) / InLine;
+				CUIRect Choice = {Options.x + W * Col, Options.y + (LineSize + 2) * Line, W - 2, LineSize};
+				const int Corners = (Col == 0 ? IGraphics::CORNER_L : 0) | (Col + 1 == InLine ? IGraphics::CORNER_R : 0);
+				if(DoButton_Menu(&s_Buttons[Index][i], pName, Value == i, &Choice, BUTTONFLAG_LEFT, nullptr, Corners))
+					Value = i;
+				if(pHint)
+					Ui()->DoToolTip(&s_Buttons[Index][i], &Choice, pHint);
+				++i;
+			}
+		};
+		const char *pMap = BcLocalize("Current map completion percentage");
+		const bool Orbit = g_Config.m_BcMusicPlayerModernShape == 0;
+		const bool Satellites = g_Config.m_BcMusicPlayerModernShape == 3;
+		const bool Custom = g_Config.m_BcMusicPlayerModernColor == 0;
+		Choices(0, g_Config.m_BcMusicPlayerModernShape, BcLocalize("Shape"), {BcLocalize("Orbit"), BcLocalize("Wings"), BcLocalize("Medallion"), BcLocalize("Satellites")}, BcLocalize("Drag the outer elements in the HUD editor to rotate"));
+		if(Orbit || Satellites)
+		{
+			int &Auto = Orbit ? g_Config.m_BcMusicPlayerModernOrbitAuto : g_Config.m_BcMusicPlayerModernSatAuto;
+			const bool ShowSpeed = Auto != 0;
+			Slider(Orbit ? g_Config.m_BcMusicPlayerModernOrbitAngle : g_Config.m_BcMusicPlayerModernSatAngle, Orbit ? BcLocalize("Orbit angle") : BcLocalize("Satellite angle"), 0, 360, "°");
+			Toggle(Auto, BcLocalize("Auto-rotate"));
+			if(ShowSpeed)
+			{
+				Slider(Orbit ? g_Config.m_BcMusicPlayerModernOrbitSpeed : g_Config.m_BcMusicPlayerModernSatSpeed, BcLocalize("Rotation speed"), 1, 90, BcLocalize("°/s"));
+				Choices(Orbit ? 1 : 2, Orbit ? g_Config.m_BcMusicPlayerModernOrbitDirection : g_Config.m_BcMusicPlayerModernSatDirection, BcLocalize("Direction"), {BcLocalize("Clockwise"), BcLocalize("Counterclockwise")});
+			}
+		}
+		Choices(3, g_Config.m_BcMusicPlayerModernRing, BcLocalize("Ring"), {BcLocalize("Track"), BcLocalize("Map"), BcLocalize("Both")}, pMap);
+		Choices(4, g_Config.m_BcMusicPlayerModernPicture, BcLocalize("In the circle"), {BcLocalize("Logo"), BcLocalize("Cover")});
+		Toggle(g_Config.m_BcMusicPlayerModernSpin, BcLocalize("Rotate image"));
+		const std::initializer_list<const char *> Fields = {BcLocalize("None"), BcLocalize("Timer"), BcLocalize("Map"), BcLocalize("Clock"), BcLocalize("FPS"), BcLocalize("Ping")};
+		Choices(5, g_Config.m_BcMusicPlayerModernPrimary, BcLocalize("Primary info"), Fields, pMap);
+		Choices(6, g_Config.m_BcMusicPlayerModernSecondary, BcLocalize("Secondary info"), Fields, pMap);
+		Toggle(g_Config.m_BcMusicPlayerModernLyrics, BcLocalize("Lyrics"));
+		Choices(7, g_Config.m_BcMusicPlayerModernMotion, BcLocalize("Animation"), {BcLocalize("Smooth"), BcLocalize("Spring")});
+		Choices(8, g_Config.m_BcMusicPlayerModernColor, BcLocalize("Accent color"), {BcLocalize("Custom color"), BcLocalize("From image")}, BcLocalize("Applies to rings, marks, labels and the play button"));
+		if(Custom)
+		{
+			CUIRect Area = Row(25.0f);
+			static CButtonContainer s_Color;
+			if(Draw)
+				DoLine_ColorPicker(&s_Color, 25.0f, 13.0f, 0.0f, &Area, BcLocalize("Choose color"), &g_Config.m_BcMusicPlayerModernFixed, ColorRGBA(1.0f, 137/255.0f, 147/255.0f, 1.0f), false);
+		}
+		Slider(g_Config.m_BcMusicPlayerModernSize, BcLocalize("Size"), 70, 150, "%");
+		Slider(g_Config.m_BcMusicPlayerModernScale, BcLocalize("Scale"), 25, 300, "%");
+		static CButtonContainer s_Resets[3];
+		const char *apResets[] = {BcLocalize("Reset scale"), BcLocalize("Reset position"), BcLocalize("Reset all")};
+		for(int i = 0; i < 3; i++)
+		{
+			const CUIRect Area = Row(LineSize);
+			if(Draw && DoButton_Menu(&s_Resets[i], apResets[i], 0, &Area))
+			{
+				if(i == 0)
+					g_Config.m_BcMusicPlayerModernScale = 100;
+				else if(i == 1)
+				{
+					g_Config.m_BcMusicPlayerModernAnchorX = 250000;
+					g_Config.m_BcMusicPlayerModernAnchorY = 0;
+				}
+				else
+					ResetModernPlayer();
+			}
+		}
+		return Height;
+	};
 	const float MusicPlayerColorPickerLineSize = 25.0f;
 	const float MusicPlayerColorPickerLabelSize = 13.0f;
 	const float MusicPlayerColorPickerSpacing = 5.0f;
@@ -2966,12 +3103,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	const float MusicPlayerBaseRows = 6.0f;
 	const float MusicPlayerLyricsTargetHeight = MarginSmall + LineSize;
 	const float MusicPlayerLyricsExpandedHeight = BC_MODULE_REVEAL(MusicPlayerShowLyrics, MusicPlayerLyricsTargetHeight, Client()->RenderFrameTime());
-	const float MusicPlayerExpandedTargetHeight =
+	const float MusicPlayerExpandedTargetHeight = Modern ? ModernRows(false) :
 		(MarginSmall + LineSize) * MusicPlayerBaseRows +
 		(MusicPlayerShowStaticColor ? MusicPlayerColorPickerSpacing + MusicPlayerColorPickerLineSize : 0.0f) +
 		MusicPlayerLyricsExpandedHeight;
 	const float MusicPlayerExpandedHeight = BC_MODULE_REVEAL(MusicPlayerEnabled, MusicPlayerExpandedTargetHeight, Client()->RenderFrameTime());
-	const float MusicPlayerContentHeight = LineSize + MarginSmall + LineSize + MusicPlayerExpandedHeight;
+	const float MusicPlayerContentHeight = LineSize + 2 * (MarginSmall + LineSize) + MusicPlayerExpandedHeight;
 
 	CUIRect MusicPlayerBlock;
 	RightColumn.HSplitTop(MusicPlayerContentHeight, &MusicPlayerBlock, &RightColumn);
@@ -2994,14 +3131,19 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	static CButtonContainer s_MusicPlayerResetButton;
 	if(Ui()->DoButton_FontIcon(&s_MusicPlayerResetButton, FontIcon::ARROW_ROTATE_LEFT, 0, &MusicPlayerResetButton, BUTTONFLAG_LEFT))
 	{
-		g_Config.m_BcMusicPlayerColorMode = DefaultConfig::BcMusicPlayerColorMode;
-		g_Config.m_BcMusicPlayerStaticColor = DefaultConfig::BcMusicPlayerStaticColor;
-		g_Config.m_BcMusicPlayerTextScale = DefaultConfig::BcMusicPlayerTextScale;
-		g_Config.m_BcMusicPlayerVisualizerMode = DefaultConfig::BcMusicPlayerVisualizerMode;
-		g_Config.m_BcMusicPlayerVisualizerRounding = DefaultConfig::BcMusicPlayerVisualizerRounding;
-		g_Config.m_BcMusicPlayerVisualizerColumns = DefaultConfig::BcMusicPlayerVisualizerColumns;
-		g_Config.m_BcMusicPlayerShowLyrics = DefaultConfig::BcMusicPlayerShowLyrics;
-		g_Config.m_BcMusicPlayerShowCurrentTime = DefaultConfig::BcMusicPlayerShowCurrentTime;
+		if(Modern)
+			ResetModernPlayer();
+		else
+		{
+			g_Config.m_BcMusicPlayerColorMode = DefaultConfig::BcMusicPlayerColorMode;
+			g_Config.m_BcMusicPlayerStaticColor = DefaultConfig::BcMusicPlayerStaticColor;
+			g_Config.m_BcMusicPlayerTextScale = DefaultConfig::BcMusicPlayerTextScale;
+			g_Config.m_BcMusicPlayerVisualizerMode = DefaultConfig::BcMusicPlayerVisualizerMode;
+			g_Config.m_BcMusicPlayerVisualizerRounding = DefaultConfig::BcMusicPlayerVisualizerRounding;
+			g_Config.m_BcMusicPlayerVisualizerColumns = DefaultConfig::BcMusicPlayerVisualizerColumns;
+			g_Config.m_BcMusicPlayerShowLyrics = DefaultConfig::BcMusicPlayerShowLyrics;
+			g_Config.m_BcMusicPlayerShowCurrentTime = DefaultConfig::BcMusicPlayerShowCurrentTime;
+		}
 	}
 	Ui()->DoToolTip(&s_MusicPlayerResetButton, &MusicPlayerResetButton, BcLocalize("Reset to defaults"));
 	static CButtonContainer s_MusicPlayerHudEditorButton;
@@ -3018,11 +3160,29 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 	MainView.HSplitTop(LineSize, &Content, &MainView);
+	CUIRect LegacyButton, ModernButton;
+	Content.VSplitMid(&LegacyButton, &ModernButton, 2.0f);
+	static CButtonContainer s_LegacyPlayer, s_ModernPlayer;
+	if(DoButton_Menu(&s_LegacyPlayer, "Legacy", !Modern, &LegacyButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+		g_Config.m_BcMusicPlayerMode = 0;
+	if(DoButton_Menu(&s_ModernPlayer, "Modern", Modern, &ModernButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+		g_Config.m_BcMusicPlayerMode = 1;
+
+	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+	MainView.HSplitTop(LineSize, &Content, &MainView);
 	const CUIRect MusicPlayerEnableRow = Content;
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMusicPlayer, BcLocalize("Enable"), &g_Config.m_BcMusicPlayer, &Content, LineSize);
 	DoHighFpsIntakeTooltip(&g_Config.m_BcMusicPlayer, MusicPlayerEnableRow);
 
-	if(MusicPlayerExpandedHeight > 0.5f)
+	if(MusicPlayerExpandedHeight > 0.5f && Modern)
+	{
+		CUIRect Visible = MainView;
+		Visible.h = MusicPlayerExpandedHeight;
+		Ui()->ClipEnable(&Visible);
+		ModernRows(true);
+		Ui()->ClipDisable();
+	}
+	else if(MusicPlayerExpandedHeight > 0.5f)
 	{
 		CUIRect Visible = MainView;
 		Visible.h = MusicPlayerExpandedHeight;

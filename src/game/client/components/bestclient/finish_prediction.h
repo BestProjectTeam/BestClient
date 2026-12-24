@@ -17,6 +17,7 @@ public:
 	struct SFinishPredictionState
 	{
 		bool m_Valid = false;
+		bool m_HasProgress = false;
 		bool m_HasPredictedTime = false;
 		bool m_ShowPlayerName = false;
 		float m_Progress = 0.0f;
@@ -37,6 +38,7 @@ public:
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void RequestPathRebuild();
 	bool IsPercentageEnabled() const;
+	bool MapProgress(float &Progress);
 	bool HasLocalProgress(int MinPercent);
 
 private:
@@ -83,6 +85,8 @@ private:
 	bool m_CachedStateValid = false;
 	bool m_CachedForcePreview = false;
 	int m_CachedStateTick = -1;
+	int m_CachedClientId = -1;
+	bool m_CachedPredictionEnabled = false;
 	SFinishPredictionState m_CachedState;
 };
 

@@ -669,15 +669,16 @@ bool CFinishPrediction::HasLocalProgress(int MinPercent)
 	return GetState(State, false) && m_TrackedClientId == GameClient()->m_aLocalIds[g_Config.m_ClDummy] && State.m_Progress >= MinPercent / 100.0f;
 }
 
+bool CFinishPrediction::MapProgress(float &Progress)
+{
+	SFinishPredictionState State;
+	GetState(State, false);
+	Progress = State.m_Progress;
+	return State.m_HasProgress;
+}
+
 bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePreview)
 {
-	const int CurrentGameTick = Client()->GameTick(g_Config.m_ClDummy);
-	if(m_CachedStateValid && m_CachedForcePreview == ForcePreview && m_CachedStateTick == CurrentGameTick)
-	{
-		State = m_CachedState;
-		return State.m_Valid;
-	}
-
 	State = {};
 	if(ForcePreview)
 	{
@@ -689,14 +690,22 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		State.m_CurrentTimeMs = 68420;
 		State.m_PredictedFinishTimeMs = 118300;
 		State.m_RemainingTimeMs = State.m_PredictedFinishTimeMs - State.m_CurrentTimeMs;
-		m_CachedState = State;
-		m_CachedStateValid = true;
-		m_CachedForcePreview = true;
-		m_CachedStateTick = CurrentGameTick;
 		return true;
 	}
 
-	if(g_Config.m_BcFinishPrediction == 0)
+	const int CurrentGameTick = Client()->GameTick(g_Config.m_ClDummy);
+	const int TrackedClientId = GetTrackedClientId();
+	const bool Prediction = g_Config.m_BcFinishPrediction != 0;
+	if(m_CachedStateValid && m_CachedForcePreview == ForcePreview && m_CachedStateTick == CurrentGameTick &&
+		m_CachedClientId == TrackedClientId && m_CachedPredictionEnabled == Prediction)
+	{
+		State = m_CachedState;
+		return State.m_Valid;
+	}
+
+	m_CachedClientId = TrackedClientId;
+	m_CachedPredictionEnabled = Prediction;
+	if(!Prediction && !GameClient()->m_MusicPlayer.NeedsMapProgress())
 	{
 		ResetState();
 		m_TrackedClientId = -1;
@@ -707,7 +716,6 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		return false;
 	}
 
-	const int TrackedClientId = GetTrackedClientId();
 	if(TrackedClientId < 0)
 	{
 		ResetState();
@@ -790,17 +798,17 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 	}
 
 	auto CacheState = [&](bool Valid) {
-		State.m_Valid = Valid;
+		State.m_Valid = Valid && Prediction;
 		m_CachedState = State;
 		m_CachedStateValid = true;
 		m_CachedForcePreview = false;
 		m_CachedStateTick = CurrentGameTick;
-		return Valid;
+		return State.m_Valid;
 	};
 
 	if(RaceStartTick < 0)
 	{
-		if(g_Config.m_BcFinishPredictionShowAlways == 0)
+		if(!g_Config.m_BcFinishPredictionShowAlways && !GameClient()->m_MusicPlayer.NeedsMapProgress())
 			return CacheState(false);
 
 		State.m_CurrentTimeMs = 0;
@@ -814,20 +822,22 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 			const float StartDistance = std::max(GetStartDistance(), CurrentDistance);
 			if(CurrentDistance >= 0.0f && StartDistance > 0.0f)
 			{
+				State.m_HasProgress = true;
 				State.m_Progress = std::clamp(1.0f - CurrentDistance / StartDistance, 0.0f, 1.0f);
 				if(CurrentDistance <= 0.5f)
 					State.m_Progress = 1.0f;
 			}
 		}
-		return CacheState(true);
+		return CacheState(g_Config.m_BcFinishPredictionShowAlways != 0);
 	}
 
 	if(RaceFinished)
 	{
 		ResetState(false);
+		State.m_HasProgress = true;
+		State.m_Progress = 1.0f;
 		if(g_Config.m_BcFinishPredictionShowAlways == 0)
 			return CacheState(false);
-		State.m_Progress = 1.0f;
 		State.m_CurrentTimeMs = 0;
 		State.m_PredictedFinishTimeMs = 0;
 		State.m_RemainingTimeMs = 0;
@@ -878,7 +888,10 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		Progress = 1.0f;
 	Progress = std::max(m_LastProgress, Progress);
 	State.m_Progress = Progress;
+	State.m_HasProgress = true;
 	m_LastProgress = State.m_Progress;
+	if(!Prediction)
+		return CacheState(false);
 
 	const int64_t CurrentPacePrediction = State.m_Progress > 0.015f && State.m_CurrentTimeMs > 1500 ?
 						      (int64_t)(State.m_CurrentTimeMs / std::max(State.m_Progress, 0.015f)) :

@@ -34,6 +34,11 @@ public:
 	void OnShutdown() override;
 	void OnWindowResize() override;
 
+	bool NeedsMapProgress() const;
+	void ResetModern();
+	void SetModernRotation(bool Active);
+	bool RotateModern(vec2 Mouse, bool Begin, double &Offset);
+	vec2 ModernAnchor() const;
 	SHudReservation HudReservation() const;
 	vec2 GetHudPushOffsetForRect(const CUIRect &Rect, float CanvasWidth, float CanvasHeight, float Padding = 0.0f) const;
 	CUIRect GetHudEditorRect(bool ForcePreview = false) const;
@@ -45,6 +50,7 @@ private:
 
 	void RenderMusicPlayer(bool ForcePreview);
 	void EnsureImpl();
+	void UpdateModern();
 };
 
 #endif

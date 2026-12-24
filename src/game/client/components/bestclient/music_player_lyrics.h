@@ -47,6 +47,7 @@ public:
 	bool IsActive() const { return !m_ActiveKey.empty() || m_pRequest != nullptr; }
 	bool HasSyncedLines() const { return !m_vLines.empty(); }
 	int64_t CurrentPositionMs() const;
+	const SLine *CurrentSyncedLine(int64_t &PositionMs, int64_t &EndMs) const;
 
 	static float LyricsTextSlotWidth(float Scale, float WidthScale);
 	static bool ParseSyncedLyrics(const char *pSyncedLyrics, std::vector<SLine> &vOut);

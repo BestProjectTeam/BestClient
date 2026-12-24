@@ -610,6 +610,20 @@ int CMusicPlayerLyrics::FindLineIndex(int64_t PositionMs) const
 	return Best;
 }
 
+const CMusicPlayerLyrics::SLine *CMusicPlayerLyrics::CurrentSyncedLine(int64_t &PositionMs, int64_t &EndMs) const
+{
+	PositionMs = CurrentPositionMs();
+	const int Index = FindLineIndex(PositionMs);
+	if(m_DisplayState != EDisplayState::Ready || Index < 0)
+		return nullptr;
+
+	const auto &Line = m_vLines[Index];
+	EndMs = Index + 1 < (int)m_vLines.size() ? m_vLines[Index + 1].m_StartMs : m_ClockDurationMs;
+	if(EndMs <= Line.m_StartMs || PositionMs >= EndMs || Line.m_Text.empty())
+		return nullptr;
+	return &Line;
+}
+
 float CMusicPlayerLyrics::LineProgress(int LineIndex, int64_t PositionMs) const
 {
 	if(LineIndex < 0 || LineIndex >= (int)m_vLines.size())

@@ -134,7 +134,7 @@ namespace BestClientSettingsSearch
 	{
 		ApplyLeaf(pMenus, Entry.m_Leaf);
 		gs_pHighlightId = Entry.m_pId;
-		if(Entry.m_pRequireEnabled && *Entry.m_pRequireEnabled == 0)
+		if(Entry.m_pRequireEnabled && (*Entry.m_pRequireEnabled == 0 || Entry.m_pRequireEnabled == &g_Config.m_BcMusicPlayer))
 			gs_pHighlightId = Entry.m_pRequireEnabled;
 		gs_HighlightTime = HIGHLIGHT_DURATION;
 		gs_PendingScroll = true;

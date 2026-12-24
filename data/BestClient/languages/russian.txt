@@ -3768,3 +3768,187 @@ Enable Freeze Lightning
 [BestClient]
 Enable Snap Tap
 == Включить Снап тап
+
+[BestClient]
+Shape
+== Форма
+
+[BestClient]
+Orbit
+== Орбита
+
+[BestClient]
+Wings
+== Крылья
+
+[BestClient]
+Medallion
+== Медальон
+
+[BestClient]
+Satellites
+== Спутники
+
+[BestClient]
+Orbit angle
+== Угол орбиты
+
+[BestClient]
+Satellite angle
+== Угол спутников
+
+[BestClient]
+Auto-rotate
+== Автовращение
+
+[BestClient]
+Rotation speed
+== Скорость вращения
+
+[BestClient]
+Direction
+== Направление
+
+[BestClient]
+Clockwise
+== По часовой
+
+[BestClient]
+Counterclockwise
+== Против часовой
+
+[BestClient]
+Ring
+== Кольцо
+
+[BestClient]
+Track
+== Трек
+
+[BestClient]
+Map
+== Карта
+
+[BestClient]
+Both
+== Оба
+
+[BestClient]
+In the circle
+== В кружке
+
+[BestClient]
+Logo
+== Логотип
+
+[BestClient]
+Rotate image
+== Крутить картинку
+
+[BestClient]
+Primary info
+== Главная инфа
+
+[BestClient]
+Secondary info
+== Вторая инфа
+
+[BestClient]
+Timer
+== Таймер
+
+[BestClient]
+Clock
+== Часы
+
+[BestClient]
+FPS
+== FPS
+
+[BestClient]
+Ping
+== Пинг
+
+[BestClient]
+Lyrics
+== Текст песни
+
+[BestClient]
+Spring
+== Упругая
+
+[BestClient]
+Accent color
+== Цвет акцента
+
+[BestClient]
+Custom color
+== Свой цвет
+
+[BestClient]
+From image
+== Из картинки
+
+[BestClient]
+Choose color
+== Выбрать цвет
+
+[BestClient]
+No media
+== Нет трека
+
+[BestClient]
+TIME
+== ВРЕМЯ
+
+[BestClient]
+MAP
+== КАРТА
+
+[BestClient]
+CLOCK
+== ЧАСЫ
+
+[BestClient]
+PING
+== ПИНГ
+
+[BestClient]
+Current map completion percentage
+== Процент прохождения текущей карты
+
+[BestClient]
+Applies to rings, marks, labels and the play button
+== Окрашивает кольца, штрихи, подписи и кнопку воспроизведения
+
+[BestClient]
+Drag the outer elements in the HUD editor to rotate
+== Тяните за внешние элементы в редакторе HUD для поворота
+
+[BestClient]
+Auto-rotate orbit
+== Автовращение орбиты
+
+[BestClient]
+Auto-rotate satellites
+== Автовращение спутников
+
+[BestClient]
+Orbit speed
+== Скорость орбиты
+
+[BestClient]
+Satellite speed
+== Скорость спутников
+
+[BestClient]
+Orbit direction
+== Направление орбиты
+
+[BestClient]
+Satellite direction
+== Направление спутников
+
+[BestClient]
+°/s
+== °/с

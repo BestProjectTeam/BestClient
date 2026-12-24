@@ -185,7 +185,7 @@ void CHud::RenderGameTimer()
 	}
 	// bestclient
 	// bestclient
-	const bool MusicPlayerOccupiesTimerSlot = g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
+	const bool MusicPlayerOccupiesTimerSlot = g_Config.m_BcMusicPlayerMode ? GameClient()->m_MusicPlayer.HudReservation().m_ShowsGameTimer : g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
 	if(MusicPlayerOccupiesTimerSlot)
 		return;
 	// bestclient
@@ -228,7 +228,12 @@ void CHud::RenderGameTimer()
 			float Alpha = Time <= 10 && (2 * time() / time_freq()) % 2 ? 0.5f : 1.0f;
 			TextRender()->TextColor(1.0f, 0.25f, 0.25f, Alpha);
 		}
-		TextRender()->Text(Half - w / 2, 2, FontSize, aBuf, -1.0f);
+		// bestclient
+		CUIRect TimerRect = {Half - w / 2, 2, w, FontSize};
+		if(g_Config.m_BcMusicPlayerMode)
+			TimerRect = PushHudRectFromMusicPlayer(GameClient(), TimerRect, m_Width, m_Height, false);
+		TextRender()->Text(TimerRect.x, TimerRect.y, FontSize, aBuf, -1.0f);
+		// bestclient
 		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 }

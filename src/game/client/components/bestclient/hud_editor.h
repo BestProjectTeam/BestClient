@@ -50,6 +50,10 @@ private:
 	bool m_MouseDownLast = false;
 	bool m_RightMouseDownLast = false;
 	bool m_Dragging = false;
+	bool m_Rotating = false;
+	double m_RotationOffset = 0.0;
+	int m_PlayerMode = -1;
+	bool m_PlayerEnabled = false;
 	bool m_PressedOnReset = false;
 	HudLayout::EModule m_PressedModule = HudLayout::MODULE_COUNT;
 	HudLayout::EModule m_HoveredModule = HudLayout::MODULE_COUNT;

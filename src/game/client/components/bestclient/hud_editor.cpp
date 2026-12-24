@@ -23,6 +23,11 @@
 
 namespace
 {
+	bool ModernPlayer(HudLayout::EModule Module)
+	{
+		return Module == HudLayout::MODULE_MUSIC_PLAYER && g_Config.m_BcMusicPlayerMode;
+	}
+
 	constexpr float SNAP_THRESHOLD = 6.0f;
 	constexpr float SETTINGS_POPUP_WIDTH = 162.0f;
 	constexpr float SETTINGS_POPUP_HEIGHT = 128.0f;
@@ -168,6 +173,9 @@ void CHudEditor::Activate()
 
 void CHudEditor::Deactivate()
 {
+	if(m_Rotating)
+		GameClient()->m_MusicPlayer.SetModernRotation(false);
+	m_Rotating = false;
 	m_Active = false;
 	m_MouseDownLast = false;
 	m_RightMouseDownLast = false;
@@ -499,6 +507,15 @@ void CHudEditor::ApplyDraggedPosition(HudLayout::EModule Module, const CUIRect &
 			AnchorX = Rect.x + Rect.w * 0.5f;
 		HudLayout::SetPosition(Module, AnchorX * CanvasScale, Rect.y);
 	}
+	else if(ModernPlayer(Module))
+	{
+		const auto &Player = GameClient()->m_MusicPlayer;
+		const auto Current = Player.GetHudEditorRect(true);
+		const auto Anchor = Player.ModernAnchor();
+		const double H = std::max(1, Graphics()->ScreenHeight());
+		g_Config.m_BcMusicPlayerModernAnchorX = std::clamp((int)std::round((Anchor.x + Rect.x - Current.x) * 500000.0 / HudWidth()), 0, 500000);
+		g_Config.m_BcMusicPlayerModernAnchorY = std::clamp((int)std::round((Rect.y / HudHeight() - std::round(.047 * H) / H) * 300000), -14100, 300000);
+	}
 	else if(Module == HudLayout::MODULE_MUSIC_PLAYER)
 	{
 		const auto Layout = HudLayout::Get(HudLayout::MODULE_MUSIC_PLAYER, HudWidth(), HudHeight());
@@ -533,7 +550,8 @@ CUIRect CHudEditor::SnapRect(const CUIRect &Rect, HudLayout::EModule DraggedModu
 
 	TrySnap(Result.x, 0.0f, BestDeltaX);
 	TrySnap(Result.x + Result.w, Width, BestDeltaX);
-	TrySnap(Result.x + Result.w * 0.5f, Width * 0.5f, BestDeltaX);
+	if(!ModernPlayer(DraggedModule))
+		TrySnap(Result.x + Result.w * 0.5f, Width * 0.5f, BestDeltaX);
 	TrySnap(Result.y, 0.0f, BestDeltaY);
 	TrySnap(Result.y + Result.h, Height, BestDeltaY);
 	TrySnap(Result.y + Result.h * 0.5f, Height * 0.5f, BestDeltaY);
@@ -555,6 +573,13 @@ CUIRect CHudEditor::SnapRect(const CUIRect &Rect, HudLayout::EModule DraggedModu
 		TrySnap(Result.y + Result.h * 0.5f, Other.y + Other.h * 0.5f, BestDeltaY);
 	}
 
+	if(ModernPlayer(DraggedModule))
+	{
+		const auto &Player = GameClient()->m_MusicPlayer;
+		const float Center = Result.x + Player.ModernAnchor().x - Player.GetHudEditorRect(true).x;
+		if(absolute(Center - Width * .5f) <= SNAP_THRESHOLD)
+			BestDeltaX = Width * .5f - Center;
+	}
 	if(absolute(BestDeltaX) <= SNAP_THRESHOLD)
 		Result.x += BestDeltaX;
 	if(absolute(BestDeltaY) <= SNAP_THRESHOLD)
@@ -571,6 +596,8 @@ void CHudEditor::UpdateDragging(vec2 MousePos)
 	CUIRect NewRect = Visual.m_Rect;
 	NewRect.x = MousePos.x - m_DragMouseOffset.x;
 	NewRect.y = MousePos.y - m_DragMouseOffset.y;
+	if(ModernPlayer(m_PressedModule))
+		NewRect.x += Visual.m_Rect.x - GameClient()->m_MusicPlayer.ModernAnchor().x;
 	if(!Input()->ShiftIsPressed())
 		NewRect = SnapRect(NewRect, m_PressedModule);
 	else
@@ -604,6 +631,15 @@ void CHudEditor::UpdateResizing(vec2 MousePos)
 		std::clamp(DraggedCorner.y, 0.0f, HudHeight()));
 	const float NewDiagonal = distance(FixedPoint, ClampedMouse);
 	const int NewScale = std::clamp((int)std::lround(m_ResizeStartScale * (NewDiagonal / StartDiagonal)), 25, 300);
+	if(ModernPlayer(m_ResizingModule))
+	{
+		g_Config.m_BcMusicPlayerModernScale = NewScale;
+		auto NewRect = GameClient()->m_MusicPlayer.GetHudEditorRect(true);
+		NewRect.x = FixedPoint.x - ((m_ResizeCorner == RESIZE_CORNER_TL || m_ResizeCorner == RESIZE_CORNER_BL) ? NewRect.w : 0);
+		NewRect.y = FixedPoint.y - ((m_ResizeCorner == RESIZE_CORNER_TL || m_ResizeCorner == RESIZE_CORNER_TR) ? NewRect.h : 0);
+		ApplyDraggedPosition(m_ResizingModule, ClampToBounds(NewRect, HudWidth(), HudHeight()));
+		return;
+	}
 	const float Factor = (float)NewScale / (float)m_ResizeStartScale;
 
 	CUIRect NewRect;
@@ -672,6 +708,16 @@ void CHudEditor::StartResetAnimation(HudLayout::EModule Module, int Kind)
 	if(!pAnim)
 		return;
 
+	if(ModernPlayer(Module))
+	{
+		pAnim->m_Kind = Kind;
+		pAnim->m_StartRect = {(float)g_Config.m_BcMusicPlayerModernAnchorX, (float)g_Config.m_BcMusicPlayerModernAnchorY, 0, 0};
+		pAnim->m_TargetRect = Kind == RESET_KIND_SCALE ? pAnim->m_StartRect : CUIRect{250000, 0, 0, 0};
+		pAnim->m_StartScale = g_Config.m_BcMusicPlayerModernScale;
+		pAnim->m_TargetScale = Kind == RESET_KIND_POSITION ? pAnim->m_StartScale : 100;
+		pAnim->m_Phase = 0;
+		return;
+	}
 	pAnim->m_StartRect = GetModuleVisual(Module).m_Rect;
 	pAnim->m_StartScale = HudLayout::Get(Module, HudWidth(), HudHeight()).m_Scale;
 	pAnim->m_Kind = Kind;
@@ -713,6 +759,13 @@ void CHudEditor::UpdateResetAnimation()
 		const CUIRect CurRect = LerpRect(Anim.m_StartRect, Anim.m_TargetRect, Eased);
 		const int CurScale = (int)std::lround(mix((float)Anim.m_StartScale, (float)Anim.m_TargetScale, Eased));
 
+		if(ModernPlayer(Anim.m_Module))
+		{
+			g_Config.m_BcMusicPlayerModernScale = CurScale;
+			g_Config.m_BcMusicPlayerModernAnchorX = round_to_int(CurRect.x);
+			g_Config.m_BcMusicPlayerModernAnchorY = round_to_int(CurRect.y);
+			continue;
+		}
 		HudLayout::SetScale(Anim.m_Module, CurScale);
 		if(Anim.m_Phase >= 1.0f && Anim.m_Kind != RESET_KIND_SCALE)
 		{
@@ -774,7 +827,7 @@ CUi::EPopupMenuFunctionResult CHudEditor::PopupModuleSettings(void *pContext, CU
 
 	View.HSplitTop(4.0f, nullptr, &View);
 	View.HSplitTop(12.0f, &ScaleLabel, &View);
-	const int Scale = SelectedLayout.m_Scale;
+	const int Scale = ModernPlayer(pThis->m_SelectedModule) ? g_Config.m_BcMusicPlayerModernScale : SelectedLayout.m_Scale;
 	char aScale[32];
 	str_format(aScale, sizeof(aScale), "%s %d%%", BcLocalize("Scale"), Scale);
 	pThis->Ui()->DoLabel(&ScaleLabel, aScale, 8.0f, TEXTALIGN_ML);
@@ -783,7 +836,12 @@ CUi::EPopupMenuFunctionResult CHudEditor::PopupModuleSettings(void *pContext, CU
 	const float Relative = CUi::ms_LinearScrollbarScale.ToRelative(Scale, 25, 300);
 	const float NewRelative = pThis->Ui()->DoScrollbarH(&pThis->m_SelectedModule, &ScaleSlider, Relative);
 	const int NewScale = CUi::ms_LinearScrollbarScale.ToAbsolute(NewRelative, 25, 300);
-	if(NewScale != Scale)
+	if(NewScale != Scale && ModernPlayer(pThis->m_SelectedModule))
+	{
+		pThis->CancelResetAnimation(pThis->m_SelectedModule);
+		g_Config.m_BcMusicPlayerModernScale = NewScale;
+	}
+	else if(NewScale != Scale)
 	{
 		if(pThis->m_SelectedModule != HudLayout::MODULE_CHAT)
 		{
@@ -967,6 +1025,8 @@ void CHudEditor::RenderModuleLabel(const SModuleVisual &Visual) const
 
 void CHudEditor::RenderModulePreview(const SModuleVisual &Visual) const
 {
+	if(ModernPlayer(Visual.m_Module))
+		return;
 	const CUIRect &Rect = Visual.m_Rect;
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return;
@@ -1088,6 +1148,21 @@ void CHudEditor::OnRender()
 	Ui()->Update();
 	Ui()->MapScreen();
 
+	const bool PlayerEnabled = g_Config.m_BcMusicPlayer && IsModuleEnabled(HudLayout::MODULE_MUSIC_PLAYER);
+	if(m_PlayerMode != g_Config.m_BcMusicPlayerMode || !static_cast<IEngineGraphics *>(Graphics())->WindowActive() || (m_PlayerEnabled && !PlayerEnabled))
+	{
+		m_PlayerMode = g_Config.m_BcMusicPlayerMode;
+		CancelResetAnimation(HudLayout::MODULE_MUSIC_PLAYER);
+		if(m_PressedModule == HudLayout::MODULE_MUSIC_PLAYER || m_ResizingModule == HudLayout::MODULE_MUSIC_PLAYER)
+		{
+			m_Dragging = false;
+			m_PressedModule = m_ResizingModule = HudLayout::MODULE_COUNT;
+			m_ResizeCorner = RESIZE_CORNER_NONE;
+		}
+		m_Rotating = false;
+		GameClient()->m_MusicPlayer.SetModernRotation(false);
+	}
+	m_PlayerEnabled = PlayerEnabled;
 	UpdateResetAnimation();
 
 	const vec2 WindowSize(std::max(1.0f, (float)Graphics()->WindowWidth()), std::max(1.0f, (float)Graphics()->WindowHeight()));
@@ -1113,6 +1188,11 @@ void CHudEditor::OnRender()
 		OpenModuleSettings(GetModuleVisual(m_HoveredModule));
 	}
 
+	if(m_Rotating && (!LeftDown || PopupOpen))
+	{
+		m_Rotating = false;
+		GameClient()->m_MusicPlayer.SetModernRotation(false);
+	}
 	if(PopupOpen)
 	{
 		m_Dragging = false;
@@ -1149,7 +1229,7 @@ void CHudEditor::OnRender()
 		m_ResizeCorner = ResizeHitCorner;
 		CancelResetAnimation(ResizeHitModule);
 		m_ResizeAnchorRect = GetModuleVisual(ResizeHitModule).m_Rect;
-		m_ResizeStartScale = HudLayout::Get(ResizeHitModule, HudWidth(), HudHeight()).m_Scale;
+		m_ResizeStartScale = ModernPlayer(ResizeHitModule) ? g_Config.m_BcMusicPlayerModernScale : HudLayout::Get(ResizeHitModule, HudWidth(), HudHeight()).m_Scale;
 	}
 	else if(LeftClicked)
 	{
@@ -1161,13 +1241,21 @@ void CHudEditor::OnRender()
 		{
 			CancelResetAnimation(m_PressedModule);
 			const SModuleVisual Visual = GetModuleVisual(m_PressedModule);
-			m_DragMouseOffset = MousePos - vec2(Visual.m_Rect.x, Visual.m_Rect.y);
+			if(ModernPlayer(m_PressedModule))
+			{
+				m_DragMouseOffset = MousePos - GameClient()->m_MusicPlayer.ModernAnchor();
+				m_Rotating = GameClient()->m_MusicPlayer.RotateModern(MousePos, true, m_RotationOffset);
+			}
+			else
+				m_DragMouseOffset = MousePos - vec2(Visual.m_Rect.x, Visual.m_Rect.y);
 		}
 	}
 	else if(LeftDown && m_MouseDownLast && m_ResizingModule != HudLayout::MODULE_COUNT)
 	{
 		UpdateResizing(MousePos);
 	}
+	else if(LeftDown && m_Rotating)
+		GameClient()->m_MusicPlayer.RotateModern(MousePos, false, m_RotationOffset);
 	else if(LeftDown && m_MouseDownLast && m_PressedModule != HudLayout::MODULE_COUNT)
 	{
 		if(!m_Dragging && distance(m_PressMousePos, MousePos) > 2.0f)

@@ -3086,6 +3086,12 @@ if(CLIENT)
     components/bestclient/music_player.h
     components/bestclient/music_player_lyrics.cpp
     components/bestclient/music_player_lyrics.h
+    components/bestclient/music_player_modern.cpp
+    components/bestclient/music_player_modern.h
+    components/bestclient/music_player_modern_layout.cpp
+    components/bestclient/music_player_modern_layout.h
+    components/bestclient/music_player_modern_render.cpp
+    components/bestclient/music_player_modern_render.h
     components/bestclient/next_input.cpp
     components/bestclient/next_input.h
     components/bestclient/nuke_vfx.cpp

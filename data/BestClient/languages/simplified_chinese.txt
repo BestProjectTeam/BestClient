@@ -2285,3 +2285,191 @@ Others
 [Gradient]
 All
 == 全部
+
+[BestClient]
+Shape
+== 形状
+
+[BestClient]
+Orbit
+== 轨道
+
+[BestClient]
+Wings
+== 双翼
+
+[BestClient]
+Medallion
+== 徽章
+
+[BestClient]
+Satellites
+== 卫星
+
+[BestClient]
+Orbit angle
+== 轨道角度
+
+[BestClient]
+Satellite angle
+== 卫星角度
+
+[BestClient]
+Auto-rotate
+== 自动旋转
+
+[BestClient]
+Rotation speed
+== 旋转速度
+
+[BestClient]
+Direction
+== 方向
+
+[BestClient]
+Clockwise
+== 顺时针
+
+[BestClient]
+Counterclockwise
+== 逆时针
+
+[BestClient]
+Ring
+== 进度环
+
+[BestClient]
+Track
+== 曲目
+
+[BestClient]
+Map
+== 地图
+
+[BestClient]
+Both
+== 两者
+
+[BestClient]
+In the circle
+== 圆圈内容
+
+[BestClient]
+Logo
+== 标志
+
+[BestClient]
+Rotate image
+== 旋转图片
+
+[BestClient]
+Primary info
+== 主要信息
+
+[BestClient]
+Secondary info
+== 次要信息
+
+[BestClient]
+Timer
+== 计时器
+
+[BestClient]
+Clock
+== 时钟
+
+[BestClient]
+FPS
+== FPS
+
+[BestClient]
+Ping
+== 延迟
+
+[BestClient]
+Lyrics
+== 歌词
+
+[BestClient]
+Animation
+== 动画
+
+[BestClient]
+Spring
+== 弹性
+
+[BestClient]
+Accent color
+== 强调色
+
+[BestClient]
+Custom color
+== 自定义颜色
+
+[BestClient]
+From image
+== 从图片提取
+
+[BestClient]
+Choose color
+== 选择颜色
+
+[BestClient]
+No media
+== 无媒体
+
+[BestClient]
+TIME
+== 时间
+
+[BestClient]
+MAP
+== 地图
+
+[BestClient]
+CLOCK
+== 时钟
+
+[BestClient]
+PING
+== 延迟
+
+[BestClient]
+Current map completion percentage
+== 当前地图完成百分比
+
+[BestClient]
+Applies to rings, marks, labels and the play button
+== 用于进度环、标记、标签和播放按钮
+
+[BestClient]
+Drag the outer elements in the HUD editor to rotate
+== 在 HUD 编辑器中拖动外围元素以旋转
+
+[BestClient]
+Auto-rotate orbit
+== 轨道自动旋转
+
+[BestClient]
+Auto-rotate satellites
+== 卫星自动旋转
+
+[BestClient]
+Orbit speed
+== 轨道速度
+
+[BestClient]
+Satellite speed
+== 卫星速度
+
+[BestClient]
+Orbit direction
+== 轨道方向
+
+[BestClient]
+Satellite direction
+== 卫星方向
+
+[BestClient]
+°/s
+== °/秒

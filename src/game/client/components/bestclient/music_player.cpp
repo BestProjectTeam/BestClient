@@ -4,6 +4,7 @@
 #include "http_json.h"
 #include "hud_extras.h"
 #include "music_player_lyrics.h"
+#include "music_player_modern.h"
 #include "visualizer/analyzer.h"
 #include "visualizer/service.h"
 #include "visualizer/source_priority.h"
@@ -431,6 +432,8 @@ namespace
 			Time = 12 * 60 + 34;
 		}
 
+		if(g_Config.m_BcMusicPlayerMode && !ForcePreview)
+			pGameClient->m_FastPractice.ApplyRaceTime(Time);
 		str_time((int64_t)Time * 100, ETimeFormat::DAYS, aBuf, sizeof(aBuf));
 		Result.m_Valid = true;
 		Result.m_Text = aBuf;
@@ -3133,6 +3136,9 @@ class CMusicPlayer::CImpl
 public:
 	static constexpr int VISUALIZER_BARS = MUSIC_PLAYER_MAX_VISUALIZER_BARS;
 
+	std::unique_ptr<MusicModern::CPlayer> m_pModern;
+	bool m_ModernMode = false;
+	int64_t m_FadeOutStart = 0;
 	std::unique_ptr<CNowPlayingProviderThread> m_pProviderThread;
 	std::unique_ptr<BestClientVisualizer::CRealtimeMusicVisualizer> m_pVisualizer;
 	std::unique_ptr<CVisualizerLevelThread> m_pLevelThread;
@@ -3209,10 +3215,26 @@ public:
 		m_VisualizerData.m_BackendStatus = BestClientVisualizer::EVisualizerBackendStatus::FALLBACK;
 	}
 
+	void ReleaseModern(IGraphics *pGraphics)
+	{
+		m_FadeOutStart = 0;
+		if(m_pModern)
+			m_pModern->Release(pGraphics);
+		m_pModern.reset();
+	}
+
 	void EnsureBackgroundServices()
 	{
 		if(!m_pProviderThread)
 			m_pProviderThread = std::make_unique<CNowPlayingProviderThread>();
+		if(m_ModernMode)
+		{
+			if(m_pLevelThread)
+				m_pLevelThread->Stop();
+			m_pLevelThread.reset();
+			m_pVisualizer.reset();
+			return;
+		}
 		if(!m_pVisualizer)
 			m_pVisualizer = std::make_unique<BestClientVisualizer::CRealtimeMusicVisualizer>();
 		if(!m_pLevelThread)
@@ -3239,7 +3261,7 @@ public:
 		m_LastVisualizerPollTick = 0;
 	}
 
-	void ResetHudState()
+	void ResetHudState(bool ClearLyrics = true)
 	{
 		m_ExpandAnim = 0.0f;
 		m_HoverAnim = 0.0f;
@@ -3253,7 +3275,8 @@ public:
 		m_HudReservation = CMusicPlayer::SHudReservation();
 		m_DebugLastRenderPath.clear();
 		m_DebugNextRenderVerboseTick = 0;
-		m_Lyrics.ClearActiveTrack();
+		if(ClearLyrics)
+			m_Lyrics.ClearActiveTrack();
 	}
 
 	void ResetPlaybackAnchor()
@@ -3481,6 +3504,7 @@ public:
 
 	void Reset(IGraphics *pGraphics)
 	{
+		ReleaseModern(pGraphics);
 		m_Snapshot = SNowPlayingSnapshot();
 		m_VisualizerData = BestClientVisualizer::SVisualizerFrame();
 		m_LastSnapshotTick = 0;
@@ -3751,7 +3775,8 @@ public:
 			m_Snapshot.m_Art.m_Url = m_ArtworkUrl;
 		}
 
-		if(m_Snapshot.m_Art.m_Key == m_LastArtKey && m_Snapshot.m_Art.m_Url == m_LastArtUrl)
+		if(m_Snapshot.m_Art.m_Key == m_LastArtKey && m_Snapshot.m_Art.m_Url == m_LastArtUrl &&
+			(!m_ModernMode || m_LoadedArtTrackKey.empty() || m_LoadedArtTrackKey == m_PlaybackTrackKey))
 			return;
 
 		if(!ArtIsLoadable(m_Snapshot.m_Art))
@@ -4159,6 +4184,8 @@ void CMusicPlayer::OnWindowResize()
 	if(!m_pImpl)
 		return;
 	m_pImpl->m_Lyrics.ClearLayoutState();
+	if(m_pImpl->m_FadeOutStart)
+		m_pImpl->ReleaseModern(Graphics());
 	m_pImpl->ResetArtwork(Graphics());
 }
 
@@ -4171,10 +4198,18 @@ CMusicPlayer::SHudReservation CMusicPlayer::HudReservation() const
 
 vec2 CMusicPlayer::GetHudPushOffsetForRect(const CUIRect &Rect, float CanvasWidth, float CanvasHeight, float Padding) const
 {
-	const SHudReservation Reservation = HudReservation();
+	SHudReservation Reservation = HudReservation();
 	if(!Reservation.m_Visible || !Reservation.m_Active || Reservation.m_PushAmount <= 0.0f || Rect.w <= 0.0f || Rect.h <= 0.0f || CanvasWidth <= 0.0f || CanvasHeight <= 0.0f)
 		return vec2(0.0f, 0.0f);
 
+	if(g_Config.m_BcMusicPlayerMode && m_pImpl && m_pImpl->m_pModern)
+	{
+		const auto &Frame = m_pImpl->m_pModern->Frame();
+		const auto Box = Frame.Screen(Frame.m_Reserve);
+		const double X = CanvasWidth / Frame.m_Params.m_Width;
+		const double Y = CanvasHeight / Frame.m_Params.m_Height;
+		Reservation.m_Rect = {(float)(Box.x * X), (float)(Box.y * Y), (float)(Box.w * X), (float)(Box.h * Y)};
+	}
 	const float Gap = std::max(Padding, 2.0f);
 	if(!RectsOverlap(Reservation.m_Rect, Rect, Gap))
 		return vec2(0.0f, 0.0f);
@@ -4228,6 +4263,8 @@ CUIRect CMusicPlayer::GetHudEditorRect(bool ForcePreview) const
 {
 	if(!m_pImpl)
 		return CUIRect{};
+	if(g_Config.m_BcMusicPlayerMode)
+		return m_pImpl->m_pModern ? MusicModern::ToHud(Graphics(), m_pImpl->m_pModern->Compact(Graphics()).m_Editor) : CUIRect{};
 	if(!ForcePreview)
 	{
 		const SHudReservation Reservation = HudReservation();
@@ -4257,64 +4294,234 @@ CUIRect CMusicPlayer::GetHudEditorRect(bool ForcePreview) const
 
 void CMusicPlayer::RenderHudEditor(bool ForcePreview)
 {
+	if(g_Config.m_BcMusicPlayerMode)
+	{
+		if(m_pImpl && m_pImpl->m_pModern)
+			m_pImpl->m_pModern->Render(Graphics(), true, std::max(.25f, HudLayout::AlphaFactor(HudLayout::MODULE_MUSIC_PLAYER)));
+		return;
+	}
 	RenderMusicPlayer(ForcePreview);
+}
+
+bool CMusicPlayer::NeedsMapProgress() const
+{
+	return g_Config.m_BcMusicPlayerMode && g_Config.m_BcMusicPlayer &&
+		HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER) &&
+		(g_Config.m_BcMusicPlayerModernRing != 0 || g_Config.m_BcMusicPlayerModernPrimary == MusicModern::MAP || g_Config.m_BcMusicPlayerModernSecondary == MusicModern::MAP);
+}
+
+void CMusicPlayer::ResetModern()
+{
+	if(m_pImpl && m_pImpl->m_pModern)
+		m_pImpl->m_pModern->ResetAngles();
+}
+
+void CMusicPlayer::SetModernRotation(bool Active)
+{
+	if(m_pImpl && m_pImpl->m_pModern)
+		m_pImpl->m_pModern->m_Rotating = Active;
+}
+
+bool CMusicPlayer::RotateModern(vec2 Mouse, bool Begin, double &Offset)
+{
+	if(!m_pImpl || !m_pImpl->m_pModern)
+		return false;
+	const auto Frame = m_pImpl->m_pModern->Compact(Graphics());
+	const auto &V = Frame.m_Params;
+	if((V.m_Shape != MusicModern::ORBIT && V.m_Shape != MusicModern::SATELLITES) || !Frame.m_Pad)
+		return false;
+	const auto Local = Frame.Local({Mouse.x * V.m_Width / (300 * Graphics()->ScreenAspect()), Mouse.y * V.m_Height / 300});
+	const double Angle = std::atan2(Local.y, Local.x) * 180 / MusicModern::PI;
+	if(Begin)
+	{
+		if(Local.Length() <= Frame.m_Half + 1)
+			return false;
+		Offset = V.m_Angle - Angle;
+		SetModernRotation(true);
+	}
+	if(Local.Length() > Frame.m_Half / 2)
+	{
+		auto &Saved = V.m_Shape == MusicModern::ORBIT ? g_Config.m_BcMusicPlayerModernOrbitAngle : g_Config.m_BcMusicPlayerModernSatAngle;
+		Saved = (int)std::round(Angle + Offset + 720) % 360;
+	}
+	return true;
+}
+
+vec2 CMusicPlayer::ModernAnchor() const
+{
+	if(!m_pImpl || !m_pImpl->m_pModern)
+		return {};
+	const auto Anchor = m_pImpl->m_pModern->Compact(Graphics()).m_Anchor;
+	const auto Rect = MusicModern::ToHud(Graphics(), {Anchor.x, Anchor.y, 0, 0});
+	return {Rect.x, Rect.y};
+}
+
+void CMusicPlayer::UpdateModern()
+{
+	auto &Impl = *m_pImpl;
+	Impl.m_HudReservation = {};
+	const bool Editor = GameClient()->m_HudEditor.IsActive();
+	const bool Online = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool HudVisible = Online &&
+		g_Config.m_ClShowhud && HudLayout::Alpha(HudLayout::MODULE_MUSIC_PLAYER) > 0 &&
+		!(g_Config.m_ClFocusMode && (g_Config.m_ClFocusModeHideSongPlayer || g_Config.m_ClFocusModeHideHud || g_Config.m_ClFocusModeHideUI));
+	const bool Visible = HudVisible && g_Config.m_BcMusicPlayer && HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER);
+	if(!Visible && !Editor)
+	{
+		if(Impl.m_FadeOutStart && !g_Config.m_BcMusicPlayer && HudVisible && time_get() - Impl.m_FadeOutStart < time_freq() / 5)
+			return;
+		if(!g_Config.m_BcMusicPlayer && Impl.m_pModern)
+			Impl.ResetArtwork(Graphics());
+		Impl.ReleaseModern(Graphics());
+		return;
+	}
+	if(Impl.m_FadeOutStart)
+		Impl.ReleaseModern(Graphics());
+	if(!Impl.m_pModern)
+		Impl.m_pModern = std::make_unique<MusicModern::CPlayer>(TextRender());
+	MusicModern::SMedia Media;
+	auto &D = Media.m_Display;
+	const auto &Snapshot = Impl.m_Snapshot;
+	const auto Timer = BuildGameTimerDisplay(GameClient(), false);
+	if(Timer.m_Valid)
+		Media.m_Timer = Timer.m_Text;
+	float Progress;
+	if(NeedsMapProgress() && GameClient()->m_FinishPrediction.MapProgress(Progress))
+		Media.m_MapProgress = Progress;
+	Media.m_Valid = Snapshot.m_Valid;
+	if(Snapshot.m_Valid)
+	{
+		Media.m_TrackKey = Impl.m_PlaybackTrackKey;
+		Media.m_Duration = Snapshot.m_DurationMs;
+		Media.m_Position = Impl.DisplayPositionMs();
+		D.m_Playing = Snapshot.m_PlaybackState == EMusicPlaybackState::PLAYING;
+		D.m_Title = Snapshot.m_Title;
+		D.m_Artist = Snapshot.m_Artist;
+		D.m_aEnabled[0] = Snapshot.m_CanPrev && Impl.m_pProviderThread;
+		D.m_aEnabled[1] = Snapshot.m_CanPlayPause && Impl.m_pProviderThread;
+		D.m_aEnabled[2] = Snapshot.m_CanNext && Impl.m_pProviderThread;
+		int64_t Position, End;
+		if(g_Config.m_BcMusicPlayerModernLyrics)
+		{
+			if(const auto *pLine = Impl.m_Lyrics.CurrentSyncedLine(Position, End))
+			{
+				D.m_Line = pLine->m_Text;
+				D.m_Progress = MusicModern::Unit((double)(Position - pLine->m_StartMs) / (End - pLine->m_StartMs));
+				if(D.m_Playing)
+					D.m_LineAlpha = .4 + .6 * MusicModern::Ease(std::min(Position - pLine->m_StartMs, End - Position) / 210.);
+			}
+		}
+	}
+	const bool Cover = Snapshot.m_Valid && g_Config.m_BcMusicPlayerModernPicture && !Impl.m_vArtFrames.empty() &&
+		Impl.m_LoadedArtTrackKey == Impl.m_PlaybackTrackKey &&
+		MediaDecoder::GetCurrentFrameTexture(Impl.m_vArtFrames, Impl.m_ArtAnimated, Impl.m_ArtAnimationStart, Media.m_Texture) && Media.m_Texture.IsValid();
+	if(Cover)
+	{
+		Media.m_ArtKey = Impl.m_LastArtKey + std::to_string(Impl.m_vArtFrames.front().m_Texture.Id());
+		Media.m_ArtWidth = Impl.m_ArtWidth;
+		Media.m_ArtHeight = Impl.m_ArtHeight;
+	}
+	else
+	{
+		Impl.EnsureLogoTexture(Graphics());
+		Media.m_Texture = Impl.m_LogoTexture;
+		Media.m_ArtKey = "logo";
+	}
+	D.m_Tone = {255, 130, 139};
+	if(!g_Config.m_BcMusicPlayerModernColor || (Cover && Impl.m_LastArtAnalysis.m_Valid))
+	{
+		const auto Color = g_Config.m_BcMusicPlayerModernColor ? Impl.m_LastArtAnalysis.m_Base : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_BcMusicPlayerModernFixed));
+		D.m_Tone = {Color.r * 255., Color.g * 255., Color.b * 255.};
+	}
+	const bool Interactive = Visible && !Editor && static_cast<IEngineGraphics *>(Graphics())->WindowActive() && !GameClient()->m_Menus.IsActive() && !GameClient()->m_GameConsole.IsActive() &&
+		!Ui()->IsPopupOpen() && (GameClient()->m_Chat.IsActive() || GameClient()->m_Scoreboard.IsMouseUnlocked());
+	const int Command = Impl.m_pModern->Update(GameClient(), std::move(Media), Interactive);
+	if(Command >= 0 && Impl.m_pProviderThread)
+	{
+		const EProviderCommand aCommands[] = {EProviderCommand::PREVIOUS, EProviderCommand::PLAY_PAUSE, EProviderCommand::NEXT};
+		Impl.m_pProviderThread->SendCommand(aCommands[Command]);
+	}
+	if(!Visible || Editor)
+		return;
+	const auto &Frame = Impl.m_pModern->Frame();
+	auto &Reservation = Impl.m_HudReservation;
+	Reservation.m_Rect = MusicModern::ToHud(Graphics(), Frame.Screen(Frame.m_Reserve));
+	Reservation.m_Active = Reservation.m_Visible = true;
+	Reservation.m_PushAmount = 1.0f;
+	Reservation.m_ShowsGameTimer = Timer.m_Valid && (Frame.m_Params.m_aField[0] == MusicModern::TIMER || Frame.m_Params.m_aField[1] == MusicModern::TIMER);
 }
 
 void CMusicPlayer::OnUpdate()
 {
 	EnsureImpl();
+	const bool Modern = g_Config.m_BcMusicPlayerMode != 0;
+	if(Modern != m_pImpl->m_ModernMode)
+	{
+		m_pImpl->ResetHudState(false);
+		m_pImpl->ReleaseModern(Graphics());
+		m_pImpl->m_ModernMode = Modern;
+	}
 	if(g_Config.m_BcMusicPlayer == 0)
 	{
 		if(m_pImpl->m_pProviderThread || m_pImpl->m_pVisualizer || m_pImpl->m_pLevelThread || m_pImpl->m_Snapshot.m_Valid)
 		{
 			const bool HadSnapshot = m_pImpl->m_Snapshot.m_Valid;
+			if(Modern && m_pImpl->m_HudReservation.m_Visible && !GameClient()->m_HudEditor.IsActive())
+				m_pImpl->m_FadeOutStart = time_get();
 			m_pImpl->StopBackgroundServices();
 			m_pImpl->ResetHudState();
 			m_pImpl->m_Lyrics.Disable();
+			if(Modern && (!m_pImpl->m_pModern || GameClient()->m_HudEditor.IsActive()))
+				m_pImpl->ResetArtwork(Graphics());
 			if(HadSnapshot)
 				m_pImpl->ApplySnapshot(SNowPlayingSnapshot(), time_get());
 		}
+		if(Modern)
+			UpdateModern();
 		return;
 	}
 
 	m_pImpl->EnsureBackgroundServices();
-	const float HudHeight = HudLayout::CANVAS_HEIGHT;
-	const float HudWidth = HudHeight * Graphics()->ScreenAspect();
-	HudLayout::TryApplyMusicPlayerLegacyPositionFix(HudWidth, HudHeight, TextRender());
-	if(!HudLayout::HasPositionOverride(HudLayout::MODULE_MUSIC_PLAYER))
+	if(!Modern)
 	{
-		const auto Layout = HudLayout::Get(HudLayout::MODULE_MUSIC_PLAYER, HudWidth, HudHeight);
-		const int LayoutScaleInt = (int)Layout.m_Scale;
-		const int TextScaleInt = g_Config.m_BcMusicPlayerTextScale;
-		const int WindowWidth = Graphics()->WindowWidth();
-
-		if(m_pImpl->m_LastResolvedHudWidth != HudWidth || m_pImpl->m_LastResolvedHudHeight != HudHeight ||
-			m_pImpl->m_LastResolvedLayoutScale != LayoutScaleInt || m_pImpl->m_LastResolvedTextScale != TextScaleInt ||
-			m_pImpl->m_LastResolvedWindowWidth != WindowWidth)
+		const float HudHeight = HudLayout::CANVAS_HEIGHT;
+		const float HudWidth = HudHeight * Graphics()->ScreenAspect();
+		HudLayout::TryApplyMusicPlayerLegacyPositionFix(HudWidth, HudHeight, TextRender());
+		if(!HudLayout::HasPositionOverride(HudLayout::MODULE_MUSIC_PLAYER))
 		{
-			m_pImpl->m_LastResolvedHudWidth = HudWidth;
-			m_pImpl->m_LastResolvedHudHeight = HudHeight;
-			m_pImpl->m_LastResolvedLayoutScale = LayoutScaleInt;
-			m_pImpl->m_LastResolvedTextScale = TextScaleInt;
-			m_pImpl->m_LastResolvedWindowWidth = WindowWidth;
+			const auto Layout = HudLayout::Get(HudLayout::MODULE_MUSIC_PLAYER, HudWidth, HudHeight);
+			const int LayoutScaleInt = (int)Layout.m_Scale;
+			const int TextScaleInt = g_Config.m_BcMusicPlayerTextScale;
+			const int WindowWidth = Graphics()->WindowWidth();
 
-			const float TextScale = MusicPlayerTextScale();
-			const float LayoutScale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
-			const float LayoutWidthScale = HudWidth / std::max(HudLayout::CANVAS_WIDTH, 0.001f);
-			const float MiniTitleFont = 6.0f * LayoutScale * TextScale;
-			const float PositionTextSlotWidth = ComputeStableMiniPositionTextSlotWidth(TextRender(), MiniTitleFont, LayoutScale, LayoutWidthScale);
-			const SMusicPlayerMetrics Metrics = ComputeMusicPlayerMetrics(Layout, HudWidth, HudHeight, 0.0f, PositionTextSlotWidth, PositionTextSlotWidth, TextScale);
-			const float Nudge = 2.5f * HudWidth / std::max(1.0f, (float)WindowWidth);
-			HudLayout::SetMusicPlayerResolvedDefaultX((HudWidth - Metrics.m_ExpandedW) * 0.5f + Nudge, HudWidth);
+			if(m_pImpl->m_LastResolvedHudWidth != HudWidth || m_pImpl->m_LastResolvedHudHeight != HudHeight ||
+				m_pImpl->m_LastResolvedLayoutScale != LayoutScaleInt || m_pImpl->m_LastResolvedTextScale != TextScaleInt ||
+				m_pImpl->m_LastResolvedWindowWidth != WindowWidth)
+			{
+				m_pImpl->m_LastResolvedHudWidth = HudWidth;
+				m_pImpl->m_LastResolvedHudHeight = HudHeight;
+				m_pImpl->m_LastResolvedLayoutScale = LayoutScaleInt;
+				m_pImpl->m_LastResolvedTextScale = TextScaleInt;
+				m_pImpl->m_LastResolvedWindowWidth = WindowWidth;
+
+				const float TextScale = MusicPlayerTextScale();
+				const float LayoutScale = std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
+				const float LayoutWidthScale = HudWidth / std::max(HudLayout::CANVAS_WIDTH, 0.001f);
+				const float MiniTitleFont = 6.0f * LayoutScale * TextScale;
+				const float PositionTextSlotWidth = ComputeStableMiniPositionTextSlotWidth(TextRender(), MiniTitleFont, LayoutScale, LayoutWidthScale);
+				const SMusicPlayerMetrics Metrics = ComputeMusicPlayerMetrics(Layout, HudWidth, HudHeight, 0.0f, PositionTextSlotWidth, PositionTextSlotWidth, TextScale);
+				const float Nudge = 2.5f * HudWidth / std::max(1.0f, (float)WindowWidth);
+				HudLayout::SetMusicPlayerResolvedDefaultX((HudWidth - Metrics.m_ExpandedW) * 0.5f + Nudge, HudWidth);
+			}
 		}
-	}
-	g_Config.m_BcMusicPlayerColorMode = std::clamp(g_Config.m_BcMusicPlayerColorMode, 0, 1);
-	if(m_pImpl->m_LastAppliedColorMode != g_Config.m_BcMusicPlayerColorMode ||
-		m_pImpl->m_LastAppliedStaticColor != g_Config.m_BcMusicPlayerStaticColor)
-	{
-		m_pImpl->m_LastAppliedColorMode = g_Config.m_BcMusicPlayerColorMode;
-		m_pImpl->m_LastAppliedStaticColor = g_Config.m_BcMusicPlayerStaticColor;
-		m_pImpl->RefreshPaletteForConfig();
+		g_Config.m_BcMusicPlayerColorMode = std::clamp(g_Config.m_BcMusicPlayerColorMode, 0, 1);
+		if(m_pImpl->m_LastAppliedColorMode != g_Config.m_BcMusicPlayerColorMode ||
+			m_pImpl->m_LastAppliedStaticColor != g_Config.m_BcMusicPlayerStaticColor)
+		{
+			m_pImpl->m_LastAppliedColorMode = g_Config.m_BcMusicPlayerColorMode;
+			m_pImpl->m_LastAppliedStaticColor = g_Config.m_BcMusicPlayerStaticColor;
+			m_pImpl->RefreshPaletteForConfig();
+		}
 	}
 	const int64_t Now = time_get();
 	if(m_pImpl->m_pVisualizer &&
@@ -4352,7 +4559,7 @@ void CMusicPlayer::OnUpdate()
 	m_pImpl->RequestArtworkLookup(this);
 	m_pImpl->UpdateArtwork(this);
 	const bool LyricsAllowed = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
-	if(LyricsAllowed && g_Config.m_BcMusicPlayerShowLyrics != 0 && m_pImpl->m_Snapshot.m_Valid)
+	if(LyricsAllowed && (Modern ? g_Config.m_BcMusicPlayerModernLyrics : g_Config.m_BcMusicPlayerShowLyrics) && m_pImpl->m_Snapshot.m_Valid)
 	{
 		m_pImpl->m_Lyrics.Update(
 			Http(),
@@ -4367,13 +4574,25 @@ void CMusicPlayer::OnUpdate()
 	{
 		m_pImpl->m_Lyrics.Disable();
 	}
-	m_pImpl->UpdateHudReservation(this);
+	if(Modern)
+		UpdateModern();
+	else
+		m_pImpl->UpdateHudReservation(this);
 }
 
 void CMusicPlayer::OnRender()
 {
 	if(!m_pImpl)
 		return;
+	if(g_Config.m_BcMusicPlayerMode)
+	{
+		if(m_pImpl->m_pModern && (m_pImpl->m_HudReservation.m_Visible || m_pImpl->m_FadeOutStart) && !GameClient()->m_HudEditor.IsActive())
+		{
+			const float Fade = m_pImpl->m_FadeOutStart ? (float)(1 - MusicModern::CssEase(5.0 * (time_get() - m_pImpl->m_FadeOutStart) / time_freq())) : 1.0f;
+			m_pImpl->m_pModern->Render(Graphics(), false, Fade * HudLayout::AlphaFactor(HudLayout::MODULE_MUSIC_PLAYER));
+		}
+		return;
+	}
 	m_pImpl->m_HudReservation.m_ShowsGameTimer = false;
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;

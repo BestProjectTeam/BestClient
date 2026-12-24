@@ -616,6 +616,9 @@ private:
 	}
 
 public:
+	// bestclient
+	FT_UInt ResolveFontGlyph(int Chr, FT_Face *ppFace) { return GetCharGlyph(Chr, ppFace, true); }
+	// bestclient
 	CGlyphMap(IGraphics *pGraphics)
 	{
 		m_pGraphics = pGraphics;
@@ -1316,6 +1319,9 @@ public:
 		m_pGlyphMap->SetDefaultFaceByName(pFace);
 	}
 
+	// bestclient
+	unsigned ResolveFontGlyph(int Chr, FT_Face *ppFace) override { return m_pGlyphMap->ResolveFontGlyph(Chr, ppFace); }
+	// bestclient
 	bool LoadFonts() override
 	{
 		// read file data into buffer
