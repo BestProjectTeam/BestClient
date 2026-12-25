@@ -78,6 +78,7 @@ jobs:
           libglew-dev
           libnotify-dev
           libpng-dev
+          libpulse-dev
           libsdl2-dev
           libsqlite3-dev
           libswresample-dev

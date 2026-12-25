@@ -35,6 +35,7 @@ jobs:
           libmariadb-dev \
           libminiupnpc-dev \
           libnotify-dev \
+          libpulse-dev \
           libsdl2-dev \
           libsqlite3-dev \
           libswresample-dev \

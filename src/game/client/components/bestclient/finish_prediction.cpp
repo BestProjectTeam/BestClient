@@ -98,7 +98,7 @@ void CFinishPrediction::OnReset()
 	m_LastProgress = 0.0f;
 	m_SmoothedFinishTimeMs = -1;
 	m_LastPredictTick = -1;
-	m_FinishedRaceTick = -1;
+	m_FinishedRaceStartTick.reset();
 	m_UsingFastPractice = false;
 	m_CachedStateValid = false;
 	m_CachedForcePreview = false;
@@ -108,28 +108,40 @@ void CFinishPrediction::OnReset()
 
 void CFinishPrediction::OnNewSnapshot()
 {
+	if(m_FinishedRaceStartTick && (m_TrackedClientId != GetTrackedClientId() || !GameClient()->ViewCharacter(m_TrackedClientId).m_Active))
+		ResetState();
 	if(g_Config.m_BcFinishPrediction != 0)
 		EnsurePathData();
 }
 
 void CFinishPrediction::OnMessage(int MsgType, void *pRawMsg)
 {
-	if(MsgType != NETMSGTYPE_SV_RACEFINISH)
+	if(MsgType != NETMSGTYPE_SV_RACEFINISH && MsgType != NETMSGTYPE_SV_DDRACETIME && MsgType != NETMSGTYPE_SV_DDRACETIMELEGACY)
 		return;
 
-	CNetMsg_Sv_RaceFinish *pMsg = (CNetMsg_Sv_RaceFinish *)pRawMsg;
 	const int TrackedClientId = GetTrackedClientId();
-	if(TrackedClientId < 0 || pMsg->m_ClientId != TrackedClientId)
+	if(TrackedClientId < 0 || GameClient()->m_FastPractice.IsPracticeParticipant(TrackedClientId))
 		return;
 
-	if(m_RaceStartTick >= 0)
-		m_FinishedRaceTick = m_RaceStartTick;
-	else if(!GameClient()->ViewSpecInfo().m_Active)
-		m_FinishedRaceTick = GameClient()->LastRaceTick();
+	const bool Spectating = GameClient()->ViewSpecInfo().m_Active;
+	if(MsgType == NETMSGTYPE_SV_RACEFINISH)
+	{
+		if(static_cast<const CNetMsg_Sv_RaceFinish *>(pRawMsg)->m_ClientId != TrackedClientId)
+			return;
+	}
 	else
-		m_FinishedRaceTick = GetGameInfoRaceStartTick();
-	ResetState(false);
-	m_CachedStateValid = false;
+	{
+		const bool Finish = MsgType == NETMSGTYPE_SV_DDRACETIME ?
+					    static_cast<const CNetMsg_Sv_DDRaceTime *>(pRawMsg)->m_Finish != 0 :
+					    static_cast<const CNetMsg_Sv_DDRaceTimeLegacy *>(pRawMsg)->m_Finish != 0;
+		if(Spectating || !Finish)
+			return;
+	}
+
+	ResetState();
+	m_TrackedClientId = TrackedClientId;
+	m_UsingFastPractice = false;
+	m_FinishedRaceStartTick = Spectating ? GetGameInfoRaceStartTick() : GameClient()->LastRaceTick();
 }
 
 void CFinishPrediction::OnRender()
@@ -152,7 +164,7 @@ void CFinishPrediction::ResetState(bool ClearFinishedRace)
 	m_SmoothedFinishTimeMs = -1;
 	m_LastPredictTick = -1;
 	if(ClearFinishedRace)
-		m_FinishedRaceTick = -1;
+		m_FinishedRaceStartTick.reset();
 	m_CachedStateValid = false;
 }
 
@@ -751,7 +763,7 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 	int CurrentTick = CurrentGameTick;
 	int RaceStartTick = Spectating ? GetGameInfoRaceStartTick() : GameClient()->LastRaceTick();
 	vec2 LocalPos(0.0f, 0.0f);
-	bool RaceFinished = m_FinishedRaceTick == RaceStartTick && RaceStartTick >= 0;
+	bool RaceFinished = m_FinishedRaceStartTick && (RaceStartTick < 0 || RaceStartTick == *m_FinishedRaceStartTick);
 
 	if(Spectating && !UsingFastPractice)
 	{
@@ -806,6 +818,15 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		return State.m_Valid;
 	};
 
+	if(RaceFinished)
+	{
+		ResetState(false);
+		State.m_HasProgress = true;
+		State.m_Progress = 1.0f;
+		return CacheState(g_Config.m_BcFinishPredictionShowAlways != 0);
+	}
+	m_FinishedRaceStartTick.reset();
+
 	if(RaceStartTick < 0)
 	{
 		if(!g_Config.m_BcFinishPredictionShowAlways && !GameClient()->m_MusicPlayer.NeedsMapProgress())
@@ -831,19 +852,6 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 		return CacheState(g_Config.m_BcFinishPredictionShowAlways != 0);
 	}
 
-	if(RaceFinished)
-	{
-		ResetState(false);
-		State.m_HasProgress = true;
-		State.m_Progress = 1.0f;
-		if(g_Config.m_BcFinishPredictionShowAlways == 0)
-			return CacheState(false);
-		State.m_CurrentTimeMs = 0;
-		State.m_PredictedFinishTimeMs = 0;
-		State.m_RemainingTimeMs = 0;
-		return CacheState(true);
-	}
-
 	if(!EnsurePathData())
 	{
 		if(g_Config.m_BcFinishPredictionShowAlways == 0)
@@ -866,7 +874,6 @@ bool CFinishPrediction::GetState(SFinishPredictionState &State, bool ForcePrevie
 
 	if(m_RaceStartTick != RaceStartTick)
 	{
-		m_FinishedRaceTick = -1;
 		m_RaceStartTick = RaceStartTick;
 		m_RaceStartDistance = std::max(CurrentDistance, GetStartDistance());
 		m_LastProgress = 0.0f;

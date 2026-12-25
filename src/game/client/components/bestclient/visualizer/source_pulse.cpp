@@ -5,6 +5,7 @@
 #include "source_priority.h"
 
 #include <base/dbg.h>
+#include <base/detect.h>
 #include <base/str.h>
 #include <base/time.h>
 
@@ -41,7 +42,7 @@ namespace BestClientVisualizer
 			return false;
 		}
 
-		static void VisualizerDebugLog(int Level, const char *pFmt, ...)
+		[[gnu::format(printf, 2, 3)]] static void VisualizerDebugLog(int Level, const char *pFmt, ...)
 		{
 			if(!VisualizerDebugEnabled(Level))
 				return;
@@ -150,7 +151,7 @@ namespace BestClientVisualizer
 					Info.m_Index = pInfo->index;
 					Info.m_Name = pInfo->name ? pInfo->name : "";
 					Info.m_MonitorSource = pInfo->monitor_source_name;
-					Info.m_SampleRate = maximum(8000, (int)pInfo->sample_spec.rate);
+					Info.m_SampleRate = std::max(8000, (int)pInfo->sample_spec.rate);
 					Info.m_Channels = std::clamp<uint8_t>(pInfo->sample_spec.channels, 1, 8);
 					pRequest->m_vSinks.push_back(std::move(Info));
 				}
@@ -452,7 +453,7 @@ namespace BestClientVisualizer
 						CurrentTarget = Candidate;
 						pa_sample_spec Spec;
 						Spec.format = PA_SAMPLE_FLOAT32LE;
-						Spec.rate = maximum(8000, Candidate.m_SampleRate);
+						Spec.rate = std::max(8000, Candidate.m_SampleRate);
 						Spec.channels = Candidate.m_Channels;
 						pa_buffer_attr Attr;
 						Attr.maxlength = (uint32_t)-1;
@@ -469,7 +470,7 @@ namespace BestClientVisualizer
 							continue;
 
 						CurrentSampleRate = Spec.rate;
-						CurrentChannels = maximum(1, (int)Spec.channels);
+						CurrentChannels = std::max(1, (int)Spec.channels);
 						m_ConsecutiveFailures = 0;
 						ApplyAnalyzerConfig(Config);
 						StoreBackendState(EVisualizerBackendStatus::CONNECTING);
@@ -515,7 +516,7 @@ namespace BestClientVisualizer
 						continue;
 					}
 
-					const int Channels = maximum(1, CurrentChannels);
+					const int Channels = std::max(1, CurrentChannels);
 					const int FramesRead = (int)vReadBuffer.size() / Channels;
 					for(int FrameIndex = 0; FrameIndex < FramesRead; ++FrameIndex)
 					{
@@ -531,7 +532,7 @@ namespace BestClientVisualizer
 					if(RawFrame.m_HasRealtimeSignal)
 					{
 						ValidatedReads++;
-						ActiveSignalReads = minimum(ActiveSignalReads + 1, 32);
+						ActiveSignalReads = std::min(ActiveSignalReads + 1, 32);
 						SilentReads = 0;
 					}
 					else

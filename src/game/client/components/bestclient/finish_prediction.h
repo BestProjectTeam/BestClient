@@ -9,6 +9,7 @@
 #include <game/client/component.h>
 #include <game/client/ui_rect.h>
 
+#include <optional>
 #include <vector>
 
 class CFinishPrediction : public CComponent
@@ -79,7 +80,7 @@ private:
 	float m_LastProgress = 0.0f;
 	int64_t m_SmoothedFinishTimeMs = -1;
 	int m_LastPredictTick = -1;
-	int m_FinishedRaceTick = -1;
+	std::optional<int> m_FinishedRaceStartTick;
 	bool m_UsingFastPractice = false;
 
 	bool m_CachedStateValid = false;

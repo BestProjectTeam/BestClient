@@ -2549,7 +2549,13 @@ void CHud::RenderDDRaceEffects()
 
 			TextRender()->TextColor(1, 1, 1, Alpha);
 			CTextCursor Cursor;
-			Cursor.SetPosition(vec2(150 * Graphics()->ScreenAspect() - TextRender()->TextWidth(12, aBuf) / 2, 20));
+			// bestclient
+			const float FinishWidth = TextRender()->TextWidth(12.0f, aBuf);
+			CUIRect FinishRect{(m_Width - FinishWidth) / 2.0f, 20.0f, FinishWidth, m_FinishTimeDiff != 0.0f ? 24.0f : 12.0f};
+			if(g_Config.m_BcMusicPlayerMode)
+				FinishRect = PushHudRectFromMusicPlayer(GameClient(), FinishRect, m_Width, m_Height, false);
+			Cursor.SetPosition(vec2(FinishRect.x, FinishRect.y));
+			// bestclient
 			Cursor.m_FontSize = 12.0f;
 			if(m_DDRaceEffectsTextContainerIndex.Valid())
 				TextRender()->RecreateTextContainerSoft(m_DDRaceEffectsTextContainerIndex, &Cursor, aBuf);
@@ -2570,7 +2576,9 @@ void CHud::RenderDDRaceEffects()
 					TextRender()->TextColor(1.0f, 0.5f, 0.5f, Alpha); // red
 				}
 				CTextCursor DiffCursor;
-				DiffCursor.SetPosition(vec2(150 * Graphics()->ScreenAspect() - TextRender()->TextWidth(10, aBuf) / 2, 34));
+				// bestclient
+				DiffCursor.SetPosition(vec2(FinishRect.x + (FinishRect.w - TextRender()->TextWidth(10.0f, aBuf)) / 2.0f, FinishRect.y + 14.0f));
+				// bestclient
 				DiffCursor.m_FontSize = 10.0f;
 				TextRender()->AppendTextContainer(m_DDRaceEffectsTextContainerIndex, &DiffCursor, aBuf);
 			}

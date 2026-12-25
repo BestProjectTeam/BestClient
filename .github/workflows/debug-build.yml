@@ -47,7 +47,7 @@ jobs:
       run: |
         sudo apt-get update -y
         sudo apt-get install clang llvm pkg-config cmake ninja-build \
-          libfreetype6-dev libnotify-dev libsdl2-dev libsqlite3-dev \
+          libfreetype6-dev libnotify-dev libpulse-dev libsdl2-dev libsqlite3-dev \
           libvulkan-dev glslang-tools spirv-tools \
           libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
           libx264-dev libpng-dev libasan6 valgrind gcovr libglew-dev -y
@@ -104,6 +104,10 @@ jobs:
         cd release
         ${{ matrix.cmake-path }}cmake -E env ${{ matrix.cmake-init-env }} ${{ matrix.cmake-path }}cmake ${{ matrix.cmake-args }} $POST_FLAGS "${EXTRA_CMAKE_ARGS[@]}" -DCMAKE_BUILD_TYPE=Debug -DDOWNLOAD_GTEST=ON -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=. ..
         ${{ matrix.cmake-path }}cmake --build . --config Debug --target everything
+
+    - name: Verify PulseAudio capture in Linux client
+      if: contains(matrix.os, 'ubuntu')
+      run: readelf --dyn-syms --wide release/DDNet | grep ' pa_simple_read'
 
     - name: Package
       run: |

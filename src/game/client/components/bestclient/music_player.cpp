@@ -4230,12 +4230,8 @@ void CMusicPlayer::OnShutdown()
 void CMusicPlayer::OnWindowResize()
 {
 	InvalidateMusicPlayerTextWidthCache();
-	if(!m_pImpl)
-		return;
-	m_pImpl->m_Lyrics.ClearLayoutState();
-	if(m_pImpl->m_FadeOutStart)
-		m_pImpl->ReleaseModern(Graphics());
-	m_pImpl->ResetArtwork(Graphics());
+	if(m_pImpl)
+		m_pImpl->m_Lyrics.ClearLayoutState();
 }
 
 CMusicPlayer::SHudReservation CMusicPlayer::HudReservation() const
@@ -4449,10 +4445,9 @@ MusicModern::SMedia CMusicPlayer::ModernMedia(bool Preview)
 			}
 		}
 	}
-	const bool Cover = Snapshot.m_Valid && g_Config.m_BcMusicPlayerModernPicture && !Impl.m_vArtFrames.empty() &&
-			   Impl.m_LoadedArtTrackKey == Impl.m_PlaybackTrackKey &&
-			   MediaDecoder::GetCurrentFrameTexture(Impl.m_vArtFrames, Impl.m_ArtAnimated, Impl.m_ArtAnimationStart, Media.m_Texture) && Media.m_Texture.IsValid();
-	if(Cover)
+	const bool HasCover = Snapshot.m_Valid && !Impl.m_vArtFrames.empty() && Impl.m_LoadedArtTrackKey == Impl.m_PlaybackTrackKey;
+	if(HasCover && g_Config.m_BcMusicPlayerModernPicture &&
+		MediaDecoder::GetCurrentFrameTexture(Impl.m_vArtFrames, Impl.m_ArtAnimated, Impl.m_ArtAnimationStart, Media.m_Texture))
 	{
 		Media.m_ArtKey = Impl.m_LastArtKey + std::to_string(Impl.m_vArtFrames.front().m_Texture.Id());
 		Media.m_ArtWidth = Impl.m_ArtWidth;
@@ -4465,7 +4460,7 @@ MusicModern::SMedia CMusicPlayer::ModernMedia(bool Preview)
 		Media.m_ArtKey = "logo";
 	}
 	D.m_Tone = {255, 130, 139};
-	if(!g_Config.m_BcMusicPlayerModernColor || (Cover && Impl.m_LastArtAnalysis.m_Valid))
+	if(!g_Config.m_BcMusicPlayerModernColor || (HasCover && Impl.m_LastArtAnalysis.m_Valid))
 	{
 		const auto Color = g_Config.m_BcMusicPlayerModernColor ? Impl.m_LastArtAnalysis.m_Base : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_BcMusicPlayerModernFixed));
 		D.m_Tone = {Color.r * 255., Color.g * 255., Color.b * 255.};

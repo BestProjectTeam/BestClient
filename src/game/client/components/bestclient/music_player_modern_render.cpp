@@ -6,6 +6,7 @@
 #include FT_STROKER_H
 
 #include <cstring>
+#include <type_traits>
 #include <unordered_map>
 
 namespace MusicModern
@@ -18,11 +19,14 @@ namespace MusicModern
 
 	namespace
 	{
+		using TOutlineTag = std::remove_pointer_t<decltype(FT_Outline::tags)>;
+		using TOutlineIndex = std::remove_pointer_t<decltype(FT_Outline::contours)>;
+
 		struct SPath
 		{
 			std::vector<FT_Vector> m_vPoints;
-			std::vector<char> m_vTags;
-			std::vector<short> m_vEnds;
+			std::vector<TOutlineTag> m_vTags;
+			std::vector<TOutlineIndex> m_vEnds;
 			void Clear()
 			{
 				m_vPoints.clear();
@@ -31,7 +35,9 @@ namespace MusicModern
 			}
 			FT_Outline Outline()
 			{
-				return {(short)m_vEnds.size(), (short)m_vPoints.size(), m_vPoints.data(), m_vTags.data(), m_vEnds.data(), 0};
+				return {static_cast<decltype(FT_Outline::n_contours)>(m_vEnds.size()),
+					static_cast<decltype(FT_Outline::n_points)>(m_vPoints.size()),
+					m_vPoints.data(), m_vTags.data(), m_vEnds.data(), 0};
 			}
 		};
 		struct SGlyph
@@ -170,7 +176,7 @@ namespace MusicModern
 			Expand(m_Path, m_Stroke, (FT_Fixed)std::lround(Thickness * m_S * 32), Open);
 			PaintPath(m_Stroke, Color);
 		}
-		void Add(SPoint P, char Tag = FT_CURVE_TAG_ON)
+		void Add(SPoint P, TOutlineTag Tag = FT_CURVE_TAG_ON)
 		{
 			P = m_Tr.Apply(P) * m_S + m_Shift;
 			m_Path.m_vPoints.push_back({std::lround((P.x - m_Image.m_Left) * 64), std::lround((P.y - m_Image.m_Top) * 64)});
@@ -194,7 +200,7 @@ namespace MusicModern
 				std::reverse(m_Path.m_vPoints.begin() + m_Begin, m_Path.m_vPoints.end());
 				std::reverse(m_Path.m_vTags.begin() + m_Begin, m_Path.m_vTags.end());
 			}
-			m_Path.m_vEnds.push_back((short)m_Path.m_vPoints.size() - 1);
+			m_Path.m_vEnds.push_back(static_cast<TOutlineIndex>(m_Path.m_vPoints.size() - 1));
 			m_Begin = (int)m_Path.m_vPoints.size();
 		}
 		void Start()
@@ -586,7 +592,7 @@ namespace MusicModern
 					Dest.m_vPoints.push_back({std::lround(Dx + P.x * Sx * Cos - P.y * Sy * Sin), std::lround(Dy + P.x * Sx * Sin + P.y * Sy * Cos)});
 				Dest.m_vTags.insert(Dest.m_vTags.end(), Path.m_vTags.begin(), Path.m_vTags.end());
 				for(auto N : Path.m_vEnds)
-					Dest.m_vEnds.push_back((short)(Base + N));
+					Dest.m_vEnds.push_back(static_cast<TOutlineIndex>(Base + N));
 			};
 			AppendPath(G.m_Path, m_Path);
 			AppendPath(G.m_Outline, m_TextOutline);
