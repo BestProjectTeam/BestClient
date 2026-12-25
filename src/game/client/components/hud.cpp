@@ -178,6 +178,8 @@ void CHud::OnInit()
 void CHud::RenderGameTimer()
 {
 	// bestclient
+	if(g_Config.m_BcMusicPlayerMode && GameClient()->m_HudEditor.IsActive())
+		return;
 	if(GameClient()->m_Training.Active())
 	{
 		GameClient()->m_Training.RenderTimer();

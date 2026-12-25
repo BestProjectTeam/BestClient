@@ -3952,3 +3952,11 @@ Satellite direction
 [BestClient]
 °/s
 == °/с
+
+[BestClient]
+Animate orbit flip
+== Анимация переворота орбиты
+
+[BestClient]
+Accent lines
+== Акцентные линии

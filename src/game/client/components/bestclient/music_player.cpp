@@ -4328,9 +4328,12 @@ bool CMusicPlayer::RotateModern(vec2 Mouse, bool Begin, double &Offset)
 		return false;
 	const auto Frame = m_pImpl->m_pModern->Compact(Graphics());
 	const auto &V = Frame.m_Params;
-	if((V.m_Shape != MusicModern::ORBIT && V.m_Shape != MusicModern::SATELLITES) || !Frame.m_Pad)
+	if((V.m_Shape != MusicModern::ORBIT && V.m_Shape != MusicModern::SATELLITES) || (!V.m_aField[0] && !V.m_aField[1]))
 		return false;
-	const auto Local = Frame.Local({Mouse.x * V.m_Width / (300 * Graphics()->ScreenAspect()), Mouse.y * V.m_Height / 300});
+	if(Begin)
+		m_pImpl->m_pModern->m_RotationOrigin = Frame.m_Center;
+	const MusicModern::SPoint Pointer{Mouse.x * V.m_Width / (300 * Graphics()->ScreenAspect()), Mouse.y * V.m_Height / 300};
+	const auto Local = (Pointer - m_pImpl->m_pModern->m_RotationOrigin) * (1 / Frame.m_Scale);
 	const double Angle = std::atan2(Local.y, Local.x) * 180 / MusicModern::PI;
 	if(Begin)
 	{
@@ -4408,7 +4411,7 @@ void CMusicPlayer::UpdateModern()
 				D.m_Line = pLine->m_Text;
 				D.m_Progress = MusicModern::Unit((double)(Position - pLine->m_StartMs) / (End - pLine->m_StartMs));
 				if(D.m_Playing)
-					D.m_LineAlpha = .4 + .6 * MusicModern::Ease(std::min(Position - pLine->m_StartMs, End - Position) / 210.);
+					D.m_LineAlpha = MusicModern::Ease((End - Position) / 165.);
 			}
 		}
 	}
@@ -4448,7 +4451,7 @@ void CMusicPlayer::UpdateModern()
 	Reservation.m_Rect = MusicModern::ToHud(Graphics(), Frame.Screen(Frame.m_Reserve));
 	Reservation.m_Active = Reservation.m_Visible = true;
 	Reservation.m_PushAmount = 1.0f;
-	Reservation.m_ShowsGameTimer = Timer.m_Valid && (Frame.m_Params.m_aField[0] == MusicModern::TIMER || Frame.m_Params.m_aField[1] == MusicModern::TIMER);
+	Reservation.m_ShowsGameTimer = Timer.m_Valid;
 }
 
 void CMusicPlayer::OnUpdate()

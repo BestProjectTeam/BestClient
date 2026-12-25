@@ -2,6 +2,7 @@
 #include "hud_editor.h"
 
 #include "hud_modules.h"
+#include "music_player_modern_layout.h"
 
 #include <base/color.h>
 #include <base/math.h>
@@ -512,9 +513,8 @@ void CHudEditor::ApplyDraggedPosition(HudLayout::EModule Module, const CUIRect &
 		const auto &Player = GameClient()->m_MusicPlayer;
 		const auto Current = Player.GetHudEditorRect(true);
 		const auto Anchor = Player.ModernAnchor();
-		const double H = std::max(1, Graphics()->ScreenHeight());
 		g_Config.m_BcMusicPlayerModernAnchorX = std::clamp((int)std::round((Anchor.x + Rect.x - Current.x) * 500000.0 / HudWidth()), 0, 500000);
-		g_Config.m_BcMusicPlayerModernAnchorY = std::clamp((int)std::round((Rect.y / HudHeight() - std::round(.047 * H) / H) * 300000), -14100, 300000);
+		g_Config.m_BcMusicPlayerModernAnchorY = std::clamp((int)std::round((Rect.y / HudHeight() - MusicModern::TOP_MARGIN) * 300000), -14100, 300000);
 	}
 	else if(Module == HudLayout::MODULE_MUSIC_PLAYER)
 	{

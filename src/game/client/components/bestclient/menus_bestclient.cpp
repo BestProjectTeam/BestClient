@@ -2983,6 +2983,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcMusicPlayerModernFixed = DefaultConfig::BcMusicPlayerModernFixed;
 		g_Config.m_BcMusicPlayer = 1;
 		HudLayout::SetEnabled(HudLayout::MODULE_MUSIC_PLAYER, true);
+		g_Config.m_BcMusicPlayerModernOrbitFlip = DefaultConfig::BcMusicPlayerModernOrbitFlip;
+		g_Config.m_BcMusicPlayerModernLines = DefaultConfig::BcMusicPlayerModernLines;
 		GameClient()->m_MusicPlayer.ResetModern();
 	};
 	auto ModernRows = [&](bool Draw) {
@@ -3014,13 +3016,14 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			float MaxWidth = 0;
 			for(const char *pName : Names)
 				MaxWidth = std::max(MaxWidth, TextRender()->TextWidth(LineSize * .65f, pName) + 10);
-			const int Columns = (RightColumn.w - Caption) >= Count * MaxWidth ? Count : Count == 6 ? 3 : (Count + 1) / 2;
+			const bool Accent = &Value == &g_Config.m_BcMusicPlayerModernColor;
+			const int Columns = (Accent || (RightColumn.w - Caption) >= Count * MaxWidth) ? Count : Count == 6 ? 3 : (Count + 1) / 2;
 			const int Rows = (Count + Columns - 1) / Columns;
 			CUIRect Area = Row(LineSize * Rows + (Rows - 1) * 2.0f);
 			if(!Draw)
 				return;
 			CUIRect Title, Options;
-			Area.VSplitLeft(Caption, &Title, &Options);
+			Area.VSplitLeft(Accent ? std::min(Caption, TextRender()->TextWidth(13.0f, pTitle) + 6) : Caption, &Title, &Options);
 			Ui()->DoLabel(&Title, pTitle, 13.0f, TEXTALIGN_ML);
 			if(pHint)
 				Ui()->DoToolTip(&Value, &Title, pHint);
@@ -3032,7 +3035,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				const float W = (Options.w + 2.0f) / InLine;
 				CUIRect Choice = {Options.x + W * Col, Options.y + (LineSize + 2) * Line, W - 2, LineSize};
 				const int Corners = (Col == 0 ? IGraphics::CORNER_L : 0) | (Col + 1 == InLine ? IGraphics::CORNER_R : 0);
-				if(DoButton_Menu(&s_Buttons[Index][i], pName, Value == i, &Choice, BUTTONFLAG_LEFT, nullptr, Corners))
+				const float FontFactor = Accent ? std::clamp(1.0f - Choice.w / MaxWidth, 0.0f, 0.35f) : 0.0f;
+				if(DoButton_Menu(&s_Buttons[Index][i], pName, Value == i, &Choice, BUTTONFLAG_LEFT, nullptr, Corners, 5.0f, FontFactor))
 					Value = i;
 				if(pHint)
 					Ui()->DoToolTip(&s_Buttons[Index][i], &Choice, pHint);
@@ -3056,6 +3060,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				Choices(Orbit ? 1 : 2, Orbit ? g_Config.m_BcMusicPlayerModernOrbitDirection : g_Config.m_BcMusicPlayerModernSatDirection, BcLocalize("Direction"), {BcLocalize("Clockwise"), BcLocalize("Counterclockwise")});
 			}
 		}
+		if(Orbit)
+			Toggle(g_Config.m_BcMusicPlayerModernOrbitFlip, BcLocalize("Animate orbit flip"));
 		Choices(3, g_Config.m_BcMusicPlayerModernRing, BcLocalize("Ring"), {BcLocalize("Track"), BcLocalize("Map"), BcLocalize("Both")}, pMap);
 		Choices(4, g_Config.m_BcMusicPlayerModernPicture, BcLocalize("In the circle"), {BcLocalize("Logo"), BcLocalize("Cover")});
 		Toggle(g_Config.m_BcMusicPlayerModernSpin, BcLocalize("Rotate image"));
@@ -3072,26 +3078,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			if(Draw)
 				DoLine_ColorPicker(&s_Color, 25.0f, 13.0f, 0.0f, &Area, BcLocalize("Choose color"), &g_Config.m_BcMusicPlayerModernFixed, ColorRGBA(1.0f, 137/255.0f, 147/255.0f, 1.0f), false);
 		}
+		Toggle(g_Config.m_BcMusicPlayerModernLines, BcLocalize("Accent lines"));
 		Slider(g_Config.m_BcMusicPlayerModernSize, BcLocalize("Size"), 70, 150, "%");
 		Slider(g_Config.m_BcMusicPlayerModernScale, BcLocalize("Scale"), 25, 300, "%");
-		static CButtonContainer s_Resets[3];
-		const char *apResets[] = {BcLocalize("Reset scale"), BcLocalize("Reset position"), BcLocalize("Reset all")};
-		for(int i = 0; i < 3; i++)
-		{
-			const CUIRect Area = Row(LineSize);
-			if(Draw && DoButton_Menu(&s_Resets[i], apResets[i], 0, &Area))
-			{
-				if(i == 0)
-					g_Config.m_BcMusicPlayerModernScale = 100;
-				else if(i == 1)
-				{
-					g_Config.m_BcMusicPlayerModernAnchorX = 250000;
-					g_Config.m_BcMusicPlayerModernAnchorY = 0;
-				}
-				else
-					ResetModernPlayer();
-			}
-		}
 		return Height;
 	};
 	const float MusicPlayerColorPickerLineSize = 25.0f;

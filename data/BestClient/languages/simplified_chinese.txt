@@ -2473,3 +2473,11 @@ Satellite direction
 [BestClient]
 °/s
 == °/秒
+
+[BestClient]
+Animate orbit flip
+== 轨道翻转动画
+
+[BestClient]
+Accent lines
+== 强调色装饰线

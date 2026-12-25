@@ -40,6 +40,7 @@ namespace MusicModern
 			SPath m_Outline;
 			long m_Radius = -1;
 			double m_Advance = 0, m_Em = 1;
+			SPoint m_Center;
 		};
 		struct SLetter
 		{
@@ -82,7 +83,7 @@ namespace MusicModern
 		int m_Begin = 0, m_ClipLeft = 0, m_ClipRight = 0;
 		SPoint m_Shift;
 		FT_Face m_Face = nullptr;
-		double m_Baseline = 0;
+		double m_Baseline = 0, m_DigitWidth = 0;
 
 		static void Spans(int Y, int Count, const FT_Span *pSpans, void *pUser)
 		{
@@ -236,12 +237,22 @@ namespace MusicModern
 					continue;
 				m_Tr.m_X = (i ? 1 : -1) * F.m_aReveal[i];
 				const double L = std::max(F.m_aLength[i], B + 1), Flare = std::min(B * 2.15, L - H);
-				const double Off = V.m_Shape == ORBIT && !V.m_Lyrics ? (i ? 6 : -6) * F.m_Spread : 0;
-				if(V.m_Shape == SATELLITES && !V.m_Lyrics)
+				const double Off = V.m_Shape == ORBIT ? (i ? 6 : -6) * F.m_Spread * (1 - V.m_Lower) : 0;
+				if(V.m_Shape == SATELLITES)
 				{
-					const double X = B + 8 + H;
+					const double X = (B + 8 + H) * (1 - V.m_Lower);
 					Arc({std::max(L - H, X), 0}, H, -PI / 2, PI);
 					Arc({X, 0}, H, PI / 2, PI);
+					if(V.m_Lower > 0)
+					{
+						End(!i);
+						const double Neck = Blend(H, B, V.m_Lower);
+						const double Join = Flare * V.m_Lower;
+						Add({0, -Neck});
+						Cubic({Join * .35, -Neck}, {Join * .56, -H}, {Join, -H});
+						Add({Join, H});
+						Cubic({Join * .56, H}, {Join * .35, Neck}, {0, Neck});
+					}
 				}
 				else
 				{
@@ -263,33 +274,56 @@ namespace MusicModern
 				End(!i);
 			}
 			m_Tr = {};
-			if(V.m_Lyrics)
+			for(int Sign : {-1, 1})
 			{
-				const double T = F.m_Straight, Angle = F.m_Theta, Radius = F.m_Span / Angle;
-				const double Extra = Blend(10, 13, T), Edge = Radius + Extra, Sin = sin(Angle), Cos = cos(Angle);
-				const double X = Edge * Sin, Y = F.m_Bottom + Extra - Edge * (1 - Cos);
+				const double Amount = Sign < 0 ? V.m_Upper : V.m_Lower;
+				if(Amount <= 0)
+					continue;
+				const auto &Curve = F.Arc(Sign);
+				m_Tr.m_X = Curve.Scale(B, Amount);
+				m_Tr.m_Y = Sign * m_Tr.m_X;
+				const double T = F.m_Straight, Angle = Curve.m_Theta, Radius = Curve.Radius();
+				const double Extra = Curve.m_Padding, Edge = Radius + Extra, Sin = sin(Angle), Cos = cos(Angle);
+				const double X = Edge * Sin, Y = Curve.Depth() - Edge * (1 - Cos);
 				const double Mx = X + Extra * (Cos - Sin), My = Y - Extra * (Sin + Cos);
 				const double Corner = Blend(12, 11, T), Top = H - .5, Lower = Y - 9 * tan(Angle);
 				auto Side = [&](int i) {
 					double Round = Detached || !V.m_aField[i] ? 1 - Ease(T * 3) : 0;
 					auto Join = [&](double Ax, double Ay, double Bx, double By) { return SPoint{(i ? 1 : -1) * Blend(Ax, Bx, Round), Blend(Ay, By, Round)}; };
-					return std::array<SPoint, 6>{
+					std::array<SPoint, 6> Points = {
 						Join(X + 2 * Corner, Top, B - 3, 0),
 						Join(X + Blend(17, 1.42 * Corner, T), H - .25, B - 4, My - Sin * 6),
 						Join(X + Blend(13.25, Corner, T), Blend((Top + 2 * H + Lower) / 4, H + (Y - H) * .24, T), Mx - Sin * 6, My - Cos * 6),
 						Join(X + Blend(10.125, Corner, T), Blend((Top + 3 * H + 3 * Lower + Y) / 8, (H + Y) / 2, T), Mx, My),
 						Join(X + Blend(7, Corner, T), Blend((H + 2 * Lower + Y) / 4, Y - (Y - H) * .24, T), Mx + Sin * 6, My + Cos * 6),
 						Join(X + Blend(4.5, Corner * .55 * Cos, T), Blend((Lower + Y) / 2, Y - Corner * .55 * Sin, T), X + Cos * 6, Y - Sin * 6)};
+					if(Curve.m_TimerMix > 0)
+					{
+						const double Flare = std::min(B * 2.15, F.m_aLength[i] - H);
+						const double StartX = std::max(X + 20, Flare);
+						const double Handle = std::min(20., (StartX - X) * .55);
+						const double EndHandle = std::clamp((Y - H) / Sin, 2., Handle);
+						const double RoundHandle = std::min(B * .52, Y * .55);
+						const auto P0 = Join(StartX, H, B * .96, -B * .28);
+						const auto P1 = Join(StartX - Handle, H, B * 1.17, B * .44);
+						const auto P2 = Join(X + Cos * EndHandle, Y - Sin * EndHandle, X + Cos * RoundHandle, Y - Sin * RoundHandle);
+						const SPoint P3{(i ? X : -X), Y};
+						const std::array<SPoint, 6> Timer = {P0, (P0 + P1) * .5, (P0 + P1 * 2 + P2) * .25,
+							(P0 + (P1 + P2) * 3 + P3) * .125, (P1 + P2 * 2 + P3) * .25, (P2 + P3) * .5};
+						for(size_t j = 0; j < Points.size(); j++)
+							Points[j] = Points[j] + (Timer[j] - Points[j]) * Curve.m_TimerMix;
+					}
+					return Points;
 				};
 				const auto L = Side(0), R = Side(1);
 				Add(L[0]);
 				Quad({0, -B * .22}, R[0]);
 				Cubic(R[1], R[2], R[3]);
 				Cubic(R[4], R[5], {X, Y});
-				Arc({0, F.m_Bottom - Radius}, Edge, PI / 2 - Angle, 2 * Angle, false);
+				Arc({0, Curve.m_Offset - Radius}, Edge, PI / 2 - Angle, 2 * Angle, false);
 				Cubic(L[5], L[4], L[3]);
 				Cubic(L[2], L[1], L[0]);
-				End();
+				End(Sign < 0);
 			}
 			m_Base = true;
 			PaintPath(m_Path, PANEL);
@@ -297,10 +331,17 @@ namespace MusicModern
 		}
 		void Decorations(const SLayout &F, SColor Tone)
 		{
-			if(F.m_Params.m_Lyrics)
+			if(!F.m_Params.m_Lines)
+				return;
+			for(int Sign : {-1, 1})
 			{
-				const double A = F.m_Theta * Blend(.64, .48, F.m_Straight), R = F.m_Span / F.m_Theta;
-				Ring({0, F.m_Bottom - R}, R + Blend(8, 11, F.m_Straight), PI / 2 - A, 2 * A, 1.6, Tone.Alpha(.85));
+				const double Amount = Sign < 0 ? F.m_Params.m_Upper : F.m_Params.m_Lower;
+				if(Amount <= .75)
+					continue;
+				const auto &Curve = F.Arc(Sign);
+				const double A = Curve.m_Theta * Blend(.64, .48, F.m_Straight), R = Curve.Radius();
+				const double Scale = Curve.Scale(F.m_B, Amount);
+				Ring({0, Sign * (Curve.m_Offset - R) * Scale}, (R + Curve.m_Padding - 2) * Scale, Sign * PI / 2 - A, 2 * A, 1.6, Tone.Alpha(.85 * Ease((Amount - .75) / .25)));
 			}
 			for(int i = 0; i < 2; i++)
 			{
@@ -315,12 +356,12 @@ namespace MusicModern
 					Stroke(Tone, 2);
 				}
 				if(F.m_Params.m_Shape == ORBIT)
-					Ring({}, F.m_B + 3, i ? 0 : PI, PI / 2, 2, Tone.Alpha(Ease((F.m_Params.m_Phase - .2) / .28)));
+					Ring({}, F.m_B - 2, i ? 0 : PI, PI / 2, 2, Tone.Alpha(Ease((F.m_Params.m_Phase - .2) / .28)));
 			}
 		}
-		SGlyph &Glyph(int Code)
+		SGlyph &Glyph(int Code, bool Timer = false)
 		{
-			auto [It, New] = m_Glyphs.try_emplace(Code);
+			auto [It, New] = m_Glyphs.try_emplace(Timer ? Code + 0x110000 : Code);
 			auto &G = It->second;
 			if(!New)
 				return G;
@@ -337,7 +378,13 @@ namespace MusicModern
 				G.m_Path.m_vTags.assign(O.tags, O.tags + O.n_points);
 				G.m_Path.m_vEnds.assign(O.contours, O.contours + O.n_contours);
 				const char *pName = FT_Get_Postscript_Name(Face);
-				if(pName && std::strcmp(pName, "ActayWide-Bold") == 0)
+				if(Timer)
+				{
+					FT_BBox Box;
+					FT_Outline_Get_CBox(&O, &Box);
+					G.m_Center = {(Box.xMin + Box.xMax) / (2 * G.m_Em), (Box.yMin + Box.yMax) / (2 * G.m_Em)};
+				}
+				else if(pName && std::strcmp(pName, "ActayWide-Bold") == 0)
 				{
 					auto Outline = G.m_Path.Outline();
 					const auto Weight = (FT_Pos)std::round(G.m_Em / 24);
@@ -347,9 +394,9 @@ namespace MusicModern
 			}
 			return G;
 		}
-		const SRun &Run(const std::string &Text)
+		const SRun &Run(const std::string &Text, bool Timer = false)
 		{
-			auto [It, New] = m_Runs.try_emplace(Text);
+			auto [It, New] = m_Runs.try_emplace(Timer ? "\xff" + Text : Text);
 			auto &R = It->second;
 			if(!New)
 				return R;
@@ -365,9 +412,17 @@ namespace MusicModern
 					C = C * 64 + (*p++ & 63);
 				if(C == 0xfe0f || C == 0x200d)
 					continue;
-				auto &G = Glyph(C);
-				R.m_vLetters.push_back({&G, R.m_Width, G.m_Advance});
-				R.m_Width += G.m_Advance;
+				auto &G = Glyph(C, Timer);
+				double Width = G.m_Advance;
+				if(Timer)
+				{
+					if(C >= '0' && C <= '9')
+						Width = m_DigitWidth + .02;
+					else if(C == ':')
+						Width += .06;
+				}
+				R.m_vLetters.push_back({&G, R.m_Width, Width});
+				R.m_Width += Width;
 			}
 			return R;
 		}
@@ -442,7 +497,7 @@ namespace MusicModern
 			auto &V = F.m_Params;
 			const double Alpha = 1 - F.m_Fade;
 			const bool Sat = V.m_Shape == SATELLITES;
-			const double Scale = V.m_Lyrics ? 1 : 1 - F.m_Fade * (Sat ? .46 : .24);
+			const double Scale = 1 - F.m_Fade * (Sat ? .46 : .24) * (1 - V.m_Lower);
 			if(Alpha <= 0)
 				return;
 			if(Sat)
@@ -450,7 +505,8 @@ namespace MusicModern
 				const SPoint C = F.m_aSatellite[i] * Scale;
 				const double Q = F.m_SatScale * Scale;
 				Disc(C, 30 * Q, PANEL.Alpha(Alpha));
-				Ring(C, 26 * Q, (i ? -62 : 118) * PI / 180, 31. / 26, 2 * Q, D.m_Tone.Alpha(Alpha));
+				if(V.m_Lines)
+					Ring(C, 26 * Q, (i ? -62 : 118) * PI / 180, 31. / 26, 2 * Q, D.m_Tone.Alpha(Alpha));
 				Text(D.m_aTag[i], 10 * Q, {C.x, C.y - 6 * Q}, Mix(D.m_Tone, {255, 255, 255}, .35).Alpha(Alpha), 49 * Q, .5, Q);
 				Text(D.m_aValue[i], 16 * Q, {C.x, C.y + 12 * Q}, WHITE.Alpha(Alpha), 53 * Q, .5, Q);
 				return;
@@ -471,7 +527,8 @@ namespace MusicModern
 				Stroke(Color, Thickness * Scale);
 			};
 			Rail(O.m_Span, 0, 22, PANEL.Alpha(Alpha));
-			Rail(O.m_Span * .55, -O.m_Turn * 10, 2, D.m_Tone.Alpha(Alpha * O.m_Bend));
+			if(V.m_Lines)
+				Rail(O.m_Span * .55, -O.m_Turn * 9.5, 2, D.m_Tone.Alpha(Alpha * O.m_Bend));
 			const auto &R = Run(D.m_aValue[i] + UnitLabel(V.m_aField[i], true));
 			const double Ratio = 1 - O.m_Turn * O.m_Offset * O.m_Bend / O.m_Radius;
 			const double Size = std::min(O.m_Font, 2 * O.Limit(O.m_Span + 7) * Ratio / std::max(.01, R.m_Width));
@@ -482,18 +539,41 @@ namespace MusicModern
 				double Angle = O.Tangent(Dist);
 				Append(*L.m_pGlyph, (O.Point(Dist, O.m_Offset) - SPoint{.5 * L.m_Width * Size, 0}.Rotate(Angle)) * Scale, Size * Scale, Size * Scale, Angle, Scale);
 			}
-			Ink(WHITE.Alpha(Alpha));
+			Ink(WHITE.Alpha(Alpha * D.m_OrbitAlpha));
+		}
+		void Timer(const SLayout &F, const SDisplay &D, int Sign)
+		{
+			const double Amount = Sign < 0 ? F.m_Params.m_Upper : F.m_Params.m_Lower;
+			const double Alpha = Sign < 0 ? D.m_TimerAbove : D.m_TimerBelow;
+			if(Alpha <= 0 || Amount <= .75 || D.m_Timer.empty())
+				return;
+			const auto &R = Run(D.m_Timer, true);
+			const auto &Curve = F.Arc(Sign);
+			const double Width = std::min(F.m_TimerSize, (2 * Curve.m_Span - 2) / std::max(.01, R.m_Width));
+			const double Height = std::min(F.m_TimerSize, Width * 1.18);
+			const double Radius = Curve.Radius();
+			Start();
+			for(const auto &L : R.m_vLetters)
+			{
+				const double Angle = (L.m_X + .5 * L.m_Width - R.m_Width * .5) * Width / Radius;
+				const SPoint C{Radius * sin(Angle), Sign * (Curve.m_Offset - Radius * (1 - cos(Angle)))};
+				const double Rotation = -Sign * Angle;
+				const SPoint Center = L.m_pGlyph->m_Center;
+				Append(*L.m_pGlyph, C + SPoint{-Center.x * Width, Center.y * Height}.Rotate(Rotation), Width, Height, Rotation);
+			}
+			Ink(WHITE.Alpha(Alpha * Ease((Amount - .75) / .25)));
 		}
 		void Lyrics(const SLayout &F, const SDisplay &D)
 		{
+			const auto &Curve = F.m_LowerArc;
 			const auto &R = Run(D.m_Line);
 			const double Width = Measure(D.m_Line, 14, true);
 			if(Width <= 0)
 				return;
-			const double Fit = std::clamp(2 * F.m_Span / Width, .9 * F.m_LetterScale, F.m_LetterScale);
-			const double Overflow = std::max(0., Width * Fit - 2 * F.m_Span);
-			const double Offset = Overflow ? F.m_Span + Overflow * Unit((D.m_Progress - .08) / .84) : Width * Fit / 2;
-			const double Radius = F.m_Span / F.m_Theta, Size = 14 * F.m_LetterScale;
+			const double Fit = std::clamp(2 * Curve.m_Span / Width, .9 * F.m_LetterScale, F.m_LetterScale);
+			const double Overflow = std::max(0., Width * Fit - 2 * Curve.m_Span);
+			const double Offset = Overflow ? Curve.m_Span + Overflow * Unit((D.m_Progress - .08) / .84) : Width * Fit / 2;
+			const double Radius = Curve.Radius(), Size = 14 * F.m_LetterScale;
 			const double Progress = D.m_Progress * std::count_if(R.m_vLetters.begin(), R.m_vLetters.end(), [](const auto &L) { return L.m_Width > 0; });
 			int Cluster = -1;
 			double Prior = 0;
@@ -510,11 +590,11 @@ namespace MusicModern
 				}
 				double S = (X + (W > 0 ? W : -Prior) / 2) * Fit - Offset;
 				X += W;
-				const double Alpha = Overflow > .01 ? Unit((F.m_Span - std::abs(S) + Prior * Fit / 2) / 8) : 1;
+				const double Alpha = Overflow > .01 ? Unit((Curve.m_Span - std::abs(S) + Prior * Fit / 2) / 8) : 1;
 				if(!Alpha)
 					continue;
 				const double Angle = S / Radius;
-				SPoint C = {Radius * sin(Angle), F.m_Bottom - Radius * (1 - cos(Angle))};
+				SPoint C = {Radius * sin(Angle), Curve.m_Offset - Radius * (1 - cos(Angle))};
 				Start();
 				Append(*L.m_pGlyph, C + SPoint{(W > 0 ? -7 * L.m_Width : Prior / 2) * Fit, m_Baseline * Size}.Rotate(-Angle), 14 * Fit, Size, -Angle, F.m_LetterScale);
 				Ink(Mix({187, 188, 202}, {255, 255, 255}, Unit(Progress - Cluster)).Alpha(Alpha * D.m_LineAlpha));
@@ -548,7 +628,7 @@ namespace MusicModern
 			auto &V = F.m_Params;
 			double Scale = F.m_FontScale;
 			const double Inset = V.m_Shape == WINGS ? 20 : 0;
-			const double Off = V.m_Shape == ORBIT && !V.m_Lyrics ? 6 * F.m_Spread : 0;
+			const double Off = V.m_Shape == ORBIT ? 6 * F.m_Spread * (1 - V.m_Lower) : 0;
 			double X = F.m_Origin - 8 * (1 - F.m_Detail);
 			for(int i = 0; i < 2; i++)
 			{
@@ -662,6 +742,14 @@ namespace MusicModern
 						W += .35;
 			return W;
 		}
+		double TimerWidth(const std::string &Text)
+		{
+			if(!m_DigitWidth)
+				for(int Code = '0'; Code <= '9'; Code++)
+					m_DigitWidth = std::max(m_DigitWidth, Glyph(Code, true).m_Advance);
+			return Run(Text, true).m_Width;
+		}
+
 		double FieldsWidth(const SParams &V, const SDisplay &D)
 		{
 			FT_Face Face = nullptr;
@@ -674,6 +762,7 @@ namespace MusicModern
 				m_vBackground.clear();
 				m_Runs.clear();
 				m_Glyphs.clear();
+				m_DigitWidth = 0;
 			}
 			const double Size = 13 * std::clamp(V.m_Size / 105., .72, 1.);
 			double Width = 0;
@@ -695,11 +784,11 @@ namespace MusicModern
 			m_ClipLeft = 0;
 			m_ClipRight = Img.m_Width;
 			auto Key = F.m_Params;
-			if(F.m_Fade == 1)
+			if((F.m_Fade == 1 && Key.m_Auto == 1) || (Key.m_Shape != ORBIT && Key.m_Shape != SATELLITES))
 				Key.m_Angle = 0;
 			const auto &Cached = m_Background;
 			const bool Stable = Key.m_Phase == 0 || Key.m_Phase == 1;
-			const bool Reuse = Stable && m_vBackground.size() == (size_t)Img.m_Width * Img.m_Height && Key == m_BackgroundParams && D.m_Tone == Cached.m_Tone &&
+			const bool Reuse = Stable && m_vBackground.size() == (size_t)Img.m_Width * Img.m_Height && Key == m_BackgroundParams && D.m_Tone == Cached.m_Tone && (F.m_Fade == 1 || D.m_OrbitAlpha == Cached.m_OrbitAlpha) &&
 					   D.m_aValue[0] == Cached.m_aValue[0] && D.m_aValue[1] == Cached.m_aValue[1] && D.m_aTag[0] == Cached.m_aTag[0] && D.m_aTag[1] == Cached.m_aTag[1] &&
 					   (!F.m_Meta || (D.m_Title == Cached.m_Title && D.m_Artist == Cached.m_Artist && D.m_Time == Cached.m_Time && D.m_TitleOffset == Cached.m_TitleOffset && D.m_MetaAlpha == Cached.m_MetaAlpha && D.m_MetaShift == Cached.m_MetaShift));
 			if(Reuse)
@@ -727,7 +816,9 @@ namespace MusicModern
 				Ring({}, R, 0, PI * 2, UnitSize * 2.4, {255, 255, 255, 35. / 255});
 				Ring({}, R, -PI / 2, 2 * PI * Unit(i ? D.m_Map : D.m_Track), UnitSize * (i ? 2.7 : 2.4), Inner ? Mix(D.m_Tone, {255, 255, 255}, .72) : D.m_Tone);
 			}
-			if(F.m_Params.m_Lyrics)
+			Timer(F, D, -1);
+			Timer(F, D, 1);
+			if(!D.m_Line.empty() && D.m_LineAlpha > 0)
 				Lyrics(F, D);
 			for(int i = 0; i < 3; i++)
 				Button(F.m_aButton[i], D, i);
@@ -736,6 +827,7 @@ namespace MusicModern
 	CRenderer::CRenderer(void *pContext, FResolve Resolve) : m_pImpl(std::make_unique<CImpl>(*this, pContext, Resolve)) {}
 	CRenderer::~CRenderer() = default;
 	double CRenderer::Measure(const std::string &Text, double Size, bool Lyrics) { return m_pImpl->Measure(Text, Size, Lyrics); }
+	double CRenderer::TimerWidth(const std::string &Text) { return m_pImpl->TimerWidth(Text); }
 	double CRenderer::FieldsWidth(const SParams &V, const SDisplay &D) { return m_pImpl->FieldsWidth(V, D); }
 	void CRenderer::Paint(const SLayout &F, const SDisplay &D) { m_pImpl->Paint(F, D); }
 }

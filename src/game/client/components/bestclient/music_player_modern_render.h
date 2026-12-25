@@ -22,7 +22,8 @@ namespace MusicModern
 
 	struct SDisplay
 	{
-		std::string m_aValue[2], m_aTag[2], m_Title, m_Artist, m_Time, m_Line;
+		std::string m_aValue[2], m_aTag[2], m_Title, m_Artist, m_Time, m_Line, m_Timer;
+		double m_TimerBelow = 0, m_TimerAbove = 0, m_OrbitAlpha = 1;
 		bool m_Playing = false, m_aEnabled[3] = {};
 		double m_Track = 0, m_Map = 0, m_Progress = 0, m_LineAlpha = 1, m_TitleOffset = 0, m_MetaShift = 0, m_MetaAlpha = 1;
 		double m_aHover[3] = {}, m_aZoom[3] = {1, 1, 1};
@@ -41,6 +42,7 @@ namespace MusicModern
 		CRenderer(void *pContext, FResolve Resolve);
 		~CRenderer();
 		double Measure(const std::string &Text, double Size, bool Lyrics = false);
+		double TimerWidth(const std::string &Text);
 		double FieldsWidth(const SParams &Params, const SDisplay &Display);
 		void Paint(const SLayout &Frame, const SDisplay &Display);
 		std::vector<uint32_t> m_vPixels;

@@ -31,7 +31,8 @@ namespace MusicModern
 		V.m_Size = g_Config.m_BcMusicPlayerModernSize;
 		V.m_Scale = g_Config.m_BcMusicPlayerModernScale;
 		V.m_Spring = g_Config.m_BcMusicPlayerModernMotion != 0;
-		V.m_LyricsEnabled = g_Config.m_BcMusicPlayerModernLyrics != 0;
+		V.m_Lines = g_Config.m_BcMusicPlayerModernLines != 0;
+		V.m_OrbitFlip = g_Config.m_BcMusicPlayerModernOrbitFlip != 0;
 		V.m_aField[0] = g_Config.m_BcMusicPlayerModernPrimary;
 		V.m_aField[1] = g_Config.m_BcMusicPlayerModernSecondary;
 		V.m_Auto = V.m_Shape == ORBIT ? g_Config.m_BcMusicPlayerModernOrbitAuto != 0 : g_Config.m_BcMusicPlayerModernSatAuto != 0;
@@ -57,14 +58,28 @@ namespace MusicModern
 	}
 	void CPlayer::SRotation::Tick(int &Angle, bool Auto, int Speed, int Direction, bool Advance, bool Drag, double Dt)
 	{
-		if(Angle != m_Saved || Drag)
+		if(m_Saved < 0)
 			m_Phase = Angle;
+		if(Angle != m_Saved || (Drag && !m_Auto))
+			m_Adjusting = true;
 		else if(m_Auto && !Auto)
+		{
 			Angle = (int)std::round(m_Phase) % 360;
-		if(Auto && Advance && !Drag)
-			m_Phase = fmod(m_Phase + fmod(Dt * Speed * (Direction ? -1 : 1) / 1000, 360.) + 360, 360.);
-		else if(!Auto)
-			m_Phase = Angle;
+			m_Adjusting = true;
+		}
+		if(m_Adjusting)
+		{
+			const double Delta = std::remainder(Angle - m_Phase, 360.);
+			m_Phase += Delta * (1 - exp(-Dt / 52));
+			if(std::abs(Delta) < .02)
+			{
+				m_Phase = Angle;
+				m_Adjusting = false;
+			}
+		}
+		else if(Auto && Advance && !Drag)
+			m_Phase += Dt * Speed * (Direction ? -1 : 1) / 1000;
+		m_Phase = fmod(fmod(m_Phase, 360.) + 360, 360.);
 		m_Auto = Auto;
 		m_Saved = Angle;
 	}
@@ -94,9 +109,12 @@ namespace MusicModern
 	SLayout CPlayer::Compact(IGraphics *pGraphics) const
 	{
 		auto V = Settings(pGraphics);
-		if(V.m_Auto && !m_Rotating)
-			V.m_Angle = m_Frame.m_Params.m_Angle;
-		V.m_Lyrics = V.m_LyricsEnabled && !m_Media.m_Display.m_Line.empty();
+		V.m_Angle = m_Frame.m_Params.m_Angle;
+		V.m_Auto = m_Frame.m_Params.m_Auto;
+		V.m_Lower = m_Frame.m_Params.m_Lower;
+		V.m_Upper = m_Frame.m_Params.m_Upper;
+		V.m_TimerMix = m_Frame.m_Params.m_TimerMix;
+		V.m_TimerWidth = m_Frame.m_Params.m_TimerWidth;
 		V.m_FieldsWidth = m_Frame.m_Params.m_FieldsWidth;
 		V.m_LyricSpan = m_Span;
 		return Layout(V);
@@ -173,15 +191,68 @@ namespace MusicModern
 		m_Orbit.Tick(g_Config.m_BcMusicPlayerModernOrbitAngle, g_Config.m_BcMusicPlayerModernOrbitAuto != 0, g_Config.m_BcMusicPlayerModernOrbitSpeed, g_Config.m_BcMusicPlayerModernOrbitDirection, V.m_Shape == ORBIT, (m_Rotating && V.m_Shape == ORBIT) || pUi->ActiveItem() == &g_Config.m_BcMusicPlayerModernOrbitAngle, Dt);
 		m_Sat.Tick(g_Config.m_BcMusicPlayerModernSatAngle, g_Config.m_BcMusicPlayerModernSatAuto != 0, g_Config.m_BcMusicPlayerModernSatSpeed, g_Config.m_BcMusicPlayerModernSatDirection, V.m_Shape == SATELLITES, (m_Rotating && V.m_Shape == SATELLITES) || pUi->ActiveItem() == &g_Config.m_BcMusicPlayerModernSatAngle, Dt);
 		V.m_Angle = V.m_Shape == ORBIT ? m_Orbit.m_Phase : (V.m_Shape == SATELLITES ? m_Sat.m_Phase : 0);
-		V.m_Lyrics = V.m_LyricsEnabled && !D.m_Line.empty();
+		if(!V.m_OrbitFlip && V.m_Shape == ORBIT && m_Last && m_Frame.m_Params.m_Shape == ORBIT)
+		{
+			const double Delta = std::abs(std::remainder(V.m_Angle - m_Frame.m_Params.m_Angle, 360.));
+			const double Distance = std::abs(std::remainder(V.m_Angle + 45, 180.));
+			const double FadeRange = std::min(24., Delta * 190 / std::max(.01, Dt));
+			const double Target = FadeRange > 0 ? Ease(Distance / FadeRange) : 1;
+			const double Previous = m_Media.m_Display.m_OrbitAlpha;
+			D.m_OrbitAlpha = std::clamp(Target, Previous - Dt / 85, Previous + Dt / 160);
+		}
+		const bool HasLine = !D.m_Line.empty();
+		const bool ExtraTimer = !Media.m_Timer.empty() && V.m_aField[0] != TIMER && V.m_aField[1] != TIMER && g_Config.m_ClShowhudTimer;
+		if(!m_Last || m_Frame.m_Params.m_Shape != V.m_Shape)
+			m_AutoSpace = {V.m_Auto, V.m_Auto, Now};
+		if(!m_Last)
+			m_Timer = {double(ExtraTimer), double(ExtraTimer), Now};
+		V.m_Auto = m_AutoSpace.Tick(V.m_Auto, Now, 320);
+		const double Lyrics = m_Lyrics.Tick(HasLine, Now, 320);
+		const double Timer = m_Timer.Tick(ExtraTimer, Now, 280);
+		V.m_Lower = Timer + (1 - Timer) * Lyrics;
+		V.m_Upper = Timer * Lyrics;
+		V.m_TimerMix = V.m_Lower > 0 ? Timer * (1 - Lyrics) / V.m_Lower : 0;
 		V.m_FieldsWidth = m_Renderer.FieldsWidth(V, D);
+		if(ExtraTimer)
+		{
+			const double Width = m_Renderer.TimerWidth(Media.m_Timer);
+			if(!m_TimerWidth.m_To || !Timer)
+				m_TimerWidth = {Width, Width, Now};
+			if(Width != m_TimerWidth.m_To)
+				m_PreviousTimer = m_Media.m_Display.m_Timer;
+			V.m_TimerWidth = m_TimerWidth.Tick(Width, Now, 220);
+			const double Elapsed = Now - m_TimerWidth.m_Start;
+			if(Elapsed >= 220)
+				m_PreviousTimer.clear();
+			const bool Previous = !m_PreviousTimer.empty() && Elapsed < 75;
+			const double Alpha = m_PreviousTimer.empty() ? 1 : (Previous ? 1 - Ease(Elapsed / 75) : Ease((Elapsed - 75) / 145));
+			D.m_Timer = Previous ? m_PreviousTimer : Media.m_Timer;
+			D.m_TimerBelow = Timer * Alpha * (1 - Ease(Lyrics / .48));
+			D.m_TimerAbove = Timer * Alpha * Ease((Lyrics - .68) / .32);
+		}
+		else
+		{
+			V.m_TimerWidth = m_Frame.m_Params.m_TimerWidth;
+			m_PreviousTimer.clear();
+		}
+		if(HasLine)
+		{
+			if(NewTrack || D.m_Line != m_Media.m_Display.m_Line)
+				m_LineStart = Now;
+			D.m_LineAlpha *= Ease((Now - m_LineStart) / 170) * Ease((Lyrics - .75) / .25);
+		}
+		else if(Lyrics > 0 && !NewTrack)
+		{
+			D.m_Line = m_Media.m_Display.m_Line;
+			D.m_Progress = m_Media.m_Display.m_Progress;
+			D.m_LineAlpha = std::min(m_Media.m_Display.m_LineAlpha * exp(-Dt / 90), Ease((Lyrics - .75) / .25));
+		}
 		if(NewTrack)
 		{
 			m_Track = {};
 			m_MetaStart = m_TitleStart = Now;
 			m_MetaDirection = m_Step;
 			m_Step = 1;
-			m_Span = 0;
 		}
 		if(NewArt)
 		{
@@ -214,8 +285,6 @@ namespace MusicModern
 		if(Media.m_MapProgress <= 0 || Media.m_MapProgress < m_Media.m_MapProgress)
 			m_Map = {Unit(Media.m_MapProgress), Unit(Media.m_MapProgress), Now};
 		D.m_Track = m_Track.Tick(Track, Now, 160, true);
-		if(!V.m_Lyrics)
-			D.m_Progress = 0;
 		D.m_Map = m_Map.Tick(Unit(Media.m_MapProgress), Now, 160, true);
 		D.m_MetaAlpha = Unit((Now - m_MetaStart) / 240);
 		D.m_MetaShift = (1 - D.m_MetaAlpha) * 10 * m_MetaDirection;
@@ -230,10 +299,13 @@ namespace MusicModern
 				m_Phase = m_From = 0;
 		}
 		V.m_Phase = m_Phase;
-		if(V.m_Lyrics)
+		if(Lyrics > 0)
 		{
-			const double Target = std::min({m_Renderer.Measure(D.m_Line, 14, true) * .5 + 2, 144., Layout(V).m_Expanded - 44});
-			m_Span = (!m_Span || !m_Phase || std::abs(m_Span - Target) < .1) ? Target : Blend(m_Span, Target, 1 - exp(-Dt / 68));
+			const double MaxSpan = std::min(144., Layout(V).m_Expanded - 44);
+			const double TextSpan = m_Renderer.Measure(D.m_Line, 14, true) * .5 + 2;
+			const double Target = std::min(MaxSpan, std::max(TextSpan, 12.));
+			if(HasLine || !m_Span)
+				m_Span = (!m_Span || !m_Phase || std::abs(m_Span - Target) < .05) ? Target : Blend(m_Span, Target, 1 - exp(-Dt / 68));
 		}
 		else
 			m_Span = 0;
@@ -414,7 +486,7 @@ namespace MusicModern
 		if(!Editor)
 			Alpha *= (float)CssEase((Now - m_Since) / 200);
 		auto V = Frame.m_Params;
-		if(Frame.m_Fade == 1 || (!V.m_aField[0] && !V.m_aField[1]))
+		if((Frame.m_Fade == 1 && V.m_Auto == 1) || (!V.m_aField[0] && !V.m_aField[1]))
 			V.m_Angle = 0;
 		const bool Motion = V.m_Phase > 0 && V.m_Phase < 1;
 		const bool Changed = V != m_PaintedParams || D != m_Painted || m_Renderer.m_vPixels.empty();
