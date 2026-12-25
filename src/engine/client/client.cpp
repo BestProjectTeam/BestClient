@@ -250,16 +250,11 @@ void CClient::SendBClientInfo(int Conn)
 		io_close(CurrentExe);
 	}
 
-	{
+	{ // bestclient
 		CMsgPacker Msg(NETMSG_IAMBESTCLIENT, true);
 		Msg.AddString(BESTCLIENT_VERSION " built on " __DATE__ ", " __TIME__);
 		SendMsg(Conn, &Msg, MSGFLAG_VITAL);
-	}
-	{
-		CMsgPacker Msg(NETMSG_IAMTATER, true);
-		Msg.AddString(BESTCLIENT_VERSION " built on " __DATE__ ", " __TIME__);
-		SendMsg(Conn, &Msg, MSGFLAG_VITAL);
-	}
+	} // bestclient
 	{
 		char aBuf[32];
 		str_format(aBuf, sizeof(aBuf), "%" PRId64, ExeSize);
