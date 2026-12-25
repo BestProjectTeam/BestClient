@@ -405,7 +405,7 @@ CUi::EPopupMenuFunctionResult CSkinFolders::RenderPopup(CUIRect View)
 			View.HSplitTop(22.0f, &CheckBox, &View);
 			if(!m_CheckBoxes.AddRect(CheckBox))
 				continue;
-			const bool Checked = Folder.m_Skins.count(m_PopupSkin) != 0;
+			const bool Checked = Folder.m_Skins.contains(m_PopupSkin);
 			if(m_pGameClient->m_Menus.DoButton_CheckBox(&Folder.m_CheckBox, "", Checked, &CheckBox))
 			{
 				if(Checked)
