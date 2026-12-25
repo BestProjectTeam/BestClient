@@ -181,9 +181,9 @@ namespace
 			m_pDisplay = XOpenDisplay(nullptr);
 			if(!m_pDisplay)
 				return false;
-			const int Screen = DefaultScreen(m_pDisplay);
-			Visual *pVisual = DefaultVisual(m_pDisplay, Screen);
-			const int Depth = DefaultDepth(m_pDisplay, Screen);
+			const int XScreenIndex = DefaultScreen(m_pDisplay);
+			Visual *pVisual = DefaultVisual(m_pDisplay, XScreenIndex);
+			const int Depth = DefaultDepth(m_pDisplay, XScreenIndex);
 			int Major, Minor;
 			if(!XShapeQueryVersion(m_pDisplay, &Major, &Minor) || (Major == 1 && Minor < 1) || Depth != 24 ||
 				pVisual->red_mask != 0xff0000 || pVisual->green_mask != 0xff00 || pVisual->blue_mask != 0xff)
@@ -197,7 +197,7 @@ namespace
 			m_pPixels = reinterpret_cast<uint32_t *>(m_pImage->data);
 			XSetWindowAttributes Attributes{};
 			Attributes.override_redirect = True;
-			m_Splash = XCreateWindow(m_pDisplay, RootWindow(m_pDisplay, Screen), Bounds.x + (Bounds.w - m_Size) / 2,
+			m_Splash = XCreateWindow(m_pDisplay, RootWindow(m_pDisplay, XScreenIndex), Bounds.x + (Bounds.w - m_Size) / 2,
 				Bounds.y + (Bounds.h - m_Size) / 2, m_Size, m_Size, 0, Depth, InputOutput, pVisual, CWOverrideRedirect, &Attributes);
 			m_Opacity = XInternAtom(m_pDisplay, "_NET_WM_WINDOW_OPACITY", False);
 			std::vector<XRectangle> vShape;
@@ -413,10 +413,10 @@ namespace
 				m_Loading = std::clamp(Progress, 0.0f, 0.99f);
 		}
 
-		bool Start(IStorage *pStorage, int Screen)
+		bool Start(IStorage *pStorage, int DisplayIndex)
 		{
 			SDL_Rect Bounds;
-			if(SDL_GetDisplayBounds(Screen, &Bounds) != 0)
+			if(SDL_GetDisplayBounds(DisplayIndex, &Bounds) != 0)
 				return false;
 			const char *pPath = "BestClient/startup.png";
 			CImageInfo Image;
@@ -425,9 +425,9 @@ namespace
 				Image.m_Format != CImageInfo::FORMAT_RGBA || Image.m_Width != Image.m_Height)
 				return false;
 
-			m_Thread = std::jthread([this, Bounds, Image = std::move(Image)](const std::stop_token &Stop) mutable {
+			m_Thread = std::jthread([this, Bounds, SplashImage = std::move(Image)](const std::stop_token &Stop) mutable {
 				CSplash Splash;
-				if(!Splash.Create(Image, Bounds) || !Splash.Animate(Stop, m_Loading, m_Filled))
+				if(!Splash.Create(SplashImage, Bounds) || !Splash.Animate(Stop, m_Loading, m_Filled))
 					m_Failed = true;
 			});
 			return true;
@@ -491,14 +491,14 @@ bool BestClientStartup::Supported()
 #endif
 }
 
-bool BestClientStartup::Start(IStorage *pStorage, int Screen)
+bool BestClientStartup::Start(IStorage *pStorage, int DisplayIndex)
 {
 	if(!g_Config.m_BcAnimations || !g_Config.m_BcStartupAnimation || !Supported())
 		return false;
 	if(!s_pAnimation)
 	{
 		auto pAnimation = std::make_unique<CStartupAnimation>();
-		if(!pAnimation->Start(pStorage, Screen))
+		if(!pAnimation->Start(pStorage, DisplayIndex))
 			return false;
 		s_pAnimation = std::move(pAnimation);
 	}

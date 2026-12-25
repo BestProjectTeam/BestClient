@@ -11,7 +11,7 @@ namespace BestClientStartup
 {
 #if defined(CONF_FAMILY_WINDOWS) || (defined(CONF_PLATFORM_LINUX) && defined(BC_STARTUP_X11))
 	bool Supported();
-	bool Start(IStorage *pStorage, int Screen);
+	bool Start(IStorage *pStorage, int DisplayIndex);
 	void Attach(SDL_Window *pWindow);
 	void Loading(float Progress);
 	bool Active();
