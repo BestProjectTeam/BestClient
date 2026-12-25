@@ -26,6 +26,7 @@
 #include <game/client/components/bestclient/gradient.h>
 #include <game/client/components/bestclient/media_decoder.h>
 #include <game/client/components/bestclient/menu_media_background.h>
+#include <game/client/components/bestclient/music_player_modern_layout.h>
 #include <game/client/components/bestclient/physicball.h>
 #include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/startup_animation.h>
@@ -2959,6 +2960,10 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	const bool Modern = g_Config.m_BcMusicPlayerMode != 0;
 	auto ResetModernPlayer = [&]() {
+		g_Config.m_BcMusicPlayerModernMeter = DefaultConfig::BcMusicPlayerModernMeter;
+		g_Config.m_BcMusicPlayerModernMeterMotion = DefaultConfig::BcMusicPlayerModernMeterMotion;
+		g_Config.m_BcMusicPlayerModernMeterSize = DefaultConfig::BcMusicPlayerModernMeterSize;
+		g_Config.m_BcMusicPlayerModernTailRight = DefaultConfig::BcMusicPlayerModernTailRight;
 		g_Config.m_BcMusicPlayerModernShape = DefaultConfig::BcMusicPlayerModernShape;
 		g_Config.m_BcMusicPlayerModernOrbitAngle = DefaultConfig::BcMusicPlayerModernOrbitAngle;
 		g_Config.m_BcMusicPlayerModernOrbitAuto = DefaultConfig::BcMusicPlayerModernOrbitAuto;
@@ -2987,6 +2992,15 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		g_Config.m_BcMusicPlayerModernLines = DefaultConfig::BcMusicPlayerModernLines;
 		GameClient()->m_MusicPlayer.ResetModern();
 	};
+	const int Shape = g_Config.m_BcMusicPlayerModernShape;
+	const bool Spectrum = Shape == MusicModern::SPECTRUM;
+	const bool Orbit = Shape == MusicModern::ORBIT;
+	const bool Satellites = Shape == MusicModern::SATELLITES;
+	const bool aSections[] = {Spectrum, Spectrum && g_Config.m_BcMusicPlayerModernMeter, Shape == MusicModern::COMET,
+		Orbit, Orbit && g_Config.m_BcMusicPlayerModernOrbitAuto, Satellites, Satellites && g_Config.m_BcMusicPlayerModernSatAuto};
+	static float s_aPhase[std::size(aSections)]{};
+	for(size_t i = 0; i < std::size(aSections); i++)
+		BCUiAnimations::UpdateModuleRevealPhase(s_aPhase[i], Modern && aSections[i], Client()->RenderFrameTime());
 	auto ModernRows = [&](bool Draw) {
 		float Height = 0;
 		const float Caption = RightColumn.w * .33f;
@@ -3017,7 +3031,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			for(const char *pName : Names)
 				MaxWidth = std::max(MaxWidth, TextRender()->TextWidth(LineSize * .65f, pName) + 10);
 			const bool Accent = &Value == &g_Config.m_BcMusicPlayerModernColor;
-			const int Columns = (Accent || (RightColumn.w - Caption) >= Count * MaxWidth) ? Count : Count == 6 ? 3 : (Count + 1) / 2;
+			const int Columns = (Accent || (RightColumn.w - Caption) >= Count * MaxWidth) ? Count : Count == 6 ? 3 :
+															     (Count + 1) / 2;
 			const int Rows = (Count + Columns - 1) / Columns;
 			CUIRect Area = Row(LineSize * Rows + (Rows - 1) * 2.0f);
 			if(!Draw)
@@ -3044,33 +3059,153 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			}
 		};
 		const char *pMap = BcLocalize("Current map completion percentage");
-		const bool Orbit = g_Config.m_BcMusicPlayerModernShape == 0;
-		const bool Satellites = g_Config.m_BcMusicPlayerModernShape == 3;
 		const bool Custom = g_Config.m_BcMusicPlayerModernColor == 0;
-		Choices(0, g_Config.m_BcMusicPlayerModernShape, BcLocalize("Shape"), {BcLocalize("Orbit"), BcLocalize("Wings"), BcLocalize("Medallion"), BcLocalize("Satellites")}, BcLocalize("Drag the outer elements in the HUD editor to rotate"));
-		if(Orbit || Satellites)
+		CUIRect Preview = Row(std::clamp(RightColumn.w * .49f, 104.0f, 152.0f));
+		if(Draw && (!Ui()->IsClipped() || (Preview.y < Ui()->ClipArea()->y + Ui()->ClipArea()->h && Preview.y + Preview.h > Ui()->ClipArea()->y)))
 		{
-			int &Auto = Orbit ? g_Config.m_BcMusicPlayerModernOrbitAuto : g_Config.m_BcMusicPlayerModernSatAuto;
-			const bool ShowSpeed = Auto != 0;
-			Slider(Orbit ? g_Config.m_BcMusicPlayerModernOrbitAngle : g_Config.m_BcMusicPlayerModernSatAngle, Orbit ? BcLocalize("Orbit angle") : BcLocalize("Satellite angle"), 0, 360, "°");
-			Toggle(Auto, BcLocalize("Auto-rotate"));
-			if(ShowSpeed)
+			Preview.Draw(ColorRGBA(0, 0, 0, .32f), IGraphics::CORNER_ALL, 6.0f);
+			GameClient()->m_MusicPlayer.RenderModernPreview(Preview);
+		}
+		auto Card = [&](int Group, int Index, int &Value, CUIRect Rect, const char *pLabel) {
+			static CButtonContainer s_aCards[3][6];
+			static float s_aHot[3][6], s_aActive[3][6];
+			auto *pButton = &s_aCards[Group][Index];
+			if(Ui()->DoButtonLogic(pButton, Value == Index, &Rect, BUTTONFLAG_LEFT))
+				Value = Index;
+			auto &Hot = s_aHot[Group][Index];
+			auto &Active = s_aActive[Group][Index];
+			const float Step = 1.0f - std::exp(-std::max(0.0f, Client()->RenderFrameTime()) * 18.0f);
+			Hot += ((Ui()->MouseHovered(&Rect) ? 1.0f : 0.0f) - Hot) * Step;
+			Active += ((Value == Index ? 1.0f : 0.0f) - Active) * Step;
+			const float Shade = .10f + .75f * Active;
+			Rect.Draw(ColorRGBA(Shade, Shade, Shade, .40f + .16f * Hot - .09f * Active), IGraphics::CORNER_ALL, 4.0f);
+			const ColorRGBA Tint(1, 1, 1, 1);
+			auto Icon = [&](int Id, float X, float Y, float Size, ColorRGBA Color) {
+				GameClient()->m_MusicPlayer.RenderModernIcon(Id, {X - Size * .5f, Y - Size * .5f, Size, Size}, Color);
+			};
+			const float X = Rect.x + Rect.w * .5f, Y = Rect.y + Rect.h * .5f;
+			if(Group == 0)
 			{
-				Slider(Orbit ? g_Config.m_BcMusicPlayerModernOrbitSpeed : g_Config.m_BcMusicPlayerModernSatSpeed, BcLocalize("Rotation speed"), 1, 90, BcLocalize("°/s"));
-				Choices(Orbit ? 1 : 2, Orbit ? g_Config.m_BcMusicPlayerModernOrbitDirection : g_Config.m_BcMusicPlayerModernSatDirection, BcLocalize("Direction"), {BcLocalize("Clockwise"), BcLocalize("Counterclockwise")});
+				const float Size = std::min(Rect.w * .28f, 23.0f);
+				const float TextW = TextRender()->TextWidth(12.0f, pLabel);
+				const float Font = 12.0f * std::min(1.0f, (Rect.w - Size - 7.0f) / std::max(1.0f, TextW));
+				const float Start = X - (Size + 2.0f + TextW * Font / 12.0f) * .5f;
+				Icon(Index, Start + Size * .5f, Y, Size, Tint);
+				Rect.VSplitLeft(Start - Rect.x + Size + 2.0f, nullptr, &Rect);
+				Ui()->DoLabel(&Rect, pLabel, Font, TEXTALIGN_ML);
+				if(Index == MusicModern::ORBIT || Index == MusicModern::SATELLITES)
+					Ui()->DoToolTip(pButton, &Rect, BcLocalize("Drag the outer elements in the HUD editor to rotate"));
+			}
+			else
+			{
+				const float Size = std::min(19.0f, Rect.w * .63f);
+				Icon(5 + Index, X, Y - 6, Size, Tint);
+				if(Index == MusicModern::MAP)
+					Ui()->DoToolTip(pButton, &Rect, pMap);
+				const float Font = 10.5f * std::min(1.0f, (Rect.w - 3.0f) / std::max(1.0f, TextRender()->TextWidth(10.5f, pLabel)));
+				Rect.HSplitBottom(14.0f, nullptr, &Rect);
+				Ui()->DoLabel(&Rect, pLabel, Font, TEXTALIGN_MC);
+			}
+		};
+		constexpr int aOrder[] = {MusicModern::SPECTRUM, MusicModern::WINGS, MusicModern::COMET, MusicModern::ORBIT, MusicModern::SATELLITES};
+		const char *apShapes[] = {BcLocalize("Orbit"), BcLocalize("Wings"), BcLocalize("Spectrum"), BcLocalize("Stellaris"), BcLocalize("Comet")};
+		const char *apFields[] = {BcLocalize("None"), BcLocalize("Timer"), BcLocalize("Map"), BcLocalize("Clock"), BcLocalize("FPS"), BcLocalize("Ping")};
+		for(int Line = 0; Line < 2; Line++)
+		{
+			const int Count = Line ? 2 : 3;
+			CUIRect Area = Row(24.0f);
+			if(Draw)
+			{
+				const float Step = (Area.w + 3) / Count;
+				for(int Col = 0; Col < Count; Col++)
+				{
+					const int Id = aOrder[Line * 3 + Col];
+					Card(0, Id, g_Config.m_BcMusicPlayerModernShape, {Area.x + Col * Step, Area.y, Step - 3, Area.h}, apShapes[Id]);
+				}
 			}
 		}
-		if(Orbit)
-			Toggle(g_Config.m_BcMusicPlayerModernOrbitFlip, BcLocalize("Animate orbit flip"));
+		for(int Line = 0; Line < 2; Line++)
+		{
+			CUIRect Area = Row(38.0f);
+			if(!Draw)
+				continue;
+			CUIRect Label;
+			Area.VSplitLeft(std::min(48.0f, Area.w * .17f), &Label, &Area);
+			const char *pLabel = Line ? BcLocalize("Right") : BcLocalize("Left");
+			const float Font = 12.0f * std::min(1.0f, (Label.w - 2) / std::max(1.0f, TextRender()->TextWidth(12.0f, pLabel)));
+			Ui()->DoLabel(&Label, pLabel, Font, TEXTALIGN_ML);
+			const float Step = (Area.w + 2) / 6;
+			int &Value = Line ? g_Config.m_BcMusicPlayerModernSecondary : g_Config.m_BcMusicPlayerModernPrimary;
+			for(int Col = 0; Col < 6; Col++)
+				Card(Line + 1, Col, Value, {Area.x + Col * Step, Area.y, Step - 2, Area.h}, apFields[Col]);
+		}
+		auto Section = [&](int Index, auto Controls) {
+			const float Amount = BCUiAnimations::EaseInOutQuad(s_aPhase[Index]);
+			if(Amount <= 0)
+				return;
+			if(Amount >= 1)
+			{
+				Controls();
+				return;
+			}
+			const float Before = Height;
+			const bool Render = Draw;
+			Draw = false;
+			Controls();
+			Draw = Render;
+			const float Full = Height - Before;
+			const float Visible = Full * Amount;
+			if(Render && Visible > 0.5f)
+			{
+				CUIRect Clip, Rest;
+				MainView.HSplitTop(Visible, &Clip, &Rest);
+				MainView.y -= (Full - Visible) * .35f;
+				const auto Color = TextRender()->GetTextColor();
+				const auto Outline = TextRender()->GetTextOutlineColor();
+				const bool Enabled = Ui()->Enabled();
+				Ui()->ClipEnable(&Clip);
+				Ui()->SetEnabled(Enabled && aSections[Index]);
+				TextRender()->TextColor(Color.WithMultipliedAlpha(Amount));
+				TextRender()->TextOutlineColor(Outline.WithMultipliedAlpha(Amount));
+				Controls();
+				TextRender()->TextColor(Color);
+				TextRender()->TextOutlineColor(Outline);
+				Ui()->SetEnabled(Enabled);
+				Ui()->ClipDisable();
+				MainView = Rest;
+			}
+			Height = Before + Visible;
+		};
+		Section(0, [&]() {
+			Toggle(g_Config.m_BcMusicPlayerModernMeter, BcLocalize("Visualizer"));
+		});
+		Section(1, [&]() {
+			Toggle(g_Config.m_BcMusicPlayerModernMeterMotion, BcLocalize("Animate bars"));
+			Slider(g_Config.m_BcMusicPlayerModernMeterSize, BcLocalize("Bar height"), 40, 140, "%");
+		});
+		Section(2, [&]() {
+			Choices(0, g_Config.m_BcMusicPlayerModernTailRight, BcLocalize("Tail side"), {BcLocalize("Left"), BcLocalize("Right")});
+		});
+		for(int i = 0; i < 2; i++)
+		{
+			const bool IsOrbit = i == 0;
+			Section(3 + 2 * i, [&]() {
+				Slider(IsOrbit ? g_Config.m_BcMusicPlayerModernOrbitAngle : g_Config.m_BcMusicPlayerModernSatAngle, IsOrbit ? BcLocalize("Orbit angle") : BcLocalize("Stellaris angle"), 0, 360, "°");
+				Toggle(IsOrbit ? g_Config.m_BcMusicPlayerModernOrbitAuto : g_Config.m_BcMusicPlayerModernSatAuto, BcLocalize("Auto-rotate"));
+				if(IsOrbit)
+					Toggle(g_Config.m_BcMusicPlayerModernOrbitFlip, BcLocalize("Animate orbit flip"));
+			});
+			Section(4 + 2 * i, [&]() {
+				Slider(IsOrbit ? g_Config.m_BcMusicPlayerModernOrbitSpeed : g_Config.m_BcMusicPlayerModernSatSpeed, BcLocalize("Rotation speed"), 1, 90, BcLocalize("°/s"));
+				Choices(IsOrbit ? 1 : 2, IsOrbit ? g_Config.m_BcMusicPlayerModernOrbitDirection : g_Config.m_BcMusicPlayerModernSatDirection, BcLocalize("Direction"), {BcLocalize("Clockwise"), BcLocalize("Counterclockwise")});
+			});
+		}
 		Choices(3, g_Config.m_BcMusicPlayerModernRing, BcLocalize("Ring"), {BcLocalize("Track"), BcLocalize("Map"), BcLocalize("Both")}, pMap);
 		Choices(4, g_Config.m_BcMusicPlayerModernPicture, BcLocalize("In the circle"), {BcLocalize("Logo"), BcLocalize("Cover")});
 		Toggle(g_Config.m_BcMusicPlayerModernSpin, BcLocalize("Rotate image"));
-		const std::initializer_list<const char *> Fields = {BcLocalize("None"), BcLocalize("Timer"), BcLocalize("Map"), BcLocalize("Clock"), BcLocalize("FPS"), BcLocalize("Ping")};
-		Choices(5, g_Config.m_BcMusicPlayerModernPrimary, BcLocalize("Primary info"), Fields, pMap);
-		Choices(6, g_Config.m_BcMusicPlayerModernSecondary, BcLocalize("Secondary info"), Fields, pMap);
 		Toggle(g_Config.m_BcMusicPlayerModernLyrics, BcLocalize("Lyrics"));
 		Choices(7, g_Config.m_BcMusicPlayerModernMotion, BcLocalize("Animation"), {BcLocalize("Smooth"), BcLocalize("Spring")});
-		Choices(8, g_Config.m_BcMusicPlayerModernColor, BcLocalize("Accent color"), {BcLocalize("Custom color"), BcLocalize("From image")}, BcLocalize("Applies to rings, marks, labels and the play button"));
+		Choices(8, g_Config.m_BcMusicPlayerModernColor, BcLocalize("Accent color"), {BcLocalize("Custom color"), BcLocalize("From cover")}, BcLocalize("Applies to rings, marks, labels and the play button"));
 		if(Custom)
 		{
 			CUIRect Area = Row(25.0f);

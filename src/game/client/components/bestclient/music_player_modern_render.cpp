@@ -40,7 +40,6 @@ namespace MusicModern
 			SPath m_Outline;
 			long m_Radius = -1;
 			double m_Advance = 0, m_Em = 1;
-			SPoint m_Center;
 		};
 		struct SLetter
 		{
@@ -82,8 +81,9 @@ namespace MusicModern
 		double m_S = 1;
 		int m_Begin = 0, m_ClipLeft = 0, m_ClipRight = 0;
 		SPoint m_Shift;
+		double m_GradientStart = 0, m_GradientScale = 0;
 		FT_Face m_Face = nullptr;
-		double m_Baseline = 0, m_DigitWidth = 0;
+		double m_Baseline = 0;
 
 		static void Spans(int Y, int Count, const FT_Span *pSpans, void *pUser)
 		{
@@ -102,21 +102,28 @@ namespace MusicModern
 				if(L >= R || !Alpha)
 					continue;
 				unsigned Pixel = Red | (Green << 8) | (Blue << 16) | (Alpha << 24);
-				if(Self.m_Base || Alpha == 255)
+				if(Self.m_Base || (Alpha == 255 && !Self.m_GradientScale))
 				{
 					std::fill(pRow + L, pRow + R, Pixel);
 					continue;
 				}
 				for(int i = L; i < R; i++)
 				{
+					unsigned A = Alpha;
+					if(Self.m_GradientScale)
+					{
+						const double T = Unit((i + .5 - Self.m_GradientStart) * Self.m_GradientScale);
+						A = (unsigned)(Alpha * (T < .55 ? .72 * T / .55 : .72 + .28 * (T - .55) / .45));
+						Pixel = (Pixel & 0xffffff) | (A << 24);
+					}
 					const unsigned Prev = pRow[i];
 					if(!Prev)
 					{
 						pRow[i] = Pixel;
 						continue;
 					}
-					unsigned Back = ((Prev >> 24) * (255 - Alpha) + 127) / 255, Sum = Back + Alpha;
-					pRow[i] = ((Red * Alpha + (Prev & 255) * Back) / Sum) | (((Green * Alpha + ((Prev >> 8) & 255) * Back) / Sum) << 8) | (((Blue * Alpha + ((Prev >> 16) & 255) * Back) / Sum) << 16) | (Sum << 24);
+					unsigned Back = ((Prev >> 24) * (255 - A) + 127) / 255, Sum = Back + A;
+					pRow[i] = ((Red * A + (Prev & 255) * Back) / Sum) | (((Green * A + ((Prev >> 8) & 255) * Back) / Sum) << 8) | (((Blue * A + ((Prev >> 16) & 255) * Back) / Sum) << 16) | (Sum << 24);
 				}
 			}
 		}
@@ -223,97 +230,202 @@ namespace MusicModern
 			Stroke(Color, W, std::abs(Sweep) < 2 * PI - .00001);
 		}
 
+		void SpectrumSide(const SLayout &F, int i, bool Rim)
+		{
+			const double H = F.m_H, Radius = F.m_B + 3.5;
+			const double Y = std::min(H * .98, Radius * .84);
+			const double X = sqrt(Radius * Radius - Y * Y);
+			const double E = std::max(F.m_aLength[i] - F.m_Meter - 5, Radius + 6);
+			const double Corner = std::min(H * .55, (E - Radius) * .45);
+			m_Tr.m_X = i ? 1 : -1;
+			if(Rim)
+			{
+				Add({X + 2, Y - 1});
+				Quad({X + 3, H - 1}, {X + 7, H - 1});
+				Add({E - Corner, H - 1});
+				End();
+				return;
+			}
+			Add({X, -Y});
+			Quad({X + 1.6, -H}, {X + 6, -H});
+			Add({E - Corner, -H});
+			Quad({E, -H}, {E, -H + Corner});
+			Add({E, H - Corner});
+			Quad({E, H}, {E - Corner, H});
+			Add({X + 6, H});
+			Quad({X + 1.6, H}, {X, Y});
+			const double Angle = asin(Y / Radius);
+			Arc({}, Radius, Angle, -2 * Angle, false);
+			End(!i);
+		}
+
+		void SpectrumBars(const SLayout &F, const SDisplay &D)
+		{
+			const double Step = F.m_Meter / SPECTRUM_BARS;
+			for(int i = 0; i < 2; i++)
+			{
+				for(int j = 0; j < SPECTRUM_BARS; j++)
+				{
+					const double Level = Unit(D.m_aBars[j]);
+					const double X = (i ? 1 : -1) * (F.m_aLength[i] - F.m_Meter + 1 + j * Step);
+					const double Y = F.m_BarHeight * Level;
+					Start();
+					Add({X, -Y});
+					Add({X, Y});
+					End();
+					if(Level > 0)
+						Stroke(D.m_Tone.Alpha(1 - .063 * j), Step * .63);
+					else
+						Disc({X, 0}, Step * .315, D.m_Tone.Alpha(1 - .063 * j));
+				}
+			}
+		}
+
+		void CometBody(const SLayout &F)
+		{
+			const double Dir = F.m_Params.m_TailRight ? 1 : -1;
+			const double B = F.m_B, H = F.m_H + 1, Tail = F.m_Tail, E = F.m_Row - B, X = E - Tail, N = std::min(B + 21, X - 3);
+			m_Tr = {F.m_Disc, Dir, 1};
+			Add({0, -B});
+			Cubic({B * .7, -B}, {B * .73, -H}, {N, -H});
+			Add({X, -H});
+			Quad({X + Tail * .46, -H}, {E - 2, -H - 9});
+			Quad({E + 1, -H - 10}, {E - 1, -H - 7});
+			Quad({E - Tail * .27, -H * .38}, {X + Tail * .45, -H * .19});
+			Quad({E - Tail * .25, -H * .1}, {E - 5, -H * .24});
+			Quad({E - 3, -H * .25}, {E - 5, -H * .13});
+			Quad({E - Tail * .46, H}, {X - 2, H});
+			Add({N, H});
+			Cubic({B * .72, H}, {B * .63, B}, {0, B});
+			End(Dir < 0);
+		}
+
+		void Glint(SPoint Center, double X, double Y, SColor Color)
+		{
+			Start();
+			m_Tr = {Center, X, Y};
+			Add({0, -1});
+			Cubic({.115, -.3}, {.235, -.16}, {.87, 0});
+			Cubic({.235, .16}, {.115, .3}, {0, 1});
+			Cubic({-.115, .3}, {-.235, .16}, {-.87, 0});
+			Cubic({-.235, -.16}, {-.115, -.3}, {0, -1});
+			End();
+			PaintPath(m_Path, Color);
+		}
+
+		void CometLights(const SLayout &F, SColor Tone)
+		{
+			const double Dir = F.m_Params.m_TailRight ? 1 : -1;
+			const double B = F.m_B, H = F.m_H + 1, Tail = F.m_Tail, E = F.m_Row - B, X = E - Tail;
+			const STransform Frame{F.m_Disc, Dir, 1};
+			auto Streak = [&](double From, double Y, double To, SPoint Control, SPoint Tip, double Weight) {
+				Start();
+				m_Tr = Frame;
+				Add({From, Y});
+				if(To > From)
+					Add({To, Y});
+				Quad(Control, Tip);
+				End();
+				m_GradientStart = Frame.Apply({From, 0}).x * m_S + m_Shift.x - m_Image.m_Left;
+				m_GradientScale = Dir / ((Tip.x - From) * m_S);
+				Stroke(Tone, Weight);
+				m_GradientScale = 0;
+			};
+			Streak(std::max(B * .52, X - 52), -H + 2, X, {X + Tail * .46, -H + 2}, {E - 7, -H - 5}, 1.7);
+			Streak(X - 16, -H - 3, X - 16, {X + Tail * .39, -H - 3}, {E - 23, -H - 9}, 1.2);
+			Streak(std::max(B * .55, X - 58), H - 2, X - 2, {X + Tail * .28, H - 2}, {X + Tail * .5, H * .54}, 1.4);
+			const double Sx = Tail / 66, Sy = H / 20;
+			const STransform Stars{Frame.Apply({E, 0}), Dir * Sx, Sy};
+			Glint(Stars.Apply({-27, 1}), 7.2 * Sx, 7.2 * Sy, Mix(Tone, WHITE, .4));
+			Glint(Stars.Apply({-6, -6}), 3.6 * Sx, 3.6 * Sy, Tone);
+			Disc(Stars.Apply({-17, 7}), 1.25 * Sx, Tone);
+			Disc(Stars.Apply({-2, -21}), Sx, Tone.Alpha(.72));
+			if(F.m_Gap)
+				Glint(Frame.Apply({F.m_Origin + F.m_Params.m_aStat[Dir > 0 ? 0 : 1] + F.m_Gap / 2, 0}), 4.5, 4.5, Tone.Alpha(1 - Ease((F.m_Params.m_Phase - .03) / .23)));
+			const double Divider = F.m_Origin + (Dir > 0 ? F.m_Slot : F.m_Info) + 12;
+			Start();
+			m_Tr = Frame;
+			Add({Divider, -12});
+			Add({Divider, 12});
+			End();
+			Stroke(Tone.Alpha(F.m_Detail * .42), 1);
+		}
+
 		void Body(const SLayout &F)
 		{
 			const auto &V = F.m_Params;
 			const bool Detached = V.m_Shape == ORBIT || V.m_Shape == SATELLITES;
 			const double B = F.m_B, H = F.m_H;
 			Start();
-			Arc({}, B, 0, 2 * PI);
+			Arc(F.m_Disc, B, 0, 2 * PI);
 			End();
-			for(int i = 0; i < 2; i++)
+			if(V.m_Shape == COMET)
+				CometBody(F);
+			else if(V.m_Shape == SPECTRUM)
 			{
-				if(!F.m_aReveal[i])
-					continue;
-				m_Tr.m_X = (i ? 1 : -1) * F.m_aReveal[i];
-				const double L = std::max(F.m_aLength[i], B + 1), Flare = std::min(B * 2.15, L - H);
-				const double Off = V.m_Shape == ORBIT ? (i ? 6 : -6) * F.m_Spread * (1 - V.m_Lower) : 0;
-				if(V.m_Shape == SATELLITES)
+				for(int i = 0; i < 2; i++)
+					if(F.m_aReveal[i] == 1)
+						SpectrumSide(F, i, false);
+			}
+			else
+				for(int i = 0; i < 2; i++)
 				{
-					const double X = (B + 8 + H) * (1 - V.m_Lower);
-					Arc({std::max(L - H, X), 0}, H, -PI / 2, PI);
-					Arc({X, 0}, H, PI / 2, PI);
-					if(V.m_Lower > 0)
+					if(!F.m_aReveal[i])
+						continue;
+					m_Tr.m_X = (i ? 1 : -1) * F.m_aReveal[i];
+					const double L = std::max(F.m_aLength[i], B + 1), Flare = std::min(B * 2.15, L - H);
+					const double Off = V.m_Shape == ORBIT ? (i ? 6 : -6) * F.m_Spread : 0;
+					if(V.m_Shape == SATELLITES)
 					{
-						End(!i);
-						const double Neck = Blend(H, B, V.m_Lower);
-						const double Join = Flare * V.m_Lower;
-						Add({0, -Neck});
-						Cubic({Join * .35, -Neck}, {Join * .56, -H}, {Join, -H});
-						Add({Join, H});
-						Cubic({Join * .56, H}, {Join * .35, Neck}, {0, Neck});
-					}
-				}
-				else
-				{
-					Add({0, -B});
-					Cubic({B * .75, -B}, {Flare * .56, Off - H}, {Flare, Off - H});
-					if(V.m_Shape == WINGS)
-					{
-						const double Lift = B * (.38 - .24 * F.m_Spread), Tip = L - 20;
-						Add({L - 5, -H - Lift});
-						Quad({L + 3, -H - Lift - 1}, {L - 1, -H - Lift + 6});
-						Add({Tip + 4, H - 5});
-						Quad({Tip + 1, H}, {Tip - 4, H});
+						const double X = B + 8 + H;
+						Arc({std::max(L - H, X), 0}, H, -PI / 2, PI);
+						Arc({X, 0}, H, PI / 2, PI);
 					}
 					else
-						Arc({L - H, Off}, H, -PI / 2, PI);
-					Add({Flare, Off + H});
-					Cubic({Flare * .56, Off + H}, {B * .75, B}, {0, B});
+					{
+						Add({0, -B});
+						Cubic({B * .75, -B}, {Flare * .56, Off - H}, {Flare, Off - H});
+						if(V.m_Shape == WINGS)
+						{
+							const double Lift = B * (.38 - .24 * F.m_Spread), Tip = L - 20;
+							Add({L - 5, -H - Lift});
+							Quad({L + 3, -H - Lift - 1}, {L - 1, -H - Lift + 6});
+							Add({Tip + 4, H - 5});
+							Quad({Tip + 1, H}, {Tip - 4, H});
+						}
+						else
+							Arc({L - H, Off}, H, -PI / 2, PI);
+						Add({Flare, Off + H});
+						Cubic({Flare * .56, Off + H}, {B * .75, B}, {0, B});
+					}
+					End(!i);
 				}
-				End(!i);
-			}
 			m_Tr = {};
-			for(int Sign : {-1, 1})
+			if(!Detached)
 			{
-				const double Amount = Sign < 0 ? V.m_Upper : V.m_Lower;
-				if(Amount <= 0)
-					continue;
-				const auto &Curve = F.Arc(Sign);
-				m_Tr.m_X = Curve.Scale(B, Amount);
-				m_Tr.m_Y = Sign * m_Tr.m_X;
-				const double T = F.m_Straight, Angle = Curve.m_Theta, Radius = Curve.Radius();
+				if(F.m_Params.m_Lower > 0)
+				{
+					const auto &C = F.m_LowerArc;
+					m_Tr = {{C.m_X, C.m_Offset}};
+					Arc({C.m_Span, 0}, C.m_Padding, -PI / 2, PI);
+					Arc({-C.m_Span, 0}, C.m_Padding, PI / 2, PI);
+					End();
+				}
+			}
+			else if(V.m_Lower > 0)
+			{
+				const auto &Curve = F.m_LowerArc;
+				m_Tr.m_X = m_Tr.m_Y = Curve.Scale(B, V.m_Lower);
+				const double Angle = Curve.m_Theta, Radius = Curve.Radius();
 				const double Extra = Curve.m_Padding, Edge = Radius + Extra, Sin = sin(Angle), Cos = cos(Angle);
 				const double X = Edge * Sin, Y = Curve.Depth() - Edge * (1 - Cos);
 				const double Mx = X + Extra * (Cos - Sin), My = Y - Extra * (Sin + Cos);
-				const double Corner = Blend(12, 11, T), Top = H - .5, Lower = Y - 9 * tan(Angle);
 				auto Side = [&](int i) {
-					double Round = Detached || !V.m_aField[i] ? 1 - Ease(T * 3) : 0;
-					auto Join = [&](double Ax, double Ay, double Bx, double By) { return SPoint{(i ? 1 : -1) * Blend(Ax, Bx, Round), Blend(Ay, By, Round)}; };
-					std::array<SPoint, 6> Points = {
-						Join(X + 2 * Corner, Top, B - 3, 0),
-						Join(X + Blend(17, 1.42 * Corner, T), H - .25, B - 4, My - Sin * 6),
-						Join(X + Blend(13.25, Corner, T), Blend((Top + 2 * H + Lower) / 4, H + (Y - H) * .24, T), Mx - Sin * 6, My - Cos * 6),
-						Join(X + Blend(10.125, Corner, T), Blend((Top + 3 * H + 3 * Lower + Y) / 8, (H + Y) / 2, T), Mx, My),
-						Join(X + Blend(7, Corner, T), Blend((H + 2 * Lower + Y) / 4, Y - (Y - H) * .24, T), Mx + Sin * 6, My + Cos * 6),
-						Join(X + Blend(4.5, Corner * .55 * Cos, T), Blend((Lower + Y) / 2, Y - Corner * .55 * Sin, T), X + Cos * 6, Y - Sin * 6)};
-					if(Curve.m_TimerMix > 0)
-					{
-						const double Flare = std::min(B * 2.15, F.m_aLength[i] - H);
-						const double StartX = std::max(X + 20, Flare);
-						const double Handle = std::min(20., (StartX - X) * .55);
-						const double EndHandle = std::clamp((Y - H) / Sin, 2., Handle);
-						const double RoundHandle = std::min(B * .52, Y * .55);
-						const auto P0 = Join(StartX, H, B * .96, -B * .28);
-						const auto P1 = Join(StartX - Handle, H, B * 1.17, B * .44);
-						const auto P2 = Join(X + Cos * EndHandle, Y - Sin * EndHandle, X + Cos * RoundHandle, Y - Sin * RoundHandle);
-						const SPoint P3{(i ? X : -X), Y};
-						const std::array<SPoint, 6> Timer = {P0, (P0 + P1) * .5, (P0 + P1 * 2 + P2) * .25,
-							(P0 + (P1 + P2) * 3 + P3) * .125, (P1 + P2 * 2 + P3) * .25, (P2 + P3) * .5};
-						for(size_t j = 0; j < Points.size(); j++)
-							Points[j] = Points[j] + (Timer[j] - Points[j]) * Curve.m_TimerMix;
-					}
-					return Points;
+					const double Dir = i ? 1 : -1;
+					return std::array<SPoint, 6>{
+						SPoint{Dir * (B - 3), 0}, SPoint{Dir * (B - 4), My - Sin * 6},
+						SPoint{Dir * (Mx - Sin * 6), My - Cos * 6}, SPoint{Dir * Mx, My},
+						SPoint{Dir * (Mx + Sin * 6), My + Cos * 6}, SPoint{Dir * (X + Cos * 6), Y - Sin * 6}};
 				};
 				const auto L = Side(0), R = Side(1);
 				Add(L[0]);
@@ -323,25 +435,54 @@ namespace MusicModern
 				Arc({0, Curve.m_Offset - Radius}, Edge, PI / 2 - Angle, 2 * Angle, false);
 				Cubic(L[5], L[4], L[3]);
 				Cubic(L[2], L[1], L[0]);
-				End(Sign < 0);
+				End();
 			}
 			m_Base = true;
-			PaintPath(m_Path, PANEL);
+			PaintPath(m_Path, (V.m_Shape == COMET || V.m_Shape == SPECTRUM) ? SColor{0, 0, 0, .5} : PANEL);
 			m_Base = false;
+			if(V.m_Shape == SPECTRUM)
+				for(int i = 0; i < 2; i++)
+					if(F.m_aReveal[i] > 0 && F.m_aReveal[i] < 1)
+					{
+						Start();
+						SpectrumSide(F, i, false);
+						PaintPath(m_Path, {0, 0, 0, .5 * F.m_aReveal[i]});
+					}
 		}
 		void Decorations(const SLayout &F, SColor Tone)
 		{
 			if(!F.m_Params.m_Lines)
 				return;
-			for(int Sign : {-1, 1})
+			const double Amount = F.m_Params.m_Lower;
+			if(F.m_Params.m_Shape == COMET)
+				CometLights(F, Tone);
+			if(F.m_Params.m_Shape == SPECTRUM)
 			{
-				const double Amount = Sign < 0 ? F.m_Params.m_Upper : F.m_Params.m_Lower;
-				if(Amount <= .75)
-					continue;
-				const auto &Curve = F.Arc(Sign);
-				const double A = Curve.m_Theta * Blend(.64, .48, F.m_Straight), R = Curve.Radius();
+				for(int i = 0; i < 2; i++)
+				{
+					Start();
+					SpectrumSide(F, i, true);
+					Stroke(Tone.Alpha(.2 * F.m_aReveal[i]), 1);
+				}
+			}
+			if(!F.m_LowerArc.m_Theta)
+			{
+				if(F.m_Params.m_Lower > 0)
+				{
+					const auto &C = F.m_LowerArc;
+					Start();
+					for(int Side : {-1, 1})
+						Add({C.m_X + Side * C.m_Span * .35, C.m_Offset + C.m_Padding});
+					End();
+					Stroke(Tone.Alpha(.85 * F.m_Params.m_Lower), 1.6);
+				}
+			}
+			else if(Amount > .75)
+			{
+				const auto &Curve = F.m_LowerArc;
+				const double A = Curve.m_Theta * .64, R = Curve.Radius();
 				const double Scale = Curve.Scale(F.m_B, Amount);
-				Ring({0, Sign * (Curve.m_Offset - R) * Scale}, (R + Curve.m_Padding - 2) * Scale, Sign * PI / 2 - A, 2 * A, 1.6, Tone.Alpha(.85 * Ease((Amount - .75) / .25)));
+				Ring({0, (Curve.m_Offset - R) * Scale}, (R + Curve.m_Padding - 2) * Scale, PI / 2 - A, 2 * A, 1.6, Tone.Alpha(.85 * Ease((Amount - .75) / .25)));
 			}
 			for(int i = 0; i < 2; i++)
 			{
@@ -359,9 +500,9 @@ namespace MusicModern
 					Ring({}, F.m_B - 2, i ? 0 : PI, PI / 2, 2, Tone.Alpha(Ease((F.m_Params.m_Phase - .2) / .28)));
 			}
 		}
-		SGlyph &Glyph(int Code, bool Timer = false)
+		SGlyph &Glyph(int Code)
 		{
-			auto [It, New] = m_Glyphs.try_emplace(Timer ? Code + 0x110000 : Code);
+			auto [It, New] = m_Glyphs.try_emplace(Code);
 			auto &G = It->second;
 			if(!New)
 				return G;
@@ -378,13 +519,7 @@ namespace MusicModern
 				G.m_Path.m_vTags.assign(O.tags, O.tags + O.n_points);
 				G.m_Path.m_vEnds.assign(O.contours, O.contours + O.n_contours);
 				const char *pName = FT_Get_Postscript_Name(Face);
-				if(Timer)
-				{
-					FT_BBox Box;
-					FT_Outline_Get_CBox(&O, &Box);
-					G.m_Center = {(Box.xMin + Box.xMax) / (2 * G.m_Em), (Box.yMin + Box.yMax) / (2 * G.m_Em)};
-				}
-				else if(pName && std::strcmp(pName, "ActayWide-Bold") == 0)
+				if(pName && std::strcmp(pName, "ActayWide-Bold") == 0)
 				{
 					auto Outline = G.m_Path.Outline();
 					const auto Weight = (FT_Pos)std::round(G.m_Em / 24);
@@ -394,9 +529,9 @@ namespace MusicModern
 			}
 			return G;
 		}
-		const SRun &Run(const std::string &Text, bool Timer = false)
+		const SRun &Run(const std::string &Text)
 		{
-			auto [It, New] = m_Runs.try_emplace(Timer ? "\xff" + Text : Text);
+			auto [It, New] = m_Runs.try_emplace(Text);
 			auto &R = It->second;
 			if(!New)
 				return R;
@@ -412,15 +547,8 @@ namespace MusicModern
 					C = C * 64 + (*p++ & 63);
 				if(C == 0xfe0f || C == 0x200d)
 					continue;
-				auto &G = Glyph(C, Timer);
-				double Width = G.m_Advance;
-				if(Timer)
-				{
-					if(C >= '0' && C <= '9')
-						Width = m_DigitWidth + .02;
-					else if(C == ':')
-						Width += .06;
-				}
+				auto &G = Glyph(C);
+				const double Width = G.m_Advance;
 				R.m_vLetters.push_back({&G, R.m_Width, Width});
 				R.m_Width += Width;
 			}
@@ -497,7 +625,7 @@ namespace MusicModern
 			auto &V = F.m_Params;
 			const double Alpha = 1 - F.m_Fade;
 			const bool Sat = V.m_Shape == SATELLITES;
-			const double Scale = 1 - F.m_Fade * (Sat ? .46 : .24) * (1 - V.m_Lower);
+			const double Scale = 1 - F.m_Fade * (Sat ? .46 : .24);
 			if(Alpha <= 0)
 				return;
 			if(Sat)
@@ -541,28 +669,6 @@ namespace MusicModern
 			}
 			Ink(WHITE.Alpha(Alpha * D.m_OrbitAlpha));
 		}
-		void Timer(const SLayout &F, const SDisplay &D, int Sign)
-		{
-			const double Amount = Sign < 0 ? F.m_Params.m_Upper : F.m_Params.m_Lower;
-			const double Alpha = Sign < 0 ? D.m_TimerAbove : D.m_TimerBelow;
-			if(Alpha <= 0 || Amount <= .75 || D.m_Timer.empty())
-				return;
-			const auto &R = Run(D.m_Timer, true);
-			const auto &Curve = F.Arc(Sign);
-			const double Width = std::min(F.m_TimerSize, (2 * Curve.m_Span - 2) / std::max(.01, R.m_Width));
-			const double Height = std::min(F.m_TimerSize, Width * 1.18);
-			const double Radius = Curve.Radius();
-			Start();
-			for(const auto &L : R.m_vLetters)
-			{
-				const double Angle = (L.m_X + .5 * L.m_Width - R.m_Width * .5) * Width / Radius;
-				const SPoint C{Radius * sin(Angle), Sign * (Curve.m_Offset - Radius * (1 - cos(Angle)))};
-				const double Rotation = -Sign * Angle;
-				const SPoint Center = L.m_pGlyph->m_Center;
-				Append(*L.m_pGlyph, C + SPoint{-Center.x * Width, Center.y * Height}.Rotate(Rotation), Width, Height, Rotation);
-			}
-			Ink(WHITE.Alpha(Alpha * Ease((Amount - .75) / .25)));
-		}
 		void Lyrics(const SLayout &F, const SDisplay &D)
 		{
 			const auto &Curve = F.m_LowerArc;
@@ -572,7 +678,13 @@ namespace MusicModern
 				return;
 			const double Fit = std::clamp(2 * Curve.m_Span / Width, .9 * F.m_LetterScale, F.m_LetterScale);
 			const double Overflow = std::max(0., Width * Fit - 2 * Curve.m_Span);
-			const double Offset = Overflow ? Curve.m_Span + Overflow * Unit((D.m_Progress - .08) / .84) : Width * Fit / 2;
+			const double Scroll = Unit((D.m_Progress - .08) / .84);
+			const double Offset = Width * Fit / 2 + Overflow * (Scroll - .5);
+			if(!Curve.m_Theta)
+			{
+				m_ClipLeft = std::max(0, (int)floor((Curve.m_X - Curve.m_Span - 2) * m_S + m_Shift.x) - m_Image.m_Left);
+				m_ClipRight = std::min(m_Image.m_Width, (int)ceil((Curve.m_X + Curve.m_Span + 2) * m_S + m_Shift.x) - m_Image.m_Left);
+			}
 			const double Radius = Curve.Radius(), Size = 14 * F.m_LetterScale;
 			const double Progress = D.m_Progress * std::count_if(R.m_vLetters.begin(), R.m_vLetters.end(), [](const auto &L) { return L.m_Width > 0; });
 			int Cluster = -1;
@@ -593,12 +705,14 @@ namespace MusicModern
 				const double Alpha = Overflow > .01 ? Unit((Curve.m_Span - std::abs(S) + Prior * Fit / 2) / 8) : 1;
 				if(!Alpha)
 					continue;
-				const double Angle = S / Radius;
-				SPoint C = {Radius * sin(Angle), Curve.m_Offset - Radius * (1 - cos(Angle))};
+				const double Angle = Radius ? S / Radius : 0;
+				SPoint C = {Radius ? Radius * sin(Angle) : Curve.m_X + S, Curve.m_Offset - Radius * (1 - cos(Angle))};
 				Start();
 				Append(*L.m_pGlyph, C + SPoint{(W > 0 ? -7 * L.m_Width : Prior / 2) * Fit, m_Baseline * Size}.Rotate(-Angle), 14 * Fit, Size, -Angle, F.m_LetterScale);
 				Ink(Mix({187, 188, 202}, {255, 255, 255}, Unit(Progress - Cluster)).Alpha(Alpha * D.m_LineAlpha));
 			}
+			m_ClipLeft = 0;
+			m_ClipRight = m_Image.m_Width;
 		}
 		static std::string UnitLabel(int Field, bool Space = false)
 		{
@@ -616,8 +730,15 @@ namespace MusicModern
 		void Field(const SParams &V, const SDisplay &D, int i, double Size, double X, double Y, double Alpha, double Max)
 		{
 			const double W = FieldWidth(V, D, i, Size);
+			if(Alpha <= 0 || Max <= 0)
+				return;
 			if(W > Max)
-				Size *= std::max(0., Max - 4) / W;
+			{
+				const double Gap = UnitLabel(V.m_aField[i]).empty() ? 0 : 4;
+				const double Fit = std::max(0., Max - Gap) / (W - Gap);
+				Y -= (1 - Fit) * Size * m_Baseline;
+				Size *= Fit;
+			}
 			const double Total = FieldWidth(V, D, i, Size);
 			const double Left = X - Total / 2;
 			Text(D.m_aValue[i], Size, {Left, Y}, WHITE.Alpha(Alpha), Max, 0);
@@ -626,43 +747,67 @@ namespace MusicModern
 		void Information(const SLayout &F, const SDisplay &D)
 		{
 			auto &V = F.m_Params;
-			double Scale = F.m_FontScale;
-			const double Inset = V.m_Shape == WINGS ? 20 : 0;
-			const double Off = V.m_Shape == ORBIT ? 6 * F.m_Spread * (1 - V.m_Lower) : 0;
-			double X = F.m_Origin - 8 * (1 - F.m_Detail);
+			const bool Comet = V.m_Shape == COMET, Spectrum = V.m_Shape == SPECTRUM;
+			const double Scale = F.m_FontScale;
+			const double Dir = V.m_TailRight ? 1 : -1;
+			const double Row = F.m_Disc.x + Dir * F.m_Origin;
+			const double StartX = Dir > 0 ? Row : Row - F.m_Slot - 24 - F.m_Info;
+			const double Off = V.m_Shape == ORBIT ? 6 * F.m_Spread : 0;
+			const double StatSize = (Spectrum ? 14 : 13) * Scale, TimeSize = (Spectrum ? 12 : 11) * Scale;
+			const double Info = Comet ? F.m_Info : F.m_Slot;
+			const double Detail = Comet ? StartX + F.m_Slot + 24 - 10 * Dir * (1 - F.m_Detail) : F.m_Origin - 8 * (1 - F.m_Detail);
+			const double Gap = Comet || Spectrum ? 11 : 12;
+			double Fields = 0;
+			for(int i = 0; i < 2; i++)
+				if(V.m_aField[i])
+					Fields += FieldWidth(V, D, i, StatSize) + (Fields ? Gap : 0);
+			const double Fit = Fields > Info ? Info / Fields : 1;
+			double X = Detail + (Spectrum ? (Info - Fields * Fit) / 2 : 0);
 			for(int i = 0; i < 2; i++)
 			{
 				if(!V.m_aField[i])
 					continue;
 				if(V.m_Shape == ORBIT || V.m_Shape == SATELLITES)
 					Badge(F, D, i);
+				else if(Comet)
+				{
+					const double Width = V.m_aStat[i];
+					const double Left = Dir > 0 ? Row : Row - V.m_aStat[0] - V.m_aStat[1] - F.m_Gap;
+					const double Fade = Ease((V.m_Phase - .03) / .23);
+					Field(V, D, i, 17.5 * Scale, Left + (i ? V.m_aStat[0] + F.m_Gap : 0) + Width / 2, 17.5 * Scale * m_Baseline - 4 * Fade, 1 - Fade, Width);
+				}
 				else
 				{
-					double W = F.m_aSide[i] - F.m_Half - 10 - Inset;
-					double Alpha = 1 - Ease((V.m_Phase - (i ? .2 : 0)) / (i ? .18 : .2));
-					Field(V, D, i, 19 * Scale, (i ? 1 : -1) * (F.m_Half + 10 + W / 2), 19 * Scale * m_Baseline - Inset * .14 + (i ? 5 * F.m_Detail : -5 * F.m_Meta), Alpha, W);
+					const double Width = Spectrum ? V.m_aStat[i] : F.m_aSide[i] - F.m_Half - 30;
+					const double Alpha = 1 - Ease((V.m_Phase - (i ? .2 : 0)) / (i ? .18 : .2));
+					const double Size = (Spectrum ? 18 : 19) * Scale;
+					Field(V, D, i, Size, (i ? 1 : -1) * (F.m_Half + 10 + Width / 2), Size * m_Baseline - (Spectrum ? 0 : 2.8) + (i ? 5 * F.m_Detail : -5 * F.m_Meta), Alpha, Width);
 				}
-				const double W = FieldWidth(V, D, i, 13 * Scale);
-				Field(V, D, i, 13 * Scale, X + W / 2, Off - 1.5 + (13 * m_Baseline - 11 * 1.15 / 2) * Scale, F.m_Detail, W);
-				X += W + 12;
+				const double W = FieldWidth(V, D, i, StatSize) * Fit;
+				Field(V, D, i, StatSize, X + W / 2, Off - 1.5 + StatSize * m_Baseline - TimeSize * 1.15 / 2, F.m_Detail, W);
+				X += W + Gap * Fit;
 			}
 			if(F.m_Meta > 0)
 			{
-				const double Right = -F.m_Origin + 16 * (1 - F.m_Meta) + D.m_MetaShift;
+				const double Left = (Comet ? StartX - 10 * Dir * (1 - F.m_Meta) : -F.m_Origin - F.m_Slot + 16 * (1 - F.m_Meta)) + D.m_MetaShift;
+				const double Align = Comet ? 0 : Spectrum ? .5 :
+									    1;
 				const double Alpha = F.m_Meta * D.m_MetaAlpha;
-				m_ClipLeft = std::max(0, (int)std::round((Right - F.m_Slot) * m_S + m_Shift.x) - m_Image.m_Left);
-				m_ClipRight = std::min(m_Image.m_Width, (int)std::round(Right * m_S + m_Shift.x) - m_Image.m_Left);
-				const double SongW = Measure(D.m_Title, 15.1 * Scale);
-				Text(D.m_Title, 15.1 * Scale, {Right - std::min(SongW, F.m_Slot) - D.m_TitleOffset, -Off - 2.5 + (15.1 * m_Baseline - 11 * 1.15 / 2) * Scale}, WHITE.Alpha(Alpha), 1e5, 0);
-				Text(D.m_Artist, 11 * Scale, {Right, -Off + 2.5 + (11 * m_Baseline + 15.1 * 1.15 / 2) * Scale}, Mix(D.m_Tone, {199, 207, 219}, .35).Alpha(.94 * Alpha), F.m_Slot, 1, 1, true);
+				m_ClipLeft = std::max(0, (int)std::round(Left * m_S + m_Shift.x) - m_Image.m_Left);
+				m_ClipRight = std::min(m_Image.m_Width, (int)std::round((Left + F.m_Slot) * m_S + m_Shift.x) - m_Image.m_Left);
+				const double Size = (Spectrum ? 14 : 15.1) * Scale;
+				const double SongW = Measure(D.m_Title, Size);
+				Text(D.m_Title, Size, {Left + std::max(0., F.m_Slot - SongW) * Align - D.m_TitleOffset, -Off - 2.5 + Size * m_Baseline - 11 * 1.15 * Scale / 2}, WHITE.Alpha(Alpha), 1e5, 0);
+				const auto Artist = Spectrum || Comet ? Mix(D.m_Tone, WHITE, .27) : Mix(D.m_Tone, {199, 207, 219}, .35);
+				Text(D.m_Artist, 11 * Scale, {Left + Align * F.m_Slot, -Off + 2.5 + 11 * Scale * m_Baseline + Size * 1.15 / 2}, Artist.Alpha(.94 * Alpha), F.m_Slot, Align, 1, true);
 				m_ClipLeft = 0;
 				m_ClipRight = m_Image.m_Width;
 			}
-			const bool HasFields = V.m_aField[0] || V.m_aField[1];
-			Text(D.m_Time, 11 * Scale, {F.m_Origin - 8 * (1 - F.m_Detail), Off + 1.5 + (11 * m_Baseline + (HasFields ? 13 * 1.15 / 2 : 0)) * Scale}, SColor{255, 255, 255, .92}.Alpha(F.m_Detail), F.m_Slot, 0);
+			const double Align = Spectrum ? .5 : 0;
+			Text(D.m_Time, TimeSize, {Detail + Info * Align, Off + 1.5 + TimeSize * m_Baseline + (Fields ? StatSize * 1.15 / 2 : 0)}, SColor{255, 255, 255, .92}.Alpha(F.m_Detail), Info, Align);
 		}
 
-		void Button(const SButton &Btn, const SDisplay &D, int i)
+		void Button(const SButton &Btn, const SDisplay &D, int i, bool Dark)
 		{
 			const bool Central = i == 1;
 			double A = Btn.m_Opacity * (D.m_aEnabled[i] ? 1 : .38);
@@ -671,7 +816,8 @@ namespace MusicModern
 			const double Hover = D.m_aHover[i], K = 1 + .16 * Hover;
 			auto Tone = D.m_Tone;
 			auto Bright = [&](double C) { return std::min(255., C * K); };
-			Disc(Btn.m_Pos, Btn.m_Scale * (Central ? 24 : 21), Central ? SColor{Bright(Tone.r), Bright(Tone.g), Bright(Tone.b), A} : SColor{0, 0, 0, A * Blend(.4, .6, Hover)});
+			Disc(Btn.m_Pos, Btn.m_Scale * (Central ? 24 : 21), Central ? SColor{Bright(Tone.r), Bright(Tone.g), Bright(Tone.b), A} : Dark ? SColor{2, 6, 25, A * Blend(.63, .88, Hover)} :
+																			SColor{0, 0, 0, A * Blend(.4, .6, Hover)});
 			double Scale = Btn.m_Scale * D.m_aZoom[i] * (Central ? 23 : 18) / 24;
 			Start();
 			m_Tr = {Btn.m_Pos - SPoint{12, 12} * Scale, Scale, Scale};
@@ -742,15 +888,7 @@ namespace MusicModern
 						W += .35;
 			return W;
 		}
-		double TimerWidth(const std::string &Text)
-		{
-			if(!m_DigitWidth)
-				for(int Code = '0'; Code <= '9'; Code++)
-					m_DigitWidth = std::max(m_DigitWidth, Glyph(Code, true).m_Advance);
-			return Run(Text, true).m_Width;
-		}
-
-		double FieldsWidth(const SParams &V, const SDisplay &D)
+		double FieldsWidth(SParams &V, const SDisplay &D)
 		{
 			FT_Face Face = nullptr;
 			m_Resolve(m_pContext, 'A', &Face);
@@ -762,15 +900,132 @@ namespace MusicModern
 				m_vBackground.clear();
 				m_Runs.clear();
 				m_Glyphs.clear();
-				m_DigitWidth = 0;
 			}
-			const double Size = 13 * std::clamp(V.m_Size / 105., .72, 1.);
+			const double FontScale = std::clamp(V.m_Size / 105., .72, 1.);
+			const double Size = (V.m_Shape == SPECTRUM ? 14 : 13) * FontScale;
+			if(V.m_Shape == SPECTRUM || V.m_Shape == COMET)
+			{
+				const bool Comet = V.m_Shape == COMET;
+				const char *apSample[] = {"", "88:88", "100%", "88:88", "388", "59"};
+				double Info = 0;
+				for(int i = 0; i < 2; i++)
+				{
+					const int Field = V.m_aField[i];
+					const auto Label = UnitLabel(Field);
+					auto Stat = [&](double Px) {
+						return Field ? ceil(Measure(apSample[Field], Px)) + (Label.empty() ? 0 : 4 + ceil(Measure(Label, Px * .7))) + 4 : 0.;
+					};
+					V.m_aStat[i] = Stat((Comet ? 17.5 : 18) * FontScale);
+					Info += Stat(Size);
+				}
+				if(V.m_aField[0] && V.m_aField[1])
+					Info += 11;
+				return std::max(Info, ceil(Measure("3:28 / 3:41", 11 * FontScale)) + 3);
+			}
 			double Width = 0;
 			for(int i = 0; i < 2; i++)
 				if(V.m_aField[i])
 					Width += FieldWidth(V, D, i, Size) + (Width ? 12 : 0);
 			return Width;
 		}
+		void PaintIcons()
+		{
+			m_Image.m_Width = m_ClipRight = ICON_SIZE * ICON_COUNT;
+			m_Image.m_Height = ICON_SIZE;
+			m_Image.m_vPixels.assign(m_Image.m_Width * ICON_SIZE, 0);
+			m_S = ICON_SIZE / 36.;
+			auto Begin = [&](int Index) {
+				Start();
+				m_Shift = {double(Index * ICON_SIZE) + 2 * m_S, 10 * m_S};
+			};
+			auto Fill = [&]() {End();PaintPath(m_Path,WHITE); };
+			auto Line = [&](SPoint A, SPoint B, double W = 2.4) {Start();Add(A);Add(B);End();Stroke(WHITE,W); };
+			for(int i = 0; i < 5; i++)
+			{
+				Begin(i);
+				Disc({i == COMET ? 7. : 16., 8}, i == COMET ? 6 : 5.5, WHITE);
+				switch(i)
+				{
+				case ORBIT:
+					Ring({14, 10}, 9, PI, PI / 2, 2.4, WHITE);
+					Ring({18, 6}, 9, 0, PI / 2, 2.4, WHITE);
+					break;
+				case WINGS:
+					for(int Side : {-1, 1})
+					{
+						Start();
+						m_Tr = {{16, 0}, double(Side), 1};
+						Add({6, 4});
+						Add({16, 1});
+						Add({13, 12});
+						Add({6, 12});
+						Quad({8.5, 8}, {6, 4});
+						Fill();
+					}
+					break;
+				case SPECTRUM:
+					for(int j = 0; j < 4; j++)
+					{
+						const double aHeights[] = {1, 5, 3, 6};
+						for(int Side : {-1, 1})
+						{
+							const double X = 16 + Side * (15 - 3 * j);
+							Line({X, 8 - aHeights[j]}, {X, 8 + aHeights[j]}, 1.8);
+						}
+					}
+					break;
+				case SATELLITES:
+					Disc({5.5, 13}, 3.2, WHITE);
+					Disc({26.5, 3}, 3.2, WHITE);
+					break;
+				case COMET:
+					Start();
+					Add({7, 2});
+					Quad({16, 6}, {31, 1});
+					Quad({27, 7}, {18, 8});
+					Add({24, 9});
+					Quad({17, 14}, {7, 14});
+					Fill();
+					Glint({28, 11}, 3.5, 3, WHITE);
+					break;
+				}
+			}
+			Begin(5 + NONE);
+			Ring({16, 8}, 11.7, 0, 2 * PI, 2.5, WHITE);
+			Line({8, 0}, {24, 16});
+			Begin(5 + TIMER);
+			Ring({16, 10}, 10.5, 0, 2 * PI, 2.5, WHITE);
+			Line({13, -5}, {19, -5});
+			Line({16, -5}, {16, -1});
+			Line({24, 3}, {26, 1});
+			Line({16, 4}, {16, 10});
+			Begin(5 + MAP);
+			Add({4, -1});
+			Add({12, -4});
+			Add({20, -1});
+			Add({28, -4});
+			Add({28, 17});
+			Add({20, 20});
+			Add({12, 17});
+			Add({4, 20});
+			End();
+			Stroke(WHITE, 2.1, false);
+			Line({12, -4}, {12, 17}, 2.1);
+			Line({20, -1}, {20, 20}, 2.1);
+			Begin(5 + CLOCK);
+			Ring({16, 8}, 12, 0, 2 * PI, 2.5, WHITE);
+			Line({16, 1}, {16, 8});
+			Line({16, 8}, {22, 11});
+			Begin(5 + FPS);
+			Ring({16, 14}, 12, PI, PI, 2.6, WHITE);
+			Line({8, 18}, {24, 18});
+			Line({16, 13}, {22, 6});
+			Disc({16, 13}, 2, WHITE);
+			Begin(5 + PING);
+			for(int j = 0; j < 4; j++)
+				Line({5.5 + 7 * j, 19}, {5.5 + 7 * j, 15. - 6 * j}, 3.6);
+		}
+
 		void Paint(const SLayout &F, const SDisplay &D)
 		{
 			m_S = F.m_Scale;
@@ -813,21 +1068,21 @@ namespace MusicModern
 					continue;
 				const bool Inner = i && D.m_Ring == 2;
 				double R = UnitSize * (Inner ? 32.5 : 37);
-				Ring({}, R, 0, PI * 2, UnitSize * 2.4, {255, 255, 255, 35. / 255});
-				Ring({}, R, -PI / 2, 2 * PI * Unit(i ? D.m_Map : D.m_Track), UnitSize * (i ? 2.7 : 2.4), Inner ? Mix(D.m_Tone, {255, 255, 255}, .72) : D.m_Tone);
+				Ring(F.m_Disc, R, 0, PI * 2, UnitSize * 2.4, {255, 255, 255, 35. / 255});
+				Ring(F.m_Disc, R, -PI / 2, 2 * PI * Unit(i ? D.m_Map : D.m_Track), UnitSize * (i ? 2.7 : 2.4), Inner ? Mix(D.m_Tone, {255, 255, 255}, .72) : D.m_Tone);
 			}
-			Timer(F, D, -1);
-			Timer(F, D, 1);
-			if(!D.m_Line.empty() && D.m_LineAlpha > 0)
+			if(F.m_Params.m_Shape == SPECTRUM && F.m_Params.m_Meter)
+				SpectrumBars(F, D);
+			if(F.m_Params.m_Lower > 0 && !D.m_Line.empty() && D.m_LineAlpha > 0)
 				Lyrics(F, D);
 			for(int i = 0; i < 3; i++)
-				Button(F.m_aButton[i], D, i);
+				Button(F.m_aButton[i], D, i, F.m_Params.m_Shape == COMET || F.m_Params.m_Shape == SPECTRUM);
 		}
 	};
 	CRenderer::CRenderer(void *pContext, FResolve Resolve) : m_pImpl(std::make_unique<CImpl>(*this, pContext, Resolve)) {}
 	CRenderer::~CRenderer() = default;
 	double CRenderer::Measure(const std::string &Text, double Size, bool Lyrics) { return m_pImpl->Measure(Text, Size, Lyrics); }
-	double CRenderer::TimerWidth(const std::string &Text) { return m_pImpl->TimerWidth(Text); }
-	double CRenderer::FieldsWidth(const SParams &V, const SDisplay &D) { return m_pImpl->FieldsWidth(V, D); }
+	double CRenderer::FieldsWidth(SParams &V, const SDisplay &D) { return m_pImpl->FieldsWidth(V, D); }
+	void CRenderer::PaintIcons() { m_pImpl->PaintIcons(); }
 	void CRenderer::Paint(const SLayout &F, const SDisplay &D) { m_pImpl->Paint(F, D); }
 }

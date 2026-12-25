@@ -2759,6 +2759,46 @@ struct SVisualizerLevelInput
 	float m_TimeSeconds = 0.0f;
 };
 
+static void AdvanceLiveLevels(std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> &aLevels, const BestClientVisualizer::SVisualizerFrame &Frame, int RequestedBars, float Delta)
+{
+	std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> aTarget{};
+	BestClientVisualizer::BuildRenderBars(Frame, aTarget.data(), RequestedBars);
+
+	std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> aShaped{};
+	for(int i = 0; i < RequestedBars; ++i)
+	{
+		const float Prev = i > 0 ? aTarget[i - 1] : aTarget[i];
+		const float Next = i + 1 < RequestedBars ? aTarget[i + 1] : aTarget[i];
+		aShaped[i] = std::clamp(Prev * 0.02f + aTarget[i] * 0.96f + Next * 0.02f, 0.0f, 1.0f);
+	}
+
+	float LevelMin = 1.0f;
+	float LevelMax = 0.0f;
+	for(int i = 0; i < RequestedBars; ++i)
+	{
+		LevelMin = std::min(LevelMin, aShaped[i]);
+		LevelMax = std::max(LevelMax, aShaped[i]);
+	}
+	const float LevelRange = LevelMax - LevelMin;
+	if(LevelRange > 0.02f)
+	{
+		for(int i = 0; i < RequestedBars; ++i)
+		{
+			const float T = (aShaped[i] - LevelMin) / LevelRange;
+			aShaped[i] = std::clamp(0.18f + T * 0.82f, 0.0f, 1.0f);
+		}
+	}
+
+	const float BarsAttack = 1.0f - std::exp(-Delta * VISUALIZER_ATTACK_RATE);
+	const float BarsRelease = 1.0f - std::exp(-Delta * VISUALIZER_RELEASE_RATE);
+	for(int i = 0; i < MUSIC_PLAYER_MAX_VISUALIZER_BARS; ++i)
+	{
+		const float Target = i < RequestedBars ? aShaped[i] : 0.0f;
+		const float Blend = Target > aLevels[i] ? BarsAttack : BarsRelease;
+		aLevels[i] += (Target - aLevels[i]) * Blend;
+	}
+}
+
 static void AdvanceVisualizerLevels(std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> &aLevels, const SVisualizerLevelInput &Input, float Delta)
 {
 	const int RequestedBars = std::clamp(Input.m_RequestedBars, 2, MUSIC_PLAYER_MAX_VISUALIZER_BARS);
@@ -2781,42 +2821,7 @@ static void AdvanceVisualizerLevels(std::array<float, MUSIC_PLAYER_MAX_VISUALIZE
 		Snapshot.m_Visualizer.m_BackendStatus == BestClientVisualizer::EVisualizerBackendStatus::LIVE;
 	if(UseRealtimeVisualizer)
 	{
-		std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> aTarget{};
-		BestClientVisualizer::BuildRenderBars(Snapshot.m_Visualizer, aTarget.data(), RequestedBars);
-
-		std::array<float, MUSIC_PLAYER_MAX_VISUALIZER_BARS> aShaped{};
-		for(int i = 0; i < RequestedBars; ++i)
-		{
-			const float Prev = i > 0 ? aTarget[i - 1] : aTarget[i];
-			const float Next = i + 1 < RequestedBars ? aTarget[i + 1] : aTarget[i];
-			aShaped[i] = std::clamp(Prev * 0.02f + aTarget[i] * 0.96f + Next * 0.02f, 0.0f, 1.0f);
-		}
-
-		float LevelMin = 1.0f;
-		float LevelMax = 0.0f;
-		for(int i = 0; i < RequestedBars; ++i)
-		{
-			LevelMin = std::min(LevelMin, aShaped[i]);
-			LevelMax = std::max(LevelMax, aShaped[i]);
-		}
-		const float LevelRange = LevelMax - LevelMin;
-		if(LevelRange > 0.02f)
-		{
-			for(int i = 0; i < RequestedBars; ++i)
-			{
-				const float T = (aShaped[i] - LevelMin) / LevelRange;
-				aShaped[i] = std::clamp(0.18f + T * 0.82f, 0.0f, 1.0f);
-			}
-		}
-
-		const float BarsAttack = 1.0f - std::exp(-Delta * VISUALIZER_ATTACK_RATE);
-		const float BarsRelease = 1.0f - std::exp(-Delta * VISUALIZER_RELEASE_RATE);
-		for(int i = 0; i < MUSIC_PLAYER_MAX_VISUALIZER_BARS; ++i)
-		{
-			const float Target = i < RequestedBars ? aShaped[i] : 0.0f;
-			const float Blend = Target > aLevels[i] ? BarsAttack : BarsRelease;
-			aLevels[i] += (Target - aLevels[i]) * Blend;
-		}
+		AdvanceLiveLevels(aLevels, Snapshot.m_Visualizer, RequestedBars, Delta);
 		return;
 	}
 
@@ -3136,7 +3141,8 @@ class CMusicPlayer::CImpl
 public:
 	static constexpr int VISUALIZER_BARS = MUSIC_PLAYER_MAX_VISUALIZER_BARS;
 
-	std::unique_ptr<MusicModern::CPlayer> m_pModern;
+	std::unique_ptr<MusicModern::CPlayer> m_pModern, m_pPreview;
+	IGraphics::CTextureHandle m_ModernIcons;
 	bool m_ModernMode = false;
 	int64_t m_FadeOutStart = 0;
 	std::unique_ptr<CNowPlayingProviderThread> m_pProviderThread;
@@ -3144,6 +3150,8 @@ public:
 	std::unique_ptr<CVisualizerLevelThread> m_pLevelThread;
 	SNowPlayingSnapshot m_Snapshot;
 	BestClientVisualizer::SVisualizerFrame m_VisualizerData;
+	std::array<float, VISUALIZER_BARS> m_aSpectrum{};
+	bool m_SpectrumLive = false;
 	int64_t m_LastSnapshotTick = 0;
 	int64_t m_LastPollTick = 0;
 	int64_t m_LastVisualizerPollTick = 0;
@@ -3229,16 +3237,51 @@ public:
 			m_pProviderThread = std::make_unique<CNowPlayingProviderThread>();
 		if(m_ModernMode)
 		{
-			if(m_pLevelThread)
-				m_pLevelThread->Stop();
 			m_pLevelThread.reset();
-			m_pVisualizer.reset();
-			return;
+			if(g_Config.m_BcMusicPlayerModernShape != MusicModern::SPECTRUM || !g_Config.m_BcMusicPlayerModernMeter)
+			{
+				if(m_pVisualizer)
+				{
+					m_pVisualizer.reset();
+					m_LastVisualizerPollTick = 0;
+					ResetSpectrum();
+				}
+				return;
+			}
 		}
 		if(!m_pVisualizer)
 			m_pVisualizer = std::make_unique<BestClientVisualizer::CRealtimeMusicVisualizer>();
-		if(!m_pLevelThread)
+		if(!m_ModernMode && !m_pLevelThread)
 			m_pLevelThread = std::make_unique<CVisualizerLevelThread>();
+	}
+
+	void ResetSpectrum()
+	{
+		m_aSpectrum.fill(0);
+		m_SpectrumLive = false;
+	}
+
+	void UpdateSpectrum(float Delta)
+	{
+		static_assert(MusicModern::SPECTRUM_BARS <= VISUALIZER_BARS);
+		const bool Live = m_Snapshot.m_Valid && m_Snapshot.m_PlaybackState == EMusicPlaybackState::PLAYING &&
+				  m_VisualizerData.m_BackendStatus == BestClientVisualizer::EVisualizerBackendStatus::LIVE &&
+				  m_VisualizerData.m_HasRealtimeSignal && !m_VisualizerData.m_IsPassiveFallback;
+		if(Live)
+		{
+			if(!m_SpectrumLive || g_Config.m_BcMusicPlayerModernMeterMotion)
+				AdvanceLiveLevels(m_aSpectrum, m_VisualizerData, MusicModern::SPECTRUM_BARS, Delta);
+		}
+		else
+		{
+			for(float &Level : m_aSpectrum)
+			{
+				Level = ApproachAnim(Level, 0.0f, Delta, 7.0f);
+				if(Level < .001f)
+					Level = 0;
+			}
+		}
+		m_SpectrumLive = Live;
 	}
 
 	void StopBackgroundServices()
@@ -3263,6 +3306,7 @@ public:
 
 	void ResetHudState(bool ClearLyrics = true)
 	{
+		ResetSpectrum();
 		m_ExpandAnim = 0.0f;
 		m_HoverAnim = 0.0f;
 		m_VisualPositionMs = 0.0f;
@@ -3505,6 +3549,11 @@ public:
 	void Reset(IGraphics *pGraphics)
 	{
 		ReleaseModern(pGraphics);
+		if(m_pPreview)
+			m_pPreview->Release(pGraphics);
+		m_pPreview.reset();
+		if(m_ModernIcons.IsValid())
+			pGraphics->UnloadTexture(&m_ModernIcons);
 		m_Snapshot = SNowPlayingSnapshot();
 		m_VisualizerData = BestClientVisualizer::SVisualizerFrame();
 		m_LastSnapshotTick = 0;
@@ -4314,6 +4363,8 @@ void CMusicPlayer::ResetModern()
 {
 	if(m_pImpl && m_pImpl->m_pModern)
 		m_pImpl->m_pModern->ResetAngles();
+	if(m_pImpl && m_pImpl->m_pPreview)
+		m_pImpl->m_pPreview->ResetAngles();
 }
 
 void CMusicPlayer::SetModernRotation(bool Active)
@@ -4359,37 +4410,20 @@ vec2 CMusicPlayer::ModernAnchor() const
 	return {Rect.x, Rect.y};
 }
 
-void CMusicPlayer::UpdateModern()
+MusicModern::SMedia CMusicPlayer::ModernMedia(bool Preview)
 {
 	auto &Impl = *m_pImpl;
-	Impl.m_HudReservation = {};
-	const bool Editor = GameClient()->m_HudEditor.IsActive();
-	const bool Online = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
-	const bool HudVisible = Online &&
-		g_Config.m_ClShowhud && HudLayout::Alpha(HudLayout::MODULE_MUSIC_PLAYER) > 0 &&
-		!(g_Config.m_ClFocusMode && (g_Config.m_ClFocusModeHideSongPlayer || g_Config.m_ClFocusModeHideHud || g_Config.m_ClFocusModeHideUI));
-	const bool Visible = HudVisible && g_Config.m_BcMusicPlayer && HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER);
-	if(!Visible && !Editor)
-	{
-		if(Impl.m_FadeOutStart && !g_Config.m_BcMusicPlayer && HudVisible && time_get() - Impl.m_FadeOutStart < time_freq() / 5)
-			return;
-		if(!g_Config.m_BcMusicPlayer && Impl.m_pModern)
-			Impl.ResetArtwork(Graphics());
-		Impl.ReleaseModern(Graphics());
-		return;
-	}
-	if(Impl.m_FadeOutStart)
-		Impl.ReleaseModern(Graphics());
-	if(!Impl.m_pModern)
-		Impl.m_pModern = std::make_unique<MusicModern::CPlayer>(TextRender());
 	MusicModern::SMedia Media;
 	auto &D = Media.m_Display;
 	const auto &Snapshot = Impl.m_Snapshot;
-	const auto Timer = BuildGameTimerDisplay(GameClient(), false);
-	if(Timer.m_Valid)
-		Media.m_Timer = Timer.m_Text;
+	if(g_Config.m_BcMusicPlayerModernPrimary == MusicModern::TIMER || g_Config.m_BcMusicPlayerModernSecondary == MusicModern::TIMER)
+	{
+		const auto Timer = BuildGameTimerDisplay(GameClient(), Preview);
+		if(Timer.m_Valid)
+			Media.m_Timer = Timer.m_Text;
+	}
 	float Progress;
-	if(NeedsMapProgress() && GameClient()->m_FinishPrediction.MapProgress(Progress))
+	if(!Preview && NeedsMapProgress() && GameClient()->m_FinishPrediction.MapProgress(Progress))
 		Media.m_MapProgress = Progress;
 	Media.m_Valid = Snapshot.m_Valid;
 	if(Snapshot.m_Valid)
@@ -4416,8 +4450,8 @@ void CMusicPlayer::UpdateModern()
 		}
 	}
 	const bool Cover = Snapshot.m_Valid && g_Config.m_BcMusicPlayerModernPicture && !Impl.m_vArtFrames.empty() &&
-		Impl.m_LoadedArtTrackKey == Impl.m_PlaybackTrackKey &&
-		MediaDecoder::GetCurrentFrameTexture(Impl.m_vArtFrames, Impl.m_ArtAnimated, Impl.m_ArtAnimationStart, Media.m_Texture) && Media.m_Texture.IsValid();
+			   Impl.m_LoadedArtTrackKey == Impl.m_PlaybackTrackKey &&
+			   MediaDecoder::GetCurrentFrameTexture(Impl.m_vArtFrames, Impl.m_ArtAnimated, Impl.m_ArtAnimationStart, Media.m_Texture) && Media.m_Texture.IsValid();
 	if(Cover)
 	{
 		Media.m_ArtKey = Impl.m_LastArtKey + std::to_string(Impl.m_vArtFrames.front().m_Texture.Id());
@@ -4436,6 +4470,100 @@ void CMusicPlayer::UpdateModern()
 		const auto Color = g_Config.m_BcMusicPlayerModernColor ? Impl.m_LastArtAnalysis.m_Base : color_cast<ColorRGBA>(ColorHSLA(g_Config.m_BcMusicPlayerModernFixed));
 		D.m_Tone = {Color.r * 255., Color.g * 255., Color.b * 255.};
 	}
+	if(g_Config.m_BcMusicPlayerModernShape == MusicModern::SPECTRUM && g_Config.m_BcMusicPlayerModernMeter)
+		std::copy_n(Impl.m_aSpectrum.begin(), D.m_aBars.size(), D.m_aBars.begin());
+	if(Preview)
+	{
+		Media.m_MapProgress = .34;
+		if(!Media.m_Valid)
+		{
+			Media.m_Valid = true;
+			Media.m_TrackKey = "modern-preview";
+			Media.m_Duration = 143000;
+			Media.m_Position = 81000 + (time_get() % (time_freq() * 60)) * 1000 / time_freq();
+			D.m_Playing = true;
+			D.m_Title = BcLocalize("Lunar route");
+			D.m_Artist = BcLocalize("Northern lights");
+			if(g_Config.m_BcMusicPlayerModernLyrics)
+			{
+				D.m_Line = BcLocalize("The city fades behind us");
+				D.m_Progress = (Media.m_Position % 6000) / 6000.;
+			}
+			for(bool &Enabled : D.m_aEnabled)
+				Enabled = true;
+		}
+	}
+	return Media;
+}
+
+void CMusicPlayer::RenderModernIcon(int Index, const CUIRect &Rect, ColorRGBA Color)
+{
+	EnsureImpl();
+	auto &Texture = m_pImpl->m_ModernIcons;
+	using MusicModern::CRenderer;
+	if(!Texture.IsValid())
+	{
+		CRenderer Atlas(nullptr, nullptr);
+		Atlas.PaintIcons();
+		CImageInfo Image;
+		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.m_Width = Atlas.m_Width;
+		Image.m_Height = Atlas.m_Height;
+		Image.AllocateFillZero();
+		mem_copy(Image.m_pData, Atlas.m_vPixels.data(), Atlas.m_vPixels.size() * sizeof(uint32_t));
+		Texture = Graphics()->LoadTextureRawMove(Image, 0, "music_player_modern_icons");
+	}
+	Graphics()->TextureSet(Texture);
+	Graphics()->QuadsBegin();
+	Graphics()->SetColor(Color);
+	Graphics()->QuadsSetSubset((float)Index / CRenderer::ICON_COUNT, 0, (float)(Index + 1) / CRenderer::ICON_COUNT, 1);
+	IGraphics::CQuadItem Item(Rect.x, Rect.y, Rect.w, Rect.h);
+	Graphics()->QuadsDrawTL(&Item, 1);
+	Graphics()->QuadsEnd();
+	Graphics()->TextureClear();
+	Graphics()->SetColor(1, 1, 1, 1);
+}
+
+void CMusicPlayer::RenderModernPreview(const CUIRect &Area)
+{
+	EnsureImpl();
+	auto &Player = m_pImpl->m_pPreview;
+	if(!Player)
+		Player = std::make_unique<MusicModern::CPlayer>(TextRender());
+	const auto *pScreen = Ui()->Screen();
+	const double X = Graphics()->ScreenWidth() / pScreen->w, Y = Graphics()->ScreenHeight() / pScreen->h;
+	const MusicModern::SRect Preview{Area.x * X, Area.y * Y, Area.w * X, Area.h * Y};
+	const bool Hover = Ui()->MouseHovered(&Area) && !Ui()->IsPopupOpen();
+	Player->Update(GameClient(), ModernMedia(true), Hover, Preview);
+	Ui()->ClipEnable(&Area);
+	Player->Render(Graphics(), false, HudLayout::AlphaFactor(HudLayout::MODULE_MUSIC_PLAYER));
+	Ui()->ClipDisable();
+}
+
+void CMusicPlayer::UpdateModern()
+{
+	auto &Impl = *m_pImpl;
+	Impl.m_HudReservation = {};
+	const bool Editor = GameClient()->m_HudEditor.IsActive();
+	const bool Online = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool HudVisible = Online &&
+				g_Config.m_ClShowhud && HudLayout::Alpha(HudLayout::MODULE_MUSIC_PLAYER) > 0 &&
+				!(g_Config.m_ClFocusMode && (g_Config.m_ClFocusModeHideSongPlayer || g_Config.m_ClFocusModeHideHud || g_Config.m_ClFocusModeHideUI));
+	const bool Visible = HudVisible && g_Config.m_BcMusicPlayer && HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER);
+	if(!Visible && !Editor)
+	{
+		if(Impl.m_FadeOutStart && !g_Config.m_BcMusicPlayer && HudVisible && time_get() - Impl.m_FadeOutStart < time_freq() / 5)
+			return;
+		if(!g_Config.m_BcMusicPlayer && Impl.m_pModern)
+			Impl.ResetArtwork(Graphics());
+		Impl.ReleaseModern(Graphics());
+		return;
+	}
+	if(Impl.m_FadeOutStart)
+		Impl.ReleaseModern(Graphics());
+	if(!Impl.m_pModern)
+		Impl.m_pModern = std::make_unique<MusicModern::CPlayer>(TextRender());
+	auto Media = ModernMedia(false);
 	const bool Interactive = Visible && !Editor && static_cast<IEngineGraphics *>(Graphics())->WindowActive() && !GameClient()->m_Menus.IsActive() && !GameClient()->m_GameConsole.IsActive() &&
 		!Ui()->IsPopupOpen() && (GameClient()->m_Chat.IsActive() || GameClient()->m_Scoreboard.IsMouseUnlocked());
 	const int Command = Impl.m_pModern->Update(GameClient(), std::move(Media), Interactive);
@@ -4451,7 +4579,7 @@ void CMusicPlayer::UpdateModern()
 	Reservation.m_Rect = MusicModern::ToHud(Graphics(), Frame.Screen(Frame.m_Reserve));
 	Reservation.m_Active = Reservation.m_Visible = true;
 	Reservation.m_PushAmount = 1.0f;
-	Reservation.m_ShowsGameTimer = Timer.m_Valid;
+	Reservation.m_ShowsGameTimer = true;
 }
 
 void CMusicPlayer::OnUpdate()
@@ -4532,6 +4660,11 @@ void CMusicPlayer::OnUpdate()
 	{
 		m_pImpl->RefreshVisualizerData();
 		m_pImpl->RefreshCurrentSnapshotVisualizer();
+		if(Modern)
+		{
+			const float Delta = m_pImpl->m_LastVisualizerPollTick ? std::clamp((Now - m_pImpl->m_LastVisualizerPollTick) / (float)time_freq(), 0.0f, 0.1f) : 1.0f / 60;
+			m_pImpl->UpdateSpectrum(Delta);
+		}
 		m_pImpl->m_LastVisualizerPollTick = Now;
 	}
 	if(m_pImpl->m_pProviderThread)

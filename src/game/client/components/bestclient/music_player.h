@@ -2,12 +2,17 @@
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_MUSIC_PLAYER_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_MUSIC_PLAYER_H
 
+#include <base/color.h>
 #include <game/client/component.h>
 #include <game/client/ui_rect.h>
 
 #include <memory>
 
 class ITextRender;
+namespace MusicModern
+{
+	struct SMedia;
+}
 
 float MusicPlayerLegacyHudAnchorOffsetCanvasX(ITextRender *pTextRender, int LayoutScale, float HudWidth, float TextScale, bool *pOutReady);
 
@@ -36,6 +41,8 @@ public:
 
 	bool NeedsMapProgress() const;
 	void ResetModern();
+	void RenderModernPreview(const CUIRect &Area);
+	void RenderModernIcon(int Index, const CUIRect &Rect, ColorRGBA Color);
 	void SetModernRotation(bool Active);
 	bool RotateModern(vec2 Mouse, bool Begin, double &Offset);
 	vec2 ModernAnchor() const;
@@ -50,6 +57,7 @@ private:
 
 	void RenderMusicPlayer(bool ForcePreview);
 	void EnsureImpl();
+	MusicModern::SMedia ModernMedia(bool Preview);
 	void UpdateModern();
 };
 

@@ -20,15 +20,17 @@ namespace MusicModern
 	};
 	SColor Mix(SColor A, SColor B, double T);
 
+	constexpr int SPECTRUM_BARS = 10;
 	struct SDisplay
 	{
-		std::string m_aValue[2], m_aTag[2], m_Title, m_Artist, m_Time, m_Line, m_Timer;
-		double m_TimerBelow = 0, m_TimerAbove = 0, m_OrbitAlpha = 1;
+		std::string m_aValue[2], m_aTag[2], m_Title, m_Artist, m_Time, m_Line;
+		double m_OrbitAlpha = 1;
+		std::array<float, SPECTRUM_BARS> m_aBars{};
 		bool m_Playing = false, m_aEnabled[3] = {};
 		double m_Track = 0, m_Map = 0, m_Progress = 0, m_LineAlpha = 1, m_TitleOffset = 0, m_MetaShift = 0, m_MetaAlpha = 1;
 		double m_aHover[3] = {}, m_aZoom[3] = {1, 1, 1};
 		SColor m_Tone;
-		int m_Ring = 2;
+		int m_Ring = 0;
 		bool operator==(const SDisplay &) const = default;
 	};
 
@@ -42,8 +44,9 @@ namespace MusicModern
 		CRenderer(void *pContext, FResolve Resolve);
 		~CRenderer();
 		double Measure(const std::string &Text, double Size, bool Lyrics = false);
-		double TimerWidth(const std::string &Text);
-		double FieldsWidth(const SParams &Params, const SDisplay &Display);
+		double FieldsWidth(SParams &Params, const SDisplay &Display);
+		static constexpr int ICON_SIZE = 128, ICON_COUNT = 11;
+		void PaintIcons();
 		void Paint(const SLayout &Frame, const SDisplay &Display);
 		std::vector<uint32_t> m_vPixels;
 		int m_Left = 0, m_Top = 0, m_Width = 0, m_Height = 0;

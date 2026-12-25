@@ -107,33 +107,63 @@ namespace MusicModern
 		const int Shape = V.m_Shape;
 		const bool Orbit = Shape == ORBIT, Sat = Shape == SATELLITES, Detached = Orbit || Sat;
 		const bool Info = V.m_aField[0] || V.m_aField[1];
-		const double Lower = V.m_Lower, Upper = V.m_Upper;
+		const double Lower = F.m_Params.m_Lower = V.m_Phase > 0 ? 0 : V.m_Lower;
 		const double R = F.m_R = V.m_Size / 123., A = F.m_Half = 33 * R;
 		F.m_FontScale = std::clamp(V.m_Size / 105., .72, 1.);
-		const double Bottom = A + (Detached ? 10 : 14), Width = A + (Detached ? 10 : 18);
-		const double Tilt = Detached ? .97 : (Shape == WINGS ? .71 : .8), Radius = Width / sin(Tilt);
+		const double Bottom = A + 10, Width = A + 10;
+		const double Tilt = .97, Radius = Width / sin(Tilt);
 		F.m_SatScale = .65 * A / 30;
 		F.m_Origin = A + (Sat ? 32 : (Orbit ? 21 : 16));
 		F.m_Slot = std::max(116., std::round(V.m_FieldsWidth) + 2);
 		F.m_Expanded = F.m_Origin + F.m_Slot + (Shape == WINGS ? 32 : (Sat ? 23 : 19));
-		const double TimerOffset = 6.5, TimerPadding = V.m_Lines ? 10 : 8;
-		const double TimerDepth = TimerOffset + TimerPadding;
-		double Top = A + TimerDepth * Upper, Base = A + Blend(Bottom + 10 - A, TimerDepth, V.m_TimerMix) * Lower;
-		const double Side = A + std::max(TimerDepth * Upper, Blend(Width + 11 - A, TimerDepth, V.m_TimerMix) * Lower);
+		const bool Spectrum = Shape == SPECTRUM, Comet = Shape == COMET;
+		const double Narrow = Unit((500 - V.m_Width) / 120);
+		const double MeterScale = Spectrum && V.m_Meter ? std::clamp(R, .76, 1.12) : 0;
+		const double Meter = Blend(45, 36, Narrow) * MeterScale, OpenMeter = Blend(37, 19, Narrow) * MeterScale;
+		double Top = A, Base = A + (Detached ? 20 : 23) * Lower;
+		const double Side = A + (Detached ? 21 : 0) * Lower;
+		if(Spectrum || Comet)
+		{
+			const double Title = ceil((Comet ? 153 : 142) * F.m_FontScale) + 4;
+			F.m_Slot = std::max(114., std::min(Title, Blend(162, Comet ? 123 : 105, Narrow)));
+			F.m_Info = V.m_FieldsWidth;
+			if(Comet)
+			{
+				F.m_Tail = Blend(66, 53, Narrow) * std::clamp(R, .78, 1.12);
+				F.m_Gap = V.m_aField[0] && V.m_aField[1] ? 16 * F.m_FontScale : 0;
+				const double Stats = V.m_aStat[0] + V.m_aStat[1] + F.m_Gap;
+				F.m_Row = A * 2 + 9 + Blend(Stats, std::max(Stats, 72 * F.m_FontScale), Lower) + F.m_Tail;
+				F.m_Expanded = A + 3 + (11 + F.m_Slot + 24 + F.m_Info + F.m_Tail) * .5;
+				Top = std::max(A, std::max(14., 18.5 * R) + 11);
+			}
+			else
+			{
+				F.m_Slot = std::max(F.m_Slot, F.m_Info);
+				F.m_Origin = A + Blend(14, 10, Narrow);
+				F.m_Expanded = F.m_Origin + F.m_Slot + Blend(16, 12, Narrow) + OpenMeter;
+				if(V.m_Meter)
+				{
+					const double Bars = 15 * std::clamp(R, .70, 1.16) * V.m_MeterSize / 100 * 1.23 + Meter * .032;
+					Top = std::max(A, Bars);
+					Base = std::max(Base, Bars);
+				}
+			}
+		}
 		for(int i = 0; i < 2; i++)
 		{
 			const int Field = V.m_aField[i];
 			double End = A;
-			if(!Detached && Field)
-				End += (Field == FPS ? 119 : 105) + (Shape == WINGS ? 10 : 0);
-			F.m_aSide[i] = std::max(Side, End);
+			if(Spectrum)
+				End += Meter + (Field ? 22 + V.m_aStat[i] : (V.m_Meter ? 4 : 0));
+			else if(Shape == WINGS && Field)
+				End += Field == FPS ? 129 : 115;
+			F.m_aSide[i] = Comet ? F.m_Row / 2 : std::max(Side, End);
 		}
 		if(Detached && Info)
 		{
 			const double EndY = Bottom - Radius * (1 - cos(Tilt));
 			const double Reach = hypot(Width, EndY) + 10 - A;
-			const double Down = Lower * Blend(Reach, TimerDepth, V.m_TimerMix);
-			const double Up = Upper * TimerDepth;
+			const double Down = Lower * Reach;
 			const double Ball = 30 * F.m_SatScale;
 			const double SatelliteRadius = std::max(A * 1.82, A + Ball + 3);
 			for(int i = 0; i < 2; i++)
@@ -148,11 +178,9 @@ namespace MusicModern
 					const double Start = V.m_OrbitFlip ? -.33 : -.98;
 					const double End = V.m_OrbitFlip ? .24 : -.23;
 					auto Lift = [&](double Y) { return Ease((Y - Start) / (End - Start)); };
-					const double Both = std::min(Down, Up);
-					const double Facing = Down >= Up ? Dir.y : -Dir.y;
-					const double LiftAmount = Both + std::abs(Down - Up) * Lift(Facing);
+					const double Facing = Dir.y;
 					const double Shoulder = std::max(0., 24 - EndY) * Ease((Facing + 1) / .32) * (1 - Ease((Facing + .44) / .55));
-					const double Clearance = LiftAmount + Shoulder * std::abs(Down - Up) / Reach;
+					const double Clearance = Lower * (Reach * Lift(Facing) + Shoulder);
 					auto &O = F.m_aOrbit[i];
 					O = OrbitPose(Degrees, A + 14 + Clearance, A, V.m_aField[i], V.m_OrbitFlip);
 					Box = O.Bounds();
@@ -164,8 +192,7 @@ namespace MusicModern
 						const double Delta = Support + 10 - A;
 						return std::max(0., Delta) + 1.5 * pow(Unit(1 - std::abs(Delta) / 6), 2);
 					};
-					const double Below = Blend(Lift(Dir.y), TimerDepth * Ease((Dir.y + .5) / .95), V.m_TimerMix);
-					const double Clearance = std::max(Lower * Below, Up * Ease((.5 - Dir.y) / .95));
+					const double Clearance = Lower * Lift(Dir.y);
 					const auto C = F.m_aSatellite[i] = Dir * (SatelliteRadius + Clearance);
 					Box = {C.x - Ball, C.y - Ball, Ball * 2, Ball * 2};
 				}
@@ -177,17 +204,17 @@ namespace MusicModern
 			const double Sweep = Orbit ? A + (V.m_OrbitFlip ? 26.5 : 25.) : SatelliteRadius + Ball;
 			const double Guard = Orbit ? (V.m_OrbitFlip ? std::max(0., 24 - EndY) : 14 + std::max(0., 24 - EndY)) : 0;
 			const double Horizontal = Orbit && V.m_OrbitFlip ? A + 73 : Sweep;
-			const double Envelope = Horizontal + std::max(Up, Down) + (Orbit && !V.m_OrbitFlip ? std::max(0., 24 - EndY) * std::abs(Down - Up) / Reach : 0);
+			const double Envelope = Horizontal + Down + (Orbit && !V.m_OrbitFlip ? std::max(0., 24 - EndY) * Lower : 0);
 			for(double &Extent : F.m_aSide)
 				Extent = Blend(Extent, std::max(Extent, Envelope), V.m_Auto);
-			Top = Blend(Top, std::max(Top, Sweep + Up + Guard / Reach * std::max(0., Down - Up)), V.m_Auto);
-			Base = Blend(Base, std::max(Base, Sweep + Down + Guard / Reach * std::max(0., Up - Down)), V.m_Auto);
+			Top = Blend(Top, std::max(Top, Sweep + Guard * Lower), V.m_Auto);
+			Base = Blend(Base, std::max(Base, Sweep + Down), V.m_Auto);
 		}
 		const double W = V.m_Width, H = V.m_Height, P = V.m_Phase;
 		const double Overshoot = V.m_Spring ? 4 * 1.45 * 1.45 * 1.45 / (27 * 2.45 * 2.45) : 0;
 		const double Peak = F.m_Expanded + std::max(5., Overshoot * (F.m_Expanded - A));
 		const double Full = Top + Base;
-		const double S = F.m_Scale = std::max(.001, std::min({V.m_Scale / 100. * std::clamp(H / 860., .84, 1.12), (W - 24) / (2 * Peak), (H - 16) / std::max(Full + 8, Top + A + 100 + 42 * Lower)}));
+		const double S = F.m_Scale = std::max(.001, std::min({V.m_Scale / 100. * std::clamp(H / 860., .84, 1.12), (W - 24) / (2 * Peak), (H - 16) / std::max(Full + 8, Top + A + 100)}));
 		auto Clamp = [](double X, double L, double U) { return U < L ? (L + U) * .5 : std::clamp(X, L, U); };
 		const double Cx = Clamp(W * V.m_X, 12 + S * F.m_aSide[0], W - 12 - S * F.m_aSide[1]);
 		const double Cy = Clamp((TOP_MARGIN + V.m_Y) * H, 2, H - 12 - S * Full);
@@ -199,66 +226,106 @@ namespace MusicModern
 			return V.m_Spring ? 1 + T * T * (2.45 * T + 1.45) : Ease(T + 1);
 		};
 		const double Spread = F.m_Spread = Spring(0, .84);
-		F.m_Meta = Smooth(.19 + ((Detached || !V.m_aField[0]) ? .16 * Lower : 0), .54);
+		F.m_Meta = Comet ? Smooth(.27, .59) : Smooth(.19, .54);
 		F.m_Detail = Smooth(.37, .63);
-		F.m_Fade = Smooth(0, Blend(.26, .15, Lower));
-		const double WidthT = Detached ? Blend(Spread, Spring(.15, .77), Lower) : Spread;
+		F.m_Fade = Smooth(0, .26);
 		const double B = F.m_B = A + 3 * Spread, Middle = Top + B - A;
 		F.m_H = Blend(std::max(14., 18.5 * R), std::max(19., 26 * R), Spread);
 		for(int i = 0; i < 2; i++)
 		{
-			F.m_aLength[i] = Blend(F.m_aSide[i], F.m_Expanded, WidthT);
-			F.m_aReveal[i] = (Detached || !V.m_aField[i]) ? (Detached ? Blend(Smooth(0, .33), Smooth(.14, .37), Lower) : Smooth(0, .33)) : 1;
+			F.m_aLength[i] = Blend(F.m_aSide[i], F.m_Expanded, Spread);
+			F.m_aReveal[i] = (Detached || !V.m_aField[i]) ? Smooth(0, .33) : 1;
 		}
-		const double T = F.m_Straight = Smooth(.23, .60), Span = Radius * Tilt;
-		const double LyricSpan = Blend(Span, V.m_LyricSpan > 0 ? V.m_LyricSpan : Span, T);
-		const double LyricTheta = Blend(Tilt * Span / LyricSpan, .0001, T);
-		F.m_TimerSize = Blend(std::clamp(15.5 / S, 14.5, 16.), 16, T);
-		const double TimerRadius = Blend(A + TimerOffset, B + 9, T);
-		const double TimerSpan = std::min(V.m_TimerWidth * F.m_TimerSize * .5 + 2, Blend(TimerRadius * 1.02, 76, T));
-		const double TimerTheta = Blend(TimerSpan / TimerRadius, .0001, T);
-		F.m_UpperArc = {TimerRadius, TimerSpan, TimerTheta, Blend(TimerPadding, 11, T), 1};
-		const double Mix = V.m_TimerMix;
-		F.m_LowerArc = {Blend(Blend(Bottom, B + 14, T), TimerRadius, Mix), Blend(LyricSpan, TimerSpan, Mix),
-			Blend(LyricTheta, TimerTheta, Mix), Blend(Blend(10, 13, T), F.m_UpperArc.m_Padding, Mix), Mix};
-		F.m_LetterScale = Blend(std::clamp(11.5 / S, 10.5, 12.5) / 14, 1, T);
-		const double Z = std::clamp(.9 * R, .76, 1.), Y = B + 31 * Z + 42 * Lower;
+		F.m_Meter = Blend(Meter, OpenMeter, Spread);
+		F.m_BarHeight = (15 + 3 * Spread) * std::clamp(R, .70, 1.16) * V.m_MeterSize / 100;
+		if(Comet)
+		{
+			F.m_Row = Blend(F.m_Row, 2 * F.m_Expanded, Spread);
+			F.m_Disc.x = (V.m_TailRight ? 1 : -1) * (B - F.m_Row / 2);
+			F.m_Origin = B + Blend(9, 11, Spread);
+		}
+		if(Spectrum)
+			for(int i = 0; i < 2; i++)
+				F.m_aReveal[i] = V.m_aField[i] ? 1 : Unit(Spread);
+		if(Detached)
+		{
+			F.m_LowerArc = {Bottom, Radius * Tilt, Tilt, 10};
+			F.m_LetterScale = std::clamp(11.5 / S, 10.5, 12.5) / 14;
+		}
+		else
+		{
+			double Left, Right;
+			if(Comet)
+			{
+				Left = -F.m_Row * .5 + B + F.m_Origin;
+				Right = F.m_Row * .5 - F.m_Tail;
+			}
+			else
+			{
+				const double Inset = Spectrum ? F.m_Meter + 5 : 20;
+				Left = -std::max(B, F.m_aLength[0] - Inset);
+				Right = std::max(B, F.m_aLength[1] - Inset);
+			}
+			const double Center = (Left + Right) * .5 * (Comet && !V.m_TailRight ? -1 : 1);
+			const double Limit = std::max(1., (Right - Left) * .5 - 10);
+			F.m_LetterScale = .74;
+			const double Target = std::max(20., V.m_LyricSpan * F.m_LetterScale + 1);
+			F.m_LowerArc = {B + 12 * Lower, std::min(Target, Limit) * Ease(Lower / .75), 0, 10 * Lower, Center};
+		}
+		const double Z = std::clamp(.9 * R, .76, 1.), Y = B + 31 * Z;
 		const double Dx = Clamp(Cx, 12 + S * F.m_Expanded, W - 12 - S * F.m_Expanded) - Cx;
-		const double Dy = std::min(0., H - Cy - S * (A + Top + 74 + 32 * Lower) - 12);
+		const double Dy = std::min(0., H - Cy - S * (A + Top + 74) - 12);
 		F.m_Hit = {-F.m_aLength[0], -Middle, F.m_aLength[0] + F.m_aLength[1], std::max(Blend(Full, Middle + Y + 28, Smooth(.28, .70)), Full - Dy * Spread / S)};
 		F.m_Reserve = {-F.m_aSide[0], -Middle, F.m_aSide[0] + F.m_aSide[1], Full};
 		for(int i = 0; i < 2; i++)
-			if(F.m_aReveal[i] > 0)
+			if(F.m_aReveal[i] > 0 && !Comet && !Spectrum)
 			{
 				const double End = (i ? 1 : -1) * F.m_aLength[i] * F.m_aReveal[i];
-				const double Offset = Orbit ? (i ? 6 : -6) * Spread * (1 - Lower) : 0;
+				const double Offset = Orbit ? (i ? 6 : -6) * Spread : 0;
 				const double Lift = Shape == WINGS ? B * (.38 - .24 * Spread) : 0;
 				F.m_Reserve.Include({End, Offset - F.m_H - Lift}, 0);
 				F.m_Reserve.Include({End, Offset + F.m_H}, 0);
 			}
-		if(F.m_Meta > 0)
-			F.m_Reserve.Include({-F.m_Origin - F.m_Slot, 0}, 0);
-		if(F.m_Detail > 0)
-			F.m_Reserve.Include({F.m_Origin + F.m_Slot, 0}, 0);
-		F.m_Reserve.Include({0, 0}, B);
-		for(int Sign : {-1, 1})
+		if(Comet)
 		{
-			const double Amount = Sign < 0 ? Upper : Lower;
-			if(Amount <= 0)
-				continue;
-			const auto &Arc = F.Arc(Sign);
-			const double Scale = Arc.Scale(B, Amount);
-			const double Edge = (Arc.Radius() + Arc.m_Padding) * sin(Arc.m_Theta);
-			F.m_Reserve.Include({0, Sign * Arc.Depth() * Scale}, 0);
-			for(int i = 0; i < 2; i++)
-				F.m_Reserve.Include({(i ? 1 : -1) * (Edge + 24) * Scale * T, 0}, 0);
+			for(int Dir : {-1, 1})
+			{
+				F.m_Reserve.Include({Dir * F.m_Row / 2, -F.m_H - 11}, 0);
+				F.m_Reserve.Include({Dir * F.m_Row / 2, F.m_H + 1}, 0);
+			}
+		}
+		else if(Spectrum)
+		{
+			const double Limit = std::max(F.m_H, V.m_Meter ? F.m_BarHeight * 1.23 + F.m_Meter * .032 : 0.);
+			for(int Dir : {-1, 1})
+			{
+				F.m_Reserve.Include({-F.m_aLength[0], Dir * Limit}, 0);
+				F.m_Reserve.Include({F.m_aLength[1], Dir * Limit}, 0);
+			}
+		}
+		else
+		{
+			if(F.m_Meta > 0)
+				F.m_Reserve.Include({-F.m_Origin - F.m_Slot, 0}, 0);
+			if(F.m_Detail > 0)
+				F.m_Reserve.Include({F.m_Origin + F.m_Slot, 0}, 0);
+		}
+		F.m_Reserve.Include(F.m_Disc, B);
+		if(Lower > 0)
+		{
+			const auto &Arc = F.m_LowerArc;
+			const double Scale = Detached ? Arc.Scale(B, Lower) : 1;
+			const double Edge = Detached ? 0 : Arc.m_Span + Arc.m_Padding;
+			F.m_Reserve.Include({0, Arc.Depth() * Scale}, 0);
+			for(int Dir : {-1, 1})
+				F.m_Reserve.Include({Arc.m_X + Dir * Edge * Scale, 0}, 0);
 		}
 		for(int i = 0; i < 3; i++)
 		{
 			const bool Central = i == 1;
-			const double Delay = (Central ? .44 : .61) + .14 * Lower, K = Spring(Delay, Central ? .94 : 1);
+			const double Delay = Central ? .44 : .61, K = Spring(Delay, Central ? .94 : 1);
 			auto &Btn = F.m_aButton[i];
-			Btn = {{(i - 1) * 79 * Z, Blend(Blend(F.m_H, B + 51, Lower), Y - (Central ? 0 : 13 * Z), K)}, Z * (.62 + .38 * K), Smooth(Delay, Delay + .19), Delay};
+			Btn = {{(i - 1) * 79 * Z, Blend(F.m_H, Y - (Central ? 0 : 13 * Z), K)}, Z * (.62 + .38 * K), Smooth(Delay, Delay + .19), Delay};
 			if(Btn.m_Opacity > 0)
 				F.m_Reserve.Include(Btn.m_Pos, Btn.m_Scale * (Central ? 24 : 21));
 		}

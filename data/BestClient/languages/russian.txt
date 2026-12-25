@@ -3782,20 +3782,44 @@ Wings
 == Крылья
 
 [BestClient]
-Medallion
-== Медальон
+Spectrum
+== Спектр
+
+Comet
+== Комета
+
+Visualizer
+== Визуализатор
+
+Animate bars
+== Движение полос
+
+Bar height
+== Высота полос
+
+Tail side
+== Сторона хвоста
+
+Lunar route
+== Лунный маршрут
+
+Northern lights
+== Полярный свет
+
+The city fades behind us
+== Всё тише город за спиной
 
 [BestClient]
-Satellites
-== Спутники
+Stellaris
+== Стелларис
 
 [BestClient]
 Orbit angle
 == Угол орбиты
 
 [BestClient]
-Satellite angle
-== Угол спутников
+Stellaris angle
+== Угол Стелларис
 
 [BestClient]
 Auto-rotate
@@ -3886,8 +3910,8 @@ Custom color
 == Свой цвет
 
 [BestClient]
-From image
-== Из картинки
+From cover
+== С обложки
 
 [BestClient]
 Choose color
@@ -3930,24 +3954,24 @@ Auto-rotate orbit
 == Автовращение орбиты
 
 [BestClient]
-Auto-rotate satellites
-== Автовращение спутников
+Auto-rotate Stellaris
+== Автовращение Стелларис
 
 [BestClient]
 Orbit speed
 == Скорость орбиты
 
 [BestClient]
-Satellite speed
-== Скорость спутников
+Stellaris speed
+== Скорость Стелларис
 
 [BestClient]
 Orbit direction
 == Направление орбиты
 
 [BestClient]
-Satellite direction
-== Направление спутников
+Stellaris direction
+== Направление Стелларис
 
 [BestClient]
 °/s

@@ -2299,20 +2299,44 @@ Wings
 == 双翼
 
 [BestClient]
-Medallion
-== 徽章
+Spectrum
+== 频谱
+
+Comet
+== 彗星
+
+Visualizer
+== 可视化器
+
+Animate bars
+== 动态频谱条
+
+Bar height
+== 频谱条高度
+
+Tail side
+== 彗尾方向
+
+Lunar route
+== 月光之路
+
+Northern lights
+== 极光
+
+The city fades behind us
+== 身后的城市渐渐安静
 
 [BestClient]
-Satellites
-== 卫星
+Stellaris
+== 星轨
 
 [BestClient]
 Orbit angle
 == 轨道角度
 
 [BestClient]
-Satellite angle
-== 卫星角度
+Stellaris angle
+== 星轨角度
 
 [BestClient]
 Auto-rotate
@@ -2407,8 +2431,8 @@ Custom color
 == 自定义颜色
 
 [BestClient]
-From image
-== 从图片提取
+From cover
+== 从封面提取
 
 [BestClient]
 Choose color
@@ -2451,24 +2475,24 @@ Auto-rotate orbit
 == 轨道自动旋转
 
 [BestClient]
-Auto-rotate satellites
-== 卫星自动旋转
+Auto-rotate Stellaris
+== 星轨自动旋转
 
 [BestClient]
 Orbit speed
 == 轨道速度
 
 [BestClient]
-Satellite speed
-== 卫星速度
+Stellaris speed
+== 星轨速度
 
 [BestClient]
 Orbit direction
 == 轨道方向
 
 [BestClient]
-Satellite direction
-== 卫星方向
+Stellaris direction
+== 星轨方向
 
 [BestClient]
 °/s

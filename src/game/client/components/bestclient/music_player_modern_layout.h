@@ -13,8 +13,9 @@ namespace MusicModern
 	{
 		ORBIT,
 		WINGS,
-		MEDALLION,
-		SATELLITES
+		SPECTRUM,
+		SATELLITES,
+		COMET
 	};
 	enum EField
 	{
@@ -64,12 +65,14 @@ namespace MusicModern
 
 	struct SParams
 	{
-		int m_Shape = MEDALLION;
-		int m_aField[2] = {TIMER, PING};
-		int m_Size = 123, m_Scale = 102;
+		int m_Shape = SPECTRUM;
+		int m_aField[2] = {TIMER, FPS};
+		int m_Size = 100, m_Scale = 100;
 		bool m_OrbitFlip = true, m_Lines = true, m_Spring = true;
-		double m_Auto = 0, m_Lower = 0, m_Upper = 0;
-		double m_TimerMix = 0, m_TimerWidth = 0;
+		bool m_TailRight = true, m_Meter = false;
+		int m_MeterSize = 100;
+		double m_Auto = 0, m_Lower = 0;
+		double m_aStat[2] = {};
 		double m_Angle = 0, m_Phase = 0, m_FieldsWidth = 0, m_LyricSpan = 0;
 		double m_Width = 1440, m_Height = 900, m_X = .5, m_Y = 0;
 		bool operator==(const SParams &) const = default;
@@ -83,8 +86,8 @@ namespace MusicModern
 
 	struct SArc
 	{
-		double m_Offset, m_Span, m_Theta, m_Padding, m_TimerMix;
-		double Radius() const { return m_Span / m_Theta; }
+		double m_Offset, m_Span, m_Theta, m_Padding, m_X = 0;
+		double Radius() const { return m_Theta ? m_Span / m_Theta : 0; }
 		double Depth() const { return m_Offset + m_Padding; }
 		double Scale(double B, double Amount) const;
 	};
@@ -97,10 +100,11 @@ namespace MusicModern
 		double m_aSide[2], m_aLength[2], m_aReveal[2];
 		SPoint m_aSatellite[2];
 		SOrbit m_aOrbit[2];
-		double m_Spread, m_H, m_B, m_Fade, m_Meta, m_Detail, m_Straight;
-		double m_LetterScale, m_TimerSize, m_Scale;
-		SArc m_LowerArc, m_UpperArc;
-		const SArc &Arc(int Sign) const { return Sign < 0 ? m_UpperArc : m_LowerArc; }
+		double m_Spread, m_H, m_B, m_Fade, m_Meta, m_Detail;
+		double m_LetterScale, m_Scale;
+		SArc m_LowerArc;
+		double m_Meter, m_BarHeight, m_Tail, m_Gap, m_Info, m_Row;
+		SPoint m_Disc;
 		SPoint m_Anchor, m_Center;
 		SRect m_Hit, m_Editor, m_Reserve;
 		SButton m_aButton[3];
