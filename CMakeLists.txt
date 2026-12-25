@@ -3066,6 +3066,7 @@ if(CLIENT)
     components/bestclient/laser_glow.cpp
     components/bestclient/legit_finished_maps.cpp
     components/bestclient/legit_finished_maps.h
+    components/bestclient/local_kill_protection.h
     components/bestclient/media_decoder.cpp
     components/bestclient/media_decoder.h
     components/bestclient/menu_media_background.cpp
@@ -4146,6 +4147,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     json_test.cpp
     jsonwriter_test.cpp
     linereader_test.cpp
+    local_kill_protection_test.cpp
     mapbugs_test.cpp
     mapitems_test.cpp
     math_test.cpp

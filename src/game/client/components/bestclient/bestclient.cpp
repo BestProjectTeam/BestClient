@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string_view>
 #include <utility>
 #if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
@@ -793,6 +794,7 @@ IGraphics::CTextureHandle CBestClient::SpectatedCursorTexture(int ClientId, int 
 
 void CBestClient::OnNewSnapshot()
 {
+	UpdateLocalKillProtection();
 	if(!GameClient()->m_Snap.m_pLocalCharacter)
 		m_HoldKillKey = KEY_UNKNOWN;
 	m_SharedGunpacks.OnNewSnapshot(*GameClient());
@@ -856,6 +858,9 @@ void CBestClient::OnReset()
 {
 	m_VoteAnnouncement.clear();
 	m_SixupVoteCaller = -1;
+	for(auto &State : m_aLocalKillProtection)
+		State = {};
+	m_LocalKillProtectionWasEnabled = g_Config.m_BcLocalKillProtection;
 	m_HoldKillKey = KEY_UNKNOWN;
 	ResetFindHours();
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
@@ -878,6 +883,8 @@ static constexpr std::string_view VOTE_OPTION_PREFIX = "' called vote to change 
 
 void CBestClient::OnMessage(int MsgType, void *pRawMsg)
 {
+	if(g_Config.m_BcLocalKillProtection && Client()->State() == IClient::STATE_ONLINE)
+		UpdateLocalKillProtectionMessage(MsgType, pRawMsg);
 	if(MsgType != NETMSGTYPE_SV_CHAT || !g_Config.m_TcAutoVoteWhenFar || Client()->IsSixup() || Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return;
 
@@ -1028,15 +1035,111 @@ void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const 
 	pFoes->AddFriend(pNewName, pNewClan);
 }
 
+void CBestClient::OnLocalKillProtectionDummyDisconnect()
+{
+	m_aLocalKillProtection[1] = {};
+}
+
+void CBestClient::UpdateLocalKillProtection()
+{
+	if(!g_Config.m_BcLocalKillProtection)
+	{
+		if(m_LocalKillProtectionWasEnabled)
+		{
+			for(auto &State : m_aLocalKillProtection)
+				State = {};
+			m_LocalKillProtectionWasEnabled = false;
+		}
+		return;
+	}
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return;
+
+	const bool EnabledDuringPlay = !m_LocalKillProtectionWasEnabled;
+	m_LocalKillProtectionWasEnabled = true;
+	const auto &Snap = GameClient()->m_Snap;
+	const bool HasRaceTime = Snap.m_pGameInfoObj && (Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME);
+	if(!HasRaceTime && !GameClient()->m_GameInfo.m_Race)
+		return;
+
+	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+	{
+		auto &State = m_aLocalKillProtection[Dummy];
+		const int ClientId = GameClient()->m_aLocalIds[Dummy];
+		if((Dummy == 1 && !Client()->DummyConnected()) || ClientId < 0 || ClientId >= MAX_CLIENTS)
+		{
+			State = {};
+			continue;
+		}
+		const bool Active = Dummy == g_Config.m_ClDummy;
+		if(Active && ClientId != Snap.m_LocalClientId)
+			continue;
+		const int64_t Tick = Client()->GameTick(Dummy);
+		// A newly connected dummy cannot have a race older than its connection.
+		// Only enabling protection mid-session leaves the initial age unknown.
+		if(EnabledDuringPlay || !State.Tracks(ClientId))
+			State.Observe(ClientId, Tick, std::nullopt, EnabledDuringPlay);
+		const auto &Player = GameClient()->m_aClients[ClientId];
+		if(Player.m_Team == TEAM_SPECTATORS)
+		{
+			State.EndLife(ClientId);
+			continue;
+		}
+		if((Active && Snap.m_SpecInfo.m_Active) || Player.m_Paused || Player.m_Spec)
+			continue;
+		if(!Snap.m_aCharacters[ClientId].m_Active)
+		{
+			if(Active)
+				State.EndLife(ClientId);
+			continue;
+		}
+		std::optional<int64_t> RaceStart;
+		if(Active && HasRaceTime)
+			RaceStart = -static_cast<int64_t>(Snap.m_pGameInfoObj->m_WarmupTimer);
+		State.Observe(ClientId, Tick, RaceStart, EnabledDuringPlay);
+	}
+}
+
+void CBestClient::UpdateLocalKillProtectionMessage(int MsgType, const void *pRawMsg)
+{
+	if(MsgType != NETMSGTYPE_SV_KILLMSG && MsgType != NETMSGTYPE_SV_KILLMSGTEAM && MsgType != NETMSGTYPE_SV_RACEFINISH &&
+		MsgType != NETMSGTYPE_SV_DDRACETIME && MsgType != NETMSGTYPE_SV_DDRACETIMELEGACY)
+		return;
+	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+	{
+		const int ClientId = GameClient()->m_aLocalIds[Dummy];
+		auto &State = m_aLocalKillProtection[Dummy];
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || !State.Tracks(ClientId))
+			continue;
+		if((MsgType == NETMSGTYPE_SV_KILLMSG && static_cast<const CNetMsg_Sv_KillMsg *>(pRawMsg)->m_Victim == ClientId) ||
+			(MsgType == NETMSGTYPE_SV_KILLMSGTEAM && static_cast<const CNetMsg_Sv_KillMsgTeam *>(pRawMsg)->m_Team == GameClient()->m_Teams.Team(ClientId)))
+			State.EndLife(ClientId);
+		else if(MsgType == NETMSGTYPE_SV_RACEFINISH && static_cast<const CNetMsg_Sv_RaceFinish *>(pRawMsg)->m_ClientId == ClientId)
+			State.Finish(Client()->GameTick(Dummy));
+		else if(Dummy == g_Config.m_ClDummy && ClientId == GameClient()->m_Snap.m_LocalClientId && !GameClient()->m_Snap.m_SpecInfo.m_Active &&
+			((MsgType == NETMSGTYPE_SV_DDRACETIME && static_cast<const CNetMsg_Sv_DDRaceTime *>(pRawMsg)->m_Finish) ||
+				(MsgType == NETMSGTYPE_SV_DDRACETIMELEGACY && static_cast<const CNetMsg_Sv_DDRaceTimeLegacy *>(pRawMsg)->m_Finish)))
+			State.Finish(Client()->GameTick(Dummy));
+	}
+}
+
 bool CBestClient::LocalKillProtectionActive() const
 {
 	const auto &Snap = GameClient()->m_Snap;
 	if(!g_Config.m_BcLocalKillProtection || Client()->State() != IClient::STATE_ONLINE || GameClient()->m_FastPractice.Enabled() ||
-		!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj || !(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME))
+		!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj)
 		return false;
 
-	const int RaceTicks = Client()->GameTick(g_Config.m_ClDummy) + Snap.m_pGameInfoObj->m_WarmupTimer;
-	return RaceTicks >= g_Config.m_BcLocalKillProtectionMinutes * 60 * Client()->GameTickSpeed();
+	const int64_t CurrentTick = Client()->GameTick(g_Config.m_ClDummy);
+	const int64_t Threshold = static_cast<int64_t>(g_Config.m_BcLocalKillProtectionMinutes) * 60 * Client()->GameTickSpeed();
+	const int ClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
+	const auto &State = m_aLocalKillProtection[g_Config.m_ClDummy];
+	if(ClientId == Snap.m_LocalClientId && (Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME))
+		return CurrentTick + static_cast<int64_t>(Snap.m_pGameInfoObj->m_WarmupTimer) >= Threshold;
+	if(!GameClient()->m_GameInfo.m_Race && !(State.Tracks(ClientId) && State.HasRaceStart()))
+		return false;
+
+	return !m_LocalKillProtectionWasEnabled || !State.Tracks(ClientId) || State.Protected(CurrentTick, Threshold);
 }
 
 bool CBestClient::HandleKillBind()

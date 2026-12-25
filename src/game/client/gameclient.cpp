@@ -1208,6 +1208,7 @@ void CGameClient::OnDummyDisconnect()
 	// bestclient
 	m_PredictedDummyId = -1;
 	m_FastPractice.OnDummyDisconnect();
+	m_BestClient.OnLocalKillProtectionDummyDisconnect();
 	// bestclient
 }
 
