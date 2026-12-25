@@ -76,6 +76,7 @@ MACRO_CONFIG_COL(BcTitleColor3, bc_title_color3, 0xEDFFA6U, CFGFLAG_CLIENT | CFG
 MACRO_CONFIG_COL(BcTitleColor4, bc_title_color4, 0x20FF99U, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Title color 4")
 MACRO_CONFIG_INT(BcSharedGunpacks, bc_shared_gunpacks, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Share your game skin and show other players' shared weapons and hooks")
 MACRO_CONFIG_STR(BcSharedGunpacksUrl, bc_shared_gunpacks_url, 181, "https://shared.bestclient.fun", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Shared Gunpacks service origin (HTTPS, or literal loopback HTTP for testing)")
+MACRO_CONFIG_INT(BcSkinFolders, bc_skin_folders, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show skin folders in Tee settings")
 MACRO_CONFIG_INT(BcSkipMotd, bc_skip_motd, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the server MOTD popup when joining")
 MACRO_CONFIG_INT(BcShowTeeCoords, bc_show_tee_coords, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show each tee's X coordinate above it")
 MACRO_CONFIG_INT(BcShowRealHitbox, bc_show_real_hitbox, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show a dot at the center of your real hitbox")

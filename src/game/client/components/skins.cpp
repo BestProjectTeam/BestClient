@@ -785,6 +785,9 @@ void CSkins::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 	Storage()->ListDirectory(IStorage::TYPE_ALL, "skins", SkinScan, &SkinScanUser);
 	SkinScanUser.m_CachedSkins = true;
 	Storage()->ListDirectory(IStorage::TYPE_SAVE, "downloadedskins", SkinScan, &SkinScanUser);
+	// bestclient
+	GameClient()->m_BestClient.m_SkinFolders.OnSkinsRefresh(*this);
+	// bestclient
 }
 
 CSkins::CSkinLoadingStats CSkins::LoadingStats() const
@@ -826,6 +829,9 @@ CSkins::CSkinList &CSkins::SkinList()
 
 	m_SkinList.m_vSkins.clear();
 	m_SkinList.m_UnfilteredCount = 0;
+	// bestclient
+	GameClient()->m_BestClient.m_SkinFolders.InvalidateFilter();
+	// bestclient
 
 	// Ensure all favorite skins are present as skin containers so they are included in the next loop.
 	for(const auto &FavoriteSkin : m_Favorites)

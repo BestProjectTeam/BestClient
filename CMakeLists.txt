@@ -3125,6 +3125,8 @@ if(CLIENT)
     components/bestclient/shared_service.h
     components/bestclient/show_points.cpp
     components/bestclient/show_points.h
+    components/bestclient/skin_folders.cpp
+    components/bestclient/skin_folders.h
     components/bestclient/snap_tap.cpp
     components/bestclient/snap_tap.h
     components/bestclient/snow_input.cpp

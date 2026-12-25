@@ -4032,3 +4032,51 @@ Animate orbit flip
 [BestClient]
 Accent lines
 == Акцентные линии
+
+[BestClient]
+Skin folders
+== Папки скинов
+
+[BestClient]
+All skins
+== Все скины
+
+[BestClient]
+New folder...
+== Новая папка...
+
+[BestClient]
+Create folder
+== Создать папку
+
+[BestClient]
+Add to folder
+== Добавить в папку
+
+[BestClient]
+Remove from this folder
+== Убрать из этой папки
+
+[BestClient]
+A folder with this name already exists
+== Папка с таким именем уже есть
+
+[BestClient]
+Right-click to rename or delete
+== ПКМ — переименовать или удалить
+
+[BestClient]
+Open All skins and click the folder icon on a skin to add it here
+== Откройте «Все скины» и нажмите на значок папки у нужного скина
+
+[BestClient]
+Delete folder
+== Удалить папку
+
+[BestClient]
+Delete folder?
+== Удалить папку?
+
+[BestClient]
+The skins will be kept
+== Сами скины останутся

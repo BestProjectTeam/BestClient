@@ -444,7 +444,11 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 
 	// Skin selector
 	static CListBox s_ListBox;
-	std::vector<CSkins::CSkinListEntry> &vSkinList = SkinList.Skins();
+	// bestclient
+	auto &SkinFolders = GameClient()->m_BestClient.m_SkinFolders;
+	SkinFolders.RenderBar(MainView, s_ListBox, false);
+	auto &vSkinList = SkinFolders.Filter(SkinList.Skins());
+	// bestclient
 	int OldSelected = -1;
 	s_ListBox.DoStart(50.0f, vSkinList.size(), 4, 2, OldSelected, &MainView);
 	for(size_t i = 0; i < vSkinList.size(); ++i)
@@ -520,6 +524,9 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 			}
 		}
 
+		// bestclient
+		SkinFolders.RenderIcon(Item.m_Rect, pSkinContainer->Name(), pSkinContainer);
+		// bestclient
 		RenderSkinStatus(Item.m_Rect, pSkinContainer, SkinListEntry.ErrorTooltipId());
 	}
 
@@ -532,7 +539,9 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 	}
 
 	static CLineInput s_SkinFilterInput(g_Config.m_ClSkinFilterString, sizeof(g_Config.m_ClSkinFilterString));
-	if(SkinList.UnfilteredCount() > 0 && vSkinList.empty())
+	// bestclient
+	if(vSkinList.empty() && !SkinFolders.RenderEmpty(MainView) && SkinList.UnfilteredCount() > 0)
+	// bestclient
 	{
 		CUIRect FilterLabel, ResetButton;
 		MainView.HMargin((MainView.h - (16.0f + 18.0f + 8.0f)) / 2.0f, &FilterLabel);

@@ -699,6 +699,7 @@ void CBestClient::DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRec
 void CBestClient::OnConsoleInit()
 {
 	IConfigManager *pConfigManager = Kernel()->RequestInterface<IConfigManager>();
+	m_SkinFolders.OnConsoleInit(GameClient(), pConfigManager);
 	if(pConfigManager)
 	{
 		pConfigManager->RegisterCallback(SaveUiThemeFileCallback, this, ConfigDomain::BESTCLIENT);

@@ -236,7 +236,10 @@ void CMenus::RenderSettingsTee7(CUIRect MainView)
 	else if(m_pSelectedSkin && (m_pSelectedSkin->m_Flags & CSkins7::SKINFLAG_STANDARD) == 0)
 	{
 		static CButtonContainer s_CustomSkinDeleteButton;
-		if(DoButton_Menu(&s_CustomSkinDeleteButton, Localize("Delete"), 0, &SaveDeleteButton) || Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE))
+		// bestclient
+		const bool DeleteHotkey = !Ui()->IsPopupOpen() && !CLineInput::GetActiveInput() && Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE);
+		if(DoButton_Menu(&s_CustomSkinDeleteButton, Localize("Delete"), 0, &SaveDeleteButton) || DeleteHotkey)
+		// bestclient
 		{
 			str_format(aBuf, sizeof(aBuf), Localize("Are you sure that you want to delete '%s'?"), m_pSelectedSkin->m_aName);
 			PopupConfirm(Localize("Delete skin"), aBuf, Localize("Yes"), Localize("No"), &CMenus::PopupConfirmDeleteSkin7);
@@ -358,13 +361,24 @@ void CMenus::RenderSkinSelection7(CUIRect MainView)
 	static std::vector<const CSkins7::CSkin *> s_vpSkinList;
 	static CListBox s_ListBox;
 
-	if(!m_SkinList7LastRefreshTime.has_value() || m_SkinList7LastRefreshTime.value() != m_SkinList7LastRefreshTime)
+	// bestclient
+	auto &SkinFolders = GameClient()->m_BestClient.m_SkinFolders;
+	const bool FolderChanged = SkinFolders.RenderBar(MainView, s_ListBox, true);
+	if(FolderChanged || m_SkinList7LastRefreshTime != GameClient()->m_Skins7.LastRefreshTime())
+	// bestclient
 	{
+		// bestclient
+		m_SkinList7LastRefreshTime = GameClient()->m_Skins7.LastRefreshTime();
+		// bestclient
 		s_vpSkinList.clear();
 		for(const CSkins7::CSkin &Skin : GameClient()->m_Skins7.GetSkins())
 		{
 			if((Skin.m_Flags & CSkins7::SKINFLAG_SPECIAL) != 0)
 				continue;
+			// bestclient
+			if(!SkinFolders.Matches(Skin.m_aName))
+				continue;
+			// bestclient
 			if(g_Config.m_ClSkinFilterString[0] != '\0' && !str_utf8_find_nocase(Skin.m_aName, g_Config.m_ClSkinFilterString))
 				continue;
 
@@ -413,9 +427,16 @@ void CMenus::RenderSkinSelection7(CUIRect MainView)
 		SLabelProperties Props;
 		Props.m_MaxWidth = Label.w - 5.0f;
 		Ui()->DoLabel(&Label, pSkin->m_aName, 12.0f, TEXTALIGN_ML, Props);
+		// bestclient
+		SkinFolders.RenderIcon(Item.m_Rect, pSkin->m_aName, pSkin->m_aName);
+		// bestclient
 	}
 
 	int NewSelected = s_ListBox.DoEnd();
+	// bestclient
+	if(s_vpSkinList.empty())
+		SkinFolders.RenderEmpty(MainView);
+	// bestclient
 	if(m_DeletedSkinIndex7 >= 0)
 	{
 		// Select the skin which took the place of the deleted skin, or the last skin
@@ -443,7 +464,9 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView)
 	static CListBox s_ListBox;
 	for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
 	{
-		if(!m_SkinList7LastRefreshTime.has_value() || m_SkinList7LastRefreshTime.value() != GameClient()->m_Skins7.LastRefreshTime())
+		// bestclient
+		if(m_SkinPartsList7LastRefreshTime != GameClient()->m_Skins7.LastRefreshTime())
+		// bestclient
 		{
 			s_avpList[Part].clear();
 			for(const CSkins7::CSkinPart &SkinPart : GameClient()->m_Skins7.GetSkinParts(Part))
@@ -459,6 +482,9 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView)
 		}
 	}
 
+	// bestclient
+	m_SkinPartsList7LastRefreshTime = GameClient()->m_Skins7.LastRefreshTime();
+	// bestclient
 	int OldSelected = -1;
 	for(int i = 0; i < (int)s_avpList[m_TeePartSelected].size(); ++i)
 	{

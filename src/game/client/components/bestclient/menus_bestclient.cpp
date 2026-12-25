@@ -1078,7 +1078,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 16.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 17.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1107,6 +1107,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows weapons and hooks from other players' gunpacks, plus their aim cursors when spectating. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
 		}
 	}
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &VisualsQoLBlock, LineSize);
 	{
 		CUIRect Row;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);

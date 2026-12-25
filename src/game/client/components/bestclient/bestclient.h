@@ -7,6 +7,7 @@
 #include "changelog.h"
 #include "menu_media_background.h"
 #include "shared_gunpacks.h"
+#include "skin_folders.h"
 
 #include <base/color.h>
 #include <base/vmath.h>
@@ -98,6 +99,8 @@ class CBestClient : public CComponent
 	static void SaveChatMutePartsCallback(IConfigManager *pConfigManager, void *pUserData);
 
 public:
+	CSkinFolders m_SkinFolders;
+
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnInit() override;
