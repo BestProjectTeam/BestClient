@@ -68,6 +68,8 @@ class CBestClient : public CComponent
 	int m_aAutoTeamLockLastTeam[NUM_DUMMIES] = {TEAM_FLOCK, TEAM_FLOCK};
 	int64_t m_aAutoTeamLockDeadlineTick[NUM_DUMMIES] = {};
 	bool m_aAutoTeamLockPending[NUM_DUMMIES] = {};
+	std::string m_VoteAnnouncement;
+	int m_SixupVoteCaller = -1;
 	int m_HoldKillKey = KEY_UNKNOWN;
 	int m_HoldKillClientId = -1;
 	int64_t m_HoldKillDeadline = 0;
@@ -100,11 +102,15 @@ public:
 	void OnInit() override;
 	void OnShutdown() override;
 	void OnReset() override;
+	void OnMessage(int MsgType, void *pRawMsg) override;
 	void OnMapLoad() override;
 	void OnUpdate() override;
 	void OnNewSnapshot() override;
 	void OnStateChange(int NewState, int OldState) override;
 	void OnConsoleInit() override;
+
+	void SetSixupVoteCaller(int ClientId) { m_SixupVoteCaller = ClientId; }
+	int TakeVoteCaller(const char *pDescription);
 
 	CMenuMediaBackground &MenuMediaBackground() { return m_MenuMediaBackground; }
 	const CMenuMediaBackground &MenuMediaBackground() const { return m_MenuMediaBackground; }

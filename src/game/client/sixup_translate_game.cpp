@@ -443,6 +443,11 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 		pMsg->m_pDescription = pMsg7->m_pDescription;
 		pMsg->m_pReason = pMsg7->m_pReason;
 
+		// bestclient
+		if(Conn == g_Config.m_ClDummy)
+			m_BestClient.SetSixupVoteCaller(pMsg7->m_ClientId);
+		// bestclient
+
 		char aBuf[128];
 		if(pMsg7->m_Timeout)
 		{

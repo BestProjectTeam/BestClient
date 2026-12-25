@@ -46,6 +46,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
+#include <utility>
 #if defined(CONF_PLATFORM_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
 #include <engine/client/backend_sdl.h>
 
@@ -851,6 +853,8 @@ void CBestClient::OnShutdown()
 
 void CBestClient::OnReset()
 {
+	m_VoteAnnouncement.clear();
+	m_SixupVoteCaller = -1;
 	m_HoldKillKey = KEY_UNKNOWN;
 	ResetFindHours();
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
@@ -867,6 +871,68 @@ void CBestClient::OnReset()
 	m_DynamicCameraRotation = {};
 	if(!m_SavesNotifySchedule)
 		m_SavesNotifyDeadline = 0;
+}
+
+static constexpr std::string_view VOTE_OPTION_PREFIX = "' called vote to change server option '";
+
+void CBestClient::OnMessage(int MsgType, void *pRawMsg)
+{
+	if(MsgType != NETMSGTYPE_SV_CHAT || !g_Config.m_TcAutoVoteWhenFar || Client()->IsSixup() || Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		return;
+
+	const auto *pMsg = static_cast<const CNetMsg_Sv_Chat *>(pRawMsg);
+	if(pMsg->m_ClientId != -1)
+		return;
+
+	const std::string_view Message = pMsg->m_pMessage;
+	if(Message.starts_with('\'') && Message.find(VOTE_OPTION_PREFIX) != std::string_view::npos)
+		m_VoteAnnouncement = Message;
+}
+
+static std::string_view VoteCallerName(std::string_view Message, std::string_view Description)
+{
+	const auto Pos = Message.find(VOTE_OPTION_PREFIX);
+	if(Pos == std::string_view::npos || Pos <= 1)
+		return {};
+
+	const auto Option = Message.substr(Pos + VOTE_OPTION_PREFIX.size());
+	if(!Option.starts_with(Description))
+		return {};
+
+	const auto Tail = Option.substr(Description.size());
+	if(Tail != "'" && !(Tail.starts_with("' (") && Tail.ends_with(')')))
+		return {};
+	return Message.substr(1, Pos - 1);
+}
+
+int CBestClient::TakeVoteCaller(const char *pDescription)
+{
+	const std::string Announcement = std::exchange(m_VoteAnnouncement, {});
+	const int SixupCaller = std::exchange(m_SixupVoteCaller, -1);
+	if(!g_Config.m_TcAutoVoteWhenFar || !pDescription[0])
+		return -1;
+
+	if(SixupCaller >= 0)
+		return GameClient()->m_aStats[SixupCaller].IsActive() ? SixupCaller : -1;
+
+	const auto Name = VoteCallerName(Announcement, pDescription);
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		if(!GameClient()->m_aStats[i].IsActive())
+			continue;
+		if(!Name.empty())
+		{
+			if(Name == GameClient()->m_aClients[i].m_aName)
+				return i;
+			continue;
+		}
+
+		char aName[MAX_NAME_LENGTH + 3];
+		str_format(aName, sizeof(aName), "'%s'", GameClient()->m_aClients[i].m_aName);
+		if(str_find_nocase(pDescription, aName))
+			return i;
+	}
+	return -1;
 }
 
 void CBestClient::UpdateDynamicCamera()

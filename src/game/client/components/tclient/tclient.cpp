@@ -221,7 +221,10 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 		const int LocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy]; // Do not care about spec behaviour
 		const bool Afk = LocalId >= 0 && GameClient()->m_aClients[LocalId].m_Afk; // TODO Depends on server afk time
 		CNetMsg_Sv_VoteSet *pMsg = (CNetMsg_Sv_VoteSet *)pRawMsg;
-		if(pMsg->m_Timeout && !Afk)
+		// bestclient
+		const int CallerId = GameClient()->m_BestClient.TakeVoteCaller(pMsg->m_pDescription);
+		if(pMsg->m_Timeout && !Afk && LocalId >= 0 && CallerId >= 0)
+		// bestclient
 		{
 			char aDescription[VOTE_DESC_LENGTH];
 			char aReason[VOTE_REASON_LENGTH];
@@ -246,39 +249,15 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 				const bool FarEnough = g_Config.m_BcAutoVoteUseProgress ?
 							       GameClient()->m_FinishPrediction.HasLocalProgress(g_Config.m_BcAutoVoteMinProgress) :
 							       RaceTime / 60 >= g_Config.m_TcAutoVoteWhenFarTime;
-				if(FarEnough)
-				// bestclient
+				const int CallerTeam = GameClient()->m_Teams.Team(CallerId);
+				const bool SameTeam = CallerTeam != TEAM_FLOCK && CallerTeam == GameClient()->m_Teams.Team(LocalId);
+				if(FarEnough && !GameClient()->m_aClients[CallerId].m_Friend && !SameTeam && CallerId != LocalId)
 				{
-					CGameClient::CClientData *pVoteCaller = nullptr;
-					int CallerId = -1;
-					for(int i = 0; i < MAX_CLIENTS; i++)
-					{
-						if(!GameClient()->m_aStats[i].IsActive())
-							continue;
-
-						char aBuf[MAX_NAME_LENGTH + 4];
-						str_format(aBuf, sizeof(aBuf), "\'%s\'", GameClient()->m_aClients[i].m_aName);
-						if(str_find_nocase(pMsg->m_pDescription, aBuf) != nullptr)
-						{
-							pVoteCaller = &GameClient()->m_aClients[i];
-							CallerId = i;
-							break;
-						}
-					}
-					if(pVoteCaller)
-					{
-						bool Friend = pVoteCaller->m_Friend;
-						bool SameTeam = GameClient()->m_Teams.Team(GameClient()->m_Snap.m_LocalClientId) == pVoteCaller->m_Team && pVoteCaller->m_Team != 0;
-						bool MySelf = CallerId == LocalId;
-
-						if(!Friend && !SameTeam && !MySelf)
-						{
-							GameClient()->m_Voting.Vote(-1);
-							if(str_comp(g_Config.m_TcAutoVoteWhenFarMessage, "") != 0)
-								SendNonDuplicateMessage(0, g_Config.m_TcAutoVoteWhenFarMessage);
-						}
-					}
+					GameClient()->m_Voting.Vote(-1);
+					if(g_Config.m_TcAutoVoteWhenFarMessage[0])
+						SendNonDuplicateMessage(0, g_Config.m_TcAutoVoteWhenFarMessage);
 				}
+				// bestclient
 			}
 		}
 	}
