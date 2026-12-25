@@ -131,8 +131,9 @@ namespace MusicModern
 			{
 				F.m_Tail = Blend(66, 53, Narrow) * std::clamp(R, .78, 1.12);
 				F.m_Gap = V.m_aField[0] && V.m_aField[1] ? 16 * F.m_FontScale : 0;
-				const double Stats = V.m_aStat[0] + V.m_aStat[1] + F.m_Gap;
-				F.m_Row = A * 2 + 9 + Blend(Stats, std::max(Stats, 72 * F.m_FontScale), Lower) + F.m_Tail;
+				const double Stats = V.m_StatWidth * (F.m_Gap ? 2 : 1) + F.m_Gap;
+				F.m_Row = Info ? A * 2 + 9 + Stats + F.m_Tail :
+						 2 * (A + 20 * F.m_FontScale + F.m_Tail);
 				F.m_Expanded = A + 3 + (11 + F.m_Slot + 24 + F.m_Info + F.m_Tail) * .5;
 				Top = std::max(A, std::max(14., 18.5 * R) + 11);
 			}
@@ -154,9 +155,9 @@ namespace MusicModern
 			const int Field = V.m_aField[i];
 			double End = A;
 			if(Spectrum)
-				End += Meter + (Field ? 22 + V.m_aStat[i] : (V.m_Meter ? 4 : 0));
+				End += Meter + (Field ? 22 + V.m_StatWidth : (V.m_Meter ? 4 : 0));
 			else if(Shape == WINGS && Field)
-				End += Field == FPS ? 129 : 115;
+				End += 40 + V.m_StatWidth;
 			F.m_aSide[i] = Comet ? F.m_Row / 2 : std::max(Side, End);
 		}
 		if(Detached && Info)
@@ -216,10 +217,6 @@ namespace MusicModern
 		const double Full = Top + Base;
 		const double S = F.m_Scale = std::max(.001, std::min({V.m_Scale / 100. * std::clamp(H / 860., .84, 1.12), (W - 24) / (2 * Peak), (H - 16) / std::max(Full + 8, Top + A + 100)}));
 		auto Clamp = [](double X, double L, double U) { return U < L ? (L + U) * .5 : std::clamp(X, L, U); };
-		const double Cx = Clamp(W * V.m_X, 12 + S * F.m_aSide[0], W - 12 - S * F.m_aSide[1]);
-		const double Cy = Clamp((TOP_MARGIN + V.m_Y) * H, 2, H - 12 - S * Full);
-		F.m_Anchor = {Cx, Cy};
-		F.m_Editor = {Cx - F.m_aSide[0] * S, Cy, (F.m_aSide[0] + F.m_aSide[1]) * S, Full * S};
 		auto Smooth = [&](double Start, double End) { return Ease((P - Start) / (End - Start)); };
 		auto Spring = [&](double Start, double End) {
 			double T = Unit((P - Start) / (End - Start)) - 1;
@@ -241,7 +238,9 @@ namespace MusicModern
 		if(Comet)
 		{
 			F.m_Row = Blend(F.m_Row, 2 * F.m_Expanded, Spread);
-			F.m_Disc.x = (V.m_TailRight ? 1 : -1) * (B - F.m_Row / 2);
+			F.m_SecondWing = Info ? 0 : 1 - Smooth(0, .48);
+			const double Rear = (F.m_aSide[0] - A) * F.m_SecondWing;
+			F.m_Disc.x = (V.m_TailRight ? 1 : -1) * (B + Rear - F.m_Row / 2);
 			F.m_Origin = B + Blend(9, 11, Spread);
 		}
 		if(Spectrum)
@@ -255,7 +254,12 @@ namespace MusicModern
 		else
 		{
 			double Left, Right;
-			if(Comet)
+			if(!Info)
+			{
+				Right = Comet ? F.m_Row * .5 - 12 : 104 * F.m_FontScale;
+				Left = -Right;
+			}
+			else if(Comet)
 			{
 				Left = -F.m_Row * .5 + B + F.m_Origin;
 				Right = F.m_Row * .5 - F.m_Tail;
@@ -268,15 +272,29 @@ namespace MusicModern
 			}
 			const double Center = (Left + Right) * .5 * (Comet && !V.m_TailRight ? -1 : 1);
 			const double Limit = std::max(1., (Right - Left) * .5 - 10);
-			F.m_LetterScale = .74;
+			F.m_LetterScale = .78;
 			const double Target = std::max(20., V.m_LyricSpan * F.m_LetterScale + 1);
 			F.m_LowerArc = {B + 12 * Lower, std::min(Target, Limit) * Ease(Lower / .75), 0, 10 * Lower, Center};
 		}
 		const double Z = std::clamp(.9 * R, .76, 1.), Y = B + 31 * Z;
+		const double Cx = Clamp(W * V.m_X, 12 + S * F.m_aSide[0], W - 12 - S * F.m_aSide[1]);
+		const double Cy = Clamp((TOP_MARGIN + V.m_Y) * H, 2, H - 12 - S * Full);
+		F.m_Anchor = {Cx, Cy};
 		const double Dx = Clamp(Cx, 12 + S * F.m_Expanded, W - 12 - S * F.m_Expanded) - Cx;
 		const double Dy = std::min(0., H - Cy - S * (A + Top + 74) - 12);
 		F.m_Hit = {-F.m_aLength[0], -Middle, F.m_aLength[0] + F.m_aLength[1], std::max(Blend(Full, Middle + Y + 28, Smooth(.28, .70)), Full - Dy * Spread / S)};
 		F.m_Reserve = {-F.m_aSide[0], -Middle, F.m_aSide[0] + F.m_aSide[1], Full};
+		if(!Info && !Detached && Lower > 0)
+		{
+			auto &Arc = F.m_LowerArc;
+			const double Edge = Arc.m_Span + Arc.m_Padding;
+			Arc.m_X = (Clamp(Cx, 12 + S * Edge, W - 12 - S * Edge) - Cx) / S;
+			for(int Dir : {-1, 1})
+				F.m_Reserve.Include({Arc.m_X + Dir * Edge, 0}, 0);
+			F.m_Hit.x = F.m_Reserve.x;
+			F.m_Hit.w = F.m_Reserve.w;
+		}
+		F.m_Editor = {Cx + F.m_Reserve.x * S, Cy, F.m_Reserve.w * S, Full * S};
 		for(int i = 0; i < 2; i++)
 			if(F.m_aReveal[i] > 0 && !Comet && !Spectrum)
 			{

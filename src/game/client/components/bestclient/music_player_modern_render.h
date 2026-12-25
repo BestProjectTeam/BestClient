@@ -44,7 +44,7 @@ namespace MusicModern
 		CRenderer(void *pContext, FResolve Resolve);
 		~CRenderer();
 		double Measure(const std::string &Text, double Size, bool Lyrics = false);
-		double FieldsWidth(SParams &Params, const SDisplay &Display);
+		void MeasureFields(SParams &Params);
 		static constexpr int ICON_SIZE = 128, ICON_COUNT = 11;
 		void PaintIcons();
 		void Paint(const SLayout &Frame, const SDisplay &Display);

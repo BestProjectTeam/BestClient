@@ -117,8 +117,7 @@ namespace MusicModern
 		V.m_Angle = m_Frame.m_Params.m_Angle;
 		V.m_Auto = m_Frame.m_Params.m_Auto;
 		V.m_Lower = m_Frame.m_Params.m_Lower;
-		for(int i = 0; i < 2; i++)
-			V.m_aStat[i] = m_Frame.m_Params.m_aStat[i];
+		V.m_StatWidth = m_Frame.m_Params.m_StatWidth;
 		V.m_FieldsWidth = m_Frame.m_Params.m_FieldsWidth;
 		V.m_LyricSpan = m_Span;
 		return Layout(V);
@@ -244,7 +243,7 @@ namespace MusicModern
 		else
 			m_LineVisibility = Unit(m_LineVisibility + (HasLine ? 1 : -1) * Dt / 230);
 		const double Lyrics = V.m_Lower = Ease(m_LineVisibility);
-		V.m_FieldsWidth = m_Renderer.FieldsWidth(V, D);
+		m_Renderer.MeasureFields(V);
 		if(HasLine)
 		{
 			if(NewTrack || D.m_Line != m_Media.m_Display.m_Line)
@@ -300,7 +299,7 @@ namespace MusicModern
 		D.m_MetaShift = (1 - D.m_MetaAlpha) * 10 * m_MetaDirection;
 		if(Lyrics > 0 && (HasLine || !m_Span) && V.m_Shape != ORBIT && V.m_Shape != SATELLITES)
 		{
-			const double Target = std::clamp(m_Renderer.Measure(D.m_Line, 14, true) * .5 + 2, 12., 144.);
+			const double Target = std::clamp(m_Renderer.Measure(D.m_Line, 14, true) * .5 + 2, 12., 176.);
 			m_Span = !m_Span || std::abs(m_Span - Target) < .05 ? Target : Blend(m_Span, Target, 1 - exp(-Dt / 68));
 		}
 		if(!Lyrics)

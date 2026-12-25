@@ -72,7 +72,7 @@ namespace MusicModern
 		bool m_TailRight = true, m_Meter = false;
 		int m_MeterSize = 100;
 		double m_Auto = 0, m_Lower = 0;
-		double m_aStat[2] = {};
+		double m_StatWidth = 0;
 		double m_Angle = 0, m_Phase = 0, m_FieldsWidth = 0, m_LyricSpan = 0;
 		double m_Width = 1440, m_Height = 900, m_X = .5, m_Y = 0;
 		bool operator==(const SParams &) const = default;
@@ -103,7 +103,7 @@ namespace MusicModern
 		double m_Spread, m_H, m_B, m_Fade, m_Meta, m_Detail;
 		double m_LetterScale, m_Scale;
 		SArc m_LowerArc;
-		double m_Meter, m_BarHeight, m_Tail, m_Gap, m_Info, m_Row;
+		double m_Meter, m_BarHeight, m_Tail, m_SecondWing, m_Gap, m_Info, m_Row;
 		SPoint m_Disc;
 		SPoint m_Anchor, m_Center;
 		SRect m_Hit, m_Editor, m_Reserve;
