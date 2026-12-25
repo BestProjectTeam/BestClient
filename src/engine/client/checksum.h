@@ -22,7 +22,9 @@ struct CChecksumData
 	int m_aComponentsChecksum[64];
 	int m_NumFiles;
 	int m_NumExtra;
-	unsigned m_aFiles[1024];
+	// bestclient
+	unsigned m_aFiles[2048];
+	// bestclient
 
 	void InitFiles();
 };

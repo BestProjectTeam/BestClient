@@ -37,6 +37,7 @@ void CChecksumData::InitFiles()
 """,
 		end="",
 	)
+	print(f'\tstatic_assert({len(hashes)} <= sizeof(m_aFiles) / sizeof(m_aFiles[0]), "Too many checksum entries");')
 	print(f"\tm_NumFiles = {len(hashes_files)};")
 	print(f"\tm_NumExtra = {len(hashes_extra)};")
 	for i, h in enumerate(hashes):
