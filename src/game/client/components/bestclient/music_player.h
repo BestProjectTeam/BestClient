@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_MUSIC_PLAYER_H
 
 #include <base/color.h>
+
 #include <game/client/component.h>
 #include <game/client/ui_rect.h>
 

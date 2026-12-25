@@ -70,22 +70,22 @@ namespace
 			{
 				for(int x = Rim; x < m_Size - Rim; ++x)
 				{
-					const int i = y * m_Size + x;
-					const uint8_t *p = pImage + 4 * i;
+					const int Index = y * m_Size + x;
+					const uint8_t *p = pImage + 4 * Index;
 					const int Alpha = p[3];
 					int Outer = Alpha;
 					if(Alpha < 255)
 					{
 						for(int Offset : aOffsets)
-							Outer = std::max(Outer, (int)pImage[4 * (i + Offset) + 3]);
+							Outer = std::max(Outer, (int)pImage[4 * (Index + Offset) + 3]);
 					}
 					auto Pixel = [&](int Red, int Green, int Blue) {
 						const int Border = Outer - Alpha;
 						return (uint32_t(Outer) << 24) | ((Red * Alpha + 22 * Border) / 255 << 16) |
 						       ((Green * Alpha + 23 * Border) / 255 << 8) | ((Blue * Alpha + 30 * Border) / 255);
 					};
-					m_vDark[i] = Pixel(48, 49, 55);
-					m_vColor[i] = Pixel(p[0], p[1], p[2]);
+					m_vDark[Index] = Pixel(48, 49, 55);
+					m_vColor[Index] = Pixel(p[0], p[1], p[2]);
 				}
 			}
 		}
@@ -103,8 +103,8 @@ namespace
 				const float Level = Center + Amplitude * std::sin(10.75f * x / m_Size - Phase);
 				for(int y = Top; y < Bottom; ++y)
 				{
-					const int i = y * m_Size + x;
-					m_pPixels[i] = y < (int)Level ? m_vDark[i] : m_vColor[i];
+					const int Index = y * m_Size + x;
+					m_pPixels[Index] = y < (int)Level ? m_vDark[Index] : m_vColor[Index];
 				}
 				const int Edge = (int)Level * m_Size + x;
 				const int Weight = (int)((Level - (int)Level) * 256);
@@ -234,7 +234,7 @@ namespace
 			return true;
 		}
 
-		bool Animate(std::stop_token Stop, const std::atomic<float> &Loading, std::atomic<bool> &Filled)
+		bool Animate(const std::stop_token &Stop, const std::atomic<float> &Loading, std::atomic<bool> &Filled)
 		{
 			const auto Start = time_get_nanoseconds();
 			auto Last = Start + 180ms;
@@ -314,7 +314,7 @@ namespace
 		}
 #endif
 
-		bool ClipWindow(float Progress)
+		bool ClipWindow(float Progress) const
 		{
 #if defined(CONF_FAMILY_WINDOWS)
 			RECT Rect;
@@ -425,7 +425,7 @@ namespace
 				Image.m_Format != CImageInfo::FORMAT_RGBA || Image.m_Width != Image.m_Height)
 				return false;
 
-			m_Thread = std::jthread([this, Bounds, Image = std::move(Image)](std::stop_token Stop) mutable {
+			m_Thread = std::jthread([this, Bounds, Image = std::move(Image)](const std::stop_token &Stop) mutable {
 				CSplash Splash;
 				if(!Splash.Create(Image, Bounds) || !Splash.Animate(Stop, m_Loading, m_Filled))
 					m_Failed = true;

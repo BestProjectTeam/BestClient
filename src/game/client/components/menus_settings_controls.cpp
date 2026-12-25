@@ -543,8 +543,8 @@ float CMenusSettingsControls::MeasureSettingsBindsHeight(EBindOptionGroup Group,
 			Height += BIND_OPTION_SPACING;
 		}
 		const float LabelHeight = Group == EBindOptionGroup::CUSTOM ?
-			0.0f :
-			TextRender()->TextBoundingBox(FONT_SIZE, Localize(BindOption.m_pLabel), -1, LabelWidth).m_H;
+						  0.0f :
+						  TextRender()->TextBoundingBox(FONT_SIZE, Localize(BindOption.m_pLabel), -1, LabelWidth).m_H;
 		BindOption.m_RowHeight = std::max(LabelHeight, BindOption.KeyReadersHeight()) + 2.0f * BIND_OPTION_MARGIN;
 		Height += BindOption.m_RowHeight;
 	}

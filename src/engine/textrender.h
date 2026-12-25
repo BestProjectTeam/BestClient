@@ -8,9 +8,12 @@
 
 #include <engine/graphics.h>
 
+#include <ft2build.h>
+
 #include <cstdint>
 #include <memory>
 #include <string> // TClient
+#include FT_FREETYPE_H // bestclient
 
 enum
 {
@@ -194,9 +197,6 @@ struct STextSizeProperties
 	int *m_pLineCount = nullptr;
 };
 
-// bestclient
-struct FT_FaceRec_;
-// bestclient
 class ITextRender : public IInterface
 {
 	MACRO_INTERFACE("textrender")
@@ -205,7 +205,7 @@ public:
 	virtual void SetCustomFace(const char *pFace) = 0; // TClient
 
 	// bestclient
-	virtual unsigned ResolveFontGlyph(int Chr, FT_FaceRec_ **ppFace) = 0;
+	virtual unsigned ResolveFontGlyph(int Chr, FT_Face *ppFace) = 0;
 	// bestclient
 	virtual bool LoadFonts() = 0;
 	virtual void SetFontPreset(EFontPreset FontPreset) = 0;

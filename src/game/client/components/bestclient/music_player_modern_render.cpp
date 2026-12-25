@@ -102,7 +102,7 @@ namespace MusicModern
 			const unsigned Red = (unsigned)C.r, Green = (unsigned)C.g, Blue = (unsigned)C.b;
 			for(int j = 0; j < Count; j++)
 			{
-				auto &Span = pSpans[j];
+				const auto &Span = pSpans[j];
 				const int L = std::max<int>(Self.m_ClipLeft, Span.x), R = std::min<int>(Self.m_ClipRight, Span.x + Span.len);
 				const unsigned Alpha = (unsigned)(C.a * Span.coverage + .5);
 				if(L >= R || !Alpha)
@@ -623,7 +623,7 @@ namespace MusicModern
 			Start();
 			for(size_t i = 0; i < Count; i++)
 			{
-				auto &L = R.m_vLetters[i];
+				const auto &L = R.m_vLetters[i];
 				if(Pos.x + (L.m_X + L.m_Width) * Size * Fit < m_Image.m_Left / m_S - Size)
 					continue;
 				if(Pos.x + L.m_X * Size * Fit > m_Image.m_Left / m_S + m_Image.m_Width / m_S + Size)
@@ -637,7 +637,7 @@ namespace MusicModern
 
 		void Badge(const SLayout &F, const SDisplay &D, int i)
 		{
-			auto &V = F.m_Params;
+			const auto &V = F.m_Params;
 			const double Alpha = 1 - F.m_Fade;
 			const bool Sat = V.m_Shape == SATELLITES;
 			const double Scale = 1 - F.m_Fade * (Sat ? .46 : .24);
@@ -654,7 +654,7 @@ namespace MusicModern
 				Text(D.m_aValue[i], 16 * Q, {C.x, C.y + 12 * Q}, WHITE.Alpha(Alpha), 53 * Q, .5, Q);
 				return;
 			}
-			auto &O = F.m_aOrbit[i];
+			const auto &O = F.m_aOrbit[i];
 			auto Rail = [&](double Span, double Offset, double Thickness, SColor Color) {
 				const double EndD = O.Limit(Span);
 				Start();
@@ -676,7 +676,7 @@ namespace MusicModern
 			const double Ratio = 1 - O.m_Turn * O.m_Offset * O.m_Bend / O.m_Radius;
 			const double Size = std::min(O.m_Font, 2 * O.Limit(O.m_Span + 7) * Ratio / std::max(.01, R.m_Width));
 			Start();
-			for(auto &L : R.m_vLetters)
+			for(const auto &L : R.m_vLetters)
 			{
 				double Dist = (L.m_X + .5 * L.m_Width - .5 * R.m_Width) * Size / Ratio;
 				double Angle = O.Tangent(Dist);
@@ -705,9 +705,8 @@ namespace MusicModern
 			int Cluster = -1;
 			double Prior = 0;
 			double X = 0;
-			for(size_t i = 0; i < R.m_vLetters.size(); i++)
+			for(const auto &L : R.m_vLetters)
 			{
-				const auto &L = R.m_vLetters[i];
 				double W = L.m_Width * 14;
 				if(W > 0)
 				{
@@ -761,7 +760,7 @@ namespace MusicModern
 		}
 		void Information(const SLayout &F, const SDisplay &D)
 		{
-			auto &V = F.m_Params;
+			const auto &V = F.m_Params;
 			const bool Comet = V.m_Shape == COMET, Spectrum = V.m_Shape == SPECTRUM;
 			const double Scale = F.m_FontScale;
 			const double Dir = V.m_TailRight ? 1 : -1;
@@ -879,7 +878,8 @@ namespace MusicModern
 		}
 
 	public:
-		CImpl(CRenderer &Image, void *pContext, FResolve Resolve) : m_Image(Image), m_pContext(pContext), m_Resolve(Resolve)
+		CImpl(CRenderer &Image, void *pContext, FResolve Resolve) :
+			m_Image(Image), m_pContext(pContext), m_Resolve(Resolve)
 		{
 			if(!FT_Init_FreeType(&m_Lib))
 				FT_Stroker_New(m_Lib, &m_Stroker);
@@ -898,7 +898,7 @@ namespace MusicModern
 			const auto &R = Run(Text);
 			double W = R.m_Width * Size;
 			if(Lyrics)
-				for(auto &L : R.m_vLetters)
+				for(const auto &L : R.m_vLetters)
 					if(L.m_Width > 0)
 						W += .35;
 			return W;
@@ -1093,7 +1093,8 @@ namespace MusicModern
 				Button(F.m_aButton[i], D, i, F.m_Params.m_Shape == COMET || F.m_Params.m_Shape == SPECTRUM);
 		}
 	};
-	CRenderer::CRenderer(void *pContext, FResolve Resolve) : m_pImpl(std::make_unique<CImpl>(*this, pContext, Resolve)) {}
+	CRenderer::CRenderer(void *pContext, FResolve Resolve) :
+		m_pImpl(std::make_unique<CImpl>(*this, pContext, Resolve)) {}
 	CRenderer::~CRenderer() = default;
 	double CRenderer::Measure(const std::string &Text, double Size, bool Lyrics) { return m_pImpl->Measure(Text, Size, Lyrics); }
 	void CRenderer::MeasureFields(SParams &V) { m_pImpl->MeasureFields(V); }

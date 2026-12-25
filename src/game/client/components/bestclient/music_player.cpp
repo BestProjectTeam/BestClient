@@ -4351,8 +4351,8 @@ void CMusicPlayer::RenderHudEditor(bool ForcePreview)
 bool CMusicPlayer::NeedsMapProgress() const
 {
 	return g_Config.m_BcMusicPlayerMode && g_Config.m_BcMusicPlayer &&
-		HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER) &&
-		(g_Config.m_BcMusicPlayerModernRing != 0 || g_Config.m_BcMusicPlayerModernPrimary == MusicModern::MAP || g_Config.m_BcMusicPlayerModernSecondary == MusicModern::MAP);
+	       HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER) &&
+	       (g_Config.m_BcMusicPlayerModernRing != 0 || g_Config.m_BcMusicPlayerModernPrimary == MusicModern::MAP || g_Config.m_BcMusicPlayerModernSecondary == MusicModern::MAP);
 }
 
 void CMusicPlayer::ResetModern()
@@ -4560,7 +4560,7 @@ void CMusicPlayer::UpdateModern()
 		Impl.m_pModern = std::make_unique<MusicModern::CPlayer>(TextRender());
 	auto Media = ModernMedia(false);
 	const bool Interactive = Visible && !Editor && static_cast<IEngineGraphics *>(Graphics())->WindowActive() && !GameClient()->m_Menus.IsActive() && !GameClient()->m_GameConsole.IsActive() &&
-		!Ui()->IsPopupOpen() && (GameClient()->m_Chat.IsActive() || GameClient()->m_Scoreboard.IsMouseUnlocked());
+				 !Ui()->IsPopupOpen() && (GameClient()->m_Chat.IsActive() || GameClient()->m_Scoreboard.IsMouseUnlocked());
 	const int Command = Impl.m_pModern->Update(GameClient(), std::move(Media), Interactive);
 	if(Command >= 0 && Impl.m_pProviderThread)
 	{

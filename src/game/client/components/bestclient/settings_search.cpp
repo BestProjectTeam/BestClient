@@ -1,5 +1,6 @@
 /* Copyright © 2026 BestProject Team */
 #include "settings_search.h"
+
 #include "startup_animation.h"
 
 #include <base/str.h>

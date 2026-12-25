@@ -216,7 +216,7 @@ public:
 		return "{\"room\":" + Quote(m_Room) + ",\"session\":" + Quote(m_Session);
 	}
 
-	std::shared_ptr<IHttpRequest> Post(CGameClient &Game, const char *pPath, const std::string &Body)
+	std::shared_ptr<IHttpRequest> Post(CGameClient &Game, const char *pPath, const std::string &Body) const
 	{
 		auto pRequest = HttpPostJson((m_Endpoint + pPath).c_str(), Body.c_str());
 		pRequest->HeaderString("X-BC-Titles", "2");

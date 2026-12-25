@@ -1144,9 +1144,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			int &Duration = g_Config.m_BcDeathShatterDuration;
 			char aValue[16];
 			str_format(aValue, sizeof(aValue), BcLocalize("%.1fs"), Duration / 10.0f);
-			CUIRect Label, Slider;
-			View.VSplitMid(&Label, &Slider, 8.0f);
-			pMenus->Ui()->DoLabel(&Label, BcLocalize("Shatter duration"), 13.0f, TEXTALIGN_ML);
+			CUIRect DurationLabel, Slider;
+			View.VSplitMid(&DurationLabel, &Slider, 8.0f);
+			pMenus->Ui()->DoLabel(&DurationLabel, BcLocalize("Shatter duration"), 13.0f, TEXTALIGN_ML);
 			const bool NewScrollbar = BestClientUiTheme::IsNewScrollbar();
 			if(!NewScrollbar)
 			{
@@ -2162,7 +2162,8 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	{
 		auto &Titles = GameClient()->m_BestClient.Titles();
 		const int Mode = g_Config.m_BcTitleAnimation;
-		const int Count = Mode == 2 ? 0 : Mode < 2 ? 1 : std::clamp(g_Config.m_BcTitleColorCount, 2, 4);
+		const int Count = Mode == 2 ? 0 : Mode < 2 ? 1 :
+							     std::clamp(g_Config.m_BcTitleColorCount, 2, 4);
 		const float Target = 3.0f * MarginSmall + (5 + (Mode != 0) + (Mode >= 3)) * LineSize + Count * 25.0f;
 		const float Height = BC_MODULE_REVEAL(g_Config.m_BcTitles != 0, Target, Client()->RenderFrameTime());
 		CUIRect Block, Row;
@@ -3135,11 +3136,11 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			CUIRect Area = Row(38.0f);
 			if(!Draw)
 				continue;
-			CUIRect Label;
-			Area.VSplitLeft(std::min(48.0f, Area.w * .17f), &Label, &Area);
+			CUIRect FieldLabel;
+			Area.VSplitLeft(std::min(48.0f, Area.w * .17f), &FieldLabel, &Area);
 			const char *pLabel = Line ? BcLocalize("Right") : BcLocalize("Left");
-			const float Font = 12.0f * std::min(1.0f, (Label.w - 2) / std::max(1.0f, TextRender()->TextWidth(12.0f, pLabel)));
-			Ui()->DoLabel(&Label, pLabel, Font, TEXTALIGN_ML);
+			const float Font = 12.0f * std::min(1.0f, (FieldLabel.w - 2) / std::max(1.0f, TextRender()->TextWidth(12.0f, pLabel)));
+			Ui()->DoLabel(&FieldLabel, pLabel, Font, TEXTALIGN_ML);
 			const float Step = (Area.w + 2) / 6;
 			int &Value = Line ? g_Config.m_BcMusicPlayerModernSecondary : g_Config.m_BcMusicPlayerModernPrimary;
 			for(int Col = 0; Col < 6; Col++)
@@ -3217,7 +3218,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			CUIRect Area = Row(25.0f);
 			static CButtonContainer s_Color;
 			if(Draw)
-				DoLine_ColorPicker(&s_Color, 25.0f, 13.0f, 0.0f, &Area, BcLocalize("Choose color"), &g_Config.m_BcMusicPlayerModernFixed, ColorRGBA(1.0f, 137/255.0f, 147/255.0f, 1.0f), false);
+				DoLine_ColorPicker(&s_Color, 25.0f, 13.0f, 0.0f, &Area, BcLocalize("Choose color"), &g_Config.m_BcMusicPlayerModernFixed, ColorRGBA(1.0f, 137 / 255.0f, 147 / 255.0f, 1.0f), false);
 		}
 		Toggle(g_Config.m_BcMusicPlayerModernLines, BcLocalize("Accent lines"));
 		Slider(g_Config.m_BcMusicPlayerModernSize, BcLocalize("Size"), 70, 150, "%");
@@ -3234,9 +3235,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	const float MusicPlayerLyricsTargetHeight = MarginSmall + LineSize;
 	const float MusicPlayerLyricsExpandedHeight = BC_MODULE_REVEAL(MusicPlayerShowLyrics, MusicPlayerLyricsTargetHeight, Client()->RenderFrameTime());
 	const float MusicPlayerExpandedTargetHeight = Modern ? ModernRows(false) :
-		(MarginSmall + LineSize) * MusicPlayerBaseRows +
-		(MusicPlayerShowStaticColor ? MusicPlayerColorPickerSpacing + MusicPlayerColorPickerLineSize : 0.0f) +
-		MusicPlayerLyricsExpandedHeight;
+							       (MarginSmall + LineSize) * MusicPlayerBaseRows +
+								       (MusicPlayerShowStaticColor ? MusicPlayerColorPickerSpacing + MusicPlayerColorPickerLineSize : 0.0f) +
+								       MusicPlayerLyricsExpandedHeight;
 	const float MusicPlayerExpandedHeight = BC_MODULE_REVEAL(MusicPlayerEnabled, MusicPlayerExpandedTargetHeight, Client()->RenderFrameTime());
 	const float MusicPlayerContentHeight = LineSize + 2 * (MarginSmall + LineSize) + MusicPlayerExpandedHeight;
 

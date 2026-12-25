@@ -74,7 +74,8 @@ class CServerLoading
 	void Buttons(const CUIRect &Screen, float Scale, float Opacity);
 
 public:
-	explicit CServerLoading(CMenus &Menus) : m_Menus(Menus) {}
+	explicit CServerLoading(CMenus &Menus) :
+		m_Menus(Menus) {}
 	void Reset();
 	void OnStateChange(int NewState, int OldState);
 	bool Render(const char *pMessage = nullptr);

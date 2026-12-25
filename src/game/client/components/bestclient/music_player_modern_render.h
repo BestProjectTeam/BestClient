@@ -3,12 +3,13 @@
 
 #include "music_player_modern_layout.h"
 
+#include <ft2build.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
-
-struct FT_FaceRec_;
+#include FT_FREETYPE_H
 
 namespace MusicModern
 {
@@ -40,11 +41,11 @@ namespace MusicModern
 		std::unique_ptr<CImpl> m_pImpl;
 
 	public:
-		using FResolve = unsigned (*)(void *, int, FT_FaceRec_ **);
+		using FResolve = unsigned (*)(void *, int, FT_Face *);
 		CRenderer(void *pContext, FResolve Resolve);
 		~CRenderer();
 		double Measure(const std::string &Text, double Size, bool Lyrics = false);
-		void MeasureFields(SParams &Params);
+		void MeasureFields(SParams &V);
 		static constexpr int ICON_SIZE = 128, ICON_COUNT = 11;
 		void PaintIcons();
 		void Paint(const SLayout &Frame, const SDisplay &Display);

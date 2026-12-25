@@ -115,6 +115,6 @@ namespace MusicModern
 	};
 
 	constexpr double TOP_MARGIN = 2. / 300;
-	SLayout Layout(const SParams &Params);
+	SLayout Layout(const SParams &V);
 }
 #endif

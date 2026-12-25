@@ -42,7 +42,8 @@ namespace MusicModern
 		V.m_Angle = V.m_Shape == ORBIT ? g_Config.m_BcMusicPlayerModernOrbitAngle : g_Config.m_BcMusicPlayerModernSatAngle;
 		return V;
 	}
-	CPlayer::CPlayer(ITextRender *pText) : m_Renderer(pText, [](void *p, int C, FT_FaceRec_ **ppFace) { return static_cast<ITextRender *>(p)->ResolveFontGlyph(C, ppFace); })
+	CPlayer::CPlayer(ITextRender *pText) :
+		m_Renderer(pText, [](void *p, int C, FT_Face *ppFace) { return static_cast<ITextRender *>(p)->ResolveFontGlyph(C, ppFace); })
 	{
 		for(auto &Zoom : m_aZoom)
 			Zoom.m_From = Zoom.m_To = 1;
@@ -162,7 +163,7 @@ namespace MusicModern
 			{
 				Tag = BcLocalize("PING");
 				int Id = pGame->m_Snap.m_LocalClientId;
-				auto *pInfo = Id >= 0 && Id < MAX_CLIENTS ? pGame->m_Snap.m_apPlayerInfos[Id] : nullptr;
+				const auto *pInfo = Id >= 0 && Id < MAX_CLIENTS ? pGame->m_Snap.m_apPlayerInfos[Id] : nullptr;
 				Value = pInfo ? std::to_string(std::clamp(pInfo->m_Latency, 0, 999)) : "—";
 				break;
 			}

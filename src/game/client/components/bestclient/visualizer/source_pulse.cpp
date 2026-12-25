@@ -36,13 +36,13 @@ namespace BestClientVisualizer
 	{
 
 #if defined(CONF_PLATFORM_LINUX) && defined(BC_MUSICPLAYER_HAS_PULSE) && BC_MUSICPLAYER_HAS_PULSE
-		static bool VisualizerDebugEnabled(int Level)
+		bool VisualizerDebugEnabled(int Level)
 		{
 			(void)Level;
 			return false;
 		}
 
-		[[gnu::format(printf, 2, 3)]] static void VisualizerDebugLog(int Level, const char *pFmt, ...)
+		[[gnu::format(printf, 2, 3)]] void VisualizerDebugLog(int Level, const char *pFmt, ...)
 		{
 			if(!VisualizerDebugEnabled(Level))
 				return;
@@ -623,7 +623,7 @@ namespace BestClientVisualizer
 				SVisualizerFrame Dequeued;
 				while(m_FrameQueue.try_dequeue(Dequeued))
 				{
-					m_LatestFrame = std::move(Dequeued);
+					m_LatestFrame = Dequeued;
 				}
 				OutFrame = m_LatestFrame;
 				OutFrame.m_BackendStatus = m_BackendStatus.load(std::memory_order_acquire);

@@ -32,7 +32,7 @@ bool CDeathShatter::UsesSkin(const CSkin &Skin) const
 		return false;
 	auto Matches = [&](IGraphics::CTextureHandle Texture) {
 		return Texture.IsValid() && (Texture.Id() == Skin.m_OriginalSkin.m_Body.Id() ||
-			Texture.Id() == Skin.m_ColorableSkin.m_Body.Id() || Texture.Id() == Skin.m_OriginalSkin.m_Feet.Id());
+						    Texture.Id() == Skin.m_ColorableSkin.m_Body.Id() || Texture.Id() == Skin.m_OriginalSkin.m_Feet.Id());
 	};
 	for(const auto &Pose : m_aPoses)
 	{
