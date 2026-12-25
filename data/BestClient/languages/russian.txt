@@ -671,6 +671,38 @@ Startup animation
 == Анимация запуска
 
 [BestClient]
+Server connection animation
+== Анимация подключения к серверу
+
+[BestClient]
+Changing map
+== Смена карты
+
+[BestClient]
+Map loading failed
+== Не удалось загрузить карту
+
+[BestClient]
+Kicked by vote
+== Вас исключили голосованием
+
+[BestClient]
+Kicked
+== Вас исключили с сервера
+
+[BestClient]
+Banned
+== Вас забанили на сервере
+
+[BestClient]
+Server shutdown
+== Сервер выключен
+
+[BestClient]
+Server is full
+== Сервер заполнен
+
+[BestClient]
 Settings animation
 == Анимация настроек
 

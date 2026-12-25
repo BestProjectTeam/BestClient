@@ -7051,9 +7051,12 @@ public:
 
 	[[nodiscard]] bool Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
-		if(!*pCommand->m_pSwapped && !NextFrame())
+		// bestclient
+		if(!pCommand->m_Presented && !*pCommand->m_pSwapped && !NextFrame())
 			return false;
-		*pCommand->m_pSwapped = true;
+		if(!pCommand->m_Presented)
+			*pCommand->m_pSwapped = true;
+		// bestclient
 
 		uint32_t Width;
 		uint32_t Height;

@@ -1070,6 +1070,10 @@ void CCommandProcessorFragment_OpenGL::Cmd_ReadPixel(const CCommandBuffer::SComm
 
 void CCommandProcessorFragment_OpenGL::Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 {
+	// bestclient
+	if(pCommand->m_Presented && m_IsOpenGLES)
+		return;
+	// bestclient
 	// fetch image data
 	GLint aViewport[4] = {0, 0, 0, 0};
 	glGetIntegerv(GL_VIEWPORT, aViewport);
@@ -1094,7 +1098,17 @@ void CCommandProcessorFragment_OpenGL::Cmd_Screenshot(const CCommandBuffer::SCom
 	GLint Alignment;
 	glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	// bestclient
+	GLint ReadBuffer = GL_BACK;
+	if(pCommand->m_Presented)
+	{
+		glGetIntegerv(GL_READ_BUFFER, &ReadBuffer);
+		glReadBuffer(GL_FRONT);
+	}
 	glReadPixels(ViewportX, ViewportY, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pPixelData);
+	if(pCommand->m_Presented)
+		glReadBuffer(ReadBuffer);
+	// bestclient
 	glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
 
 	// flip the pixel because opengl works from bottom left corner

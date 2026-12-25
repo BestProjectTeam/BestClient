@@ -464,6 +464,9 @@ public:
 
 	struct SCommand_TrySwapAndScreenshot : public SCommand
 	{
+		// bestclient
+		bool m_Presented = false;
+		// bestclient
 		SCommand_TrySwapAndScreenshot() :
 			SCommand(CMD_TRY_SWAP_AND_SCREENSHOT) {}
 		CImageInfo *m_pImage; // processor will fill this out, the one who adds this command must free the data as well
@@ -1256,7 +1259,9 @@ public:
 	void ReadPixel(ivec2 Position, ColorRGBA *pColor) override;
 	void TakeScreenshot(const char *pFilename) override;
 	void TakeCustomScreenshot(const char *pFilename) override;
-	void ReadFramebuffer(CImageInfo &Image);
+	// bestclient
+	void ReadFramebuffer(CImageInfo &Image, bool Presented = false) override;
+	// bestclient
 	void SetScreenSize(int Width, int Height);
 	void Swap() override;
 	bool SetVSync(bool State) override;

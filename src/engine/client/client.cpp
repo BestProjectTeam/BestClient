@@ -694,6 +694,10 @@ void CClient::Connect(const char *pAddress, const char *pPassword)
 		return;
 	Disconnect();
 	dbg_assert(m_State == IClient::STATE_OFFLINE, "Disconnect must ensure that client is offline");
+	// bestclient
+	m_aLoadingMapName[0] = '\0';
+	m_MapLoadingError = false;
+	// bestclient
 
 	const NETADDR LastAddr = ServerAddress();
 
@@ -1833,14 +1837,23 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			{
 				return;
 			}
+			// bestclient
+			str_copy(m_aLoadingMapName, pMap);
+			// bestclient
 			if(MapSize < 0 || MapSize > 1024 * 1024 * 1024) // 1 GiB
 			{
+				// bestclient
+				m_MapLoadingError = true;
+				// bestclient
 				DisconnectWithReason("invalid map size");
 				return;
 			}
 
 			if(!str_valid_filename(pMap))
 			{
+				// bestclient
+				m_MapLoadingError = true;
+				// bestclient
 				DisconnectWithReason("map name is not a valid filename");
 				return;
 			}
@@ -2659,6 +2672,9 @@ void CClient::FinishMapDownload()
 	{
 		char aError[128 + IO_MAX_PATH_LENGTH];
 		str_format(aError, sizeof(aError), Localize("Could not save downloaded map. Try manually deleting this file: %s"), m_aMapdownloadFilename);
+		// bestclient
+		m_MapLoadingError = true;
+		// bestclient
 		DisconnectWithReason(aError);
 		return;
 	}
@@ -2677,6 +2693,9 @@ void CClient::FinishMapDownload()
 	}
 	else
 	{
+		// bestclient
+		m_MapLoadingError = true;
+		// bestclient
 		DisconnectWithReason(pError);
 	}
 }

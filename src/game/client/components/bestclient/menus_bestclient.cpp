@@ -2846,7 +2846,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	const bool AnimationsExpanded = g_Config.m_BcAnimations != 0;
 	const bool ShowStartupAnimation = BestClientStartup::Supported();
-	const float AnimationsExpandedTargetHeight = (ShowStartupAnimation ? 13.0f : 12.0f) * (MarginSmall + LineSize);
+	const float AnimationsExpandedTargetHeight = (ShowStartupAnimation ? 14.0f : 13.0f) * (MarginSmall + LineSize);
 	const float AnimationsExpandedHeight = BC_MODULE_REVEAL(AnimationsExpanded, AnimationsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float AnimationsBlockHeight = LineSize + MarginSmall + LineSize + AnimationsExpandedHeight;
 
@@ -2872,6 +2872,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	if(AnimationsResetClicked)
 	{
 		g_Config.m_BcAnimations = DefaultConfig::BcAnimations;
+		g_Config.m_BcServerLoading = DefaultConfig::BcServerLoading;
 #if defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX)
 		g_Config.m_BcStartupAnimation = DefaultConfig::BcStartupAnimation;
 #endif
@@ -2910,6 +2911,10 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcStartupAnimation, BcLocalize("Startup animation"), &g_Config.m_BcStartupAnimation, &Content, LineSize);
 		}
 #endif
+
+		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+		MainView.HSplitTop(LineSize, &Content, &MainView);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcServerLoading, BcLocalize("Server connection animation"), &g_Config.m_BcServerLoading, &Content, LineSize);
 
 		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 		MainView.HSplitTop(LineSize, &Content, &MainView);

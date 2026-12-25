@@ -903,6 +903,14 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 
 	m_LoadingState.m_LastRender = Now;
 
+	// bestclient
+	if(Client()->State() == IClient::STATE_LOADING && m_ServerLoading.Render(pContent))
+	{
+		Client()->UpdateAndSwap();
+		return;
+	}
+	// bestclient
+
 	CUIRect Box;
 	Ui()->Screen()->Margin(160.0f, &Box);
 
@@ -1250,6 +1258,11 @@ void CMenus::Render()
 		ms_ColorTabbarActive = ms_ColorTabbarActiveOutgame;
 		ms_ColorTabbarHover = ms_ColorTabbarHoverOutgame;
 	}
+
+	// bestclient
+	if(m_ServerLoading.Render())
+		return;
+	// bestclient
 
 	CUIRect Screen = *Ui()->Screen();
 	if(Client()->State() != IClient::STATE_DEMOPLAYBACK || m_Popup != POPUP_NONE)
@@ -2591,6 +2604,7 @@ void CMenus::OnShutdown()
 {
 	m_CommunityIcons.Shutdown();
 	// bestclient
+	m_ServerLoading.Reset();
 	m_ServerMapPreview.Shutdown();
 	m_AssetCatalog.Shutdown(*this);
 	// bestclient
@@ -2634,6 +2648,7 @@ void CMenus::OnStateChange(int NewState, int OldState)
 	// reset active item
 	Ui()->SetActiveItem(nullptr);
 	// bestclient
+	m_ServerLoading.OnStateChange(NewState, OldState);
 	if(NewState != IClient::STATE_DEMOPLAYBACK)
 		Ui()->ClosePopupMenu(&m_DemoCameraEffectsPopupId);
 	if(NewState != IClient::STATE_DEMOPLAYBACK || OldState != IClient::STATE_DEMOPLAYBACK)

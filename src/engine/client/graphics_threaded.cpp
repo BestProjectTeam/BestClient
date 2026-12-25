@@ -2862,9 +2862,12 @@ void CGraphics_Threaded::TakeCustomScreenshot(const char *pFilename)
 	m_DoScreenshot = true;
 }
 
-void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image)
+// bestclient
+void CGraphics_Threaded::ReadFramebuffer(CImageInfo &Image, bool Presented)
 {
 	CCommandBuffer::SCommand_TrySwapAndScreenshot Cmd;
+	Cmd.m_Presented = Presented;
+	// bestclient
 	Cmd.m_pImage = &Image;
 	bool Swapped = false;
 	Cmd.m_pSwapped = &Swapped;

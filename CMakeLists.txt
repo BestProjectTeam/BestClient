@@ -3112,6 +3112,8 @@ if(CLIENT)
     components/bestclient/rollback_demo.h
     components/bestclient/scroll_bar.cpp
     components/bestclient/scroll_bar.h
+    components/bestclient/server_loading.cpp
+    components/bestclient/server_loading.h
     components/bestclient/server_map_preview.cpp
     components/bestclient/server_map_preview.h
     components/bestclient/settings_search.cpp

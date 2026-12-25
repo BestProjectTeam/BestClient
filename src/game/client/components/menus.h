@@ -18,6 +18,7 @@
 #include <game/client/component.h>
 // bestclient
 #include <game/client/components/bestclient/asset_catalog.h>
+#include <game/client/components/bestclient/server_loading.h>
 #include <game/client/components/bestclient/server_map_preview.h>
 // bestclient
 #include <game/client/components/community_icons.h>
@@ -984,6 +985,8 @@ private:
 	CCommunityIcons m_CommunityIcons;
 	// bestclient
 	CServerMapPreview m_ServerMapPreview;
+	friend class CServerLoading;
+	CServerLoading m_ServerLoading{*this};
 	// bestclient
 	CMenusIngameTouchControls m_MenusIngameTouchControls;
 	friend CMenusIngameTouchControls;

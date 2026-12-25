@@ -88,6 +88,10 @@ protected:
 	// quick access to state of the client
 	EClientState m_State = IClient::STATE_OFFLINE;
 	ELoadingStateDetail m_LoadingStateDetail = ELoadingStateDetail::INITIAL;
+	// bestclient
+	char m_aLoadingMapName[256] = "";
+	bool m_MapLoadingError = false;
+	// bestclient
 	int64_t m_StateStartTime;
 
 	// quick access to time variables
@@ -254,6 +258,10 @@ public:
 	virtual int ConnectNetTypes() const = 0;
 	virtual const char *ConnectAddressString() const = 0;
 	virtual const char *MapDownloadName() const = 0;
+	// bestclient
+	const char *LoadingMapName() const { return m_aLoadingMapName; }
+	bool MapLoadingError() const { return m_MapLoadingError; }
+	// bestclient
 	virtual int MapDownloadAmount() const = 0;
 	virtual int MapDownloadTotalsize() const = 0;
 
