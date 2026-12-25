@@ -52,6 +52,10 @@ public:
 	bool m_AddNewBind = false;
 	bool m_AddNewBindActivate = false;
 	bool m_ToBeDeleted = false;
+	// bestclient
+	float m_RowHeight = 0.0f;
+	float KeyReadersHeight() const;
+	// bestclient
 
 	std::vector<CBindSlotUiElement>::iterator GetBindSlotElement(const CBindSlot &BindSlot);
 	bool MatchesSearch(const char *pSearch) const;
@@ -87,8 +91,10 @@ private:
 		bool *pExpanded, CButtonContainer *pExpandButton, const std::function<void(CUIRect Rect)> &RenderContentFunction);
 
 	void RenderSettingsBindsBlock(EBindOptionGroup Group, CUIRect *pParentRect, const char *pTitle);
-	float MeasureSettingsBindsHeight(EBindOptionGroup Group) const;
-	void RenderSettingsBinds(EBindOptionGroup Group, CUIRect View);
+	// bestclient
+	float MeasureSettingsBindsHeight(EBindOptionGroup Group, float LabelWidth);
+	void RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, float LabelWidth);
+	// bestclient
 
 	float MeasureSettingsMouseHeight() const;
 	void RenderSettingsMouse(CUIRect View);

@@ -32,6 +32,14 @@ inline constexpr float MARGIN = 10.0f;
 inline constexpr float BUTTON_HEIGHT = 20.0f;
 inline constexpr float BUTTON_SPACING = 2.0f;
 inline constexpr float BIND_OPTION_SPACING = 4.0f;
+// bestclient
+inline constexpr float BIND_OPTION_MARGIN = 2.0f;
+
+float CBindOption::KeyReadersHeight() const
+{
+	return BUTTON_HEIGHT * m_vCurrentBinds.size() + BUTTON_SPACING * (m_vCurrentBinds.size() - 1);
+}
+// bestclient
 
 bool CBindSlotUiElement::operator<(const CBindSlotUiElement &Other) const
 {
@@ -511,15 +519,20 @@ void CMenusSettingsControls::RenderSettingsBlock(float Height, CUIRect *pParentR
 
 void CMenusSettingsControls::RenderSettingsBindsBlock(EBindOptionGroup Group, CUIRect *pParentRect, const char *pTitle)
 {
-	RenderSettingsBlock(MeasureSettingsBindsHeight(Group), pParentRect, pTitle,
+	// bestclient
+	const float LabelWidth = (pParentRect->w - 2.0f * MARGIN - 2.0f * BIND_OPTION_MARGIN) / 3.0f;
+	const float Height = m_aBindGroupExpanded[(int)Group] ? MeasureSettingsBindsHeight(Group, LabelWidth) : 0.0f;
+	RenderSettingsBlock(Height, pParentRect, pTitle,
 		&m_aBindGroupExpanded[(int)Group], &m_aBindGroupExpandButtons[(int)Group],
-		[&](CUIRect Rect) { RenderSettingsBinds(Group, Rect); });
+		[&](CUIRect Rect) { RenderSettingsBinds(Group, Rect, LabelWidth); });
+	// bestclient
 }
 
-float CMenusSettingsControls::MeasureSettingsBindsHeight(EBindOptionGroup Group) const
+// bestclient
+float CMenusSettingsControls::MeasureSettingsBindsHeight(EBindOptionGroup Group, float LabelWidth)
 {
 	float Height = 0.0f;
-	for(const CBindOption &BindOption : m_vBindOptions)
+	for(CBindOption &BindOption : m_vBindOptions)
 	{
 		if(BindOption.m_Group != Group)
 		{
@@ -529,12 +542,19 @@ float CMenusSettingsControls::MeasureSettingsBindsHeight(EBindOptionGroup Group)
 		{
 			Height += BIND_OPTION_SPACING;
 		}
-		Height += BUTTON_HEIGHT * BindOption.m_vCurrentBinds.size() + BUTTON_SPACING * (BindOption.m_vCurrentBinds.size() - 1) + BIND_OPTION_SPACING;
+		const float LabelHeight = Group == EBindOptionGroup::CUSTOM ?
+			0.0f :
+			TextRender()->TextBoundingBox(FONT_SIZE, Localize(BindOption.m_pLabel), -1, LabelWidth).m_H;
+		BindOption.m_RowHeight = std::max(LabelHeight, BindOption.KeyReadersHeight()) + 2.0f * BIND_OPTION_MARGIN;
+		Height += BindOption.m_RowHeight;
 	}
 	return Height;
 }
+// bestclient
 
-void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect View)
+// bestclient
+void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect View, float LabelWidth)
+// bestclient
 {
 	for(CBindOption &BindOption : m_vBindOptions)
 	{
@@ -544,22 +564,26 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		}
 
 		CUIRect KeyReaders;
-		View.HSplitTop(BUTTON_HEIGHT * BindOption.m_vCurrentBinds.size() + BUTTON_SPACING * (BindOption.m_vCurrentBinds.size() - 1) + 4.0f, &KeyReaders, &View);
+		// bestclient
+		View.HSplitTop(BindOption.m_RowHeight, &KeyReaders, &View);
+		// bestclient
 		View.HSplitTop(BIND_OPTION_SPACING, nullptr, &View);
 		if(!m_SettingsScrollRegion.AddRect(KeyReaders) && !m_SearchMatchReveal)
 		{
 			continue;
 		}
 		KeyReaders.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), IGraphics::CORNER_ALL, 5.0f);
-		KeyReaders.Margin(2.0f, &KeyReaders);
+		// bestclient
+		KeyReaders.Margin(BIND_OPTION_MARGIN, &KeyReaders);
 
 		CUIRect Label, AddButton;
-		KeyReaders.VSplitLeft(KeyReaders.w / 3.0f, &Label, &KeyReaders);
+		KeyReaders.VSplitLeft(LabelWidth, &Label, &KeyReaders);
 		KeyReaders.VSplitLeft(5.0f, nullptr, &KeyReaders);
 		KeyReaders.VSplitLeft(BUTTON_HEIGHT, &AddButton, &KeyReaders);
-		AddButton.HSplitTop(BUTTON_HEIGHT, &AddButton, nullptr);
+		AddButton.HMargin((AddButton.h - BUTTON_HEIGHT) / 2.0f, &AddButton);
 		KeyReaders.VSplitLeft(2.0f, nullptr, &KeyReaders);
-		Label.HSplitTop(BUTTON_HEIGHT, &Label, nullptr);
+		KeyReaders.HMargin((KeyReaders.h - BindOption.KeyReadersHeight()) / 2.0f, &KeyReaders);
+		// bestclient
 
 		const auto SearchMatch = std::find(m_vSearchMatches.begin(), m_vSearchMatches.end(), &BindOption - m_vBindOptions.data());
 		const bool SearchMatchSelected = SearchMatch != m_vSearchMatches.end() && m_CurrentSearchMatch == (int)(SearchMatch - m_vSearchMatches.begin());
