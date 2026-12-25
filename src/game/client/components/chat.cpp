@@ -2034,6 +2034,7 @@ void CChat::SendChat(int Team, const char *pLine)
 
 	m_LastChatSend = time();
 
+	// bestclient
 	if(GameClient()->Client()->IsSixup())
 	{
 		protocol7::CNetMsg_Cl_Say Msg7;
@@ -2041,14 +2042,16 @@ void CChat::SendChat(int Team, const char *pLine)
 		Msg7.m_Target = -1;
 		Msg7.m_pMessage = pLine;
 		Client()->SendPackMsgActive(&Msg7, MSGFLAG_VITAL, true);
-		return;
 	}
-
-	// send chat message
-	CNetMsg_Cl_Say Msg;
-	Msg.m_Team = Team;
-	Msg.m_pMessage = pLine;
-	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
+	else
+	{
+		CNetMsg_Cl_Say Msg;
+		Msg.m_Team = Team;
+		Msg.m_pMessage = pLine;
+		Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
+	}
+	GameClient()->m_BestClient.OnChatCommandSent(pLine);
+	// bestclient
 }
 
 void CChat::SendChatQueued(const char *pLine)

@@ -335,6 +335,8 @@
 	{"Auto lock delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLock},
 	{"Hold kill bind for /kill", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKill, nullptr},
 	{"Hold duration", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKill},
+	{"Local Kill Protection", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcLocalKillProtection, nullptr},
+	{"Protect after", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcLocalKillProtectionMinutes, &g_Config.m_BcLocalKillProtection},
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
 	{"Moving/ego tiles prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_TcEgoTilesAntiLag, nullptr},
 

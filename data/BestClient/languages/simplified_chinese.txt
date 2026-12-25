@@ -1123,6 +1123,22 @@ Hold duration
 == 长按时长
 
 [BestClient]
+Local Kill Protection
+== 本地自杀保护
+
+[BestClient]
+Protect after
+== 开启保护所需时间
+
+[BestClient]
+ min
+==  分钟
+
+[BestClient]
+Local Kill Protection enabled. If you really want to kill, type /kill
+== 已启用本地自杀保护。若确定要自杀，请输入 /kill
+
+[BestClient]
 Confirm before quitting
 == 退出前确认
 

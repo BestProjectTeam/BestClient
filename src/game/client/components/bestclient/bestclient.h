@@ -90,6 +90,7 @@ class CBestClient : public CComponent
 	SScreenRotation m_DynamicCameraRotation;
 
 	void UpdateFindHours();
+	bool LocalKillProtectionActive() const;
 	void UpdateHoldKill();
 	void ResetFindHours();
 	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
@@ -140,6 +141,7 @@ public:
 
 	void UpdateAutoTeamLock();
 	bool HandleKillBind();
+	void OnChatCommandSent(const char *pLine);
 	void OnBindRelease(int Key);
 	void UpdateSpecMovedNotify();
 	void RenderSpecMovedNotify();

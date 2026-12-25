@@ -1027,20 +1027,49 @@ void CBestClient::OnClientNameChanged(int ClientId, const char *pNewName, const 
 	pFoes->AddFriend(pNewName, pNewClan);
 }
 
-bool CBestClient::HandleKillBind()
+bool CBestClient::LocalKillProtectionActive() const
 {
-	const auto &Binds = GameClient()->m_Binds;
-	if(!g_Config.m_BcHoldKill || Binds.m_BindPressKey == KEY_UNKNOWN || Client()->State() != IClient::STATE_ONLINE)
-		return false;
-	if(Binds.m_BindRepeat || !Binds.m_HandlingNewBind)
-		return true;
-	if(!GameClient()->m_Snap.m_pLocalCharacter)
+	const auto &Snap = GameClient()->m_Snap;
+	if(!g_Config.m_BcLocalKillProtection || Client()->State() != IClient::STATE_ONLINE || GameClient()->m_FastPractice.Enabled() ||
+		!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj || !(Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME))
 		return false;
 
-	m_HoldKillKey = Binds.m_BindPressKey;
-	m_HoldKillClientId = GameClient()->m_Snap.m_LocalClientId;
-	m_HoldKillDeadline = time_get() + time_freq() * g_Config.m_BcHoldKillDelay;
-	return false;
+	const int RaceTicks = Client()->GameTick(g_Config.m_ClDummy) + Snap.m_pGameInfoObj->m_WarmupTimer;
+	return RaceTicks >= g_Config.m_BcLocalKillProtectionMinutes * 60 * Client()->GameTickSpeed();
+}
+
+bool CBestClient::HandleKillBind()
+{
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return false;
+
+	const auto &Binds = GameClient()->m_Binds;
+	const bool Protected = LocalKillProtectionActive();
+	if(Binds.m_BindPressKey != KEY_UNKNOWN && (g_Config.m_BcHoldKill || Protected))
+	{
+		if(Binds.m_BindRepeat || !Binds.m_HandlingNewBind)
+			return true;
+		if(g_Config.m_BcHoldKill && GameClient()->m_Snap.m_pLocalCharacter)
+		{
+			m_HoldKillKey = Binds.m_BindPressKey;
+			m_HoldKillClientId = GameClient()->m_Snap.m_LocalClientId;
+			m_HoldKillDeadline = time_get() + time_freq() * g_Config.m_BcHoldKillDelay;
+		}
+	}
+	if(Protected)
+		GameClient()->Echo(BcLocalize("Local Kill Protection enabled. If you really want to kill, type /kill"));
+	return Protected;
+}
+
+void CBestClient::OnChatCommandSent(const char *pLine)
+{
+	const char *pRest = str_startswith_nocase(pLine, "/kill");
+	if(!pRest || *str_skip_whitespaces_const(pRest) || !LocalKillProtectionActive())
+		return;
+
+	m_HoldKillKey = KEY_UNKNOWN;
+	CNetMsg_Cl_Kill Msg;
+	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
 }
 
 void CBestClient::OnBindRelease(int Key)

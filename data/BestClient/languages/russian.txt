@@ -1199,6 +1199,22 @@ Hold duration
 == Время удержания
 
 [BestClient]
+Local Kill Protection
+== Локальная защита от самоубийства
+
+[BestClient]
+Protect after
+== Включать через
+
+[BestClient]
+ min
+==  мин
+
+[BestClient]
+Local Kill Protection enabled. If you really want to kill, type /kill
+== Включена локальная защита от самоубийства. Для возрождения введи /kill
+
+[BestClient]
 Confirm before quitting
 == Подтверждение перед выходом
 
