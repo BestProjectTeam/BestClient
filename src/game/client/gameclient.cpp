@@ -4272,11 +4272,13 @@ void CGameClient::SendKill()
 	CNetMsg_Cl_Kill Msg;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_VITAL);
 
-	if(g_Config.m_ClDummyCopyMoves)
+	// bestclient
+	if(g_Config.m_ClDummyCopyMoves && Client()->DummyConnected() && !m_BestClient.HandleCopiedKillBind(!g_Config.m_ClDummy))
 	{
 		CMsgPacker MsgP(NETMSGTYPE_CL_KILL, false);
 		Client()->SendMsg(!g_Config.m_ClDummy, &MsgP, MSGFLAG_VITAL);
 	}
+	// bestclient
 }
 
 void CGameClient::SendReadyChange7() // NOLINT(readability-make-member-function-const)

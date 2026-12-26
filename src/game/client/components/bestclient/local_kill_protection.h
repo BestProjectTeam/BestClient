@@ -60,6 +60,15 @@ public:
 			return Tick - *m_RaceStart >= Threshold;
 		return m_UnknownAge || !m_AliveSince || Tick - *m_AliveSince >= Threshold;
 	}
+
+	bool ProtectedForTarget(int ClientId, int64_t Tick, int64_t Threshold, std::optional<int64_t> RaceStart, bool RaceServer, bool TrackingEnabled) const
+	{
+		if(RaceStart)
+			return Tick - *RaceStart >= Threshold;
+		if(!RaceServer && !(Tracks(ClientId) && HasRaceStart()))
+			return false;
+		return !TrackingEnabled || !Tracks(ClientId) || Protected(Tick, Threshold);
+	}
 };
 
 #endif // GAME_CLIENT_COMPONENTS_BESTCLIENT_LOCAL_KILL_PROTECTION_H

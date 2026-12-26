@@ -1107,7 +1107,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			Ui()->DoToolTip(&g_Config.m_BcSharedGunpacks, &Name, BcLocalize("Shows weapons and hooks from other players' gunpacks, plus their aim cursors when spectating. Sends your nickname, game server address and selected gunpack to the sharing service."), 360.0f);
 		}
 	}
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &VisualsQoLBlock, LineSize);
+	{
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &Row, LineSize);
+	}
 	{
 		CUIRect Row;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);

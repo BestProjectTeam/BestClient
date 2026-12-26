@@ -106,3 +106,35 @@ TEST(LocalKillProtection, SignedRaceStart)
 	State.Observe(7, 1001, std::nullopt, false);
 	EXPECT_TRUE(State.Protected(1001, 3000));
 }
+
+TEST(LocalKillProtection, CopyMovesChecksEachTeeAgainstItsOwnRace)
+{
+	CLocalKillProtectionState aStates[2];
+	aStates[0].Observe(7, 5000, 1000, false);
+	aStates[1].Observe(8, 5000, 4900, false);
+	EXPECT_FALSE(aStates[1].ProtectedForTarget(8, 5000, 3000, 4900, true, true));
+	EXPECT_TRUE(aStates[0].ProtectedForTarget(7, 5000, 3000, std::nullopt, true, true));
+	aStates[0].Observe(7, 8000, 7900, false);
+	aStates[1].Observe(8, 8000, 4900, false);
+	EXPECT_FALSE(aStates[0].ProtectedForTarget(7, 8000, 3000, 7900, true, true));
+	EXPECT_TRUE(aStates[1].ProtectedForTarget(8, 8000, 3000, std::nullopt, true, true));
+}
+
+TEST(LocalKillProtection, InactiveTargetWithoutTimerUsesIndependentLifeAge)
+{
+	CLocalKillProtectionState State;
+	State.Observe(7, 1000, std::nullopt, false);
+	EXPECT_FALSE(State.ProtectedForTarget(7, 3999, 3000, std::nullopt, true, true));
+	EXPECT_TRUE(State.ProtectedForTarget(7, 4000, 3000, std::nullopt, true, true));
+	EXPECT_TRUE(State.ProtectedForTarget(8, 1000, 3000, std::nullopt, true, true));
+	EXPECT_TRUE(State.ProtectedForTarget(7, 1000, 3000, std::nullopt, true, false));
+	EXPECT_FALSE(State.ProtectedForTarget(7, 4000, 3000, std::nullopt, false, true));
+}
+
+TEST(LocalKillProtection, TargetKeepsKnownRaceWhenRaceInfoIsTemporarilyMissing)
+{
+	CLocalKillProtectionState State;
+	State.Observe(7, 4000, 1000, false);
+	EXPECT_TRUE(State.ProtectedForTarget(7, 4000, 3000, std::nullopt, false, true));
+	EXPECT_FALSE(State.ProtectedForTarget(8, 4000, 3000, std::nullopt, false, true));
+}

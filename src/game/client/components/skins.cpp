@@ -822,6 +822,9 @@ CSkins::CSkinLoadingStats CSkins::LoadingStats() const
 
 CSkins::CSkinList &CSkins::SkinList()
 {
+	// bestclient
+	GameClient()->m_BestClient.m_SkinFolders.RestoreSkinsIfNeeded(*this);
+	// bestclient
 	if(!m_SkinList.m_NeedsUpdate)
 	{
 		return m_SkinList;

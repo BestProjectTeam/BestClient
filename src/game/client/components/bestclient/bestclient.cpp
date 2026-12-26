@@ -1123,23 +1123,26 @@ void CBestClient::UpdateLocalKillProtectionMessage(int MsgType, const void *pRaw
 	}
 }
 
-bool CBestClient::LocalKillProtectionActive() const
+bool CBestClient::LocalKillProtectionActive(int Dummy) const
 {
 	const auto &Snap = GameClient()->m_Snap;
+	const bool Active = Dummy == g_Config.m_ClDummy;
 	if(!g_Config.m_BcLocalKillProtection || Client()->State() != IClient::STATE_ONLINE || GameClient()->m_FastPractice.Enabled() ||
-		!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj)
+		(Dummy == 1 && !Client()->DummyConnected()))
+		return false;
+	if(Active && (!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj))
 		return false;
 
-	const int64_t CurrentTick = Client()->GameTick(g_Config.m_ClDummy);
+	const int ClientId = GameClient()->m_aLocalIds[Dummy];
+	if(!Active && ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_Team == TEAM_SPECTATORS)
+		return false;
+
+	const int64_t CurrentTick = Client()->GameTick(Dummy);
 	const int64_t Threshold = static_cast<int64_t>(g_Config.m_BcLocalKillProtectionMinutes) * 60 * Client()->GameTickSpeed();
-	const int ClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
-	const auto &State = m_aLocalKillProtection[g_Config.m_ClDummy];
-	if(ClientId == Snap.m_LocalClientId && (Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME))
-		return CurrentTick + static_cast<int64_t>(Snap.m_pGameInfoObj->m_WarmupTimer) >= Threshold;
-	if(!GameClient()->m_GameInfo.m_Race && !(State.Tracks(ClientId) && State.HasRaceStart()))
-		return false;
-
-	return !m_LocalKillProtectionWasEnabled || !State.Tracks(ClientId) || State.Protected(CurrentTick, Threshold);
+	std::optional<int64_t> RaceStart;
+	if(Active && ClientId == Snap.m_LocalClientId && (Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME))
+		RaceStart = -static_cast<int64_t>(Snap.m_pGameInfoObj->m_WarmupTimer);
+	return m_aLocalKillProtection[Dummy].ProtectedForTarget(ClientId, CurrentTick, Threshold, RaceStart, GameClient()->m_GameInfo.m_Race, m_LocalKillProtectionWasEnabled);
 }
 
 bool CBestClient::HandleKillBind()
@@ -1148,7 +1151,7 @@ bool CBestClient::HandleKillBind()
 		return false;
 
 	const auto &Binds = GameClient()->m_Binds;
-	const bool Protected = LocalKillProtectionActive();
+	const bool Protected = LocalKillProtectionActive(g_Config.m_ClDummy);
 	if(Binds.m_BindPressKey != KEY_UNKNOWN && (g_Config.m_BcHoldKill || Protected))
 	{
 		if(Binds.m_BindRepeat || !Binds.m_HandlingNewBind)
@@ -1165,10 +1168,21 @@ bool CBestClient::HandleKillBind()
 	return Protected;
 }
 
+bool CBestClient::HandleCopiedKillBind(int Dummy)
+{
+	if(!LocalKillProtectionActive(Dummy))
+		return false;
+
+	const auto &Binds = GameClient()->m_Binds;
+	if(Binds.m_BindPressKey == KEY_UNKNOWN || (!Binds.m_BindRepeat && Binds.m_HandlingNewBind))
+		GameClient()->Echo(BcLocalize("Copied kill blocked by Local Kill Protection. Switch tees and type /kill to confirm"));
+	return true;
+}
+
 void CBestClient::OnChatCommandSent(const char *pLine)
 {
 	const char *pRest = str_startswith_nocase(pLine, "/kill");
-	if(!pRest || *str_skip_whitespaces_const(pRest) || !LocalKillProtectionActive())
+	if(!pRest || *str_skip_whitespaces_const(pRest) || !LocalKillProtectionActive(g_Config.m_ClDummy))
 		return;
 
 	m_HoldKillKey = KEY_UNKNOWN;

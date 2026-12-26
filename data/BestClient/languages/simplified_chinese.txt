@@ -1139,6 +1139,10 @@ Local Kill Protection enabled. If you really want to kill, type /kill
 == 已启用本地自杀保护。若确定要自杀，请输入 /kill
 
 [BestClient]
+Copied kill blocked by Local Kill Protection. Switch tees and type /kill to confirm
+== 本地自杀保护已阻止复制的自杀操作。切换到受保护的角色并输入 /kill 确认
+
+[BestClient]
 Confirm before quitting
 == 退出前确认
 

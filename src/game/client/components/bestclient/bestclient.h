@@ -96,7 +96,7 @@ class CBestClient : public CComponent
 	void UpdateFindHours();
 	void UpdateLocalKillProtection();
 	void UpdateLocalKillProtectionMessage(int MsgType, const void *pRawMsg);
-	bool LocalKillProtectionActive() const;
+	bool LocalKillProtectionActive(int Dummy) const;
 	void UpdateHoldKill();
 	void ResetFindHours();
 	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
@@ -149,6 +149,7 @@ public:
 
 	void UpdateAutoTeamLock();
 	bool HandleKillBind();
+	bool HandleCopiedKillBind(int Dummy);
 	void OnChatCommandSent(const char *pLine);
 	void OnBindRelease(int Key);
 	void OnLocalKillProtectionDummyDisconnect();

@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "skin_folders.h"
 
 #include "ui_theme/style.h"
@@ -61,7 +62,8 @@ void CSkinFolders::OnConsoleInit(CGameClient *pGameClient, IConfigManager *pConf
 			const char *pSkin = pResult->GetString(2);
 			if(pSkin[0] && str_length(pSkin) < MAX_SKIN_LENGTH && !str_has_cc(pSkin))
 			{
-				pFolder->m_Skins.insert(pSkin);
+				if(pFolder->m_Skins.insert(pSkin).second && !Sixup)
+					pThis->m_RestoreSkinsPending = true;
 				pThis->m_FilterDirty = true;
 			}
 		} }, this, "Restore a skin folder or add a skin to it");
@@ -96,8 +98,15 @@ void CSkinFolders::ConfigSaveCallback(IConfigManager *pConfigManager, void *pUse
 
 void CSkinFolders::OnSkinsRefresh(CSkins &Skins)
 {
-	if(!g_Config.m_BcSkinFolders)
+	m_RestoreSkinsPending = true;
+	RestoreSkinsIfNeeded(Skins);
+}
+
+void CSkinFolders::RestoreSkinsIfNeeded(CSkins &Skins)
+{
+	if(!g_Config.m_BcSkinFolders || !m_RestoreSkinsPending)
 		return;
+	m_RestoreSkinsPending = false;
 	for(const auto &Folder : m_aFolders[0])
 		for(const auto &Skin : Folder.m_Skins)
 			Skins.FindContainerOrNullptr(Skin.c_str());

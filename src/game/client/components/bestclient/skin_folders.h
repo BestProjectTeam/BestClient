@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_SKIN_FOLDERS_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_SKIN_FOLDERS_H
 
@@ -37,6 +38,7 @@ class CSkinFolders : private CUIElementBase
 	bool m_ScrollToFolder = false;
 	bool m_ResetList = false;
 	bool m_FilterDirty = true;
+	bool m_RestoreSkinsPending = false;
 	std::vector<CSkins::CSkinListEntry> m_vFiltered;
 
 	CScrollRegion m_Tabs;
@@ -58,6 +60,7 @@ class CSkinFolders : private CUIElementBase
 public:
 	void OnConsoleInit(CGameClient *pGameClient, IConfigManager *pConfigManager);
 	void OnSkinsRefresh(CSkins &Skins);
+	void RestoreSkinsIfNeeded(CSkins &Skins);
 	void InvalidateFilter() { m_FilterDirty = true; }
 	bool RenderBar(CUIRect &View, CListBox &ListBox, bool Sixup);
 	bool Matches(const char *pSkin) const;
