@@ -1128,7 +1128,7 @@ bool CBestClient::LocalKillProtectionActive(int Dummy) const
 	const auto &Snap = GameClient()->m_Snap;
 	const bool Active = Dummy == g_Config.m_ClDummy;
 	if(!g_Config.m_BcLocalKillProtection || Client()->State() != IClient::STATE_ONLINE || GameClient()->m_FastPractice.Enabled() ||
-		(Dummy == 1 && !Client()->DummyConnected()))
+		GameClient()->m_Training.Active() || (Dummy == 1 && !Client()->DummyConnected()))
 		return false;
 	if(Active && (!Snap.m_pLocalCharacter || Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj))
 		return false;
