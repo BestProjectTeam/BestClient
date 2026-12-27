@@ -7,16 +7,16 @@ name: "CodeQL"
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
     # The branches below must be a subset of the branches above
-    branches: [master]
+    branches: [main]
   schedule:
     - cron: '0 13 * * 0'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -55,7 +55,7 @@ jobs:
       uses: github/codeql-action/init@v4
       with:
         languages: ${{ matrix.language }}
-        # Disable TRAP caching because this uses a lot of cache storage (>500 MiB) for each push to master
+        # Disable TRAP caching because this uses a lot of cache storage (>500 MiB) for each push to main
         # and is mostly pointless because the cache key includes the commit hash. Hence, this cache could
         # only be used for the scheduled runs that happen weekly.
         trap-caching: false
