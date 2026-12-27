@@ -15,6 +15,26 @@
 #include <cstring>
 #include <string>
 
+#if defined(CONF_PLATFORM_ANDROID)
+#include <dlfcn.h>
+#elif defined(CONF_PLATFORM_IOS)
+#include <mach-o/getsect.h>
+#include <mach-o/ldsyms.h>
+#endif
+
+static IOHANDLE OpenReleaseFile()
+{
+#if defined(CONF_PLATFORM_ANDROID)
+	static const unsigned char s_LibraryMarker = 0;
+	Dl_info Info{};
+	if(!dladdr(&s_LibraryMarker, &Info) || !Info.dli_fname)
+		return nullptr;
+	return io_open(Info.dli_fname, IOFLAG_READ);
+#else
+	return io_current_exe();
+#endif
+}
+
 class CReleaseFileJob : public IJob
 {
 	static constexpr unsigned BLOCK_SIZE = 65536;
@@ -26,6 +46,18 @@ class CReleaseFileJob : public IJob
 		m_Size = io_length(File);
 		if(m_Size <= 0)
 			return false;
+		int64_t Start = 0;
+#if defined(CONF_PLATFORM_IOS)
+		const auto *pCode = getsectbyname("__TEXT", "__text");
+		unsigned long TextSize = 0;
+		if(!pCode || !getsegmentdata(&_mh_execute_header, "__TEXT", &TextSize) || TextSize > (uint64_t)m_Size ||
+			pCode->offset >= TextSize || !pCode->size || pCode->size > TextSize - pCode->offset)
+			return false;
+		Start = pCode->offset;
+		m_Size = (int64_t)TextSize - Start;
+		if(io_seek(File, Start, EIoSeekOrigin::START))
+			return false;
+#endif
 		unsigned char aBlock[BLOCK_SIZE];
 		SHA256_CTX Hash;
 		sha256_init(&Hash);
@@ -38,7 +70,7 @@ class CReleaseFileJob : public IJob
 				for(unsigned j = 0; j < 4; ++j)
 					Index = Index * 256 + m_aChallenge[i + j];
 				const int64_t Offset = Index * BLOCK_SIZE;
-				if(Offset >= m_Size || io_seek(File, Offset, EIoSeekOrigin::START))
+				if(Offset >= m_Size || io_seek(File, Start + Offset, EIoSeekOrigin::START))
 					return false;
 				const auto Size = (unsigned)std::min<int64_t>(BLOCK_SIZE, m_Size - Offset);
 				if(io_read(File, aBlock, Size) != Size)
@@ -67,7 +99,7 @@ class CReleaseFileJob : public IJob
 
 	void Run() override
 	{
-		if(IOHANDLE File = io_current_exe())
+		if(IOHANDLE File = OpenReleaseFile())
 		{
 			m_Success = Calculate(File);
 			io_close(File);

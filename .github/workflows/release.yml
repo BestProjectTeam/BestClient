@@ -120,19 +120,7 @@ jobs:
       shell: bash
       run: |
         OFFICIAL_HEADER="$GITHUB_WORKSPACE/versioninfo.h"
-        if [ -z "$OFFICIAL_CODE" ]; then
-          echo "secrets.BESTCLIENT_OFFICIAL_CODE is required for official release builds" >&2
-          exit 1
-        fi
-        python3 - <<'PY'
-        import os
-        from pathlib import Path
-        code = os.environ["OFFICIAL_CODE"]
-        if any(ch in code for ch in ('\0', '\n', '\r', '"', '\\')):
-            raise SystemExit("BESTCLIENT_OFFICIAL_CODE must not contain quotes, backslashes, or newlines")
-        path = Path(os.environ["GITHUB_WORKSPACE"]) / "versioninfo.h"
-        path.write_text(f'#define BESTCLIENT_OFFICIAL_CODE "{code}"\n', encoding="utf-8")
-        PY
+        python3 scripts/indicator_release.py voice-header
         if [[ "${{ matrix.os }}" == windows-latest ]]; then
           export MSYS_ARG_CONV_EXCL="/FI"
           cmake -S . -B build-release ${{ matrix.cmake-args }} -DCMAKE_CXX_FLAGS="/FI$OFFICIAL_HEADER"
@@ -200,10 +188,102 @@ jobs:
         name: ${{ matrix.artifact-name }}
         path: artifacts/
 
+  build-mobile:
+    if: github.event_name == 'push'
+    name: Build Release (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: android
+          os: ubuntu-24.04
+        - name: ios
+          os: macos-26
+    env:
+      CARGO_HTTP_MULTIPLEXING: false
+      APP_ID: fun.bestclient.app
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+        persist-credentials: false
+
+    - name: Prepare Android
+      if: matrix.name == 'android'
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y cmake ninja-build openjdk-21-jdk p7zip-full curl glslang-tools spirv-tools
+        cargo install cargo-ndk --locked
+        rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android
+        scripts/android/download_android_sdk.sh "$RUNNER_TEMP"
+
+    - name: Prepare iOS
+      if: matrix.name == 'ios'
+      run: |
+        xcodebuild -version
+        rustup target add aarch64-apple-ios
+
+    - name: Prepare voice authentication
+      env:
+        OFFICIAL_CODE: ${{ secrets.BESTCLIENT_OFFICIAL_CODE }}
+      run: python3 scripts/indicator_release.py voice-header
+
+    - name: Build and verify signed APK
+      if: matrix.name == 'android'
+      env:
+        JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        TW_KEY_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        TW_KEY_ALIAS: bestclient
+        TW_VERSION_CODE: ${{ github.run_number }}
+      run: |
+        set -eu
+        : "${KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}"
+        : "${TW_KEY_PW:?Missing ANDROID_KEYSTORE_PASSWORD}"
+        export PATH="$JAVA_HOME/bin:$PATH"
+        export TW_KEY_NAME="$RUNNER_TEMP/bestclient.p12"
+        trap 'rm -f "$TW_KEY_NAME"' EXIT
+        printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TW_KEY_NAME"
+        unset KEYSTORE_BASE64
+        keytool -list -keystore "$TW_KEY_NAME" -alias "$TW_KEY_ALIAS" -storepass:env TW_KEY_PW >/dev/null
+        export ANDROID_HOME="$RUNNER_TEMP/Android/Sdk"
+        unset ANDROID_SDK_ROOT
+        TW_VERSION_NAME=$(awk -F '"' '/^#define BESTCLIENT_VERSION "/ {print $2}' src/game/client/components/bestclient/version.h)
+        export TW_VERSION_NAME
+        scripts/android/cmake_android.sh all "$CLIENT_NAME" "$APP_ID" Release build-android
+        "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "build-android/$CLIENT_NAME.apk"
+        mkdir artifacts
+        mv "build-android/$CLIENT_NAME.apk" "artifacts/$CLIENT_NAME-android.apk"
+
+    - name: Build unsigned iPhone IPA
+      if: matrix.name == 'ios'
+      run: |
+        export CXXFLAGS="-include$GITHUB_WORKSPACE/versioninfo.h"
+        bash scripts/ios/cmake_ios.sh device "$CLIENT_NAME" "$APP_ID" Release build-ios-device
+        mkdir Payload artifacts
+        mv "build-ios-device/Release-iphoneos/$CLIENT_NAME.app" Payload/
+        test -x "Payload/$CLIENT_NAME.app/$CLIENT_NAME"
+        zip -qry "artifacts/$CLIENT_NAME-ios.ipa" Payload
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: release-${{ matrix.name }}
+        path: artifacts/
+        if-no-files-found: error
+
   publish:
     name: Publish Release Assets
     needs:
       - build-cmake
+      - build-mobile
+    if: >-
+      !cancelled() && needs.build-cmake.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || needs.build-mobile.result == 'success')
+    env:
+      INCLUDE_MOBILE: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -238,10 +318,13 @@ jobs:
         name: ${{ github.ref_name }}
         draft: true
         generate_release_notes: true
+        fail_on_unmatched_files: true
         files: |
           artifacts/${{ env.CLIENT_NAME }}-linux.tar.xz
           artifacts/${{ env.CLIENT_NAME }}-windows.zip
           artifacts/${{ env.CLIENT_NAME }}-macos.dmg
+          artifacts/${{ env.CLIENT_NAME }}-android.apk
+          artifacts/${{ env.CLIENT_NAME }}-ios.ipa
 
     - name: Create or update release manually
       if: github.event_name == 'workflow_dispatch'
@@ -256,7 +339,7 @@ jobs:
           artifacts/${{ env.CLIENT_NAME }}-windows.zip
           artifacts/${{ env.CLIENT_NAME }}-macos.dmg
 
-    - name: Register all three signed builds together
+    - name: Register all signed builds together
       env:
         BESTCLIENT_RELEASE_SIGNING_KEY: ${{ secrets.BESTCLIENT_RELEASE_SIGNING_KEY }}
       run: '"$RUNNER_TEMP/indicator/bin/python" scripts/indicator_release.py register'

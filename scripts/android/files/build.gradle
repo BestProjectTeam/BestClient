@@ -29,10 +29,10 @@ android {
 	}
 	signingConfigs {
 		release {
-			storeFile file("TW_KEY_NAME")
-			storePassword "TW_KEY_PW"
-			keyAlias "TW_KEY_ALIAS"
-			keyPassword "TW_KEY_PW"
+			storeFile file(System.getenv("TW_KEY_NAME"))
+			storePassword System.getenv("TW_KEY_PW")
+			keyAlias System.getenv("TW_KEY_ALIAS")
+			keyPassword System.getenv("TW_KEY_PW")
 		}
 	}
 	buildTypes {
