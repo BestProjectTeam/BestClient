@@ -9,6 +9,9 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+// bestclient
+#include <game/client/components/bestclient/gradient.h>
+// bestclient
 #include <game/client/render.h>
 #include <game/client/ui_rect.h> // bestclient
 
@@ -51,6 +54,7 @@ class CHud : public CComponent
 	float m_LastHudWidth = -1.0f;
 	CUIRect m_WatermarkRect{};
 	bool m_CountersRendered = false;
+	CBcGroupText m_aScoreGroupText[2];
 	// bestclient
 
 	int m_HudQuadContainerIndex;

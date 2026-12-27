@@ -142,6 +142,8 @@ void CScoreboard::ResetTexts()
 		Player.m_MuteMark.Reset(TextRender());
 		// bestclient
 		Player.m_FriendMark.Reset(TextRender());
+		Player.m_GroupText = {};
+		Player.m_GroupWidth = -1.0f;
 		// bestclient
 		Player.m_ReadyMark.Reset(TextRender());
 		Player.m_Clan.Reset(TextRender());
@@ -424,7 +426,14 @@ void CScoreboard::RenderSpectators(CUIRect Spectators)
 				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClAuthedPlayerColor)));
 			}
 
-			TextRender()->TextEx(pCursor, ClientData.m_aName);
+			// bestclient
+			auto &Player = m_aPlayers[pInfo->m_ClientId];
+			const auto &Gradient = GameClient()->m_BcGradient;
+			const auto *pGroup = Gradient.Group(pInfo->m_ClientId, CBcNickGroup::SCOREBOARD);
+			Gradient.UpdateGroupText(Player.m_GroupText, pGroup, ClientData.m_aName, TextRender()->GetTextColor(), Gradient.NickStyle(pInfo->m_ClientId));
+			Player.m_GroupWidth = -1.0f;
+			TextRender()->TextEx(pCursor, Player.m_GroupText.Apply(*pCursor, ClientData.m_aName));
+			// bestclient
 			TextRender()->TextColor(TextRender()->DefaultTextColor());
 		};
 
@@ -455,6 +464,11 @@ void CScoreboard::RenderSpectators(CUIRect Spectators)
 			}
 
 			int ButtonResult = Ui()->DoButtonLogic(&m_aPlayers[pInfo->m_ClientId].m_PlayerButtonId, 0, &SpectatorRect, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT);
+			// bestclient
+			const auto *pGroup = GameClient()->m_BcGradient.Group(pInfo->m_ClientId, CBcNickGroup::SCOREBOARD);
+			if(pGroup && pGroup->m_aDescription[0] && Ui()->MouseHovered(&SpectatorRect))
+				Ui()->DoToolTip(&m_aPlayers[pInfo->m_ClientId].m_PlayerButtonId, &SpectatorRect, pGroup->m_aDescription);
+			// bestclient
 
 			if(LineBreakDetected && ButtonResult == 0)
 			{
@@ -647,7 +661,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
 			// make sure that we render the correct team
-			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByDDTeamScore[i];
+			// bestclient
+			const CNetObj_PlayerInfo *pInfo = State.m_apPlayers[i];
+			// bestclient
 			if(!pInfo || pInfo->m_Team != Team)
 				continue;
 			bool IsDead = Client()->m_TranslationContext.m_aClients[pInfo->m_ClientId].m_PlayerFlags7 & protocol7::PLAYERFLAG_DEAD;
@@ -667,7 +683,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 			for(int j = i + 1; j < MAX_CLIENTS; j++)
 			{
-				const CNetObj_PlayerInfo *pInfoNext = GameClient()->m_Snap.m_apInfoByDDTeamScore[j];
+				// bestclient
+				const CNetObj_PlayerInfo *pInfoNext = State.m_apPlayers[j];
+				// bestclient
 				if(!pInfoNext || pInfoNext->m_Team != Team)
 					continue;
 
@@ -679,7 +697,9 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			{
 				for(int j = i - 1; j >= 0; j--)
 				{
-					const CNetObj_PlayerInfo *pInfoPrev = GameClient()->m_Snap.m_apInfoByDDTeamScore[j];
+					// bestclient
+					const CNetObj_PlayerInfo *pInfoPrev = State.m_apPlayers[j];
+					// bestclient
 					if(!pInfoPrev || pInfoPrev->m_Team != Team)
 						continue;
 
@@ -741,6 +761,12 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				}
 			}
 			PrevDDTeam = DDTeam;
+			// bestclient
+			const auto &Gradient = GameClient()->m_BcGradient;
+			const auto *pGroup = Gradient.Group(pInfo->m_ClientId, CBcNickGroup::SCOREBOARD);
+			if(pGroup && pGroup->m_Background.a > 0.0f)
+				Row.Draw(pGroup->m_Background.WithMultipliedAlpha(TextColor.a), IGraphics::CORNER_ALL, RoundRadius);
+			// bestclient
 
 			// background so it's easy to find the local player or the followed one in spectator mode
 			if((!GameClient()->ViewSpecInfo().m_Active && pInfo->m_Local) || // bestclient
@@ -975,7 +1001,21 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				const CUIRect NameArea{NameTextOffset, Row.y, std::max(NameLength - (NameTextOffset - NameOffset), 0.0f), Row.h};
 				const auto TitleLayout = Titles.Layout(pInfo->m_ClientId, NameArea.w, TextY, FontSize, Row.h);
 				const bool HasWarNameColor = pInfo->m_ClientId >= 0 && g_Config.m_TcWarList && g_Config.m_TcWarListScoreboard && GameClient()->m_WarList.GetAnyWar(pInfo->m_ClientId);
-				if(!HasWarNameColor && pInfo->m_ClientId >= 0 && g_Config.m_BcNameplateGradient && CBcGradient::AppliesTo(pInfo->m_ClientId, GameClient()))
+				const bool GroupChanged = Gradient.UpdateGroupText(Player.m_GroupText, pGroup, aBuf, NameColor.WithAlpha(1.0f), Gradient.NickStyle(pInfo->m_ClientId), HasWarNameColor);
+				if(Player.m_GroupText.Active())
+				{
+					if(GroupChanged || Player.m_GroupWidth != TitleLayout.m_NameWidth || Player.m_GroupSize != FontSize)
+					{
+						Player.m_GroupWidth = TitleLayout.m_NameWidth;
+						Player.m_GroupSize = FontSize;
+						const char *pText = Player.m_GroupText.m_Text.c_str();
+						const float Width = TextRender()->TextWidth(FontSize, pText);
+						const float Size = Width > Player.m_GroupWidth && Width > 0.0f ? FontSize * std::max(0.7f, Player.m_GroupWidth / Width) : FontSize;
+						Player.m_Name.UpdateColored(TextRender(), pText, Size, Player.m_GroupText.m_vSplits, TitleLayout.m_NameWidth, TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END);
+					}
+					Player.m_Name.Render(TextRender(), vec2(NameTextOffset, TitleLayout.m_NameY), ColorRGBA(1.0f, 1.0f, 1.0f, TextColor.a));
+				}
+				else if(!HasWarNameColor && pInfo->m_ClientId >= 0 && g_Config.m_BcNameplateGradient && CBcGradient::AppliesTo(pInfo->m_ClientId, GameClient()))
 				{
 					const float Phase = CBcGradient::AnimatePhase(Client()->GlobalTime());
 					std::vector<STextColorSplit> vGradientSplits;
@@ -1002,6 +1042,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 					Player.m_ReadyMark.Render(TextRender(), vec2(NameTextOffset + Player.m_Name.Width(), TitleLayout.m_NameY), ColorRGBA(0.1f, 1.0f, 0.1f, TextColor.a));
 				}
 				Titles.Render(*GameClient(), pInfo->m_ClientId, TitleLayout, NameArea, FontSize, TextColor.a, m_MouseUnlocked ? &Player.m_PlayerButtonId : nullptr);
+				if(m_MouseUnlocked && pGroup && pGroup->m_aDescription[0] && Ui()->MouseHovered(&NameArea))
+					Ui()->DoToolTip(&Player.m_PlayerButtonId, &NameArea, pGroup->m_aDescription);
 				// bestclient
 			}
 
@@ -1261,6 +1303,9 @@ void CScoreboard::OnRender()
 
 	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, 75.0f, ScoreboardWidth, 355.0f + TitleHeight};
 	CScoreboardRenderState RenderState{};
+	// bestclient
+	GameClient()->m_BcGradient.ScoreboardOrder(RenderState.m_apPlayers);
+	// bestclient
 
 	if(Teams)
 	{

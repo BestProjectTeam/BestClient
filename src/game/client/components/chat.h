@@ -13,6 +13,9 @@
 #include <generated/protocol7.h>
 
 #include <game/client/component.h>
+// bestclient
+#include <game/client/components/bestclient/gradient.h>
+// bestclient
 #include <game/client/components/hud_layout.h> // bestclient
 #include <game/client/lineinput.h>
 #include <game/client/render.h>
@@ -69,6 +72,7 @@ class CChat : public CComponent
 		// bestclient
 		bool m_BcCopyAsLoad = false;
 		bool m_BcSavesChat = false;
+		CBcGroupText m_GroupText;
 		// bestclient
 
 		STextContainerIndex m_TextContainerIndex;

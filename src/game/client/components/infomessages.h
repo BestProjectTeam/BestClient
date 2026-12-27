@@ -5,6 +5,9 @@
 #include <engine/textrender.h>
 
 #include <game/client/component.h>
+// bestclient
+#include <game/client/components/bestclient/gradient.h>
+// bestclient
 #include <game/client/render.h>
 class CInfoMessages : public CComponent
 {
@@ -29,6 +32,8 @@ class CInfoMessages : public CComponent
 		int m_Tick;
 		// bestclient
 		int64_t m_AppearTime;
+		CBcGroupText m_VictimGroup;
+		CBcGroupText m_KillerGroup;
 		// bestclient
 
 		int m_aVictimIds[MAX_KILLMSG_TEAM_MEMBERS];

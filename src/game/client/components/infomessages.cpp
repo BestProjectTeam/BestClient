@@ -160,21 +160,26 @@ void CInfoMessages::CreateTextContainersIfNotCreated(CInfoMsg &InfoMsg)
 		return color_cast<ColorRGBA>(ColorHSLA(Color));
 	};
 
-	if(!InfoMsg.m_VictimTextContainerIndex.Valid() && InfoMsg.m_aVictimName[0] != '\0')
-	{
+	// bestclient
+	auto UpdateName = [&](int Id, const char *pName, CBcGroupText &Group, STextContainerIndex &Index) {
+		if(!pName[0])
+			return;
+		const ColorRGBA Color = NameColor(Id);
+		const bool Changed = Group.m_Membership && GameClient()->m_BcGradient.UpdateEventText(Group, Id, CBcNickGroup::KILLFEED, pName, Color);
+		if(!Changed && Index.Valid())
+			return;
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FONT_SIZE;
-		TextRender()->TextColor(NameColor(InfoMsg.m_aVictimIds[0]));
-		TextRender()->CreateTextContainer(InfoMsg.m_VictimTextContainerIndex, &Cursor, InfoMsg.m_aVictimName);
-	}
-
-	if(!InfoMsg.m_KillerTextContainerIndex.Valid() && InfoMsg.m_aKillerName[0] != '\0')
-	{
-		CTextCursor Cursor;
-		Cursor.m_FontSize = FONT_SIZE;
-		TextRender()->TextColor(NameColor(InfoMsg.m_KillerId));
-		TextRender()->CreateTextContainer(InfoMsg.m_KillerTextContainerIndex, &Cursor, InfoMsg.m_aKillerName);
-	}
+		TextRender()->TextColor(Color);
+		const char *pText = Group.Apply(Cursor, pName);
+		if(Index.Valid())
+			TextRender()->RecreateTextContainerSoft(Index, &Cursor, pText);
+		else
+			TextRender()->CreateTextContainer(Index, &Cursor, pText);
+	};
+	UpdateName(InfoMsg.m_aVictimIds[0], InfoMsg.m_aVictimName, InfoMsg.m_VictimGroup, InfoMsg.m_VictimTextContainerIndex);
+	UpdateName(InfoMsg.m_KillerId, InfoMsg.m_aKillerName, InfoMsg.m_KillerGroup, InfoMsg.m_KillerTextContainerIndex);
+	// bestclient
 
 	if(!InfoMsg.m_DiffTextContainerIndex.Valid() && InfoMsg.m_aDiffText[0] != '\0')
 	{
@@ -255,6 +260,10 @@ void CInfoMessages::OnKillMessage(const CNetMsg_Sv_KillMsg *pMsg)
 {
 	CInfoMsg Kill = CreateInfoMsg(TYPE_KILL);
 
+	// bestclient
+	Kill.m_VictimGroup.m_Membership = GameClient()->m_BcGradient.Membership(pMsg->m_Victim);
+	Kill.m_KillerGroup.m_Membership = GameClient()->m_BcGradient.Membership(pMsg->m_Killer);
+	// bestclient
 	if(GameClient()->m_aClients[pMsg->m_Victim].m_Active)
 	{
 		Kill.m_TeamSize = 1;
@@ -323,7 +332,9 @@ void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 	if(InfoMsg.m_VictimTextContainerIndex.Valid())
 	{
 		x -= TextRender()->GetBoundingBoxTextContainer(InfoMsg.m_VictimTextContainerIndex).m_W;
-		TextRender()->RenderTextContainer(InfoMsg.m_VictimTextContainerIndex, TextColor, TextRender()->DefaultTextOutlineColor(), x, y + (ROW_HEIGHT - FONT_SIZE) / 2.0f);
+		// bestclient
+		TextRender()->RenderTextContainer(InfoMsg.m_VictimTextContainerIndex, InfoMsg.m_VictimGroup.Active() ? ColorRGBA(0xffffffu) : TextColor, TextRender()->DefaultTextOutlineColor(), x, y + (ROW_HEIGHT - FONT_SIZE) / 2.0f);
+		// bestclient
 	}
 
 	// render victim flag
@@ -394,7 +405,9 @@ void CInfoMessages::RenderKillMsg(const CInfoMsg &InfoMsg, float x, float y)
 		if(InfoMsg.m_KillerTextContainerIndex.Valid())
 		{
 			x -= TextRender()->GetBoundingBoxTextContainer(InfoMsg.m_KillerTextContainerIndex).m_W;
-			TextRender()->RenderTextContainer(InfoMsg.m_KillerTextContainerIndex, TextColor, TextRender()->DefaultTextOutlineColor(), x, y + (ROW_HEIGHT - FONT_SIZE) / 2.0f);
+			// bestclient
+			TextRender()->RenderTextContainer(InfoMsg.m_KillerTextContainerIndex, InfoMsg.m_KillerGroup.Active() ? ColorRGBA(0xffffffu) : TextColor, TextRender()->DefaultTextOutlineColor(), x, y + (ROW_HEIGHT - FONT_SIZE) / 2.0f);
+			// bestclient
 		}
 	}
 }

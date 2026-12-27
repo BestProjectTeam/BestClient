@@ -15,6 +15,23 @@
 class CGameClient;
 class CUnpacker;
 
+struct CBcGroupText
+{
+	unsigned m_Membership = 0;
+	unsigned m_GroupRevision = 0;
+	unsigned m_StyleRevision = 0;
+	bool m_Labels = false;
+	float m_Phase = -1.0f;
+	double m_LastUpdate = -1.0;
+	ColorRGBA m_BaseColor;
+	std::string m_Name;
+	std::string m_Text;
+	std::vector<STextColorSplit> m_vSplits;
+
+	bool Active() const { return !m_Text.empty(); }
+	const char *Apply(CTextCursor &Cursor, const char *pOriginal) const;
+};
+
 enum
 {
 	BC_GRADIENT_MODE_SKIN = 0,
@@ -64,6 +81,11 @@ public:
 	void ReceiveNickStyle(int Conn, CUnpacker &Unpacker);
 	double NickStyleTime() const;
 	const CBcNickStyle *NickStyle(int ClientId) const;
+	const CBcNickGroup *Group(int ClientId, int Display) const;
+	unsigned Membership(int ClientId) const;
+	void ScoreboardOrder(const CNetObj_PlayerInfo **ppPlayers) const;
+	bool UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, ColorRGBA Color, const CBcNickStyle *pPersonal = nullptr, bool KeepColor = false) const;
+	bool UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, ColorRGBA Color) const;
 	static std::vector<STextColorSplit> BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase);
 	static bool AppliesTo(int ClientId, const CGameClient *pGameClient);
 	static float AnimatePhase(double GlobalTime);

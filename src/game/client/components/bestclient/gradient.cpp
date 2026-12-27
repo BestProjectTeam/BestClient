@@ -77,7 +77,7 @@ void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
 {
 	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
 		return;
-	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision);
+	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision, NickStyleTime());
 }
 
 void CBcGradient::OnReset()
@@ -98,6 +98,10 @@ void CBcGradient::OnNewSnapshot()
 	const int Conn = g_Config.m_ClDummy;
 	const double Now = Client()->GlobalTime();
 	const bool HasDummy = Client()->DummyConnected();
+	const double GameTime = NickStyleTime();
+	m_aNickStyles[Conn].Expire(GameTime);
+	if(HasDummy)
+		m_aNickStyles[!Conn].Expire(GameTime);
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		const auto &Player = GameClient()->m_aClients[i];
@@ -123,6 +127,115 @@ double CBcGradient::NickStyleTime() const
 const CBcNickStyle *CBcGradient::NickStyle(int ClientId) const
 {
 	return g_Config.m_BcServerNicknameStyles ? m_aNickStyles[g_Config.m_ClDummy].Get(ClientId) : nullptr;
+}
+
+const CBcNickGroup *CBcGradient::Group(int ClientId, int Display) const
+{
+	if(!Membership(ClientId))
+		return nullptr;
+	return m_aNickStyles[g_Config.m_ClDummy].Group(ClientId, Display, NickStyleTime());
+}
+
+unsigned CBcGradient::Membership(int ClientId) const
+{
+	return g_Config.m_BcServerNicknameStyles ? m_aNickStyles[g_Config.m_ClDummy].Membership(ClientId) : 0;
+}
+
+void CBcGradient::ScoreboardOrder(const CNetObj_PlayerInfo **ppPlayers) const
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &Styles = m_aNickStyles[g_Config.m_ClDummy];
+	if(g_Config.m_BcServerNicknameStyles && g_Config.m_BcServerGroupSorting && m_NextRevision && Styles.Sorting())
+	{
+		int aTeams[MAX_CLIENTS];
+		for(int i = 0; i < MAX_CLIENTS; ++i)
+			aTeams[i] = GameClient()->m_Teams.Team(i);
+		std::copy_n(Styles.Sorting() == 1 ? Snap.m_apInfoByScore : Snap.m_apInfoByDDTeamScore, MAX_CLIENTS, ppPlayers);
+		if(Styles.Sort(ppPlayers, aTeams, NickStyleTime()))
+			return;
+	}
+	std::copy_n(Snap.m_apInfoByDDTeamScore, MAX_CLIENTS, ppPlayers);
+}
+
+const char *CBcGroupText::Apply(CTextCursor &Cursor, const char *pOriginal) const
+{
+	if(!Active())
+		return pOriginal;
+	Cursor.m_vColorSplits = m_vSplits;
+	for(auto &Split : Cursor.m_vColorSplits)
+		Split.m_CharIndex += Cursor.m_CharCount;
+	return m_Text.c_str();
+}
+
+bool CBcGradient::UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, ColorRGBA Color) const
+{
+	const bool SamePlayer = Cache.m_Membership && Cache.m_Membership == Membership(ClientId);
+	const auto *pGroup = SamePlayer ? Group(ClientId, Display) : nullptr;
+	const bool WarColor = pGroup && Display == CBcNickGroup::CHAT && g_Config.m_TcWarList && g_Config.m_TcWarListChat && GameClient()->m_WarList.GetAnyWar(ClientId);
+	if(WarColor)
+		Color = GameClient()->m_WarList.GetPriorityColor(ClientId);
+	return UpdateGroupText(Cache, pGroup, pName, Color, nullptr, WarColor);
+}
+
+bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, ColorRGBA Color, const CBcNickStyle *pPersonal, bool KeepColor) const
+{
+	const bool Labels = pGroup && g_Config.m_BcServerGroupPrefixes && (!pGroup->m_Prefix.empty() || !pGroup->m_Suffix.empty());
+	const auto *pStyle = KeepColor ? nullptr : pPersonal;
+	if(!KeepColor && !pStyle && pGroup && pGroup->m_Style.Active())
+		pStyle = &pGroup->m_Style;
+	if((!Labels && !pStyle) || !pName[0])
+	{
+		Cache.m_GroupRevision = pGroup ? pGroup->m_Revision : 0;
+		Cache.m_Labels = Labels;
+		if(!Cache.Active())
+			return false;
+		Cache.m_Text.clear();
+		Cache.m_vSplits.clear();
+		return true;
+	}
+
+	const unsigned GroupRevision = pGroup ? pGroup->m_Revision : 0;
+	const unsigned StyleRevision = pStyle ? pStyle->m_Revision : 0;
+	const double Now = Client()->GlobalTime();
+	const bool Changed = !Cache.Active() || Cache.m_Name != pName || Cache.m_GroupRevision != GroupRevision ||
+		Cache.m_StyleRevision != StyleRevision || Cache.m_Labels != Labels || Cache.m_BaseColor != Color;
+	if(!Changed && (!pStyle || Now - Cache.m_LastUpdate < 1.0 / 30.0))
+		return false;
+	const float Phase = pStyle ? pStyle->Phase(NickStyleTime()) : -1.0f;
+	const float Diff = absolute(Phase - Cache.m_Phase);
+	if(!Changed && std::min(Diff, 1.0f - Diff) < 0.015f)
+		return false;
+
+	Cache.m_Name = pName;
+	Cache.m_GroupRevision = GroupRevision;
+	Cache.m_StyleRevision = StyleRevision;
+	Cache.m_Labels = Labels;
+	Cache.m_Phase = Phase;
+	Cache.m_LastUpdate = Now;
+	Cache.m_BaseColor = Color;
+	Cache.m_Text.clear();
+	Cache.m_vSplits.clear();
+	if(Labels && !pGroup->m_Prefix.empty())
+	{
+		Cache.m_Text = pGroup->m_Prefix + " ";
+		Cache.m_vSplits.emplace_back(0, (int)Cache.m_Text.size(), pGroup->m_PrefixColor);
+	}
+	const int Offset = (int)Cache.m_Text.size();
+	Cache.m_Text += pName;
+	if(pStyle)
+	{
+		for(const auto &Split : BuildNickStyleSplits(pName, *pStyle, Phase))
+			Cache.m_vSplits.emplace_back(Offset + Split.m_CharIndex, Split.m_Length, Split.m_Color);
+	}
+	else
+		Cache.m_vSplits.emplace_back(Offset, (int)Cache.m_Name.size(), Color);
+	if(Labels && !pGroup->m_Suffix.empty())
+	{
+		Cache.m_vSplits.emplace_back((int)Cache.m_Text.size(), (int)pGroup->m_Suffix.size() + 1, pGroup->m_SuffixColor);
+		Cache.m_Text += " ";
+		Cache.m_Text += pGroup->m_Suffix;
+	}
+	return true;
 }
 
 std::vector<STextColorSplit> CBcGradient::BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase)

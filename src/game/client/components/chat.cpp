@@ -60,6 +60,7 @@ void CChat::CLine::Reset(CChat &This)
 	m_CustomColor = std::nullopt;
 	m_BcCopyAsLoad = false;
 	m_BcSavesChat = false;
+	m_GroupText = {};
 	// bestclient
 }
 
@@ -1179,6 +1180,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	if(PreviousLine.m_Initialized &&
 		PreviousLine.m_TeamNumber == Team &&
 		PreviousLine.m_ClientId == ClientId &&
+		// bestclient
+		PreviousLine.m_GroupText.m_Membership == GameClient()->m_BcGradient.Membership(ClientId) &&
+		// bestclient
 		str_comp(PreviousLine.m_aText, pLine) == 0 &&
 		PreviousLine.m_CustomColor == CustomColor)
 	{
@@ -1206,6 +1210,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	CurrentLine.m_aYOffset[0] = -1.0f;
 	CurrentLine.m_aYOffset[1] = -1.0f;
 	CurrentLine.m_ClientId = ClientId;
+	// bestclient
+	CurrentLine.m_GroupText.m_Membership = GameClient()->m_BcGradient.Membership(ClientId);
+	// bestclient
 	CurrentLine.m_TeamNumber = Team;
 	CurrentLine.m_Team = Team == 1;
 	CurrentLine.m_Whisper = Team >= 2;
@@ -1428,8 +1435,11 @@ void CChat::OnPrepareLines(float y)
 			break;
 		AllowTopClip = false;
 
-		if(Line.m_TextContainerIndex.Valid() && Line.m_aYOffset[OffsetType] >= 0.0f && !ForceRecreate) // bestclient
+		// bestclient
+		const bool GroupChanged = Line.m_GroupText.m_Membership && GameClient()->m_BcGradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName, ColorRGBA(0.8f, 0.8f, 0.8f));
+		if(Line.m_TextContainerIndex.Valid() && Line.m_aYOffset[OffsetType] >= 0.0f && !ForceRecreate && !GroupChanged)
 			continue;
+		// bestclient
 
 		TextRender()->DeleteTextContainer(Line.m_TextContainerIndex);
 		Graphics()->DeleteQuadContainer(Line.m_QuadContainerIndex);
@@ -1543,7 +1553,9 @@ void CChat::OnPrepareLines(float y)
 
 		TextRender()->TextColor(NameColor);
 		TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aClientId);
-		TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_aName);
+		// bestclient
+		TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, Line.m_GroupText.Apply(LineCursor, Line.m_aName));
+		// bestclient
 
 		if(Line.m_TimesRepeated > 0)
 		{

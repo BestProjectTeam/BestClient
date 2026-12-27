@@ -7,6 +7,9 @@
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
+// bestclient
+#include <game/client/components/bestclient/gradient.h>
+// bestclient
 #include <game/client/ui.h>
 #include <game/client/ui_rect.h>
 
@@ -17,6 +20,9 @@ class CScoreboard : public CComponent
 		float m_TeamStartX;
 		float m_TeamStartY;
 		int m_CurrentDDTeamSize;
+		// bestclient
+		const CNetObj_PlayerInfo *m_apPlayers[MAX_CLIENTS];
+		// bestclient
 
 		CScoreboardRenderState() :
 			m_TeamStartX(0), m_TeamStartY(0), m_CurrentDDTeamSize(0) {}
@@ -112,6 +118,9 @@ class CScoreboard : public CComponent
 		CCachedText m_MuteMark;
 		// bestclient
 		CCachedText m_FriendMark;
+		CBcGroupText m_GroupText;
+		float m_GroupWidth = -1.0f;
+		float m_GroupSize = -1.0f;
 		// bestclient
 		CCachedText m_ReadyMark;
 		CCachedText m_Clan;

@@ -252,6 +252,21 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 			Line.m_aYOffset[1] = 0.0f;
 			continue;
 		}
+		if(Line.m_GroupText.m_Membership)
+		{
+			const auto &Gradient = pClient->m_BcGradient;
+			const auto *pGroup = Line.m_GroupText.m_Membership == Gradient.Membership(Line.m_ClientId) ? Gradient.Group(Line.m_ClientId, CBcNickGroup::CHAT) : nullptr;
+			const bool Labels = pGroup && g_Config.m_BcServerGroupPrefixes && (!pGroup->m_Prefix.empty() || !pGroup->m_Suffix.empty());
+			if(Line.m_GroupText.m_GroupRevision != (pGroup ? pGroup->m_Revision : 0) || Line.m_GroupText.m_Labels != Labels)
+			{
+				if(Gradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName, ColorRGBA(0.8f, 0.8f, 0.8f)))
+				{
+					pTextRender->DeleteTextContainer(Line.m_TextContainerIndex);
+					Line.m_aYOffset[0] = -1.0f;
+					Line.m_aYOffset[1] = -1.0f;
+				}
+			}
+		}
 		if(Line.m_aYOffset[OffsetType] >= 0.0f && !ForceRecreate)
 			continue;
 
@@ -310,7 +325,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 				pTextRender->TextEx(&MeasureCursor, "♥ ");
 		}
 		pTextRender->TextEx(&MeasureCursor, aClientId);
-		pTextRender->TextEx(&MeasureCursor, Line.m_aName);
+		pTextRender->TextEx(&MeasureCursor, Line.m_GroupText.Active() ? Line.m_GroupText.m_Text.c_str() : Line.m_aName);
 		if(Line.m_TimesRepeated > 0)
 			pTextRender->TextEx(&MeasureCursor, aCount);
 		if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')

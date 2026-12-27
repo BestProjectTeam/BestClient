@@ -238,6 +238,8 @@ MACRO_CONFIG_INT(BcJellyTeeDuration, bc_jelly_tee_duration, 30, 1, 80, CFGFLAG_C
 
 // Gradient
 MACRO_CONFIG_INT(BcServerNicknameStyles, bc_server_nickname_styles, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show server nickname styles on name plates")
+MACRO_CONFIG_INT(BcServerGroupPrefixes, bc_server_group_prefixes, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show server group prefixes and suffixes")
+MACRO_CONFIG_INT(BcServerGroupSorting, bc_server_group_sorting, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Allow server groups to sort the scoreboard")
 MACRO_CONFIG_INT(BcNameplateGradient, bc_nameplate_gradient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient player nicknames")
 MACRO_CONFIG_INT(BcNameplateGradientClan, bc_nameplate_gradient_clan, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient player clan tags")
 MACRO_CONFIG_INT(BcNameplateGradientMode, bc_nameplate_gradient_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient mode (0 = skin colors, 1 = custom, 2 = rainbow)")

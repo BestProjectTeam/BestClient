@@ -372,8 +372,7 @@ private:
 	float m_FontSize = -INFINITY;
 	// bestclient
 	bool m_Gradient = false;
-	unsigned m_StyleRevision = 0;
-	double m_LastStyleUpdate = -1.0;
+	CBcGroupText m_GroupText;
 	float m_LastPhase = -1.0f;
 	// bestclient
 
@@ -394,26 +393,21 @@ protected:
 		}
 		// bestclient
 		const bool HasWarColor = g_Config.m_TcWarList && (This.m_WarList.GetWarData(Data.m_ClientId).m_WarName || This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan);
-		const CBcNickStyle *pStyle = Data.m_InGame && !HasWarColor ? This.m_BcGradient.NickStyle(Data.m_ClientId) : nullptr;
-		const unsigned Revision = pStyle ? pStyle->m_Revision : 0;
-		const bool UseGradient = pStyle || (!HasWarColor && g_Config.m_BcNameplateGradient && (!Data.m_InGame || CBcGradient::AppliesTo(Data.m_ClientId, &This)));
+		const auto *pGroup = Data.m_InGame ? This.m_BcGradient.Group(Data.m_ClientId, CBcNickGroup::NAMEPLATE) : nullptr;
+		const auto *pStyle = Data.m_InGame ? This.m_BcGradient.NickStyle(Data.m_ClientId) : nullptr;
+		const bool Changed = This.m_BcGradient.UpdateGroupText(m_GroupText, pGroup, Data.m_aName, m_Color.WithAlpha(1.0f), pStyle, HasWarColor);
+		const bool UseGradient = m_GroupText.Active() || (!HasWarColor && g_Config.m_BcNameplateGradient && (!Data.m_InGame || CBcGradient::AppliesTo(Data.m_ClientId, &This)));
 		const bool NeedsUpdate = !m_TextContainerIndex.Valid() || m_FontSize != Data.m_FontSize || str_comp(m_aText, Data.m_aName) != 0 ||
-					 m_StyleRevision != Revision || m_Gradient != UseGradient;
-		m_StyleRevision = Revision;
+					 Changed || m_Gradient != UseGradient;
 		m_Gradient = UseGradient;
-		if(!UseGradient)
+		if(!UseGradient || m_GroupText.Active())
 			return NeedsUpdate;
 
-		const double Now = This.Client()->GlobalTime();
-		if(pStyle && !NeedsUpdate && Now - m_LastStyleUpdate < 1.0 / 30.0)
-			return false;
-
-		const float Phase = pStyle ? pStyle->Phase(This.m_BcGradient.NickStyleTime()) : CBcGradient::AnimatePhase(Now);
+		const float Phase = CBcGradient::AnimatePhase(This.Client()->GlobalTime());
 		const float PhaseDiff = absolute(Phase - m_LastPhase);
 		if(!NeedsUpdate && m_LastPhase >= 0.0f && std::min(PhaseDiff, 1.0f - PhaseDiff) < 0.015f)
 			return false;
 
-		m_LastStyleUpdate = Now;
 		m_LastPhase = Phase;
 		return true;
 		// bestclient
@@ -424,8 +418,7 @@ protected:
 	{
 		CNamePlatePartText::Reset(This);
 		m_Gradient = false;
-		m_StyleRevision = 0;
-		m_LastStyleUpdate = -1.0;
+		m_GroupText = {};
 		m_LastPhase = -1.0f;
 	}
 	// bestclient
@@ -438,13 +431,13 @@ protected:
 		// bestclient
 		if(m_Gradient)
 		{
-			const CBcNickStyle *pStyle = m_StyleRevision ? This.m_BcGradient.NickStyle(Data.m_ClientId) : nullptr;
-			Cursor.m_vColorSplits = pStyle ? CBcGradient::BuildNickStyleSplits(m_aText, *pStyle, m_LastPhase) :
-							CBcGradient::BuildAnimatedTextSplits(m_aText, Data.m_ClientId, &This, m_LastPhase);
+			const char *pText = m_GroupText.Apply(Cursor, m_aText);
+			if(!m_GroupText.Active())
+				Cursor.m_vColorSplits = CBcGradient::BuildAnimatedTextSplits(m_aText, Data.m_ClientId, &This, m_LastPhase);
 			if(m_TextContainerIndex.Valid())
-				This.TextRender()->RecreateTextContainerSoft(m_TextContainerIndex, &Cursor, m_aText);
+				This.TextRender()->RecreateTextContainerSoft(m_TextContainerIndex, &Cursor, pText);
 			else
-				This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+				This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, pText);
 		}
 		else
 		{

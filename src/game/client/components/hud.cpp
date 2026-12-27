@@ -302,11 +302,27 @@ void CHud::RenderScoreHud(bool ForcePreview)
 		Graphics()->DrawRect(X, Y, W, H, Color.WithMultipliedAlpha(ModuleAlpha), Corners, Rounding);
 	};
 
-	auto RenderPlayerName = [&](int Id, float X, float Y, float Size, const char *pName) {
+	// bestclient
+	auto RenderPlayerName = [&](int Row, int Id, float BoxX, float Y) {
+		const auto &Gradient = GameClient()->m_BcGradient;
+		auto &GroupText = m_aScoreGroupText[Row];
+		const char *pName = GameClient()->m_aClients[Id].m_aName;
+		Gradient.UpdateGroupText(GroupText, Gradient.Group(Id, CBcNickGroup::HUD), pName, ColorRGBA(0xffffffu), Gradient.NickStyle(Id));
 		CTextCursor Cursor;
+		pName = GroupText.Apply(Cursor, pName);
+		float Size = NameTextSize;
+		float NameWidth = TextRender()->TextWidth(Size, pName, -1, -1.0f);
+		if(GroupText.Active() && NameWidth > Rect.w - Scale)
+		{
+			Size *= std::max(0.7f, (Rect.w - Scale) / NameWidth);
+			Cursor.m_LineWidth = Rect.w - Scale;
+			Cursor.m_Flags |= TEXTFLAG_ELLIPSIS_AT_END;
+			NameWidth = std::min(Cursor.m_LineWidth, TextRender()->TextWidth(Size, pName));
+		}
+		const float X = std::min(RightEdge - NameWidth - 1.0f * Scale, BoxX);
 		Cursor.SetPosition(vec2(X, Y));
 		Cursor.m_FontSize = Size;
-		if(Id >= 0 && Id < MAX_CLIENTS && g_Config.m_BcNameplateGradient && CBcGradient::AppliesTo(Id, GameClient()))
+		if(!GroupText.Active() && g_Config.m_BcNameplateGradient && CBcGradient::AppliesTo(Id, GameClient()))
 		{
 			const float Phase = CBcGradient::AnimatePhase(Client()->GlobalTime());
 			const std::vector<STextColorSplit> vGradientSplits = CBcGradient::BuildAnimatedTextSplits(pName, Id, GameClient(), Phase);
@@ -322,6 +338,7 @@ void CHud::RenderScoreHud(bool ForcePreview)
 		TextRender()->TextEx(&Cursor, pName);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	};
+	// bestclient
 
 	if(GameClient()->IsTeamPlay() && GameClient()->m_Snap.m_pGameDataObj)
 	{
@@ -374,14 +391,9 @@ void CHud::RenderScoreHud(bool ForcePreview)
 				else if(aFlagCarrier[t] >= 0)
 				{
 					const int Id = aFlagCarrier[t] % MAX_CLIENTS;
-					const char *pName = GameClient()->m_aClients[Id].m_aName;
-					const float NameWidth = TextRender()->TextWidth(NameTextSize, pName, -1, -1.0f);
-					RenderPlayerName(
-						Id,
-						std::min(RightEdge - NameWidth - 1.0f * Scale, BoxX),
-						RowY + 20.0f * Scale - 2.0f * Scale,
-						NameTextSize,
-						pName);
+					// bestclient
+					RenderPlayerName(t, Id, BoxX, RowY + 18.0f * Scale);
+					// bestclient
 
 					CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
 					TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
@@ -485,14 +497,9 @@ void CHud::RenderScoreHud(bool ForcePreview)
 			const int Id = apPlayerInfo[t]->m_ClientId;
 			if(Id >= 0 && Id < MAX_CLIENTS)
 			{
-				const char *pName = GameClient()->m_aClients[Id].m_aName;
-				const float NameWidth = TextRender()->TextWidth(NameTextSize, pName, -1, -1.0f);
-				RenderPlayerName(
-					Id,
-					std::min(RightEdge - NameWidth - 1.0f * Scale, BoxX),
-					RowY + 20.0f * Scale - 2.0f * Scale,
-					NameTextSize,
-					pName);
+				// bestclient
+				RenderPlayerName(t, Id, BoxX, RowY + 18.0f * Scale);
+				// bestclient
 
 				CTeeRenderInfo TeeInfo = GameClient()->m_BestClient.TeeRenderInfoForClient(Id); // bestclient
 				TeeInfo.m_EnchantmentTime = BestClientShouldEnchant(GameClient(), Id) ? Client()->LocalTime() : -1.0f; // bestclient
