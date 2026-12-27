@@ -52,8 +52,9 @@
 #if defined(CONF_FAMILY_WINDOWS)
 #include <base/windows.h>
 
-#include <wincrypt.h>
 #include <windows.h>
+// Need to include windows.h before wincrypt.h because the latter is missing the former include
+#include <wincrypt.h>
 #endif
 
 namespace
