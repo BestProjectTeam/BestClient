@@ -672,4 +672,8 @@ Messages = [
 	NetMessageEx("Sv_MapInfo", "map-info@netmsg.ddnet.org", [
 		NetString("m_pDescription"),
 	]),
+
+	NetMessageEx("Sv_NickStyle", "nickstyle@netmsg.bestclient.fun", [
+		NetString("m_pCommand"),
+	]),
 ]

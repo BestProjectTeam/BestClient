@@ -2,6 +2,9 @@
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_GRADIENT_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_GRADIENT_H
 
+#include "nick_style.h"
+
+#include <engine/client/enums.h>
 #include <engine/shared/protocol.h>
 #include <engine/textrender.h>
 
@@ -10,6 +13,7 @@
 #include <vector>
 
 class CGameClient;
+class CUnpacker;
 
 enum
 {
@@ -30,6 +34,8 @@ class CBcGradient : public CComponent
 	ColorRGBA m_aOriginalBody[MAX_CLIENTS];
 	ColorRGBA m_aOriginalFeet[MAX_CLIENTS];
 	bool m_aHasOriginal[MAX_CLIENTS] = {};
+	CBcNickStyles m_aNickStyles[NUM_DUMMIES];
+	unsigned m_NextRevision = 0;
 
 	int m_LastEverything = -1;
 	int m_LastNick = -1;
@@ -47,10 +53,18 @@ class CBcGradient : public CComponent
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	void OnConsoleInit() override;
 	void OnInit() override;
 	void OnShutdown() override;
+	void OnReset() override;
+	void OnNewSnapshot() override;
 	void OnRender() override;
 
+	void OnDummyDisconnect();
+	void ReceiveNickStyle(int Conn, CUnpacker &Unpacker);
+	double NickStyleTime() const;
+	const CBcNickStyle *NickStyle(int ClientId) const;
+	static std::vector<STextColorSplit> BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase);
 	static bool AppliesTo(int ClientId, const CGameClient *pGameClient);
 	static float AnimatePhase(double GlobalTime);
 	static ColorRGBA SampleRainbow(float Hue);

@@ -3,7 +3,10 @@
 
 #include <base/math.h>
 
+#include <engine/console.h>
 #include <engine/shared/config.h>
+
+#include <generated/protocol.h>
 
 #include <game/client/gameclient.h>
 #include <game/client/ui.h>
@@ -38,30 +41,6 @@ namespace
 			vColors.push_back(ConfigColor(g_Config.m_BcNameplateGradientColor4));
 	}
 
-	ColorRGBA SampleColorStops(const std::vector<ColorRGBA> &vColors, float Position)
-	{
-		if(vColors.empty())
-			return ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-		if(vColors.size() == 1)
-			return vColors[0];
-
-		float Wrapped = std::fmod(Position, 1.0f);
-		if(Wrapped < 0.0f)
-			Wrapped += 1.0f;
-
-		const int Count = (int)vColors.size();
-		const float Scaled = Wrapped * Count;
-		const int Index = (int)Scaled % Count;
-		const float LocalT = Scaled - std::floor(Scaled);
-		const ColorRGBA &A = vColors[Index];
-		const ColorRGBA &B = vColors[(Index + 1) % Count];
-		return ColorRGBA(
-			A.r + LocalT * (B.r - A.r),
-			A.g + LocalT * (B.g - A.g),
-			A.b + LocalT * (B.b - A.b),
-			1.0f);
-	}
-
 	std::vector<STextColorSplit> BuildMultiColorSplits(const char *pText, const std::function<ColorRGBA(float)> &SampleColor)
 	{
 		std::vector<STextColorSplit> vSplits;
@@ -84,6 +63,74 @@ namespace
 		return vSplits;
 	}
 } // namespace
+
+void CBcGradient::OnConsoleInit()
+{
+	Console()->Chain("bc_server_nickname_styles", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
+		pfnCallback(pResult, pCallbackUserData);
+		if(pResult->NumArguments() && !g_Config.m_BcServerNicknameStyles)
+			static_cast<CBcGradient *>(pUserData)->OnReset();
+	}, this);
+}
+
+void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
+{
+	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
+		return;
+	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision);
+}
+
+void CBcGradient::OnReset()
+{
+	for(auto &Styles : m_aNickStyles)
+		Styles.Clear();
+}
+
+void CBcGradient::OnDummyDisconnect()
+{
+	m_aNickStyles[IClient::CONN_DUMMY].Clear();
+}
+
+void CBcGradient::OnNewSnapshot()
+{
+	if(!g_Config.m_BcServerNicknameStyles || m_NextRevision == 0)
+		return;
+	const int Conn = g_Config.m_ClDummy;
+	const double Now = Client()->GlobalTime();
+	const bool HasDummy = Client()->DummyConnected();
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		const auto &Player = GameClient()->m_aClients[i];
+		m_aNickStyles[Conn].Observe(i, Player.m_Active ? Player.m_aName : nullptr, Now);
+		if(HasDummy && m_aNickStyles[!Conn].Pending(i))
+		{
+			const auto *pInfo = static_cast<const CNetObj_ClientInfo *>(Client()->SnapFindCurrentItem(!Conn, NETOBJTYPE_CLIENTINFO, i));
+			char aName[MAX_NAME_LENGTH] = {};
+			if(pInfo)
+				IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), aName, std::size(aName));
+			m_aNickStyles[!Conn].Observe(i, aName, Now);
+		}
+	}
+}
+
+double CBcGradient::NickStyleTime() const
+{
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		return std::max(0.0, ((double)Client()->PrevGameTick(0) + Client()->IntraGameTickSincePrev(0)) / Client()->GameTickSpeed());
+	return Client()->GlobalTime();
+}
+
+const CBcNickStyle *CBcGradient::NickStyle(int ClientId) const
+{
+	return g_Config.m_BcServerNicknameStyles ? m_aNickStyles[g_Config.m_ClDummy].Get(ClientId) : nullptr;
+}
+
+std::vector<STextColorSplit> CBcGradient::BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase)
+{
+	return BuildMultiColorSplits(pText, [&](float Position) {
+		return Style.Sample(Position, Phase);
+	});
+}
 
 bool CBcGradient::AppliesTo(int ClientId, const CGameClient *pGameClient)
 {
@@ -154,8 +201,8 @@ void CBcGradient::GetAnimatedEndpointColors(int ClientId, const CGameClient *pGa
 	{
 		std::vector<ColorRGBA> vColors;
 		CollectCustomColors(vColors);
-		Color1 = SampleColorStops(vColors, Phase);
-		Color2 = SampleColorStops(vColors, std::fmod(Phase + 0.5f, 1.0f));
+		Color1 = CBcNickStyle::SampleColorStops(vColors, Phase);
+		Color2 = CBcNickStyle::SampleColorStops(vColors, std::fmod(Phase + 0.5f, 1.0f));
 		break;
 	}
 	case BC_GRADIENT_MODE_RAINBOW:
@@ -200,7 +247,7 @@ std::vector<STextColorSplit> CBcGradient::BuildAnimatedTextSplits(const char *pT
 		CollectCustomColors(vColors);
 		return BuildMultiColorSplits(pText, [&](float t) {
 			const float Shifted = std::fmod(t - Phase + 1.0f, 1.0f);
-			return SampleColorStops(vColors, Shifted);
+			return CBcNickStyle::SampleColorStops(vColors, Shifted);
 		});
 	}
 	case BC_GRADIENT_MODE_RAINBOW:

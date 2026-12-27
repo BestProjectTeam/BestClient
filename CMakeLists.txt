@@ -3095,6 +3095,8 @@ if(CLIENT)
     components/bestclient/music_player_modern_render.h
     components/bestclient/next_input.cpp
     components/bestclient/next_input.h
+    components/bestclient/nick_style.cpp
+    components/bestclient/nick_style.h
     components/bestclient/nova_input.cpp
     components/bestclient/nova_input.h
     components/bestclient/nuke_vfx.cpp

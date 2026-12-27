@@ -237,6 +237,7 @@ MACRO_CONFIG_INT(BcJellyTeeStrength, bc_jelly_tee_strength, 500, 1, 500, CFGFLAG
 MACRO_CONFIG_INT(BcJellyTeeDuration, bc_jelly_tee_duration, 30, 1, 80, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Duration of jelly tee deformation")
 
 // Gradient
+MACRO_CONFIG_INT(BcServerNicknameStyles, bc_server_nickname_styles, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show server nickname styles on name plates")
 MACRO_CONFIG_INT(BcNameplateGradient, bc_nameplate_gradient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient player nicknames")
 MACRO_CONFIG_INT(BcNameplateGradientClan, bc_nameplate_gradient_clan, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient player clan tags")
 MACRO_CONFIG_INT(BcNameplateGradientMode, bc_nameplate_gradient_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gradient mode (0 = skin colors, 1 = custom, 2 = rainbow)")

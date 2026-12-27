@@ -1209,6 +1209,7 @@ void CGameClient::OnDummyDisconnect()
 	// bestclient
 	m_PredictedDummyId = -1;
 	m_FastPractice.OnDummyDisconnect();
+	m_BcGradient.OnDummyDisconnect();
 	m_BestClient.OnLocalKillProtectionDummyDisconnect();
 	// bestclient
 }
@@ -1453,6 +1454,13 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 		return;
 	}
 
+	// bestclient
+	if(MsgId == NETMSGTYPE_SV_NICKSTYLE)
+	{
+		m_BcGradient.ReceiveNickStyle(Conn, *pUnpacker);
+		return;
+	}
+	// bestclient
 	void *pRawMsg = TranslateGameMsg(&MsgId, pUnpacker, Conn);
 
 	if(!pRawMsg)
