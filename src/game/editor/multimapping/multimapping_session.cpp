@@ -2970,6 +2970,26 @@ void CMultiMappingSession::NotifyDelGroup(int GroupIdx)
 	SendStructDelGroup(GroupIdx);
 }
 
+void CMultiMappingSession::SyncGroupProperties(int GroupIdx)
+{
+	if(m_State != STATE_LIVE || m_ApplyingRemote)
+		return;
+	const auto &vGroups = Editor()->Map()->m_vpGroups;
+	if(GroupIdx < 0 || GroupIdx >= (int)vGroups.size())
+		return;
+	const auto &pGroup = vGroups[GroupIdx];
+	NotifyRenameGroup(GroupIdx, pGroup->m_aName);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::POS_X, pGroup->m_OffsetX);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::POS_Y, pGroup->m_OffsetY);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::PARA_X, pGroup->m_ParallaxX);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::PARA_Y, pGroup->m_ParallaxY);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::USE_CLIPPING, pGroup->m_UseClipping);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::CLIP_X, pGroup->m_ClipX);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::CLIP_Y, pGroup->m_ClipY);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::CLIP_W, pGroup->m_ClipW);
+	NotifyGroupProp(GroupIdx, (int)EGroupProp::CLIP_H, pGroup->m_ClipH);
+}
+
 void CMultiMappingSession::NotifyAddLayer(int GroupIdx, int LayerIdx, int LayerType, const char *pName, int SubType)
 {
 	if(m_State != STATE_LIVE || m_ApplyingRemote)

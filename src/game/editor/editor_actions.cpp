@@ -777,8 +777,8 @@ void CEditorActionGroup::Undo()
 		Map()->m_SelectedGroup = m_GroupIndex;
 		Map()->OnModify();
 		// bestclient
-		// Notify: recreate group and all its layers on the remote client
 		Editor()->m_MultiMappingSession.NotifyAddGroup(m_GroupIndex);
+		Editor()->m_MultiMappingSession.SyncGroupProperties(m_GroupIndex);
 		for(int l = 0; l < (int)m_pGroup->m_vpLayers.size(); l++)
 		{
 			auto &pLayer = m_pGroup->m_vpLayers[l];
@@ -807,6 +807,7 @@ void CEditorActionGroup::Redo()
 		Map()->m_SelectedGroup = m_GroupIndex;
 		// bestclient
 		Editor()->m_MultiMappingSession.NotifyAddGroup(m_GroupIndex);
+		Editor()->m_MultiMappingSession.SyncGroupProperties(m_GroupIndex);
 		for(int l = 0; l < (int)m_pGroup->m_vpLayers.size(); l++)
 		{
 			auto &pLayer = m_pGroup->m_vpLayers[l];

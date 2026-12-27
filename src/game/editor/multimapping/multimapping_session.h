@@ -39,6 +39,7 @@ public:
 	void NotifyLayersMove(int From, std::vector<int> vLayers, int To, std::vector<int> vTargets);
 	void NotifyAddGroup(int InsertIdx = -1);
 	void NotifyDelGroup(int GroupIdx);
+	void SyncGroupProperties(int GroupIdx);
 	void NotifyAddLayer(int GroupIdx, int LayerIdx, int LayerType, const char *pName, int SubType = 0);
 	void NotifyDelLayer(int GroupIdx, int LayerIdx);
 	void SyncLayerContents(int GroupIdx, int LayerIdx); // send image + quads/tiles after layer restore
