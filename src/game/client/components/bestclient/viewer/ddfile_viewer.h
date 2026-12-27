@@ -35,6 +35,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 
 	enum
 	{
+		ARCHIVE_WAIT = -2,
+		ARCHIVE_NONE = -1,
 		SOURCE_DDNET = 0,
 		SOURCE_DDFILE = 1,
 		SOURCE_LOCAL = 2,
@@ -152,7 +154,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	int m_TrackedTee = -1;
 	bool m_TeeVisible = false;
 	bool m_ArchiveOpen = false;
-	bool m_WaitingForLocalDemos = false;
+	bool m_WaitingForArchiveSources = false;
 	bool m_ArchivePickerOpen = false;
 	bool m_DDNetHasNoReplay = false;
 	bool m_SharedArchiveMap = false;
@@ -228,6 +230,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void ResetMenuCheck();
 	void ResetLocalDemos();
 	void UpdateLocalDemos(int64_t Now);
+	int NextAutomaticArchive() const;
 	void OpenPreferredArchive();
 	void UpdateMenuAvailability();
 	void UpdateMenuDDFile(const char *pQuery, int64_t Now);
@@ -238,6 +241,7 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	static bool SourceEnabled(int Source);
 	bool HasOfficialReplay() const { return SourceEnabled(SOURCE_DDNET) && m_MenuHasOfficial && !m_DDNetHasNoReplay; }
 	int NextArchiveSource(bool Backwards) const;
+	bool HasDDFileAccount() const { return !m_LoginTicket.empty() || !m_DeviceProof.empty(); }
 	void LoadAccount();
 	bool RemoveDeviceProof();
 	void StartLogin(const char *pProject);
@@ -294,6 +298,8 @@ class CDDFileViewer : public CComponent, private CDemoPlayer::IListener
 	void OnDemoPlayerMessage(void *pData, int Size) override {}
 	vec2 m_ViewCenter{};
 	float m_ViewZoom = 1.0f;
+	bool m_ViewFollowsTee = false;
+	std::string m_ViewFollowName;
 
 public:
 	CDDFileViewer();
@@ -311,6 +317,7 @@ public:
 	bool Searching() const;
 	const char *MenuStatus() const;
 	void RestoreView();
+	void RestoreFollow();
 	static constexpr float BAR_WIDTH = 674.0f;
 	static constexpr float BAR_HEIGHT = 65.0f;
 	enum class EPlaybackAction

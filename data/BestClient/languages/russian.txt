@@ -1619,6 +1619,18 @@ Sign in through your browser to watch replays from the DDFile archive.
 == Для просмотра записей из архива DDFile войдите через браузер.
 
 [BestClient]
+No suitable demo was found locally or on DDNet. DDFile has demos for this map, but requires sign-in.
+== Подходящая демка не найдена локально и в DDNet. В DDFile есть записи этой карты, но для просмотра нужно войти.
+
+[BestClient]
+No suitable local demo was found. DDFile has demos for this map, but requires sign-in.
+== Подходящая локальная демка не найдена. В DDFile есть записи этой карты, но для просмотра нужно войти.
+
+[BestClient]
+No suitable demo found.
+== Подходящая демка не найдена.
+
+[BestClient]
 Refresh project access in your DDFile account, then sign in again.
 == Обновите доступ в DDFile и войдите снова.
 

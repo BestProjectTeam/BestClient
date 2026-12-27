@@ -725,7 +725,7 @@ const char *CDDFileViewer::Open()
 	m_TryNextSource = true;
 	m_aTriedSources.fill(false);
 	m_ArchiveOpen = true;
-	m_WaitingForLocalDemos = true;
+	m_WaitingForArchiveSources = true;
 	GameClient()->m_Menus.SetActive(false);
 	GameClient()->ClearLiveInputForReplay();
 	OpenPreferredArchive();
@@ -741,29 +741,50 @@ bool CDDFileViewer::SourceEnabled(int Source)
 	return Source == SOURCE_LOCAL;
 }
 
+int CDDFileViewer::NextAutomaticArchive() const
+{
+	if(!m_aTriedSources[SOURCE_LOCAL])
+	{
+		if(!m_LocalScanReady)
+			return ARCHIVE_WAIT;
+		if(!m_vLocalRuns.empty())
+			return SOURCE_LOCAL;
+	}
+	if(!m_aTriedSources[SOURCE_DDNET] && SourceEnabled(SOURCE_DDNET))
+	{
+		if(HasOfficialReplay())
+			return SOURCE_DDNET;
+		if(m_OfficialCatalog.Loading() || m_pMenuMapRequest || m_pMenuRanksRequest)
+			return ARCHIVE_WAIT;
+	}
+	if(!m_aTriedSources[SOURCE_DDFILE] && SourceEnabled(SOURCE_DDFILE))
+		return SOURCE_DDFILE;
+	return ARCHIVE_NONE;
+}
+
 void CDDFileViewer::OpenPreferredArchive()
 {
 	const int Preference = g_Config.m_ClDdfileViewerSource;
+	const bool Initial = std::ranges::none_of(m_aTriedSources, [](bool Tried) { return Tried; });
 	int Source;
-	if(Preference == SOURCE_DDFILE && SourceEnabled(SOURCE_DDFILE) && (!m_LoginTicket.empty() || !m_DeviceProof.empty()))
+	if(Initial && HasDDFileAccount() && Preference == SOURCE_DDFILE && SourceEnabled(SOURCE_DDFILE))
 		Source = SOURCE_DDFILE;
-	else if(Preference == PREFER_DDNET && HasOfficialReplay())
+	else if(Initial && HasDDFileAccount() && Preference == PREFER_DDNET && HasOfficialReplay())
 		Source = SOURCE_DDNET;
-	else if(!m_LocalScanReady)
-		return;
-	else if(!m_vLocalRuns.empty())
-		Source = SOURCE_LOCAL;
-	else if(HasOfficialReplay())
-		Source = SOURCE_DDNET;
-	else if(SourceEnabled(SOURCE_DDFILE))
-		Source = SOURCE_DDFILE;
 	else
+		Source = NextAutomaticArchive();
+
+	if(Source == ARCHIVE_WAIT)
+		return;
+	m_WaitingForArchiveSources = false;
+	if(Source == ARCHIVE_NONE)
 	{
-		Close();
+		if(Initial)
+			Close();
+		else
+			ShowArchiveError(BcLocalize("No suitable demo found."));
 		return;
 	}
-
-	m_WaitingForLocalDemos = false;
 	SelectArchive(Source);
 }
 
@@ -894,6 +915,8 @@ void CDDFileViewer::UpdateMenuAvailability()
 	if(!GameClient()->m_Menus.IsActive() && !m_ArchiveOpen)
 		return;
 	UpdateLocalDemos(Now);
+	if(!HasDDFileAccount() && !m_LocalScanReady)
+		return;
 	const bool UseDDNet = SourceEnabled(SOURCE_DDNET);
 	const bool UseDDFile = SourceEnabled(SOURCE_DDFILE);
 	if(!UseDDNet && !UseDDFile)
@@ -935,7 +958,8 @@ void CDDFileViewer::UpdateMenuAvailability()
 		m_MenuHasOfficial = false;
 	}
 
-	if(UseDDFile && (!m_ArchiveOpen || m_Archive.m_Source == SOURCE_LOCAL) && !m_MenuHasOfficial &&
+	if(UseDDFile && (HasDDFileAccount() || m_vLocalRuns.empty()) &&
+		(!m_ArchiveOpen || m_Archive.m_Source == SOURCE_LOCAL) && !m_MenuHasOfficial &&
 		(!UseDDNet || !m_OfficialCatalog.Loading()) && !m_pMenuMapRequest && !m_pMenuRanksRequest)
 		UpdateMenuDDFile(pQuery, Now);
 }
@@ -967,6 +991,65 @@ void CDDFileViewer::RestoreView()
 	Scene.m_DemoSpecId = SPEC_FREEVIEW;
 	Scene.m_Controls.m_aMousePos[IClient::CONN_MAIN] = m_ViewCenter;
 	Scene.m_Camera.RestoreReplayView(m_ViewCenter, m_ViewZoom);
+}
+
+void CDDFileViewer::RestoreFollow()
+{
+	if(!m_ReplacingNativePlayback || !m_ViewFollowsTee)
+		return;
+
+	auto &Scene = *m_pNativeScene;
+	const auto &Snap = Scene.m_Snap;
+	const auto Active = [&](int Id) {
+		return in_range(Id, 0, MAX_CLIENTS - 1) && Snap.m_aCharacters[Id].m_Active;
+	};
+
+	int Target = SPEC_FREEVIEW;
+	if(!m_ViewFollowName.empty())
+	{
+		int Match = -1;
+		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		{
+			if(!Snap.m_apPlayerInfos[Id] || m_ViewFollowName != Scene.m_aClients[Id].m_aName)
+				continue;
+			if(Match >= 0)
+			{
+				Match = -1;
+				break;
+			}
+			Match = Id;
+		}
+		if(Active(Match))
+			Target = Match;
+	}
+
+	if(Target == SPEC_FREEVIEW)
+	{
+		const int Camera = ArchiveCamera();
+		if(Active(Camera))
+			Target = Camera;
+		else if(Active(Snap.m_LocalClientId))
+			Target = SPEC_FOLLOW;
+		else if(Snap.m_pSpectatorInfo && Active(Snap.m_pSpectatorInfo->m_SpectatorId))
+			Target = Snap.m_pSpectatorInfo->m_SpectatorId;
+		else
+		{
+			float BestDistance = std::numeric_limits<float>::max();
+			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			{
+				if(!Active(Id))
+					continue;
+				const auto &Character = Snap.m_aCharacters[Id].m_Cur;
+				const float Distance = length_squared(vec2(Character.m_X, Character.m_Y) - m_ViewCenter);
+				if(Distance < BestDistance)
+				{
+					BestDistance = Distance;
+					Target = Id;
+				}
+			}
+		}
+	}
+	Scene.m_DemoSpecId = Target;
 }
 
 int CDDFileViewer::FindTee() const
@@ -1569,23 +1652,21 @@ void CDDFileViewer::SelectArchive(int Source)
 
 bool CDDFileViewer::ArchiveLoading() const
 {
-	return m_WaitingForLocalDemos || m_pArchiveRequest || m_pUnpackJob || m_pIndexJob || m_pPendingPlayer || m_NextSource >= 0 || m_NextRunIndex >= 0;
+	return m_WaitingForArchiveSources || m_pArchiveRequest || m_pUnpackJob || m_pIndexJob || m_pPendingPlayer || m_NextSource >= 0 || m_NextRunIndex >= 0;
 }
 
 bool CDDFileViewer::TryArchiveFallback()
 {
 	if(!m_TryNextSource)
 		return false;
-	const std::array<int, 3> aSources{SOURCE_LOCAL, SOURCE_DDNET, SOURCE_DDFILE};
-	const std::array<int, 3>::const_iterator Selected = std::ranges::find_if(aSources, [this](int Source) {
-		return SourceEnabled(Source) && !m_aTriedSources[Source] &&
-		       (Source != SOURCE_LOCAL || !m_vLocalRuns.empty()) &&
-		       (Source != SOURCE_DDNET || HasOfficialReplay());
-	});
-	if(Selected == aSources.end())
+	const int Source = NextAutomaticArchive();
+	if(Source == ARCHIVE_NONE)
 		return false;
 	m_ArchivePickerOpen = false;
-	SelectArchive(*Selected);
+	if(Source == ARCHIVE_WAIT)
+		m_WaitingForArchiveSources = true;
+	else
+		SelectArchive(Source);
 	return true;
 }
 
@@ -1696,7 +1777,7 @@ bool CDDFileViewer::LoggedIn()
 		if(!Active() && SourceEnabled(SOURCE_DDFILE) && !m_DeviceProof.empty() && m_LoginTicket.empty() && !m_aLoginProof[0])
 			m_pLoginRequest = RequestDeviceTicket(AccountProject());
 	}
-	return !m_LoginTicket.empty() || !m_DeviceProof.empty();
+	return HasDDFileAccount();
 }
 
 bool CDDFileViewer::RemoveDeviceProof()
@@ -1809,7 +1890,8 @@ void CDDFileViewer::FinishDeviceRenewal(const IHttpRequest &Request, int Status)
 		RejectDevice();
 		if(m_DeviceProof.empty())
 		{
-			TryArchiveFallback();
+			if(TryArchiveFallback())
+				m_aTriedSources[SOURCE_DDFILE] = false;
 			return;
 		}
 	}
@@ -2093,7 +2175,7 @@ void CDDFileViewer::FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap)
 			return;
 		}
 	}
-	if(m_TryNextSource && Run.m_MapMatches && m_Archive.m_Count > 1)
+	if(m_TryNextSource && m_Archive.m_Count > 1)
 	{
 		auto *pRemoved = m_Archive.m_Runs.data() + m_Archive.m_Index;
 		std::move(pRemoved + 1, m_Archive.m_Runs.data() + m_Archive.m_Count, pRemoved);
@@ -2171,7 +2253,8 @@ void CDDFileViewer::UpdateArchive()
 			const auto Count = ReadOfficialRuns(*pRequest);
 			if(!Count)
 			{
-				ShowArchiveError(BcLocalize("The DDNet archive is temporarily unavailable."));
+				if(!TryArchiveFallback())
+					ShowArchiveError(BcLocalize("The DDNet archive is temporarily unavailable."));
 				return;
 			}
 			m_Archive.m_Count = *Count;
@@ -2249,7 +2332,10 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 	if(TooLarge)
 	{
 		RemoveTemporaryDemo();
-		ShowArchiveError(BcLocalize("The demo is too large."));
+		if(m_TryNextSource && TryNextArchiveRun())
+			return;
+		if(!TryArchiveFallback())
+			ShowArchiveError(BcLocalize("The demo is too large."));
 		return;
 	}
 	const char *pError = m_Archive.m_Source == SOURCE_DDNET ? BcLocalize("The DDNet archive is temporarily unavailable.") : BcLocalize("The DDFile archive is temporarily unavailable.");
@@ -2274,10 +2360,12 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 			StartRun(m_Archive.m_Index, false);
 			return;
 		}
-		if(WrongMap && TryNextArchiveRun())
+		if((WrongMap || m_TryNextSource) && TryNextArchiveRun())
 			return;
 	}
 	RemoveTemporaryDemo();
+	if(m_TryNextSource && m_Archive.m_Source == SOURCE_DDNET && Status == 404 && TryNextArchiveRun())
+		return;
 	if(m_Archive.m_Source == SOURCE_DDFILE && (Status == 401 || Status == 409) && !m_TriedDeviceRenewal)
 	{
 		if(m_DDFileAvailable && StartDeviceRenewal(m_Archive.m_Index))
@@ -2322,8 +2410,14 @@ void CDDFileViewer::FinishDownload(int Status, bool Ready, bool TooLarge)
 	}
 	else if(Status == 429 && m_Archive.m_Source == SOURCE_DDNET)
 		pError = BcLocalize("The DDNet archive is busy. Try again shortly.");
-	if(!TryArchiveFallback())
-		ShowArchiveError(pError);
+	const bool SignInRequired = m_Archive.m_Source == SOURCE_DDFILE && Status == 401 && m_DeviceProof.empty();
+	if(TryArchiveFallback())
+	{
+		if(SignInRequired)
+			m_aTriedSources[SOURCE_DDFILE] = false;
+	}
+	else
+		ShowArchiveError(SignInRequired && m_DDFileAvailable ? nullptr : pError);
 }
 
 void CDDFileViewer::CompleteArchivePlayback()
@@ -2381,7 +2475,7 @@ void CDDFileViewer::Close()
 	m_ArchiveBehindPicker.reset();
 	m_aArchiveHistory = {};
 	m_ArchiveOpen = false;
-	m_WaitingForLocalDemos = false;
+	m_WaitingForArchiveSources = false;
 	m_Archive.m_Count = 0;
 	m_Archive.m_Index = -1;
 	m_NextRunIndex = -1;
@@ -2395,6 +2489,8 @@ void CDDFileViewer::Close()
 	m_pArchiveError = nullptr;
 	m_ViewerPosition.reset();
 	m_ViewerTeammatePosition.reset();
+	m_ViewFollowsTee = false;
+	m_ViewFollowName.clear();
 	Ui()->ClosePopupMenus();
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);
@@ -2431,7 +2527,7 @@ void CDDFileViewer::OnUpdate()
 		ResetMenuCheck();
 		if(!SourceEnabled(SOURCE_DDNET))
 			m_OfficialCatalog.CancelRequests();
-		if(m_ArchiveOpen && !m_WaitingForLocalDemos && !SourceEnabled(m_Archive.m_Source))
+		if(m_ArchiveOpen && !m_WaitingForArchiveSources && !SourceEnabled(m_Archive.m_Source))
 			Close();
 	}
 	if(SourceEnabled(SOURCE_DDNET))
@@ -2440,7 +2536,7 @@ void CDDFileViewer::OnUpdate()
 	UpdateLogin();
 	if(!m_ArchiveOpen && !m_pPendingPlayer)
 		return;
-	if(m_WaitingForLocalDemos)
+	if(m_WaitingForArchiveSources)
 	{
 		OpenPreferredArchive();
 		return;
@@ -2664,7 +2760,7 @@ void CDDFileViewer::FindStartPosition()
 			pPlayer->Stop();
 			m_pPendingReplayMap.reset();
 			log_info("ddfile/viewer", "no matching position in the demo for another map version");
-			if(m_Archive.m_Source == SOURCE_DDFILE && TryNextArchiveRun())
+			if((m_Archive.m_Source == SOURCE_DDFILE || IsOpeningLocalArchive()) && TryNextArchiveRun())
 				return;
 			RemoveTemporaryDemo();
 			if(!TryArchiveFallback())
@@ -2748,7 +2844,7 @@ int CDDFileViewer::NextArchiveSource(bool Backwards) const
 	{
 		const int Source = (Current + (Backwards ? NUM_SOURCES - Offset : Offset)) % NUM_SOURCES;
 		if(!SourceEnabled(Source) || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) || (Source == SOURCE_DDNET && !HasOfficialReplay()) ||
-			(Source == SOURCE_DDFILE && Current == SOURCE_LOCAL && !HasOfficialReplay() && MenuArchiveProject().empty()))
+			(Source == SOURCE_DDFILE && HasDDFileAccount() && Current == SOURCE_LOCAL && !HasOfficialReplay() && MenuArchiveProject().empty()))
 			continue;
 		if(Source != m_SkippedArchiveSource)
 			return Source;
@@ -2792,12 +2888,8 @@ void CDDFileViewer::ReturnFromArchive()
 		Ui()->SetHotItem(nullptr);
 		Ui()->ClearHotkeys();
 	}
-	else if(m_Archive.m_Source == SOURCE_DDFILE && (!m_vLocalRuns.empty() || HasOfficialReplay()))
-		m_NextSource = !m_vLocalRuns.empty() ? SOURCE_LOCAL : SOURCE_DDNET;
 	else
-	{
 		Close();
-	}
 }
 
 std::optional<CDDFileViewer::CReplayAnchor> CDDFileViewer::ReplayTeammateAnchor(int Focus, vec2 Position, const CCollision &Collision) const
@@ -2842,6 +2934,11 @@ void CDDFileViewer::KeepReplayBehindPicker(bool CaptureTeammate)
 		m_ViewCenter = m_pNativeScene->m_Camera.m_Center;
 		m_ViewZoom = m_pNativeScene->m_Camera.m_Zoom;
 		const auto &Snap = m_pNativeScene->m_Snap;
+		m_ViewFollowsTee = m_pNativeScene->m_DemoSpecId != SPEC_FREEVIEW && !m_pNativeScene->m_MultiViewActivated;
+		m_ViewFollowName.clear();
+		const int SpecId = m_pNativeScene->m_DemoSpecId;
+		if(m_ViewFollowsTee && in_range(SpecId, 0, MAX_CLIENTS - 1) && Snap.m_apPlayerInfos[SpecId])
+			m_ViewFollowName = m_pNativeScene->m_aClients[SpecId].m_aName;
 		const int Id = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
 		vec2 Position = m_pNativeScene->m_Camera.m_Center;
 		if(Id >= 0 && Id < MAX_CLIENTS && Snap.m_aCharacters[Id].m_Active)
@@ -3051,8 +3148,9 @@ void CDDFileViewer::RenderArchivePicker(CUIRect Screen)
 	const bool SigningIn = m_Archive.m_Source == SOURCE_DDFILE && m_aLoginCode[0];
 	const bool ShowSignIn = m_Archive.m_Source == SOURCE_DDFILE && !SigningIn && m_DDFileAvailable && m_LoginTicket.empty() && m_DeviceProof.empty();
 	const bool ShowRetry = m_pArchiveError && !SigningIn && !ShowSignIn;
-	const float Width = std::min(360.0f, Screen.w - 24.0f);
-	const float Height = 75.0f;
+	const bool ExplainSignIn = ShowSignIn && m_TryNextSource && !m_ArchiveBehindPicker && !m_pArchiveError;
+	const float Width = std::min(ExplainSignIn ? 390.0f : 360.0f, Screen.w - 24.0f);
+	const float Height = ExplainSignIn ? 95.0f : 75.0f;
 	CUIRect Panel{Screen.x + (Screen.w - Width) / 2.0f, Screen.y + (Screen.h - Height) / 2.0f, Width, Height};
 	Panel.Draw(ColorRGBA(0.11f, 0.11f, 0.11f, 0.97f), IGraphics::CORNER_ALL, 7.0f);
 	Panel.Margin(9.0f, &Panel);
@@ -3064,11 +3162,15 @@ void CDDFileViewer::RenderArchivePicker(CUIRect Screen)
 		str_format(aLoginStatus, sizeof(aLoginStatus), BcLocalize("Confirm code %s in your browser"), m_aLoginCode);
 		pStatus = aLoginStatus;
 	}
+	else if(ExplainSignIn)
+		pStatus = SourceEnabled(SOURCE_DDNET) ?
+				  BcLocalize("No suitable demo was found locally or on DDNet. DDFile has demos for this map, but requires sign-in.") :
+				  BcLocalize("No suitable local demo was found. DDFile has demos for this map, but requires sign-in.");
 	else if(!pStatus)
 		pStatus = BcLocalize("Sign in through your browser to watch replays from the DDFile archive.");
 
 	CUIRect Status;
-	Panel.HSplitTop(27.0f, &Status, &Panel);
+	Panel.HSplitTop(ExplainSignIn ? 47.0f : 27.0f, &Status, &Panel);
 	SLabelProperties StatusProps;
 	StatusProps.m_MaxWidth = Status.w;
 	Ui()->DoLabel(&Status, pStatus, 11.0f, TEXTALIGN_MC, StatusProps);
@@ -3096,7 +3198,6 @@ void CDDFileViewer::RenderArchivePicker(CUIRect Screen)
 		Actions.VMargin(std::max(0.0f, (Actions.w - 120.0f) / 2.0f), &Return);
 	}
 	static CButtonContainer s_Return;
-	const bool Cancel = !m_ArchiveBehindPicker && (m_Archive.m_Source != SOURCE_DDFILE || (m_vLocalRuns.empty() && !HasOfficialReplay()));
-	if(Menus.DoButton_Menu(&s_Return, Cancel ? Localize("Cancel") : BcLocalize("Return"), 0, &Return))
+	if(Menus.DoButton_Menu(&s_Return, m_ArchiveBehindPicker ? BcLocalize("Return") : Localize("Close"), 0, &Return))
 		ReturnFromArchive();
 }

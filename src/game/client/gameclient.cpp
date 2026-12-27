@@ -2830,6 +2830,10 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
+		// bestclient
+		if(auto *pViewer = ReplayViewer())
+			pViewer->RestoreFollow();
+		// bestclient
 		if(m_Snap.m_LocalClientId == -1 && m_DemoSpecId == SPEC_FOLLOW)
 		{
 			// TODO: can this be done in the translation layer?
