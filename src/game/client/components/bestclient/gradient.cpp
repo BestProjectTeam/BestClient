@@ -94,7 +94,13 @@ void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
 	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
 		return;
 	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
-	const double Time = Demo ? std::max(0.0, (double)Client()->GameTick(0) / Client()->GameTickSpeed()) : Client()->GlobalTime();
+	double Time = Client()->GlobalTime();
+	if(Demo)
+	{
+		const auto *pInfo = DemoPlayer()->BaseInfo();
+		const int Tick = pInfo->m_CurrentTick >= 0 ? pInfo->m_CurrentTick : pInfo->m_FirstTick;
+		Time = (double)std::max(0, Tick) / Client()->GameTickSpeed();
+	}
 	m_aNickStyles[Conn].Receive(Unpacker, Time, m_NextRevision, Time, Demo);
 }
 
