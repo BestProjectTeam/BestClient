@@ -200,8 +200,6 @@ jobs:
         include:
         - name: android
           os: ubuntu-24.04
-        - name: ios
-          os: macos-26
     env:
       CARGO_HTTP_MULTIPLEXING: false
       APP_ID: fun.bestclient.app
@@ -219,12 +217,6 @@ jobs:
         cargo install cargo-ndk --locked
         rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android
         scripts/android/download_android_sdk.sh "$RUNNER_TEMP"
-
-    - name: Prepare iOS
-      if: matrix.name == 'ios'
-      run: |
-        xcodebuild -version
-        rustup target add aarch64-apple-ios
 
     - name: Prepare voice authentication
       env:
@@ -257,16 +249,6 @@ jobs:
         "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "build-android/$CLIENT_NAME.apk"
         mkdir artifacts
         mv "build-android/$CLIENT_NAME.apk" "artifacts/$CLIENT_NAME-android.apk"
-
-    - name: Build unsigned iPhone IPA
-      if: matrix.name == 'ios'
-      run: |
-        export CXXFLAGS="-include$GITHUB_WORKSPACE/versioninfo.h"
-        bash scripts/ios/cmake_ios.sh device "$CLIENT_NAME" "$APP_ID" Release build-ios-device
-        mkdir Payload artifacts
-        mv "build-ios-device/Release-iphoneos/$CLIENT_NAME.app" Payload/
-        test -x "Payload/$CLIENT_NAME.app/$CLIENT_NAME"
-        zip -qry "artifacts/$CLIENT_NAME-ios.ipa" Payload
 
     - uses: actions/upload-artifact@v4
       with:
@@ -324,7 +306,6 @@ jobs:
           artifacts/${{ env.CLIENT_NAME }}-windows.zip
           artifacts/${{ env.CLIENT_NAME }}-macos.dmg
           artifacts/${{ env.CLIENT_NAME }}-android.apk
-          artifacts/${{ env.CLIENT_NAME }}-ios.ipa
 
     - name: Create or update release manually
       if: github.event_name == 'workflow_dispatch'

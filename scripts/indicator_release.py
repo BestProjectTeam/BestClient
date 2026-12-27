@@ -1,13 +1,11 @@
 import base64
 import hashlib
 import http.client
-import io
 import json
 import os
 from pathlib import Path
 import re
 import ssl
-import struct
 import sys
 import tarfile
 import time
@@ -17,7 +15,7 @@ import zipfile
 CLIENT = Path("src/game/client/components/bestclient")
 PACKAGES = ("windows", "linux", "macos")
 ANDROID_ABIS = ("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-MOBILE = tuple("android-" + abi for abi in ANDROID_ABIS) + ("ios",)
+MOBILE = tuple("android-" + abi for abi in ANDROID_ABIS)
 
 
 def voice_header():
@@ -25,33 +23,6 @@ def voice_header():
     if not code or any(ch in code for ch in ('\0', '\n', '\r', '"', '\\')):
         raise ValueError("Missing or invalid BESTCLIENT_OFFICIAL_CODE")
     Path("versioninfo.h").write_text(f'#define BESTCLIENT_OFFICIAL_CODE "{code}"\n', encoding="utf-8")
-
-
-def ios_code(binary):
-    magic, cpu, _, kind, count, size = struct.unpack_from("<6I", binary)
-    if (magic, cpu, kind) != (0xfeedfacf, 0x0100000c, 2) or 32 + size > len(binary):
-        raise ValueError("Expected a thin arm64 iOS executable")
-    pos = 32
-    for _ in range(count):
-        command, length = struct.unpack_from("<II", binary, pos)
-        if length < 8 or pos + length > 32 + size:
-            raise ValueError("Invalid Mach-O load command")
-        if command == 0x19 and length >= 72 and binary[pos + 8:pos + 24].rstrip(b"\0") == b"__TEXT":
-            vm_size, file_offset, file_size = struct.unpack_from("<QQQ", binary, pos + 32)
-            if file_offset != 0 or file_size != vm_size or file_size > len(binary):
-                raise ValueError("Unexpected iOS executable segment layout")
-            sections, = struct.unpack_from("<I", binary, pos + 64)
-            if 72 + 80 * sections > length:
-                raise ValueError("Invalid Mach-O section count")
-            for index in range(sections):
-                section = pos + 72 + 80 * index
-                name, segment, _, length_bytes, offset = struct.unpack_from("<16s16sQQI", binary, section)
-                if name.rstrip(b"\0") == b"__text" and segment.rstrip(b"\0") == b"__TEXT":
-                    if not length_bytes or offset < 32 + size or offset + length_bytes > file_size:
-                        raise ValueError("Invalid iOS code section")
-                    return binary[offset:file_size]
-        pos += length
-    raise ValueError("Missing iOS code section")
 
 
 def prepare(mobile=False):
@@ -71,14 +42,11 @@ def prepare(mobile=False):
                 entry, = [item for item in archive.infolist() if item.filename == f"lib/{abi}/libDDNet.so"]
                 with archive.open(entry) as stream:
                     manifest("android-" + abi, stream)
-        with zipfile.ZipFile("artifacts/BestClient-ios.ipa") as archive:
-            entry, = [item for item in archive.infolist() if item.filename == "Payload/BestClient.app/BestClient"]
-            manifest("ios", io.BytesIO(ios_code(archive.read(entry))))
 
 
 def manifest(package, stream):
     platform, _, abi = package.partition("-")
-    architecture = abi or {"macos": "universal", "ios": "arm64"}.get(platform, "x86_64")
+    architecture = abi or ("universal" if platform == "macos" else "x86_64")
     version = re.search(r'^#define BESTCLIENT_VERSION "([^"]+)"$',
                         (CLIENT / "version.h").read_text(encoding="utf-8"), re.M)[1]
     if int(re.match(r"\d+", version)[0]) < 4:
