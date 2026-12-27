@@ -1612,6 +1612,7 @@ void CDDFileViewer::AddArchiveAuthorization(IHttpRequest &Request)
 {
 	if(m_Archive.m_Source == SOURCE_DDFILE && !m_LoginTicket.empty())
 	{
+		Request.LogProgress(HTTPLOG::SENSITIVE);
 		Request.FollowRedirects(false);
 		Request.Header(("Authorization: Bearer " + m_LoginTicket).c_str());
 	}
