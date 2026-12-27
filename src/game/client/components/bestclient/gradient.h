@@ -26,6 +26,7 @@ struct CBcGroupText
 	float m_Phase = -1.0f;
 	double m_LastUpdate = -1.0;
 	std::optional<ColorRGBA> m_BaseColor;
+	int m_LeadingLength = 0;
 	std::string m_Name;
 	std::string m_Text;
 	std::vector<STextColorSplit> m_vSplits;
@@ -91,7 +92,7 @@ public:
 	const CBcNickGroup *Group(int ClientId, int Display) const;
 	unsigned Membership(int ClientId) const;
 	void ScoreboardOrder(const CNetObj_PlayerInfo **ppPlayers) const;
-	bool UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal = nullptr, bool KeepColor = false) const;
+	bool UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal = nullptr, bool KeepColor = false, int LeadingLength = 0) const;
 	bool UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, std::optional<ColorRGBA> Color = std::nullopt) const;
 	static std::vector<STextColorSplit> BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase);
 	static bool AppliesTo(int ClientId, const CGameClient *pGameClient);
