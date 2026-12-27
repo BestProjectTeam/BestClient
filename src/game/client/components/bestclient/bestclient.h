@@ -5,6 +5,7 @@
 #include "animated_skin.h"
 #include "animated_titles.h"
 #include "changelog.h"
+#include "local_kill_protection.h"
 #include "menu_media_background.h"
 #include "shared_gunpacks.h"
 #include "skin_folders.h"
@@ -71,6 +72,8 @@ class CBestClient : public CComponent
 	bool m_aAutoTeamLockPending[NUM_DUMMIES] = {};
 	std::string m_VoteAnnouncement;
 	int m_SixupVoteCaller = -1;
+	CLocalKillProtectionState m_aLocalKillProtection[NUM_DUMMIES];
+	bool m_LocalKillProtectionWasEnabled = false;
 	int m_HoldKillKey = KEY_UNKNOWN;
 	int m_HoldKillClientId = -1;
 	int64_t m_HoldKillDeadline = 0;
@@ -91,7 +94,9 @@ class CBestClient : public CComponent
 	SScreenRotation m_DynamicCameraRotation;
 
 	void UpdateFindHours();
-	bool LocalKillProtectionActive() const;
+	void UpdateLocalKillProtection();
+	void UpdateLocalKillProtectionMessage(int MsgType, const void *pRawMsg);
+	bool LocalKillProtectionActive(int Dummy) const;
 	void UpdateHoldKill();
 	void ResetFindHours();
 	void DrawSeasonalButtonDecoration(const CUIRect &Rect, const CUIRect &TextureRect);
@@ -144,8 +149,10 @@ public:
 
 	void UpdateAutoTeamLock();
 	bool HandleKillBind();
+	bool HandleCopiedKillBind(int Dummy);
 	void OnChatCommandSent(const char *pLine);
 	void OnBindRelease(int Key);
+	void OnLocalKillProtectionDummyDisconnect();
 	void UpdateSpecMovedNotify();
 	void RenderSpecMovedNotify();
 	void UpdateDynamicCamera();

@@ -1215,6 +1215,10 @@ Local Kill Protection enabled. If you really want to kill, type /kill
 == Включена локальная защита от самоубийства. Для возрождения введи /kill
 
 [BestClient]
+Copied kill blocked by Local Kill Protection. Switch tees and type /kill to confirm
+== Копирование самоубийства заблокировано локальной защитой. Переключись на защищённого Tee и введи /kill для подтверждения
+
+[BestClient]
 Confirm before quitting
 == Подтверждение перед выходом
 
