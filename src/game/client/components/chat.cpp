@@ -1296,7 +1296,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	if(ClientId == SERVER_MSG)
 	{
 		if(!LiveChatDuringReplay && Now - m_aLastSoundPlayed[CHAT_SERVER] >= time_freq() * 3 / 10)
-	// bestclient
+		// bestclient
 		{
 			if(g_Config.m_SndServerMessage)
 			{

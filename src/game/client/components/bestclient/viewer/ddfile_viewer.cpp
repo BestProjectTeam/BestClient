@@ -51,205 +51,206 @@
 
 #if defined(CONF_FAMILY_WINDOWS)
 #include <base/windows.h>
-#include <windows.h>
+
 #include <wincrypt.h>
+#include <windows.h>
 #endif
 
 namespace
 {
-constexpr const char *PLAYER_DEMOS_API = "https://ddfile.tw/api/viewer-player-demos";
-constexpr const char *VIEWER_CONNECT_API = "https://ddfile.tw/api/viewer-connect";
-constexpr const char *VIEWER_DATA = "ddfile-viewer";
-constexpr const char *VIEWER_DEMOS = "demos/auto/viewer";
-constexpr const char *VIEWER_CACHE = "demos/auto/viewer/cache";
+	constexpr const char *PLAYER_DEMOS_API = "https://ddfile.tw/api/viewer-player-demos";
+	constexpr const char *VIEWER_CONNECT_API = "https://ddfile.tw/api/viewer-connect";
+	constexpr const char *VIEWER_DATA = "ddfile-viewer";
+	constexpr const char *VIEWER_DEMOS = "demos/auto/viewer";
+	constexpr const char *VIEWER_CACHE = "demos/auto/viewer/cache";
 #if defined(CONF_FAMILY_WINDOWS)
-constexpr const char *VIEWER_DEVICE = "ddfile-viewer/access";
+	constexpr const char *VIEWER_DEVICE = "ddfile-viewer/access";
 #endif
-constexpr int64_t MAX_DEMO_BYTES = 64 * 1024 * 1024;
-constexpr int64_t MAX_OFFICIAL_DEMO_BYTES = 128 * 1024 * 1024;
-constexpr float MAX_POSITION_DISTANCE = 3.0f * 32.0f;
-constexpr int SWITCH_MATCH_STEPS = 8;
-constexpr float SWITCH_MATCH_DISTANCE = SWITCH_MATCH_STEPS * 32.0f;
-constexpr int MAX_SCENE_COORDINATE = 1 << 23;
+	constexpr int64_t MAX_DEMO_BYTES = 64 * 1024 * 1024;
+	constexpr int64_t MAX_OFFICIAL_DEMO_BYTES = 128 * 1024 * 1024;
+	constexpr float MAX_POSITION_DISTANCE = 3.0f * 32.0f;
+	constexpr int SWITCH_MATCH_STEPS = 8;
+	constexpr float SWITCH_MATCH_DISTANCE = SWITCH_MATCH_STEPS * 32.0f;
+	constexpr int MAX_SCENE_COORDINATE = 1 << 23;
 
-const char *ProjectFromCommunity(const char *pCommunityId)
-{
-	if(str_comp(pCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0)
-		return "DDNet";
-	if(str_comp(pCommunityId, "kog") == 0)
-		return "KoG";
-	if(str_comp(pCommunityId, "ddrock") == 0)
-		return "DDROCK";
-	return nullptr;
-}
+	const char *ProjectFromCommunity(const char *pCommunityId)
+	{
+		if(str_comp(pCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0)
+			return "DDNet";
+		if(str_comp(pCommunityId, "kog") == 0)
+			return "KoG";
+		if(str_comp(pCommunityId, "ddrock") == 0)
+			return "DDROCK";
+		return nullptr;
+	}
 
-std::string_view ReadArchiveProject(const json_value &Value)
-{
-	if(Value.type != json_string)
-		return {};
-	const std::string_view Project(Value.u.string.ptr, Value.u.string.length);
-	if(Project.size() > 32 || Project == "auto" || Project.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string_view::npos)
-		return {};
-	return Project;
-}
+	std::string_view ReadArchiveProject(const json_value &Value)
+	{
+		if(Value.type != json_string)
+			return {};
+		const std::string_view Project(Value.u.string.ptr, Value.u.string.length);
+		if(Project.size() > 32 || Project == "auto" || Project.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string_view::npos)
+			return {};
+		return Project;
+	}
 
-bool IsViewerCacheFile(std::string_view Name)
-{
-	if(!Name.starts_with("preview-"))
-		return false;
-	Name.remove_prefix(8);
-	const bool Map = Name.starts_with("map-");
-	if(Map)
-		Name.remove_prefix(4);
-	const auto TakeNumber = [&Name]() {
-		const auto End = Name.find_first_not_of("0123456789");
-		if(!End || End == std::string_view::npos)
+	bool IsViewerCacheFile(std::string_view Name)
+	{
+		if(!Name.starts_with("preview-"))
 			return false;
-		Name.remove_prefix(End);
-		return true;
-	};
-	if(!TakeNumber() || Name.front() != '-')
-		return false;
-	Name.remove_prefix(1);
-	if(!TakeNumber())
-		return false;
-	if(Map)
-		return Name == ".map";
-	if(!Name.starts_with(".demo"))
-		return false;
-	Name.remove_prefix(Name.starts_with(".demo.gz") ? 8 : 5);
-	if(Name.empty())
-		return true;
-	if(Name.front() != '.')
-		return false;
-	Name.remove_prefix(1);
-	return TakeNumber() && Name == ".tmp";
-}
-
-bool ValidProof(std::string_view Proof)
-{
-	return Proof.size() == 64 && Proof.find_first_not_of("0123456789abcdef") == std::string_view::npos;
-}
-
-std::string PlaybackTicket(const json_value &Json)
-{
-	const json_value &Ticket = Json["ticket"];
-	if(Ticket.type != json_string || Ticket.u.string.length == 0 || Ticket.u.string.length >= 2048)
-		return {};
-	const std::string_view Value(Ticket.u.string.ptr, Ticket.u.string.length);
-	if(Value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != std::string_view::npos)
-		return {};
-	return std::string(Value);
-}
-
-std::string ReadAccountName(const json_value &Json)
-{
-	for(const json_value *pProfile : {&Json["account"], &Json["user"], &Json})
-	{
-		for(const char *pKey : {"nickname", "displayName", "username", "name"})
-		{
-			const auto &Name = (*pProfile)[pKey];
-			if(Name.type != json_string || !Name.u.string.length || Name.u.string.length > 400 ||
-				Name.u.string.length != str_length(Name.u.string.ptr) || !str_utf8_check(Name.u.string.ptr))
-				continue;
-			char aName[401];
-			str_copy(aName, Name.u.string.ptr);
-			str_sanitize_cc(aName);
-			str_utf8_trim_right(aName);
-			const char *pName = str_utf8_skip_whitespaces(aName);
-			if(pName[0])
-				return pName;
-		}
-	}
-	return {};
-}
-
-int BoardPlace(const json_value &Value)
-{
-	if(Value.type != json_integer || Value.u.integer < 0 || Value.u.integer > 1000000000)
-		return -1;
-	return Value.u.integer;
-}
-
-const char *BoardName(int Rank, int TeamRank)
-{
-	if(Rank >= 0 && TeamRank >= 0)
-		return BcLocalize("Rank / TeamRank");
-	if(TeamRank >= 0)
-		return BcLocalize("TeamRank");
-	return Rank >= 0 ? BcLocalize("Rank") : "";
-}
-
-void EvolveReplayCharacter(CNetObj_Character &Character, int Tick, CCollision &Collision)
-{
-	const int64_t TicksToEvolve = static_cast<int64_t>(Tick) - Character.m_Tick;
-	if(Character.m_Tick > 0 && TicksToEvolve > 0 && TicksToEvolve <= 3 * SERVER_TICK_SPEED &&
-		static_cast<int64_t>(Character.m_HookTick) + TicksToEvolve <= std::numeric_limits<int>::max())
-		CGameClient::EvolveCharacter(&Character, Tick, &Collision);
-}
-
-bool SameReplaySection(const CCollision &From, const CCollision &To, vec2 Position)
-{
-	if(!From.GameLayer() || !To.GameLayer() || From.GetWidth() != To.GetWidth() || From.GetHeight() != To.GetHeight())
-		return false;
-	const int X = static_cast<int>(Position.x / 32.0f);
-	const int Y = static_cast<int>(Position.y / 32.0f);
-	if(Position.x < 0 || Position.y < 0 || X >= From.GetWidth() || Y >= From.GetHeight())
-		return false;
-
-	const auto TileAt = [](const auto *pTiles, int Index) {
-		using TTile = std::remove_cvref_t<decltype(*pTiles)>;
-		return pTiles ? pTiles[Index] : TTile{};
-	};
-	const auto Shape = [](CTile Tile) {
-		if(Tile.m_Index >= TILE_TIME_CHECKPOINT_FIRST && Tile.m_Index <= TILE_TIME_CHECKPOINT_LAST)
-			Tile.m_Index = TILE_AIR;
-		return std::pair(Tile.m_Index, Tile.m_Index == TILE_AIR ? 0 : Tile.m_Flags);
-	};
-	constexpr int Radius = 4;
-	for(int Row = std::max(0, Y - Radius); Row <= std::min(To.GetHeight() - 1, Y + Radius); ++Row)
-	{
-		for(int Col = std::max(0, X - Radius); Col <= std::min(To.GetWidth() - 1, X + Radius); ++Col)
-		{
-			const int Index = Row * To.GetWidth() + Col;
-			const auto FromSpeed = TileAt(From.SpeedupLayer(), Index), ToSpeed = TileAt(To.SpeedupLayer(), Index);
-			const auto FromSwitch = TileAt(From.SwitchLayer(), Index), ToSwitch = TileAt(To.SwitchLayer(), Index);
-			const auto FromTune = TileAt(From.TuneLayer(), Index), ToTune = TileAt(To.TuneLayer(), Index);
-			if(Shape(TileAt(From.GameLayer(), Index)) != Shape(TileAt(To.GameLayer(), Index)) ||
-				Shape(TileAt(From.FrontLayer(), Index)) != Shape(TileAt(To.FrontLayer(), Index)) ||
-				TileAt(From.TeleLayer(), Index).m_Type != TileAt(To.TeleLayer(), Index).m_Type ||
-				std::tie(FromSpeed.m_Type, FromSpeed.m_Force, FromSpeed.m_MaxSpeed, FromSpeed.m_Angle) != std::tie(ToSpeed.m_Type, ToSpeed.m_Force, ToSpeed.m_MaxSpeed, ToSpeed.m_Angle) ||
-				std::tie(FromSwitch.m_Type, FromSwitch.m_Number, FromSwitch.m_Flags, FromSwitch.m_Delay) != std::tie(ToSwitch.m_Type, ToSwitch.m_Number, ToSwitch.m_Flags, ToSwitch.m_Delay) ||
-				std::tie(FromTune.m_Type, FromTune.m_Number) != std::tie(ToTune.m_Type, ToTune.m_Number))
+		Name.remove_prefix(8);
+		const bool Map = Name.starts_with("map-");
+		if(Map)
+			Name.remove_prefix(4);
+		const auto TakeNumber = [&Name]() {
+			const auto End = Name.find_first_not_of("0123456789");
+			if(!End || End == std::string_view::npos)
 				return false;
-		}
+			Name.remove_prefix(End);
+			return true;
+		};
+		if(!TakeNumber() || Name.front() != '-')
+			return false;
+		Name.remove_prefix(1);
+		if(!TakeNumber())
+			return false;
+		if(Map)
+			return Name == ".map";
+		if(!Name.starts_with(".demo"))
+			return false;
+		Name.remove_prefix(Name.starts_with(".demo.gz") ? 8 : 5);
+		if(Name.empty())
+			return true;
+		if(Name.front() != '.')
+			return false;
+		Name.remove_prefix(1);
+		return TakeNumber() && Name == ".tmp";
 	}
-	return true;
-}
 
-int CheckpointAt(const CCollision &Collision, vec2 Position, int Previous, std::optional<vec2> From = std::nullopt)
-{
-	if(!Collision.GameLayer())
-		return Previous;
-	if(From)
+	bool ValidProof(std::string_view Proof)
 	{
-		const float Distance = distance(*From, Position);
-		if(Distance < MAX_POSITION_DISTANCE)
-		{
-			const int Samples = static_cast<int>(Distance / 16.0f);
-			for(int Sample = 1; Sample <= Samples; ++Sample)
-				Previous = CheckpointAt(Collision, mix(*From, Position, static_cast<float>(Sample) / (Samples + 1)), Previous);
-		}
+		return Proof.size() == 64 && Proof.find_first_not_of("0123456789abcdef") == std::string_view::npos;
 	}
-	const int Index = Collision.GetPureMapIndex(Position);
-	const int Checkpoint = std::max(Collision.IsTimeCheckpoint(Index), Collision.IsFrontTimeCheckpoint(Index));
-	if(Checkpoint >= 0)
-		return Checkpoint;
-	const auto *pFront = Collision.FrontLayer();
-	if(Collision.GameLayer()[Index].m_Index == TILE_START || (pFront && pFront[Index].m_Index == TILE_START))
-		return -1;
-	return Previous;
-}
+
+	std::string PlaybackTicket(const json_value &Json)
+	{
+		const json_value &Ticket = Json["ticket"];
+		if(Ticket.type != json_string || Ticket.u.string.length == 0 || Ticket.u.string.length >= 2048)
+			return {};
+		const std::string_view Value(Ticket.u.string.ptr, Ticket.u.string.length);
+		if(Value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != std::string_view::npos)
+			return {};
+		return std::string(Value);
+	}
+
+	std::string ReadAccountName(const json_value &Json)
+	{
+		for(const json_value *pProfile : {&Json["account"], &Json["user"], &Json})
+		{
+			for(const char *pKey : {"nickname", "displayName", "username", "name"})
+			{
+				const auto &Name = (*pProfile)[pKey];
+				if(Name.type != json_string || !Name.u.string.length || Name.u.string.length > 400 ||
+					!std::cmp_equal(Name.u.string.length, str_length(Name.u.string.ptr)) || !str_utf8_check(Name.u.string.ptr))
+					continue;
+				char aName[401];
+				str_copy(aName, Name.u.string.ptr);
+				str_sanitize_cc(aName);
+				str_utf8_trim_right(aName);
+				const char *pName = str_utf8_skip_whitespaces(aName);
+				if(pName[0])
+					return pName;
+			}
+		}
+		return {};
+	}
+
+	int BoardPlace(const json_value &Value)
+	{
+		if(Value.type != json_integer || Value.u.integer < 0 || Value.u.integer > 1000000000)
+			return -1;
+		return Value.u.integer;
+	}
+
+	const char *BoardName(int Rank, int TeamRank)
+	{
+		if(Rank >= 0 && TeamRank >= 0)
+			return BcLocalize("Rank / TeamRank");
+		if(TeamRank >= 0)
+			return BcLocalize("TeamRank");
+		return Rank >= 0 ? BcLocalize("Rank") : "";
+	}
+
+	void EvolveReplayCharacter(CNetObj_Character &Character, int Tick, CCollision &Collision)
+	{
+		const int64_t TicksToEvolve = static_cast<int64_t>(Tick) - Character.m_Tick;
+		if(Character.m_Tick > 0 && TicksToEvolve > 0 && TicksToEvolve <= 3 * SERVER_TICK_SPEED &&
+			static_cast<int64_t>(Character.m_HookTick) + TicksToEvolve <= std::numeric_limits<int>::max())
+			CGameClient::EvolveCharacter(&Character, Tick, &Collision);
+	}
+
+	bool SameReplaySection(const CCollision &From, const CCollision &To, vec2 Position)
+	{
+		if(!From.GameLayer() || !To.GameLayer() || From.GetWidth() != To.GetWidth() || From.GetHeight() != To.GetHeight())
+			return false;
+		const int X = static_cast<int>(Position.x / 32.0f);
+		const int Y = static_cast<int>(Position.y / 32.0f);
+		if(Position.x < 0 || Position.y < 0 || X >= From.GetWidth() || Y >= From.GetHeight())
+			return false;
+
+		const auto TileAt = [](const auto *pTiles, int Index) {
+			using TTile = std::remove_cvref_t<decltype(*pTiles)>;
+			return pTiles ? pTiles[Index] : TTile{};
+		};
+		const auto Shape = [](CTile Tile) {
+			if(Tile.m_Index >= TILE_TIME_CHECKPOINT_FIRST && Tile.m_Index <= TILE_TIME_CHECKPOINT_LAST)
+				Tile.m_Index = TILE_AIR;
+			return std::pair(Tile.m_Index, Tile.m_Index == TILE_AIR ? 0 : Tile.m_Flags);
+		};
+		constexpr int Radius = 4;
+		for(int Row = std::max(0, Y - Radius); Row <= std::min(To.GetHeight() - 1, Y + Radius); ++Row)
+		{
+			for(int Col = std::max(0, X - Radius); Col <= std::min(To.GetWidth() - 1, X + Radius); ++Col)
+			{
+				const int Index = Row * To.GetWidth() + Col;
+				const auto FromSpeed = TileAt(From.SpeedupLayer(), Index), ToSpeed = TileAt(To.SpeedupLayer(), Index);
+				const auto FromSwitch = TileAt(From.SwitchLayer(), Index), ToSwitch = TileAt(To.SwitchLayer(), Index);
+				const auto FromTune = TileAt(From.TuneLayer(), Index), ToTune = TileAt(To.TuneLayer(), Index);
+				if(Shape(TileAt(From.GameLayer(), Index)) != Shape(TileAt(To.GameLayer(), Index)) ||
+					Shape(TileAt(From.FrontLayer(), Index)) != Shape(TileAt(To.FrontLayer(), Index)) ||
+					TileAt(From.TeleLayer(), Index).m_Type != TileAt(To.TeleLayer(), Index).m_Type ||
+					std::tie(FromSpeed.m_Type, FromSpeed.m_Force, FromSpeed.m_MaxSpeed, FromSpeed.m_Angle) != std::tie(ToSpeed.m_Type, ToSpeed.m_Force, ToSpeed.m_MaxSpeed, ToSpeed.m_Angle) ||
+					std::tie(FromSwitch.m_Type, FromSwitch.m_Number, FromSwitch.m_Flags, FromSwitch.m_Delay) != std::tie(ToSwitch.m_Type, ToSwitch.m_Number, ToSwitch.m_Flags, ToSwitch.m_Delay) ||
+					std::tie(FromTune.m_Type, FromTune.m_Number) != std::tie(ToTune.m_Type, ToTune.m_Number))
+					return false;
+			}
+		}
+		return true;
+	}
+
+	int CheckpointAt(const CCollision &Collision, vec2 Position, int Previous, std::optional<vec2> From = std::nullopt)
+	{
+		if(!Collision.GameLayer())
+			return Previous;
+		if(From)
+		{
+			const float Distance = distance(*From, Position);
+			if(Distance < MAX_POSITION_DISTANCE)
+			{
+				const int Samples = static_cast<int>(Distance / 16.0f);
+				for(int Sample = 1; Sample <= Samples; ++Sample)
+					Previous = CheckpointAt(Collision, mix(*From, Position, static_cast<float>(Sample) / (Samples + 1)), Previous);
+			}
+		}
+		const int Index = Collision.GetPureMapIndex(Position);
+		const int Checkpoint = std::max(Collision.IsTimeCheckpoint(Index), Collision.IsFrontTimeCheckpoint(Index));
+		if(Checkpoint >= 0)
+			return Checkpoint;
+		const auto *pFront = Collision.FrontLayer();
+		if(Collision.GameLayer()[Index].m_Index == TILE_START || (pFront && pFront[Index].m_Index == TILE_START))
+			return -1;
+		return Previous;
+	}
 }
 
 class CDDFileViewer::CUnpackDemoJob : public IJob
@@ -301,7 +302,7 @@ class CDDFileViewer::CUnpackDemoJob : public IJob
 			}
 		}
 		const bool Complete = Result == Z_STREAM_END && Stream.total_out > 0 && Stream.avail_in == 0 &&
-			io_read(Input, aInput, 1) == 0 && io_error(Input) == 0;
+				      io_read(Input, aInput, 1) == 0 && io_error(Input) == 0;
 		inflateEnd(&Stream);
 		return Complete;
 	}
@@ -373,8 +374,9 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		Name.remove_prefix(Watch ? 2 : 1);
 		const int Precision = Watch ? 2 : 3;
 		int Seconds, Millis;
-		const char *pEnd = Name.data() + Name.size();
-		const auto Whole = std::from_chars(Name.data(), pEnd, Seconds);
+		const char *pBegin = Name.data();
+		const char *pEnd = pBegin + Name.size();
+		const auto Whole = std::from_chars(pBegin, pEnd, Seconds);
 		if(Whole.ec != std::errc{} || Seconds < 0 || pEnd - Whole.ptr <= Precision || *Whole.ptr != '.')
 			return UNKNOWN_TIME;
 		const char *pFractionEnd = Whole.ptr + 1 + Precision;
@@ -541,7 +543,7 @@ void CDDFileViewer::CSeekRegion::Build(const CCollision &From, const CCollision 
 			Tile == TILE_STOPA || Front == TILE_STOPA)
 			return false;
 		const auto *pTele = Collision.TeleLayer();
-		const int Tele = pTele ? pTele[Index].m_Type : TILE_AIR;
+		const int Tele = pTele ? static_cast<int>(pTele[Index].m_Type) : TILE_AIR;
 		return Tele != TILE_TELEIN && Tele != TILE_TELEINEVIL && Tele != TILE_TELECHECKIN && Tele != TILE_TELECHECKINEVIL;
 	};
 	const int Start = MAX_STEPS * SIDE + MAX_STEPS;
@@ -579,7 +581,8 @@ int CDDFileViewer::CSeekRegion::Steps(vec2 Position) const
 	const int Col = static_cast<int>(Position.x / 32.0f) - m_X;
 	const int Row = static_cast<int>(Position.y / 32.0f) - m_Y;
 	return Position.x >= 0 && Position.y >= 0 && Col >= 0 && Col < SIDE && Row >= 0 && Row < SIDE ?
-		m_aSteps[Row * SIDE + Col] : -1;
+		       m_aSteps[Row * SIDE + Col] :
+		       -1;
 }
 
 struct CDDFileViewer::CReplayMap
@@ -1083,7 +1086,9 @@ CDDFileViewer::EPlaybackAction CDDFileViewer::DrawPlaybackBar(const CUIRect &Bar
 	constexpr unsigned Both = BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT;
 	const auto Button = [&](CButtonContainer &Id, CUIRect Area, const char *pHint, unsigned Flags = BUTTONFLAG_LEFT, bool Filled = false, float Rounding = 5.0f) {
 		const int Click = Ui()->DoButtonLogic(&Id, 0, &Area, Flags);
-		const float Alpha = Ui()->CheckActiveItem(&Id) ? 0.22f : Ui()->HotItem() == &Id ? 0.15f : Filled ? 0.07f : 0.0f;
+		const float Alpha = Ui()->CheckActiveItem(&Id) ? 0.22f : Ui()->HotItem() == &Id ? 0.15f :
+								 Filled                         ? 0.07f :
+												  0.0f;
 		if(Alpha > 0.0f)
 			Area.Draw(ColorRGBA(1, 1, 1, Alpha), IGraphics::CORNER_ALL, Rounding * Scale);
 		Ui()->DoToolTip(&Id, &Area, pHint, 280.0f);
@@ -1332,8 +1337,9 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, const std::optional<CRep
 		return ActivateReplay(std::move(pPlayer), std::nullopt);
 	}
 
-	const auto &From = AlternateMap ? *GameClient()->Collision() :
-			   m_pNativeScene ? *m_pNativeScene->Collision() : *GameClient()->Collision();
+	const auto &From = AlternateMap   ? *GameClient()->Collision() :
+			   m_pNativeScene ? *m_pNativeScene->Collision() :
+					    *GameClient()->Collision();
 	auto &To = pScene ? *pScene->Collision() : pReplayMap ? pReplayMap->m_Collision :
 								*GameClient()->Collision();
 	if(&From != &To && !SameReplaySection(From, To, Anchor->m_Position))
@@ -1431,7 +1437,7 @@ std::unique_ptr<CDDFileViewer::CReplayMap> CDDFileViewer::LoadReplayMap(IStorage
 	auto pReplayMap = std::make_unique<CReplayMap>(Storage);
 	Storage.CreateFolder(VIEWER_CACHE, IStorage::TYPE_SAVE);
 	str_format(pReplayMap->m_aPath, sizeof(pReplayMap->m_aPath), "%s/preview-map-%d-%lld.map", VIEWER_CACHE, process_id(), (long long)time_get());
-	const IOHANDLE File = Storage.OpenFile(pReplayMap->m_aPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	IOHANDLE File = Storage.OpenFile(pReplayMap->m_aPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 	if(!File)
 		return nullptr;
 	const bool Written = io_write(File, pData.get(), MapInfo.m_Size) == MapInfo.m_Size;
@@ -1569,16 +1575,17 @@ bool CDDFileViewer::TryArchiveFallback()
 {
 	if(!m_TryNextSource)
 		return false;
-	for(int Source : {SOURCE_LOCAL, SOURCE_DDNET, SOURCE_DDFILE})
-	{
-		if(!SourceEnabled(Source) || m_aTriedSources[Source] || (Source == SOURCE_LOCAL && m_vLocalRuns.empty()) ||
-			(Source == SOURCE_DDNET && !HasOfficialReplay()))
-			continue;
-		m_ArchivePickerOpen = false;
-		SelectArchive(Source);
-		return true;
-	}
-	return false;
+	const std::array<int, 3> aSources{SOURCE_LOCAL, SOURCE_DDNET, SOURCE_DDFILE};
+	const std::array<int, 3>::const_iterator Selected = std::ranges::find_if(aSources, [this](int Source) {
+		return SourceEnabled(Source) && !m_aTriedSources[Source] &&
+		       (Source != SOURCE_LOCAL || !m_vLocalRuns.empty()) &&
+		       (Source != SOURCE_DDNET || HasOfficialReplay());
+	});
+	if(Selected == aSources.end())
+		return false;
+	m_ArchivePickerOpen = false;
+	SelectArchive(*Selected);
+	return true;
 }
 
 void CDDFileViewer::ShowArchiveError(const char *pError)
@@ -1932,7 +1939,7 @@ int CDDFileViewer::ReadDDFileRuns(const IHttpRequest &Request)
 		if(Id.type != json_string || Id.u.string.length != SHA256_MAXSTRSIZE - 1 ||
 			sha256_from_str(&Digest, Id.u.string.ptr) != 0 || Name.type != json_string ||
 			!Name.u.string.length || Name.u.string.length >= sizeof(CArchiveRun::m_aName) ||
-			Name.u.string.length != str_length(Name.u.string.ptr) || !str_utf8_check(Name.u.string.ptr))
+			!std::cmp_equal(Name.u.string.length, str_length(Name.u.string.ptr)) || !str_utf8_check(Name.u.string.ptr))
 			continue;
 		CArchiveRun Entry;
 		sha256_str(Digest, Entry.m_aId, sizeof(Entry.m_aId));
@@ -2071,13 +2078,14 @@ void CDDFileViewer::FinishLocalRun(std::unique_ptr<CReplayMap> pReplayMap)
 	if(WrongMap && m_ArchiveBehindPicker && m_ArchiveBehindPicker->m_Source == SOURCE_LOCAL)
 	{
 		auto &Previous = *m_ArchiveBehindPicker;
-		const auto End = Previous.m_Runs.begin() + Previous.m_Count;
-		const auto Removed = std::ranges::find(Previous.m_Runs.begin(), End, Run.m_LocalPath, &CArchiveRun::m_LocalPath);
-		if(Removed != End && Removed != Previous.m_Runs.begin() + Previous.m_Index)
+		auto *const pBegin = Previous.m_Runs.data();
+		auto *const pEnd = pBegin + Previous.m_Count;
+		auto *const pRemoved = std::ranges::find(pBegin, pEnd, Run.m_LocalPath, &CArchiveRun::m_LocalPath);
+		if(pRemoved != pEnd && pRemoved != pBegin + Previous.m_Index)
 		{
-			if(Removed < Previous.m_Runs.begin() + Previous.m_Index)
+			if(pRemoved < pBegin + Previous.m_Index)
 				--Previous.m_Index;
-			std::move(Removed + 1, End, Removed);
+			std::move(pRemoved + 1, pEnd, pRemoved);
 			--Previous.m_Count;
 			ReturnFromArchive();
 			return;
@@ -2205,7 +2213,8 @@ void CDDFileViewer::UpdateArchive()
 		const auto Read = File ? io_read(File, aMagic, sizeof(aMagic)) : 0;
 		if(File)
 			io_close(File);
-		if(Read == sizeof(aMagic) && std::string_view(aMagic, sizeof(aMagic)) == std::string_view("TWDEMO", 7))
+		constexpr char aDemoMagic[] = "TWDEMO";
+		if(Read == sizeof(aMagic) && std::ranges::equal(aMagic, aDemoMagic))
 		{
 			const bool Moved = Storage()->RenameFile(m_aCompressedDemo, m_aTemporaryDemo, IStorage::TYPE_SAVE);
 			if(Moved)
@@ -2726,7 +2735,7 @@ const char *CDDFileViewer::ArchiveName() const
 {
 	const int Source = DisplayedArchive().m_Source;
 	return Source == SOURCE_LOCAL ? BcLocalize("Local") : Source == SOURCE_DDFILE ? "DDFile" :
-										      "DDNet";
+											"DDNet";
 }
 
 int CDDFileViewer::NextArchiveSource(bool Backwards) const

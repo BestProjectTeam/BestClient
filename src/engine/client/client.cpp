@@ -202,7 +202,7 @@ int CClient::SendMsg(int Conn, CMsgPacker *pMsg, int Flags)
 
 	// bestclient
 	if(m_RenderingReplayScene || State() == IClient::STATE_OFFLINE)
-	// bestclient
+		// bestclient
 		return 0;
 
 	// repack message (inefficient)
@@ -1160,7 +1160,7 @@ void CClient::RenderDebug()
 			if(SnapshotDelta()->GetDataRate(i) && pSnapshot)
 			{
 				const int Type = pSnapshot->GetExternalItemType(i);
-		// bestclient
+				// bestclient
 				if(Type == UUID_INVALID)
 				{
 					str_format(
@@ -1373,7 +1373,7 @@ void CClient::Render()
 			StopInGameDemo();
 	}
 	else if(m_EditorActive)
-// bestclient
+	// bestclient
 	{
 		m_pEditor->OnRender();
 	}
@@ -1457,7 +1457,7 @@ const char *CClient::LoadMapFile(IMap &Map, const char *pName, const char *pFile
 		str_format(s_aErrorMsg, sizeof(s_aErrorMsg), "map differs from the server. %08x != %08x", Map.Crc(), WantedCrc);
 		m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client", s_aErrorMsg);
 		Map.Unload();
-	// bestclient
+		// bestclient
 		return s_aErrorMsg;
 	}
 
@@ -3023,7 +3023,7 @@ void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 	const CDemoPlayer::CPlaybackInfo *pInfo = m_DemoPlayer.Info();
 	m_DemoTime.m_CurrentTick = pInfo->m_Info.m_CurrentTick;
 	m_DemoTime.m_PreviousTick = pInfo->m_PreviousTick;
-// bestclient
+	// bestclient
 
 	// create a verified and unpacked snapshot
 	CSnapshotBuffer AltSnapBuffer;
@@ -3077,7 +3077,7 @@ void CClient::OnDemoPlayerMessage(void *pData, int Size)
 	if(!Sys)
 		// bestclient
 		(m_RenderingReplayScene ? m_pReplayScene.get() : GameClient())->OnMessage(Msg, &Unpacker, CONN_MAIN, false);
-		// bestclient
+	// bestclient
 }
 
 void CClient::UpdateDemoIntraTimers()
@@ -3127,7 +3127,7 @@ void CClient::Update()
 		}
 	}
 	else if(m_EditorActive)
-// bestclient
+		// bestclient
 		m_pEditor->OnUpdate();
 	else
 		GameClient()->OnUpdate();
@@ -4247,7 +4247,7 @@ void CClient::StartVideo(const char *pFilename, bool WithTimestamp)
 	{
 		IVideo::Current()->Pause(true);
 	}
-// bestclient
+	// bestclient
 }
 
 bool CClient::StartDemoVideo(const char *pFilename)
@@ -4265,7 +4265,7 @@ bool CClient::StartDemoVideo(const char *pFilename)
 	}
 	log_info("videorecorder", "Recording to '%s'", pFilename);
 	return true;
-// bestclient
+	// bestclient
 }
 
 void CClient::Con_StopVideo(IConsole::IResult *pResult, void *pUserData)
@@ -4642,7 +4642,7 @@ const char *CClient::LoadDemoMap(IMap *pReplayMap)
 	if(pError && m_DemoPlayer.ExtractMap(Storage()))
 		pError = LoadMapSearch(Info.m_aName, Info.m_Sha256, Info.m_Crc, pReplayMap);
 	return pError;
-// bestclient
+	// bestclient
 }
 
 const char *CClient::DemoPlayer_Play(const char *pFilename, int StorageType)

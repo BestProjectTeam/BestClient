@@ -130,12 +130,12 @@ void CGameClient::InitInterfaces()
 #endif
 	m_pHttp = Kernel()->RequestInterface<IHttp>();
 	m_pMap = CreateMap();
-// bestclient
+	// bestclient
 }
 
 void CGameClient::InitComponents()
 {
-// bestclient
+	// bestclient
 	// make a list of all the systems, make sure to add them in the correct render order
 	m_vpAll.insert(m_vpAll.end(), {&m_Skins,
 					      &m_Skins7,
@@ -920,13 +920,13 @@ void CGameClient::PrepareInputForSend(int *pData, int Size, bool Dummy)
 // bestclient
 void CGameClient::InitMapLayers()
 {
-// bestclient
+	// bestclient
 	m_Layers.Init(Map(), false, true);
 	m_Collision.Init(Layers());
 	m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
 	m_GameWorld.m_PredictedEvents.clear();
 	m_RaceHelper.Init(this);
-// bestclient
+	// bestclient
 }
 
 void CGameClient::OnMapLoaded()
@@ -937,7 +937,7 @@ void CGameClient::OnMapLoaded()
 	// render loading before skip is calculated
 	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
 	InitMapLayers();
-// bestclient
+	// bestclient
 
 	// render loading before going through all components
 	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
@@ -1148,7 +1148,7 @@ void CGameClient::UpdatePositions()
 }
 
 // bestclient
-void CGameClient::ClearGameScreen()
+void CGameClient::ClearGameScreen() const
 {
 	const ColorRGBA ClearColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClOverlayEntities ? g_Config.m_ClBackgroundEntitiesColor : g_Config.m_ClBackgroundColor));
 	Graphics()->Clear(ClearColor.r, ClearColor.g, ClearColor.b);
@@ -1165,7 +1165,7 @@ void CGameClient::RenderReplayLoadingBackground()
 void CGameClient::OnRender()
 {
 	ClearGameScreen();
-// bestclient
+	// bestclient
 
 	// check if multi view got activated
 	if(!m_MultiView.m_IsInit && m_MultiViewActivated)

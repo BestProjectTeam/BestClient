@@ -474,7 +474,6 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	s_vDurationNames.resize(NumDurationLabels);
 	if(NumDurationLabels >= 2)
 	{
-
 		for(int i = 0; i < NumDurationLabels; ++i)
 		{
 			char aBuf[256];
@@ -1029,7 +1028,7 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView, int SliceBegin, in
 	const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
 	const bool InGamePlayback = Client()->DemoPlayer_IsInGame();
 	const char *pFolder = InGamePlayback ? "demos" : m_aCurrentDemoFolder;
-// bestclient
+	// bestclient
 
 	CUIRect Box;
 	MainView.Margin(150.0f, &Box);
@@ -1879,7 +1878,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 						  Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) ||
 						  // bestclient
 						  (Input()->KeyPress(KEY_P) && !GameClient()->GameConsole().IsActive() && !m_DemoSearchInput.IsActive());
-						  // bestclient
+		// bestclient
 		SetIconMode(false);
 		const char *pPlayTooltip = m_vpFilteredDemos[m_DemolistSelectedIndex]->m_IsDir ? Localize("Open the selected folder") : Localize("Play the selected demo");
 		Ui()->DoToolTip(&s_PlayButton, &PlayButton, pPlayTooltip);

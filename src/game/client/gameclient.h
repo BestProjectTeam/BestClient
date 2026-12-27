@@ -417,7 +417,7 @@ private:
 	// bestclient
 	void InitInterfaces();
 	void InitComponents();
-	void ClearGameScreen();
+	void ClearGameScreen() const;
 	void ResetGameState();
 	void InitMapLayers();
 	// bestclient

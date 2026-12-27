@@ -122,7 +122,7 @@ private:
 		}
 	};
 
-// bestclient
+	// bestclient
 public:
 	struct CFileIndex
 	{
@@ -138,7 +138,7 @@ private:
 	int64_t m_IndexedSize = -1;
 	int64_t m_IndexedModified = -1;
 	int64_t m_IndexedChunkOffset = -1;
-// bestclient
+	// bestclient
 	IOHANDLE m_File;
 	int64_t m_MapOffset;
 	char m_aFilename[IO_MAX_PATH_LENGTH];
