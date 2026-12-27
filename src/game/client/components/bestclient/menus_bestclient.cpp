@@ -4008,8 +4008,9 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	const bool InputsEnabled = InputsMode != BC_INPUTS_OFF;
 	const bool InputsBestMode = InputsMode == BC_INPUTS_BEST;
 	const bool InputsSnowMode = InputsMode == BC_INPUTS_SNOW;
+	const bool InputsNovaMode = InputsMode == BC_INPUTS_NOVA;
 	const bool SnowHookAmountEnabled = InputsSnowMode && g_Config.m_BcSnowInputHookAmountEnabled;
-	const int InputsModeRows = InputsBestMode ? 6 : 2 + InputsSnowMode + SnowHookAmountEnabled;
+	const int InputsModeRows = InputsBestMode ? 6 : 2 + InputsSnowMode + SnowHookAmountEnabled + InputsNovaMode;
 	const float InputsExpandedTargetHeight = (2 + InputsModeRows) * (MarginSmall + LineSize);
 	const float InputsExpandedHeight = BC_MODULE_REVEAL(InputsEnabled, InputsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float InputsHeaderHeight = LineSize + MarginSmall + LineSize;
@@ -4045,9 +4046,10 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 	if(InputsExpandedHeight > 0.5f)
 	{
-		const int aModes[] = {BC_INPUTS_MEOW, BC_INPUTS_SNOW, BC_INPUTS_NEXT};
-		int *const apAmounts[] = {&g_Config.m_BcMeowInputAmount, &g_Config.m_BcSnowInputAmount, &g_Config.m_BcNextInputAmount};
-		int *const apOthers[] = {&g_Config.m_BcMeowInputOthers, &g_Config.m_BcSnowInputOthers, &g_Config.m_BcNextInputOthers};
+		constexpr int aModes[] = {BC_INPUTS_MEOW, BC_INPUTS_SNOW, BC_INPUTS_NEXT, BC_INPUTS_NOVA};
+		constexpr int NumModes = std::size(aModes);
+		int *const apAmounts[] = {&g_Config.m_BcMeowInputAmount, &g_Config.m_BcSnowInputAmount, &g_Config.m_BcNextInputAmount, &g_Config.m_BcNovaInputAmount};
+		int *const apOthers[] = {&g_Config.m_BcMeowInputOthers, &g_Config.m_BcSnowInputOthers, &g_Config.m_BcNextInputOthers, &g_Config.m_BcNovaInputOthers};
 
 		CUIRect Visible = InputsBlock;
 		Visible.h = InputsExpandedHeight;
@@ -4098,24 +4100,25 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 		InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
 		{
-			static CButtonContainer s_aModeButtons[3];
-			const char *apLabels[] = {BcLocalize("Meow"), Localize("Snow", "Inputs"), Localize("Next", "Inputs")};
+			static CButtonContainer s_aModeButtons[NumModes];
+			const char *apLabels[] = {BcLocalize("Meow"), Localize("Snow", "Inputs"), Localize("Next", "Inputs"), Localize("Nova", "Inputs")};
 			CUIRect ButtonsRect = Button;
 			const float Spacing = 2.0f;
-			const float Width = (ButtonsRect.w - 2.0f * Spacing) / 3.0f;
-			for(int i = 0; i < 3; i++)
+			const float Width = (ButtonsRect.w - (NumModes - 1) * Spacing) / NumModes;
+			for(int i = 0; i < NumModes; i++)
 			{
 				CUIRect ModeButton;
 				ButtonsRect.VSplitLeft(Width, &ModeButton, &ButtonsRect);
-				if(i < 2)
+				if(i < NumModes - 1)
 					ButtonsRect.VSplitLeft(Spacing, nullptr, &ButtonsRect);
 				ModeButton.HMargin(2.0f, &ModeButton);
-				const int Corners = i == 0 ? IGraphics::CORNER_L : i == 2 ? IGraphics::CORNER_R :
-											    IGraphics::CORNER_NONE;
+				const int Corners = i == 0 ? IGraphics::CORNER_L : i == NumModes - 1 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE;
 				if(InputsMode != aModes[i])
 				{
 					BestClientSettingsSearch::DrawItemHighlight(apAmounts[i], &ModeButton);
 					BestClientSettingsSearch::DrawItemHighlight(apOthers[i], &ModeButton);
+					if(aModes[i] == BC_INPUTS_NOVA)
+						BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcNovaInputPredictionSystem, &ModeButton);
 					if(aModes[i] == BC_INPUTS_SNOW)
 					{
 						BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcSnowInputHookAmountEnabled, &ModeButton);
@@ -4250,7 +4253,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCloudInputOthers, BcLocalize("Cloud input others"), &g_Config.m_BcCloudInputOthers, &Content, LineSize);
 		}
-		else if(InputsMode >= BC_INPUTS_MEOW && InputsMode <= BC_INPUTS_NEXT)
+		else if(InputsMode >= BC_INPUTS_MEOW && InputsMode <= BC_INPUTS_NOVA)
 		{
 			const int ModeIndex = InputsMode - BC_INPUTS_MEOW;
 			const bool MeowMode = InputsMode == BC_INPUTS_MEOW;
@@ -4283,6 +4286,13 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
 			DoButton_CheckBoxAutoVMarginAndSet(pOthers, BcLocalize("Apply to other tees"), pOthers, &Content, LineSize);
+
+			if(InputsNovaMode)
+			{
+				InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+				InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
+				DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcNovaInputPredictionSystem, BcLocalize("NovaClient predictions system"), &g_Config.m_BcNovaInputPredictionSystem, &Content, LineSize);
+			}
 		}
 
 		Ui()->ClipDisable();

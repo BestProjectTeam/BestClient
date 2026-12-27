@@ -73,6 +73,7 @@ enum
 	BC_INPUTS_MEOW, // bestclient
 	BC_INPUTS_SNOW,
 	BC_INPUTS_NEXT, // bestclient
+	BC_INPUTS_NOVA, // bestclient
 };
 // bestclient
 

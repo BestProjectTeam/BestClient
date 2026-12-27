@@ -3481,6 +3481,10 @@ Snow
 Next
 == Некст
 
+[Inputs]
+Nova
+== Нова
+
 [Visualizer rounding]
 Cube
 == Прямые
@@ -3592,6 +3596,18 @@ Next prediction offset
 [BestClient]
 Next apply to other tees
 == Некст — применять к другим игрокам
+
+[BestClient]
+Nova prediction offset
+== Нова — смещение предсказания
+
+[BestClient]
+Nova apply to other tees
+== Нова — применять к другим игрокам
+
+[BestClient]
+NovaClient predictions system
+== Система предсказания NovaClient
 
 [BestClient]
 Not connected
@@ -3772,6 +3788,10 @@ Snow input
 [BestClient]
 Next input
 == Инпут Некст
+
+[BestClient]
+Nova input
+== Инпут Нова
 
 [BestClient]
 Enable Cursor Trail

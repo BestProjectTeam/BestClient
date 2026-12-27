@@ -166,7 +166,7 @@ MACRO_CONFIG_INT(BcToggleSmallSens, bc_toggle_small_sens, 0, 0, 1, CFGFLAG_CLIEN
 
 // Inputs
 MACRO_CONFIG_INT(BcInputDebounce, bc_input_debounce, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Preserve button presses shorter than one simulation tick")
-MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 9, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud, 7 = meow, 8 = snow, 9 = next)")
+MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 10, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud, 7 = meow, 8 = snow, 9 = next, 10 = nova)")
 MACRO_CONFIG_INT(BcBestInputAmount, bc_best_input_amount, 0, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input prediction amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcBestInputSmoothing, bc_best_input_smoothing, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input smoothing amount (0-100%)")
 MACRO_CONFIG_INT(BcBestInputLatencyComp, bc_best_input_latency_comp, 0, 0, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input latency compensation (0-50%)")
@@ -188,6 +188,9 @@ MACRO_CONFIG_INT(BcSnowInputHookAmount, bc_snow_input_hook_amount, 37, 1, 100, C
 MACRO_CONFIG_INT(BcSnowInputOthers, bc_snow_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Snow input to other tees")
 MACRO_CONFIG_INT(BcNextInputAmount, bc_next_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Next input amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcNextInputOthers, bc_next_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Next input to other tees")
+MACRO_CONFIG_INT(BcNovaInputAmount, bc_nova_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Nova input amount in 0.01 ticks")
+MACRO_CONFIG_INT(BcNovaInputOthers, bc_nova_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Nova input to other tees")
+MACRO_CONFIG_INT(BcNovaInputPredictionSystem, bc_nova_input_prediction_system, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "NovaClient predictions system")
 MACRO_CONFIG_INT(BcAutoMargin, bc_auto_margin, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto margin")
 
 // MuteOthers

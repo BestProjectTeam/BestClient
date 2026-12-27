@@ -5,6 +5,7 @@
 
 #include "components/background.h"
 #include "components/bestclient/inputs.h" // bestclient
+#include "components/bestclient/nova_input.h" // bestclient
 #include "components/bestclient/profiler.h" // bestclient
 // bestclient
 #include "components/bestclient/startup_animation.h"
@@ -4821,8 +4822,8 @@ void CGameClient::UpdateRenderedCharacters()
 																	 BcInputs::AnyOthers();
 	const int FastInputTicksOthers = CloudInputMode ? (FastInputOthers ? m_CloudInput.OthersTickOffset() : 0) : MeowClientInputMode ? MeowClientTicksOthers :
 																	  BcInputs::PredictionTicksOthers(FastInputOffsetTicks);
-	const bool HasFastInput = FastInputTicks > 0;
-	const bool HasFastInputOthers = FastInputTicksOthers > 0;
+	const bool HasFastInput = FastInputTicks > 0 || NovaInput::PredictionSystemEnabled(); // bestclient
+	const bool HasFastInputOthers = FastInputTicksOthers > 0 || (NovaInput::Others() && HasFastInput); // bestclient
 	// bestclient
 	const bool PracticeActive = m_FastPractice.Active();
 	const int PracticeControlledId = PracticeActive ? m_FastPractice.ControlledPracticeId() : -1;
@@ -5292,7 +5293,8 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 	const float FastInputOffsetTicks = BcInputs::EffectiveOffsetTicks();
 	const int FastInputTicks = BcInputs::PredictionTicks(FastInputOffsetTicks);
 	const bool FastInputOthers = BcInputs::AnyOthers();
-	const int FastInputTicksClient = ClientId == m_Snap.m_LocalClientId ? FastInputTicks : (FastInputOthers ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0);
+	const bool LocalInput = ClientId == m_Snap.m_LocalClientId || (g_Config.m_BcInputs == BC_INPUTS_NOVA && IsFastInputLocalClient(ClientId)); // bestclient
+	const int FastInputTicksClient = LocalInput ? FastInputTicks : (FastInputOthers ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0); // bestclient
 	const bool BestInputInterpolationEnabled = g_Config.m_BcInputs == BC_INPUTS_BEST && FastInputTicks > 0;
 	BcInputs::ApplyOffset(FastInputOffsetTicks, PredTick, PredIntraTick);
 
@@ -5356,7 +5358,8 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	const float FastInputOffsetTicks = BcInputs::EffectiveOffsetTicks();
 	const int FastInputTicks = BcInputs::PredictionTicks(FastInputOffsetTicks);
 	const bool FastInputOthers = BcInputs::AnyOthers();
-	const int FastInputTicksClient = ClientId == m_Snap.m_LocalClientId ? FastInputTicks : (FastInputOthers ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0);
+	const bool LocalInput = ClientId == m_Snap.m_LocalClientId || (g_Config.m_BcInputs == BC_INPUTS_NOVA && IsFastInputLocalClient(ClientId)); // bestclient
+	const int FastInputTicksClient = LocalInput ? FastInputTicks : (FastInputOthers ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0); // bestclient
 	if(ClientId != m_Snap.m_LocalClientId && FastInputTicksClient > 0 && BcInputs::ImmediateOthers())
 		return GetFastInputPos(ClientId);
 	vec2 Pos = mix(m_aClients[ClientId].m_PrevPredicted.m_Pos, m_aClients[ClientId].m_Predicted.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
@@ -5397,8 +5400,8 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	m_SmoothIntraTick = SmoothIntra;
 
 	const bool IsLocal = ClientId == m_Snap.m_LocalClientId || (PredictDummy() && ClientId == m_aLocalIds[!g_Config.m_ClDummy]);
-	const bool ApplyFastInputLocal = IsLocal && FastInputTicks > 0;
-	const bool ApplyFastInputOthers = !IsLocal && FastInputTicksClient > 0;
+	const bool ApplyFastInputLocal = IsLocal && (FastInputTicks > 0 || NovaInput::PredictionSystemEnabled()); // bestclient
+	const bool ApplyFastInputOthers = !IsLocal && (FastInputTicksClient > 0 || (NovaInput::Others() && NovaInput::PredictionSystemEnabled())); // bestclient
 	const bool BestInputInterpolationEnabled = g_Config.m_BcInputs == BC_INPUTS_BEST && (ApplyFastInputLocal || ApplyFastInputOthers);
 	if(ApplyFastInputLocal || ApplyFastInputOthers)
 		BcInputs::ApplyOffset(FastInputOffsetTicks, SmoothTick, SmoothIntra);

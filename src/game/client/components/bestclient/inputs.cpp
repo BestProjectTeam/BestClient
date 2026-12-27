@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "inputs.h"
 
+#include "nova_input.h"
+
 #include <base/math.h>
 #include <base/time.h>
 
@@ -69,6 +71,7 @@ float BcInputs::EffectiveOffsetTicks()
 	case BC_INPUTS_SAIKO: return SaikoModeOffsetTicks();
 	case BC_INPUTS_DELTA: return DeltaModeOffsetTicks();
 	case BC_INPUTS_F: return FModeOffsetTicks();
+	case BC_INPUTS_NOVA: return NovaInput::OffsetTicks();
 	default: return 0.0f;
 	}
 }
@@ -87,6 +90,12 @@ int BcInputs::PredictionTicksOthers(float OffsetTicks)
 
 void BcInputs::ApplyOffset(float OffsetTicks, int &Tick, float &Intra)
 {
+	if(g_Config.m_BcInputs == BC_INPUTS_NOVA)
+	{
+		NovaInput::ApplyOffset(OffsetTicks, Tick, Intra);
+		return;
+	}
+
 	if(OffsetTicks <= 0.0f)
 		return;
 
@@ -187,12 +196,12 @@ bool BcInputs::CloudOthers()
 
 bool BcInputs::AnyOthers()
 {
-	return FastOthers() || BestOthers() || SaikoOthers() || DeltaOthers() || FOthers() || CloudOthers();
+	return FastOthers() || BestOthers() || SaikoOthers() || DeltaOthers() || FOthers() || CloudOthers() || NovaInput::Others();
 }
 
 bool BcInputs::ImmediateOthers()
 {
-	return BestOthers() || SaikoOthers() || DeltaOthers();
+	return BestOthers() || SaikoOthers() || DeltaOthers() || NovaInput::Others();
 }
 
 void CGameClient::ApplySnowRenderOffset(bool Local, bool HookLogic, bool HookLinked, int &Tick, float &Intra) const
