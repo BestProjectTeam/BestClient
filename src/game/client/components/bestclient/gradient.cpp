@@ -77,7 +77,7 @@ void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
 {
 	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
 		return;
-	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision, NickStyleTime());
+	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision, NickStyleTime(), Client()->State() == IClient::STATE_DEMOPLAYBACK);
 }
 
 void CBcGradient::OnReset()
@@ -167,7 +167,7 @@ const char *CBcGroupText::Apply(CTextCursor &Cursor, const char *pOriginal) cons
 	return m_Text.c_str();
 }
 
-bool CBcGradient::UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, ColorRGBA Color) const
+bool CBcGradient::UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, std::optional<ColorRGBA> Color) const
 {
 	const bool SamePlayer = Cache.m_Membership && Cache.m_Membership == Membership(ClientId);
 	const auto *pGroup = SamePlayer ? Group(ClientId, Display) : nullptr;
@@ -177,7 +177,7 @@ bool CBcGradient::UpdateEventText(CBcGroupText &Cache, int ClientId, int Display
 	return UpdateGroupText(Cache, pGroup, pName, Color, nullptr, WarColor);
 }
 
-bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, ColorRGBA Color, const CBcNickStyle *pPersonal, bool KeepColor) const
+bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal, bool KeepColor) const
 {
 	const bool Labels = pGroup && g_Config.m_BcServerGroupPrefixes && (!pGroup->m_Prefix.empty() || !pGroup->m_Suffix.empty());
 	const auto *pStyle = KeepColor ? nullptr : pPersonal;
@@ -227,8 +227,8 @@ bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGrou
 		for(const auto &Split : BuildNickStyleSplits(pName, *pStyle, Phase))
 			Cache.m_vSplits.emplace_back(Offset + Split.m_CharIndex, Split.m_Length, Split.m_Color);
 	}
-	else
-		Cache.m_vSplits.emplace_back(Offset, (int)Cache.m_Name.size(), Color);
+	else if(Color)
+		Cache.m_vSplits.emplace_back(Offset, (int)Cache.m_Name.size(), *Color);
 	if(Labels && !pGroup->m_Suffix.empty())
 	{
 		Cache.m_vSplits.emplace_back((int)Cache.m_Text.size(), (int)pGroup->m_Suffix.size() + 1, pGroup->m_SuffixColor);

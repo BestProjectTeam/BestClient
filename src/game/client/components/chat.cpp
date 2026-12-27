@@ -1436,7 +1436,7 @@ void CChat::OnPrepareLines(float y)
 		AllowTopClip = false;
 
 		// bestclient
-		const bool GroupChanged = Line.m_GroupText.m_Membership && GameClient()->m_BcGradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName, ColorRGBA(0.8f, 0.8f, 0.8f));
+		const bool GroupChanged = Line.m_GroupText.m_Membership && GameClient()->m_BcGradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName);
 		if(Line.m_TextContainerIndex.Valid() && Line.m_aYOffset[OffsetType] >= 0.0f && !ForceRecreate && !GroupChanged)
 			continue;
 		// bestclient

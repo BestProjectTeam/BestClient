@@ -104,7 +104,7 @@ public:
 	static constexpr int MAX_GROUP_COMMAND_LENGTH = 256;
 	void Clear();
 	void Expire(double GameTime);
-	void Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevision, double GameTime);
+	void Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevision, double GameTime, bool DemoPlayback = false);
 	void Observe(int ClientId, const char *pName, double Now);
 	bool Pending(int ClientId) const;
 	const CBcNickStyle *Get(int ClientId) const;

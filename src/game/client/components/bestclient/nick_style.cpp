@@ -183,18 +183,25 @@ void CBcNickStyles::CSlot::ClearOwner()
 	m_aOwner[0] = '\0';
 }
 
-void CBcNickStyles::Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevision, double GameTime)
+void CBcNickStyles::Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevision, double GameTime, bool DemoPlayback)
 {
 	const unsigned char *pStart = Unpacker.GetRaw(0);
 	if(!pStart)
 		return;
 	const unsigned char *pEnd = Unpacker.CompleteData() + Unpacker.CompleteSize();
-	if(pEnd - pStart > MAX_GROUP_COMMAND_LENGTH + 1)
+	if(pEnd - pStart > MAX_GROUP_COMMAND_LENGTH + 1 + (DemoPlayback ? 3 : 0))
 		return;
 	const char *pCommand = Unpacker.GetString(0);
-	if(Unpacker.Error() || Unpacker.GetRaw(0) != pEnd)
+	const unsigned char *pAfter = Unpacker.GetRaw(0);
+	if(!pAfter || pAfter - pStart > MAX_GROUP_COMMAND_LENGTH + 1)
 		return;
-	std::string_view Command(pCommand, pEnd - pStart - 1);
+	if(pAfter != pEnd)
+	{
+		if(!DemoPlayback || Unpacker.CompleteSize() % 4 != 0 || pEnd - pAfter > 3 ||
+			!std::all_of(pAfter, pEnd, [](unsigned char Byte) { return Byte == 0; }))
+			return;
+	}
+	std::string_view Command(pCommand, pAfter - pStart - 1);
 	const auto Type = NextWord(Command);
 	if(Type == "nickgroup")
 	{
@@ -202,7 +209,7 @@ void CBcNickStyles::Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevis
 		return;
 	}
 	int ClientId;
-	if(Type != "nickstyle" || pEnd - pStart > MAX_COMMAND_LENGTH + 1 || !ReadNumber(NextWord(Command), ClientId) || ClientId >= MAX_CLIENTS)
+	if(Type != "nickstyle" || pAfter - pStart > MAX_COMMAND_LENGTH + 1 || !ReadNumber(NextWord(Command), ClientId) || ClientId >= MAX_CLIENTS)
 		return;
 
 	CSlot &Slot = m_aSlots[ClientId];

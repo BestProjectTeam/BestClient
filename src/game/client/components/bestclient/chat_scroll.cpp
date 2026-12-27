@@ -259,7 +259,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 			const bool Labels = pGroup && g_Config.m_BcServerGroupPrefixes && (!pGroup->m_Prefix.empty() || !pGroup->m_Suffix.empty());
 			if(Line.m_GroupText.m_GroupRevision != (pGroup ? pGroup->m_Revision : 0) || Line.m_GroupText.m_Labels != Labels)
 			{
-				if(Gradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName, ColorRGBA(0.8f, 0.8f, 0.8f)))
+				if(Gradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName))
 				{
 					pTextRender->DeleteTextContainer(Line.m_TextContainerIndex);
 					Line.m_aYOffset[0] = -1.0f;

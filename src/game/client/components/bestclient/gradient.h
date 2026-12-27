@@ -10,6 +10,7 @@
 
 #include <game/client/component.h>
 
+#include <optional>
 #include <vector>
 
 class CGameClient;
@@ -23,7 +24,7 @@ struct CBcGroupText
 	bool m_Labels = false;
 	float m_Phase = -1.0f;
 	double m_LastUpdate = -1.0;
-	ColorRGBA m_BaseColor;
+	std::optional<ColorRGBA> m_BaseColor;
 	std::string m_Name;
 	std::string m_Text;
 	std::vector<STextColorSplit> m_vSplits;
@@ -84,8 +85,8 @@ public:
 	const CBcNickGroup *Group(int ClientId, int Display) const;
 	unsigned Membership(int ClientId) const;
 	void ScoreboardOrder(const CNetObj_PlayerInfo **ppPlayers) const;
-	bool UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, ColorRGBA Color, const CBcNickStyle *pPersonal = nullptr, bool KeepColor = false) const;
-	bool UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, ColorRGBA Color) const;
+	bool UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal = nullptr, bool KeepColor = false) const;
+	bool UpdateEventText(CBcGroupText &Cache, int ClientId, int Display, const char *pName, std::optional<ColorRGBA> Color = std::nullopt) const;
 	static std::vector<STextColorSplit> BuildNickStyleSplits(const char *pText, const CBcNickStyle &Style, float Phase);
 	static bool AppliesTo(int ClientId, const CGameClient *pGameClient);
 	static float AnimatePhase(double GlobalTime);
