@@ -31,9 +31,8 @@ namespace
 	{
 		if(Word.empty() || Word.front() == '-')
 			return false;
-		const char *pEnd = Word.data() + Word.size();
-		const auto Result = std::from_chars(Word.data(), pEnd, Value, Base);
-		return Result.ec == std::errc() && Result.ptr == pEnd;
+		const auto Result = std::from_chars(Word.data(), Word.data() + Word.size(), Value, Base);
+		return Result.ec == std::errc() && Result.ptr == Word.data() + Word.size();
 	}
 
 	ColorRGBA Blend(const ColorRGBA &A, const ColorRGBA &B, float Amount)
@@ -89,8 +88,8 @@ std::optional<CBcNickStyle> CBcNickStyle::Parse(std::string_view Command)
 {
 	CBcNickStyle Style;
 
-	const auto *pFormat = std::ranges::find(s_aFormats, NextWord(Command), &CFormat::m_Name);
-	if(pFormat == std::end(s_aFormats))
+	const auto *pFormat = std::ranges::find(ms_aFormats, NextWord(Command), &CFormat::m_Name);
+	if(pFormat == std::end(ms_aFormats))
 		return std::nullopt;
 	Style.m_Effect = pFormat->m_Effect;
 
@@ -146,8 +145,8 @@ std::optional<CBcNickStyle> CBcNickStyle::UnpackDemo(CUnpacker &Unpacker)
 		return std::nullopt;
 	if(Effect == (int)EEffect::RESET)
 		return Style;
-	const auto *pFormat = std::ranges::find(s_aFormats, (EEffect)Effect, &CFormat::m_Effect);
-	if(pFormat == std::end(s_aFormats))
+	const auto *pFormat = std::ranges::find(ms_aFormats, (EEffect)Effect, &CFormat::m_Effect);
+	if(pFormat == std::end(ms_aFormats))
 		return std::nullopt;
 	Style.m_Effect = pFormat->m_Effect;
 	Style.m_PeriodMs = Unpacker.GetInt();
@@ -492,7 +491,8 @@ void CBcNickStyles::Assign(std::string_view Action, int Id, std::string_view Com
 	if(!NextWord(Command).empty())
 		return;
 
-	const uint32_t Groups = Action == "set" ? Mask : Action == "add" ? (Slot.m_Groups | Mask) : (Slot.m_Groups & ~Mask);
+	const uint32_t Groups = Action == "set" ? Mask : Action == "add" ? (Slot.m_Groups | Mask) :
+									   (Slot.m_Groups & ~Mask);
 	if(Action != "remove")
 	{
 		const double Until = Seconds ? GameTime + Seconds : std::numeric_limits<double>::infinity();
@@ -625,7 +625,8 @@ bool CBcNickGroup::SetProperty(std::string_view Action, std::string_view Command
 				return false;
 			Color.a = Percent / 100.0f;
 		}
-		auto &Current = Action == "background" ? m_Background : Action == "prefix_color" ? m_PrefixColor : m_SuffixColor;
+		auto &Current = Action == "background" ? m_Background : Action == "prefix_color" ? m_PrefixColor :
+												   m_SuffixColor;
 		if(!NextWord(Command).empty() || Color == Current)
 			return false;
 		Current = Color;

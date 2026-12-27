@@ -85,8 +85,7 @@ void CBcGradient::OnConsoleInit()
 	Console()->Chain("bc_server_nickname_styles", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
 		pfnCallback(pResult, pCallbackUserData);
 		if(pResult->NumArguments() && !g_Config.m_BcServerNicknameStyles)
-			static_cast<CBcGradient *>(pUserData)->OnReset();
-	}, this);
+			static_cast<CBcGradient *>(pUserData)->OnReset(); }, this);
 }
 
 void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
@@ -294,7 +293,7 @@ bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGrou
 	const unsigned StyleRevision = pStyle ? pStyle->m_Revision : 0;
 	const double Now = Client()->GlobalTime();
 	const bool Changed = !Cache.Active() || Cache.m_Name != pName || Cache.m_GroupRevision != GroupRevision ||
-		Cache.m_StyleRevision != StyleRevision || Cache.m_Labels != Labels || Cache.m_BaseColor != Color;
+			     Cache.m_StyleRevision != StyleRevision || Cache.m_Labels != Labels || Cache.m_BaseColor != Color;
 	if(!Changed && (!pStyle || Now - Cache.m_LastUpdate < 1.0 / 30.0))
 		return false;
 	const float Phase = pStyle ? pStyle->Phase(NickStyleTime()) : -1.0f;

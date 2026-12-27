@@ -4123,7 +4123,8 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 				if(i < NumModes - 1)
 					ButtonsRect.VSplitLeft(Spacing, nullptr, &ButtonsRect);
 				ModeButton.HMargin(2.0f, &ModeButton);
-				const int Corners = i == 0 ? IGraphics::CORNER_L : i == NumModes - 1 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE;
+				const int Corners = i == 0 ? IGraphics::CORNER_L : i == NumModes - 1 ? IGraphics::CORNER_R :
+												       IGraphics::CORNER_NONE;
 				if(InputsMode != aModes[i])
 				{
 					BestClientSettingsSearch::DrawItemHighlight(apAmounts[i], &ModeButton);
