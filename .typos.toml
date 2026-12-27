@@ -42,3 +42,6 @@ extend-ignore-re = [
 
 [default.extend-words]
 Weeknd = "Weeknd"
+
+[default.extend-identifiers]
+countr_zero = "countr_zero"

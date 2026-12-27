@@ -40,7 +40,7 @@ class CBcNickStyle
 		bool m_Period;
 		bool m_Direction;
 	};
-	static constexpr CFormat s_aFormats[] = {
+	static constexpr CFormat ms_aFormats[] = {
 		{"color", EEffect::COLOR, 1, 1, false, false},
 		{"gradient", EEffect::GRADIENT, 2, 16, false, false},
 		{"rainbow", EEffect::RAINBOW, 0, 0, true, true},
@@ -59,7 +59,7 @@ class CBcNickStyle
 public:
 	unsigned m_Revision = 0;
 
-	static std::optional<CBcNickStyle> Parse(std::string_view Parameters);
+	static std::optional<CBcNickStyle> Parse(std::string_view Command);
 	void PackDemo(CAbstractPacker &Packer) const;
 	static std::optional<CBcNickStyle> UnpackDemo(CUnpacker &Unpacker);
 	static ColorRGBA SampleColorStops(const std::vector<ColorRGBA> &vColors, float Position, bool Loop = true);
@@ -91,7 +91,7 @@ struct CBcNickGroup
 	int m_Priority = 0;
 	int m_Display = NAMEPLATE | SCOREBOARD | HUD;
 	unsigned m_Revision = 0;
-	bool SetProperty(std::string_view Action, std::string_view Value);
+	bool SetProperty(std::string_view Action, std::string_view Command);
 };
 
 class CBcNickStyles
