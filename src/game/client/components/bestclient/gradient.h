@@ -15,6 +15,7 @@
 
 class CGameClient;
 class CUnpacker;
+class IDemoRecorder;
 
 struct CBcGroupText
 {
@@ -54,6 +55,9 @@ class CBcGradient : public CComponent
 	bool m_aHasOriginal[MAX_CLIENTS] = {};
 	CBcNickStyles m_aNickStyles[NUM_DUMMIES];
 	unsigned m_NextRevision = 0;
+	std::vector<unsigned char> m_vDemoState;
+	int m_DemoStateSize = 0;
+	int m_DemoStateTick = -1;
 
 	int m_LastEverything = -1;
 	int m_LastNick = -1;
@@ -80,6 +84,8 @@ public:
 
 	void OnDummyDisconnect();
 	void ReceiveNickStyle(int Conn, CUnpacker &Unpacker);
+	void RecordDemoState(IDemoRecorder &Recorder, int Conn) const;
+	void ReceiveDemoState(CUnpacker &Unpacker);
 	double NickStyleTime() const;
 	const CBcNickStyle *NickStyle(int ClientId) const;
 	const CBcNickGroup *Group(int ClientId, int Display) const;

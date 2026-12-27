@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #ifndef GAME_CLIENT_COMPONENTS_BESTCLIENT_NICK_STYLE_H
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_NICK_STYLE_H
 
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+class CAbstractPacker;
 class CUnpacker;
 struct CNetObj_PlayerInfo;
 
@@ -29,6 +31,26 @@ class CBcNickStyle
 		SHINE
 	};
 
+	struct CFormat
+	{
+		std::string_view m_Name;
+		EEffect m_Effect;
+		size_t m_MinColors;
+		size_t m_MaxColors;
+		bool m_Period;
+		bool m_Direction;
+	};
+	static constexpr CFormat s_aFormats[] = {
+		{"color", EEffect::COLOR, 1, 1, false, false},
+		{"gradient", EEffect::GRADIENT, 2, 16, false, false},
+		{"rainbow", EEffect::RAINBOW, 0, 0, true, true},
+		{"animated_gradient", EEffect::ANIMATED_GRADIENT, 2, 16, true, true},
+		{"color_fade", EEffect::COLOR_FADE, 2, 16, true, false},
+		{"pulse", EEffect::PULSE, 1, 1, true, false},
+		{"wave", EEffect::WAVE, 2, 2, true, true},
+		{"shine", EEffect::SHINE, 2, 2, true, true},
+	};
+
 	EEffect m_Effect = EEffect::RESET;
 	std::vector<ColorRGBA> m_vColors;
 	int m_PeriodMs = 0;
@@ -38,6 +60,8 @@ public:
 	unsigned m_Revision = 0;
 
 	static std::optional<CBcNickStyle> Parse(std::string_view Parameters);
+	void PackDemo(CAbstractPacker &Packer) const;
+	static std::optional<CBcNickStyle> UnpackDemo(CUnpacker &Unpacker);
 	static ColorRGBA SampleColorStops(const std::vector<ColorRGBA> &vColors, float Position, bool Loop = true);
 	bool SameEffect(const CBcNickStyle &Other) const;
 	bool Active() const { return m_Effect != EEffect::RESET; }
@@ -102,6 +126,9 @@ class CBcNickStyles
 public:
 	static constexpr int MAX_COMMAND_LENGTH = 160;
 	static constexpr int MAX_GROUP_COMMAND_LENGTH = 256;
+	static constexpr int MAX_DEMO_STATE_SIZE = 48 * 1024;
+	void PackDemo(CAbstractPacker &Packer, double GameTime) const;
+	bool UnpackDemo(CUnpacker &Unpacker, unsigned &NextRevision, double GameTime);
 	void Clear();
 	void Expire(double GameTime);
 	void Receive(CUnpacker &Unpacker, double Now, unsigned &NextRevision, double GameTime, bool DemoPlayback = false);

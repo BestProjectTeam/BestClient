@@ -81,6 +81,9 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CDemoPlayer m_DemoPlayer;
 	CDemoRecorder m_aDemoRecorders[RECORDER_MAX];
 	CDemoRecorder m_aDemoRecordersSixup[RECORDER_MAX];
+	// bestclient
+	int m_aLastDemoStyleConn[RECORDER_MAX] = {};
+	// bestclient
 	CDemoEditor m_DemoEditor;
 	CGhostRecorder m_GhostRecorder;
 	CGhostLoader m_GhostLoader;

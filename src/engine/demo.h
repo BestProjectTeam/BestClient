@@ -119,6 +119,9 @@ public:
 	virtual int Length() const = 0;
 	virtual const char *CurrentFilename() const = 0;
 	virtual bool HasMarkers() const = 0;
+	// bestclient
+	virtual void RecordMessage(const void *pData, int Size) = 0;
+	// bestclient
 };
 
 class IDemoEditor : public IInterface

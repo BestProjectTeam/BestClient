@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "nick_style.h"
 
 #include <base/str.h>
@@ -62,6 +63,18 @@ namespace
 		return true;
 	}
 
+	bool ValidGroupName(std::string_view Name)
+	{
+		return !Name.empty() && Name.size() <= 24 && Name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string_view::npos;
+	}
+
+	constexpr int MAX_GROUP_DURATION_TICKS = 31536000 * SERVER_TICK_SPEED;
+
+	int RemainingTicks(double Until, double Now)
+	{
+		return (int)std::clamp(std::ceil((Until - Now) * (double)SERVER_TICK_SPEED), 0.0, (double)MAX_GROUP_DURATION_TICKS);
+	}
+
 	bool ReadColor(std::string_view Word, ColorRGBA &Color)
 	{
 		int Value;
@@ -76,25 +89,6 @@ std::optional<CBcNickStyle> CBcNickStyle::Parse(std::string_view Command)
 {
 	CBcNickStyle Style;
 
-	struct CFormat
-	{
-		std::string_view m_Name;
-		EEffect m_Effect;
-		size_t m_MinColors;
-		size_t m_MaxColors;
-		bool m_Period;
-		bool m_Direction;
-	};
-	static constexpr CFormat s_aFormats[] = {
-		{"color", EEffect::COLOR, 1, 1, false, false},
-		{"gradient", EEffect::GRADIENT, 2, 16, false, false},
-		{"rainbow", EEffect::RAINBOW, 0, 0, true, true},
-		{"animated_gradient", EEffect::ANIMATED_GRADIENT, 2, 16, true, true},
-		{"color_fade", EEffect::COLOR_FADE, 2, 16, true, false},
-		{"pulse", EEffect::PULSE, 1, 1, true, false},
-		{"wave", EEffect::WAVE, 2, 2, true, true},
-		{"shine", EEffect::SHINE, 2, 2, true, true},
-	};
 	const auto *pFormat = std::ranges::find(s_aFormats, NextWord(Command), &CFormat::m_Name);
 	if(pFormat == std::end(s_aFormats))
 		return std::nullopt;
@@ -130,6 +124,223 @@ std::optional<CBcNickStyle> CBcNickStyle::Parse(std::string_view Command)
 	if(!NextWord(Command).empty())
 		return std::nullopt;
 	return Style;
+}
+
+void CBcNickStyle::PackDemo(CAbstractPacker &Packer) const
+{
+	Packer.AddInt((int)m_Effect);
+	if(!Active())
+		return;
+	Packer.AddInt(m_PeriodMs);
+	Packer.AddInt(m_Left);
+	Packer.AddInt((int)m_vColors.size());
+	for(const auto &Color : m_vColors)
+		Packer.AddInt(Color.Pack(false));
+}
+
+std::optional<CBcNickStyle> CBcNickStyle::UnpackDemo(CUnpacker &Unpacker)
+{
+	CBcNickStyle Style;
+	const int Effect = Unpacker.GetInt();
+	if(Unpacker.Error())
+		return std::nullopt;
+	if(Effect == (int)EEffect::RESET)
+		return Style;
+	const auto *pFormat = std::ranges::find(s_aFormats, (EEffect)Effect, &CFormat::m_Effect);
+	if(pFormat == std::end(s_aFormats))
+		return std::nullopt;
+	Style.m_Effect = pFormat->m_Effect;
+	Style.m_PeriodMs = Unpacker.GetInt();
+	const int Left = Unpacker.GetInt();
+	const int NumColors = Unpacker.GetInt();
+	if(Unpacker.Error() || (pFormat->m_Period ? Style.m_PeriodMs < 250 || Style.m_PeriodMs > 60000 : Style.m_PeriodMs != 0) ||
+		Left < 0 || Left > (int)pFormat->m_Direction || NumColors < (int)pFormat->m_MinColors || NumColors > (int)pFormat->m_MaxColors)
+		return std::nullopt;
+	Style.m_Left = Left != 0;
+	for(int i = 0; i < NumColors; ++i)
+	{
+		const int Color = Unpacker.GetInt();
+		if(Unpacker.Error() || Color < 0 || Color > 0xffffff)
+			return std::nullopt;
+		Style.m_vColors.emplace_back((unsigned)Color);
+	}
+	return Style;
+}
+
+void CBcNickStyles::PackDemo(CAbstractPacker &Packer, double GameTime) const
+{
+	Packer.AddInt(m_Sorting);
+	const int DefinitionTicks = std::min<int>(SERVER_TICK_SPEED, RemainingTicks(m_DefinitionWindowEnd, GameTime));
+	Packer.AddInt(DefinitionTicks);
+	if(DefinitionTicks)
+		Packer.AddInt(m_Definitions);
+	uint32_t Defined = 0;
+	for(int i = 0; i < MAX_GROUPS; ++i)
+		if(!m_aGroups[i].m_Name.empty())
+			Defined |= 1u << i;
+	Packer.AddInt((int)Defined);
+	for(int i = 0; i < MAX_GROUPS; ++i)
+	{
+		if(!(Defined & (1u << i)))
+			continue;
+		const auto &Group = m_aGroups[i];
+		Packer.AddString(Group.m_Name.c_str());
+		Packer.AddString(Group.m_Prefix.c_str());
+		Packer.AddString(Group.m_Suffix.c_str());
+		Packer.AddString(Group.m_aDescription);
+		Packer.AddInt(Group.m_PrefixColor.Pack(false));
+		Packer.AddInt(Group.m_SuffixColor.Pack(false));
+		Packer.AddInt(Group.m_Background.Pack(false));
+		Packer.AddInt(round_to_int(Group.m_Background.a * 100.0f));
+		Packer.AddInt(Group.m_Priority);
+		Packer.AddInt(Group.m_Display);
+		Group.m_Style.PackDemo(Packer);
+	}
+	for(const auto &Slot : m_aSlots)
+	{
+		const int WindowTicks = std::min<int>(SERVER_TICK_SPEED, RemainingTicks(Slot.m_WindowEnd, GameTime));
+		Packer.AddInt(WindowTicks);
+		if(WindowTicks)
+		{
+			Packer.AddInt(Slot.m_Attempts);
+			Packer.AddInt(Slot.m_GroupAttempts);
+		}
+		if(!Slot.Active())
+		{
+			Packer.AddInt(0);
+			continue;
+		}
+		uint32_t Groups = Slot.m_Groups & Defined;
+		for(int i = 0; i < MAX_GROUPS; ++i)
+			if(GameTime >= Slot.m_aUntil[i])
+				Groups &= ~(1u << i);
+		const bool Pending = !Slot.m_aOwner[0];
+		const int PendingTicks = Pending ? std::min(3 * SERVER_TICK_SPEED, RemainingTicks(Slot.m_Expires, GameTime)) : 0;
+		const bool Present = (Slot.m_Style.Active() || Groups) && (!Pending || PendingTicks);
+		Packer.AddInt(Present);
+		if(!Present)
+			continue;
+		Packer.AddString(Slot.m_aOwner);
+		Packer.AddInt(PendingTicks);
+		Slot.m_Style.PackDemo(Packer);
+		Packer.AddInt((int)Groups);
+		for(int i = 0; i < MAX_GROUPS; ++i)
+			if(Groups & (1u << i))
+				Packer.AddInt(std::isinf(Slot.m_aUntil[i]) ? 0 : RemainingTicks(Slot.m_aUntil[i], GameTime));
+	}
+}
+
+bool CBcNickStyles::UnpackDemo(CUnpacker &Unpacker, unsigned &NextRevision, double GameTime)
+{
+	if(Unpacker.CompleteSize() > MAX_DEMO_STATE_SIZE)
+		return false;
+	CBcNickStyles Styles;
+	Styles.m_Sorting = Unpacker.GetInt();
+	const int DefinitionTicks = Unpacker.GetInt();
+	Styles.m_Definitions = DefinitionTicks ? Unpacker.GetInt() : 0;
+	const uint32_t Defined = Unpacker.GetInt();
+	if(Styles.m_Sorting < 0 || Styles.m_Sorting > 2 || DefinitionTicks < 0 || DefinitionTicks > SERVER_TICK_SPEED ||
+		Styles.m_Definitions < 0 || Styles.m_Definitions > 512 || Unpacker.Error())
+		return false;
+	Styles.m_DefinitionWindowEnd = GameTime + (double)DefinitionTicks / (double)SERVER_TICK_SPEED;
+	for(int i = 0; i < MAX_GROUPS; ++i)
+	{
+		if(!(Defined & (1u << i)))
+			continue;
+		auto &Group = Styles.m_aGroups[i];
+		const std::string_view Name = Unpacker.GetString(0);
+		const std::string_view Prefix = Unpacker.GetString(0);
+		const std::string_view Suffix = Unpacker.GetString(0);
+		const std::string_view Description = Unpacker.GetString(0);
+		const int PrefixColor = Unpacker.GetInt();
+		const int SuffixColor = Unpacker.GetInt();
+		const int Background = Unpacker.GetInt();
+		const int Percent = Unpacker.GetInt();
+		Group.m_Priority = Unpacker.GetInt();
+		Group.m_Display = Unpacker.GetInt();
+		auto Style = CBcNickStyle::UnpackDemo(Unpacker);
+		if(Unpacker.Error() || !Style || !ValidGroupName(Name) || Styles.FindGroup(Name) >= 0 ||
+			Prefix.size() > 24 || (!Prefix.empty() && !ValidLabel(Prefix, 12)) ||
+			Suffix.size() > 24 || (!Suffix.empty() && !ValidLabel(Suffix, 12)) ||
+			Description.size() > 128 || (!Description.empty() && !ValidLabel(Description, 96)) ||
+			PrefixColor < 0 || PrefixColor > 0xffffff || SuffixColor < 0 || SuffixColor > 0xffffff ||
+			Background < 0 || Background > 0xffffff || Percent < 0 || Percent > 100 ||
+			Group.m_Priority < 0 || Group.m_Priority > 1000 || Group.m_Display <= 0 || Group.m_Display > 31)
+			return false;
+		Group.m_Name = Name;
+		Group.m_Prefix = Prefix;
+		Group.m_Suffix = Suffix;
+		std::copy(Description.begin(), Description.end(), Group.m_aDescription);
+		Group.m_PrefixColor = ColorRGBA((unsigned)PrefixColor);
+		Group.m_SuffixColor = ColorRGBA((unsigned)SuffixColor);
+		Group.m_Background = ColorRGBA((unsigned)Background).WithAlpha(Percent / 100.0f);
+		Group.m_Style = std::move(*Style);
+	}
+	for(auto &Slot : Styles.m_aSlots)
+	{
+		const int WindowTicks = Unpacker.GetInt();
+		if(WindowTicks)
+		{
+			Slot.m_Attempts = Unpacker.GetInt();
+			Slot.m_GroupAttempts = Unpacker.GetInt();
+		}
+		Slot.m_WindowEnd = GameTime + (double)WindowTicks / (double)SERVER_TICK_SPEED;
+		const int Present = Unpacker.GetInt();
+		if(Unpacker.Error() || Present < 0 || Present > 1 || WindowTicks < 0 || WindowTicks > SERVER_TICK_SPEED ||
+			Slot.m_Attempts < 0 || Slot.m_Attempts > 4 || Slot.m_GroupAttempts < 0 || Slot.m_GroupAttempts > 8)
+			return false;
+		if(!Present)
+			continue;
+		const std::string_view Owner = Unpacker.GetString(0);
+		const int PendingTicks = Unpacker.GetInt();
+		auto Style = CBcNickStyle::UnpackDemo(Unpacker);
+		Slot.m_Groups = Unpacker.GetInt();
+		if(Unpacker.Error() || !Style || Owner.size() >= sizeof(Slot.m_aOwner) ||
+			(Owner.empty() ? PendingTicks <= 0 || PendingTicks > 3 * SERVER_TICK_SPEED : PendingTicks != 0) ||
+			(Slot.m_Groups & ~Defined) || (!Style->Active() && !Slot.m_Groups))
+			return false;
+		std::copy(Owner.begin(), Owner.end(), Slot.m_aOwner);
+		Slot.m_Expires = GameTime + (double)PendingTicks / (double)SERVER_TICK_SPEED;
+		Slot.m_Style = std::move(*Style);
+		for(int i = 0; i < MAX_GROUPS; ++i)
+		{
+			if(!(Slot.m_Groups & (1u << i)))
+				continue;
+			const int Ticks = Unpacker.GetInt();
+			if(Unpacker.Error() || Ticks < 0 || Ticks > MAX_GROUP_DURATION_TICKS)
+				return false;
+			Slot.m_aUntil[i] = Ticks ? GameTime + (double)Ticks / (double)SERVER_TICK_SPEED : std::numeric_limits<double>::infinity();
+		}
+	}
+	const unsigned char *pAfter = Unpacker.GetRaw(0);
+	const unsigned char *pEnd = Unpacker.CompleteData() + Unpacker.CompleteSize();
+	if(!pAfter || pAfter != pEnd)
+		return false;
+	for(int i = 0; i < MAX_GROUPS; ++i)
+	{
+		auto &Group = Styles.m_aGroups[i];
+		if(Group.m_Name.empty())
+			continue;
+		const auto &Previous = m_aGroups[i];
+		const bool Same = Group.m_Name == Previous.m_Name && Group.m_Prefix == Previous.m_Prefix &&
+				  Group.m_Suffix == Previous.m_Suffix && str_comp(Group.m_aDescription, Previous.m_aDescription) == 0 &&
+				  Group.m_PrefixColor == Previous.m_PrefixColor && Group.m_SuffixColor == Previous.m_SuffixColor &&
+				  Group.m_Background == Previous.m_Background && Group.m_Priority == Previous.m_Priority &&
+				  Group.m_Display == Previous.m_Display && Group.m_Style.SameEffect(Previous.m_Style);
+		Group.m_Style.m_Revision = Group.m_Revision = Same ? Previous.m_Revision : NewRevision(NextRevision);
+	}
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		auto &Slot = Styles.m_aSlots[i];
+		const auto &Previous = m_aSlots[i];
+		const bool SameOwner = str_comp(Slot.m_aOwner, Previous.m_aOwner) == 0;
+		if(Slot.m_Style.Active())
+			Slot.m_Style.m_Revision = SameOwner && Slot.m_Style.SameEffect(Previous.m_Style) ? Previous.m_Style.m_Revision : NewRevision(NextRevision);
+		if(Slot.m_Groups)
+			Slot.m_Membership = SameOwner && Previous.m_Membership ? Previous.m_Membership : NewRevision(NextRevision);
+	}
+	*this = std::move(Styles);
+	return true;
 }
 
 bool CBcNickStyle::SameEffect(const CBcNickStyle &Other) const
@@ -332,7 +543,7 @@ void CBcNickStyles::ReceiveGroup(std::string_view Command, double Now, unsigned 
 			m_Sorting = Mode;
 		return;
 	}
-	if(Target.size() > 24 || Target.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string_view::npos)
+	if(!ValidGroupName(Target))
 		return;
 	int Index = FindGroup(Target);
 	if(Action == "create")

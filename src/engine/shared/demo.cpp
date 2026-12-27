@@ -309,7 +309,7 @@ bool CDemoRecorder::Write(int Type, const void *pData, int Size)
 	return true;
 }
 
-void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size)
+bool CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size) // bestclient
 {
 	// only advance the delta base when the chunk ended up in the file,
 	// else playback decodes all following deltas against a snapshot it never saw
@@ -320,10 +320,11 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size)
 
 		// write snapshot
 		if(!Write(CHUNKTYPE_SNAPSHOT, pData, Size))
-			return;
+			return false; // bestclient
 
 		m_LastKeyFrame = Tick;
 		mem_copy(&m_LastSnapshotData, pData, Size);
+		return true; // bestclient
 	}
 	else
 	{
@@ -340,6 +341,7 @@ void CDemoRecorder::RecordSnapshot(int Tick, const void *pData, int Size)
 				mem_copy(&m_LastSnapshotData, pData, Size);
 		}
 	}
+	return false; // bestclient
 }
 
 void CDemoRecorder::RecordMessage(const void *pData, int Size)

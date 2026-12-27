@@ -1757,6 +1757,11 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 		SendMsg(Conn, &Packer, MSGFLAG_VITAL);
 	}
 
+	// bestclient
+	if(!Sys && Msg == NETMSGTYPE_DE_NICKSTYLESTATE)
+		return;
+	// bestclient
+
 	// allocates the memory for the translated data
 	CPacker Packer6;
 	if(IsSixup())
@@ -2431,14 +2436,20 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 						if(DemoSnapSize >= 0)
 						{
 							// add snapshot to demo
-							for(auto &DemoRecorder : DemoRecorders())
+							// bestclient
+							for(int i = 0; i < RECORDER_MAX; ++i)
 							{
+								auto &DemoRecorder = DemoRecorders()[i];
 								if(DemoRecorder.IsRecording())
 								{
 									// write snapshot
-									DemoRecorder.RecordSnapshot(GameTick, IsSixup() ? SnapSeven.AsSnapshot() : TmpBuffer3.AsSnapshot(), DemoSnapSize);
+									const bool Keyframe = DemoRecorder.RecordSnapshot(GameTick, IsSixup() ? SnapSeven.AsSnapshot() : TmpBuffer3.AsSnapshot(), DemoSnapSize);
+									if(Keyframe || m_aLastDemoStyleConn[i] != Conn)
+										GameClient()->RecordDemoNickStyleState(DemoRecorder, Conn);
+									m_aLastDemoStyleConn[i] = Conn;
 								}
 							}
+							// bestclient
 						}
 					}
 

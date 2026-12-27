@@ -854,6 +854,9 @@ public:
 
 	void RenderShutdownMessage() override;
 	void ProcessDemoSnapshot(CSnapshot *pSnap) override;
+	// bestclient
+	void RecordDemoNickStyleState(IDemoRecorder &Recorder, int Conn) override;
+	// bestclient
 
 	const char *GetItemName(int Type) const override;
 	const char *Version() const override;

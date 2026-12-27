@@ -676,4 +676,6 @@ Messages = [
 	NetMessageEx("Sv_NickStyle", "nickstyle@netmsg.bestclient.fun", [
 		NetString("m_pCommand"),
 	]),
+
+	NetMessageEx("De_NickStyleState", "nickstyle-state@demo.bestclient.fun", []),
 ]

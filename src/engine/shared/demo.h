@@ -53,8 +53,10 @@ public:
 	void AddDemoMarker();
 	void AddDemoMarker(int Tick);
 
-	void RecordSnapshot(int Tick, const void *pData, int Size);
-	void RecordMessage(const void *pData, int Size);
+	// bestclient
+	bool RecordSnapshot(int Tick, const void *pData, int Size);
+	void RecordMessage(const void *pData, int Size) override;
+	// bestclient
 
 	bool IsRecording() const override { return m_File != nullptr; }
 	const char *CurrentFilename() const override { return m_aCurrentFilename; }

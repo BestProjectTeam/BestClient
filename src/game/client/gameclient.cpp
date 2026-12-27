@@ -1455,6 +1455,11 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	}
 
 	// bestclient
+	if(MsgId == NETMSGTYPE_DE_NICKSTYLESTATE)
+	{
+		m_BcGradient.ReceiveDemoState(*pUnpacker);
+		return;
+	}
 	if(MsgId == NETMSGTYPE_SV_NICKSTYLE)
 	{
 		m_BcGradient.ReceiveNickStyle(Conn, *pUnpacker);
@@ -1780,6 +1785,13 @@ void CGameClient::RenderShutdownMessage()
 	Graphics()->Swap();
 	Graphics()->Clear(0.0f, 0.0f, 0.0f);
 }
+
+// bestclient
+void CGameClient::RecordDemoNickStyleState(IDemoRecorder &Recorder, int Conn)
+{
+	m_BcGradient.RecordDemoState(Recorder, Conn);
+}
+// bestclient
 
 void CGameClient::ProcessDemoSnapshot(CSnapshot *pSnap)
 {

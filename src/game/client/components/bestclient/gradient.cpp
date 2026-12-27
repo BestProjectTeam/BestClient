@@ -4,7 +4,9 @@
 #include <base/math.h>
 
 #include <engine/console.h>
+#include <engine/demo.h>
 #include <engine/shared/config.h>
+#include <engine/shared/packer.h>
 
 #include <generated/protocol.h>
 
@@ -21,6 +23,20 @@ void (*BCGradient_ApplyEverythingHook)(CTextCursor *pCursor, const char *pText, 
 
 namespace
 {
+	constexpr int DEMO_STATE_FRAGMENT_SIZE = 1500;
+
+	class CDemoNickStylePacker : public CAbstractPacker
+	{
+		unsigned char m_aBuffer[CBcNickStyles::MAX_DEMO_STATE_SIZE];
+
+	public:
+		CDemoNickStylePacker() :
+			CAbstractPacker(m_aBuffer, sizeof(m_aBuffer))
+		{
+			Reset();
+		}
+	};
+
 	CBcGradient *s_pActiveGradient = nullptr;
 	CGameClient *s_pGameClient = nullptr;
 
@@ -77,11 +93,85 @@ void CBcGradient::ReceiveNickStyle(int Conn, CUnpacker &Unpacker)
 {
 	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
 		return;
-	m_aNickStyles[Conn].Receive(Unpacker, Client()->GlobalTime(), m_NextRevision, NickStyleTime(), Client()->State() == IClient::STATE_DEMOPLAYBACK);
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const double Time = Demo ? std::max(0.0, (double)Client()->GameTick(0) / Client()->GameTickSpeed()) : Client()->GlobalTime();
+	m_aNickStyles[Conn].Receive(Unpacker, Time, m_NextRevision, Time, Demo);
+}
+
+void CBcGradient::RecordDemoState(IDemoRecorder &Recorder, int Conn) const
+{
+	if(!g_Config.m_BcServerNicknameStyles || Conn < 0 || Conn >= NUM_DUMMIES)
+		return;
+	CDemoNickStylePacker State;
+	m_aNickStyles[Conn].PackDemo(State, NickStyleTime());
+	if(State.Error())
+		return;
+	for(int Offset = 0; Offset < State.Size(); Offset += DEMO_STATE_FRAGMENT_SIZE)
+	{
+		CPacker Packer;
+		Packer.Reset();
+		Packer.AddInt(0);
+		g_UuidManager.PackUuid(NETMSGTYPE_DE_NICKSTYLESTATE, &Packer);
+		const int Size = std::min(DEMO_STATE_FRAGMENT_SIZE, State.Size() - Offset);
+		Packer.AddInt(State.Size());
+		Packer.AddInt(Offset);
+		Packer.AddInt(Size);
+		Packer.AddRaw(State.Data() + Offset, Size);
+		if(!Packer.Error())
+			Recorder.RecordMessage(Packer.Data(), Packer.Size());
+	}
+}
+
+void CBcGradient::ReceiveDemoState(CUnpacker &Unpacker)
+{
+	if(!g_Config.m_BcServerNicknameStyles || Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+	const int TotalSize = Unpacker.GetInt();
+	const int Offset = Unpacker.GetInt();
+	const int Size = Unpacker.GetInt();
+	if(Unpacker.Error() || TotalSize <= 0 || TotalSize > CBcNickStyles::MAX_DEMO_STATE_SIZE ||
+		Offset < 0 || Offset >= TotalSize || Offset % DEMO_STATE_FRAGMENT_SIZE != 0 ||
+		Size != std::min(DEMO_STATE_FRAGMENT_SIZE, TotalSize - Offset))
+		return;
+	const unsigned char *pData = Unpacker.GetRaw(Size);
+	const unsigned char *pAfter = Unpacker.GetRaw(0);
+	const unsigned char *pEnd = Unpacker.CompleteData() + Unpacker.CompleteSize();
+	if(!pData || !pAfter || Unpacker.CompleteSize() % 4 != 0 || pEnd - pAfter > 3 ||
+		!std::all_of(pAfter, pEnd, [](unsigned char Byte) { return Byte == 0; }))
+		return;
+	const int Tick = Client()->GameTick(0);
+	if(Offset == 0)
+	{
+		m_vDemoState.clear();
+		m_DemoStateSize = TotalSize;
+		m_DemoStateTick = Tick;
+	}
+	if(m_DemoStateTick != Tick || m_DemoStateSize != TotalSize || Offset != (int)m_vDemoState.size())
+		return;
+	m_vDemoState.insert(m_vDemoState.end(), pData, pData + Size);
+	if((int)m_vDemoState.size() != TotalSize)
+		return;
+	CUnpacker State;
+	State.Reset(m_vDemoState.data(), TotalSize);
+	const double Time = std::max(0.0, (double)Tick / Client()->GameTickSpeed());
+	const bool Valid = m_aNickStyles[IClient::CONN_MAIN].UnpackDemo(State, m_NextRevision, Time);
+	m_vDemoState.clear();
+	m_DemoStateSize = 0;
+	if(!Valid)
+		return;
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		const auto &Player = GameClient()->m_aClients[i];
+		const char *pName = Client()->IsSixup() ? Client()->m_TranslationContext.m_aClients[i].m_aName : Player.m_aName;
+		m_aNickStyles[IClient::CONN_MAIN].Observe(i, Player.m_Active ? pName : nullptr, Time);
+	}
 }
 
 void CBcGradient::OnReset()
 {
+	m_vDemoState.clear();
+	m_DemoStateSize = 0;
+	m_DemoStateTick = -1;
 	for(auto &Styles : m_aNickStyles)
 		Styles.Clear();
 }
@@ -96,9 +186,9 @@ void CBcGradient::OnNewSnapshot()
 	if(!g_Config.m_BcServerNicknameStyles || m_NextRevision == 0)
 		return;
 	const int Conn = g_Config.m_ClDummy;
-	const double Now = Client()->GlobalTime();
+	const double Now = Client()->State() == IClient::STATE_DEMOPLAYBACK ? std::max(0.0, (double)Client()->GameTick(0) / Client()->GameTickSpeed()) : Client()->GlobalTime();
 	const bool HasDummy = Client()->DummyConnected();
-	const double GameTime = NickStyleTime();
+	const double GameTime = Now;
 	m_aNickStyles[Conn].Expire(GameTime);
 	if(HasDummy)
 		m_aNickStyles[!Conn].Expire(GameTime);
