@@ -1373,16 +1373,24 @@ void CPlayers::OnRender()
 				if(g_Config.m_TcColorFreeze && !GameClient()->m_BestClient.UseDefaultFreezeColor(i, Frozen))
 				// bestclient
 				{
-					bool CustomColor = GameClient()->m_aClients[i].m_RenderInfo.m_CustomColoredSkin;
+					const CTeeRenderInfo &OriginalInfo = GameClient()->m_aClients[i].m_RenderInfo;
+					const CTeeRenderInfo::CSixup &Sixup = OriginalInfo.m_aSixup[g_Config.m_ClDummy];
 					aRenderInfo[i].m_CustomColoredSkin = true;
 
-					aRenderInfo[i].m_ColorFeet = g_Config.m_TcColorFreezeFeet ? GameClient()->m_aClients[i].m_RenderInfo.m_ColorFeet : ColorRGBA(1, 1, 1);
-					float Darken = (g_Config.m_TcColorFreezeDarken / 100.0f) * 0.5f + 0.5f;
+					if(Sixup.PartTexture(protocol7::SKINPART_BODY).IsValid())
+					{
+						aRenderInfo[i].m_ColorBody = Sixup.m_aUseCustomColors[protocol7::SKINPART_BODY] ? Sixup.m_aColors[protocol7::SKINPART_BODY] : Sixup.m_BloodColor;
+						if(g_Config.m_TcColorFreezeFeet)
+							aRenderInfo[i].m_ColorFeet = Sixup.m_aColors[protocol7::SKINPART_FEET];
+					}
+					else
+					{
+						aRenderInfo[i].m_ColorBody = OriginalInfo.m_CustomColoredSkin ? OriginalInfo.m_ColorBody : OriginalInfo.m_BloodColor;
+						if(g_Config.m_TcColorFreezeFeet)
+							aRenderInfo[i].m_ColorFeet = OriginalInfo.m_ColorFeet;
+					}
 
-					aRenderInfo[i].m_ColorBody = GameClient()->m_aClients[i].m_RenderInfo.m_ColorBody;
-					if(!CustomColor)
-						aRenderInfo[i].m_ColorBody = GameClient()->m_aClients[i].m_RenderInfo.m_BloodColor;
-
+					const float Darken = (g_Config.m_TcColorFreezeDarken / 100.0f) * 0.5f + 0.5f;
 					aRenderInfo[i].m_ColorBody = ColorRGBA(aRenderInfo[i].m_ColorBody.r * Darken, aRenderInfo[i].m_ColorBody.g * Darken, aRenderInfo[i].m_ColorBody.b * Darken, 1.0);
 				}
 			}
