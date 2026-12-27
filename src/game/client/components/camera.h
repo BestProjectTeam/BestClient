@@ -111,6 +111,14 @@ public:
 	// bestclient
 	void RestorePracticeCursor(int Conn);
 	void RestorePracticeFreeview(vec2 Pos) { m_PrevCenter = Pos; }
+	void RestoreReplayView(vec2 Center, float Zoom)
+	{
+		m_CamType = CAMTYPE_SPEC;
+		m_CinematicCameraSmoothing = m_ForceFreeview = false;
+		m_Center = m_PrevCenter = Center;
+		m_ZoomSet = true;
+		m_Zoom = m_UserZoomTarget = Zoom;
+	}
 	// bestclient
 	void UpdateCamera();
 	void ResetAutoSpecCamera();

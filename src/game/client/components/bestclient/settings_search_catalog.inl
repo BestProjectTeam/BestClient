@@ -348,6 +348,9 @@
 
 	{"Rollback Demo", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClReplays, nullptr, "Enable Rollback Demo"},
 	{"Rollback length", SETTINGS_NAV_LEAF_BC_OTHERS, "Rollback Demo", &g_Config.m_ClReplayLength, &g_Config.m_ClReplays},
+	{"Viewer · Map runs", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcViewer, nullptr, "DDFile Viewer demos replays Watch a run Как пройти Login to DDFile Logout from DDFile Войти в DDFile Выйти из DDFile"},
+	{"Use DDNet archive", SETTINGS_NAV_LEAF_BC_OTHERS, "Viewer", &g_Config.m_ClDdfileViewerUseDdnet, &g_Config.m_BcViewer},
+	{"Use DDFile archive", SETTINGS_NAV_LEAF_BC_OTHERS, "Viewer", &g_Config.m_ClDdfileViewerUseDdfile, &g_Config.m_BcViewer},
 
 	{"Focus Mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClFocusMode, nullptr, "Enable Focus Mode"},
 

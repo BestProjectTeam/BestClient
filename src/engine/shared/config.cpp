@@ -340,6 +340,26 @@ void CConfigManager::Init()
 	m_pConsole->Register("+toggle", "s[config-option] s[value 1] s[value 2]", CFGFLAG_CLIENT, Con_ToggleStroke, this, "Toggle config value via keypress");
 }
 
+// bestclient
+void CConfigManager::RegisterReplayConfigCommands(IConsole &Console)
+{
+	constexpr const char *pEntities = "cl_overlay_entities";
+	for(SConfigVariable *pVariable : m_vpAllVariables)
+	{
+		if(str_comp(pVariable->m_pScriptName, pEntities) == 0)
+			Console.Register(pEntities, "?i[Value]", CFGFLAG_CLIENT, SIntConfigVariable::CommandCallback, pVariable, pVariable->m_pHelp);
+	}
+	Console.Register("toggle", "s[config-option] s[value 1] s[value 2]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
+		if(str_comp(pResult->GetString(0), pEntities) == 0)
+			Con_Toggle(pResult, pUser);
+	}, this, "Toggle a replay display setting");
+	Console.Register("+toggle", "s[config-option] s[value 1] s[value 2]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
+		if(str_comp(pResult->GetString(1), pEntities) == 0)
+			Con_ToggleStroke(pResult, pUser);
+	}, this, "Hold a replay display setting");
+}
+// bestclient
+
 void CConfigManager::Reset(const char *pScriptName)
 {
 	for(SConfigVariable *pVariable : m_vpAllVariables)

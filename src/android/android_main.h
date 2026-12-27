@@ -7,6 +7,9 @@
 #endif
 
 #include <cstddef>
+// bestclient
+#include <string>
+// bestclient
 
 /**
  * @defgroup Android Android
@@ -77,5 +80,10 @@ void ExecuteAndroidServerCommand(const char *pCommand);
  * @return `true` if the server is running, `false` if the server is stopped.
  */
 bool IsAndroidServerRunning();
+
+// bestclient
+std::string ReadAndroidViewerDeviceProof();
+bool StoreAndroidViewerDeviceProof(const char *pProof);
+// bestclient
 
 #endif // ANDROID_ANDROID_MAIN_H

@@ -1423,6 +1423,254 @@ Rollback bind
 == Сохранить повтор
 
 [BestClient]
+Viewer · Map runs
+== Viewer · Прохождения
+
+[BestClient]
+Show “Watch a run” in Esc
+== Кнопка «Как пройти?» в меню Esc
+
+[BestClient]
+Watch a run from your position on a 0.6 server. Local demos and DDNet work without an account.
+== На сервере 0.6 откройте прохождение с вашего места. Для своих записей и DDNet аккаунт не нужен.
+
+[BestClient]
+Use DDNet archive
+== Использовать архив DDNet
+
+[BestClient]
+Use DDFile archive
+== Использовать архив DDFile
+
+[BestClient]
+Login to DDFile
+== Войти в DDFile
+
+[BestClient]
+Logout from DDFile
+== Выйти из DDFile
+
+[BestClient]
+Sign out of DDFile on this device only.
+== Выйти из DDFile только на этом устройстве.
+
+[BestClient]
+Could not remove the saved DDFile login. Try again.
+== Не удалось удалить сохранённые данные входа в DDFile. Попробуйте ещё раз.
+
+[BestClient]
+To find replays, DDFile receives the map name and may receive the public server address. Only the DDFile archive requires browser sign-in.
+== Для поиска записей DDFile получает название карты и иногда публичный адрес сервера. Вход через браузер нужен только для архива DDFile.
+
+[BestClient]
+Watch a run
+== Как пройти?
+
+[BestClient]
+Searching...
+== Поиск…
+
+[BestClient]
+Watch a run near your tee or camera without leaving the server.
+== Посмотрите, как пройти это место. Запись откроется у вашего персонажа или камеры. Вы останетесь на сервере.
+
+[BestClient]
+Looking for runs on this map...
+== Ищем прохождения этой карты…
+
+[BestClient]
+No local run found. Enable an archive in Viewer settings or add a demo to demos/auto/viewer.
+== Своих записей нет. Включите архив в настройках Viewer или положите демку этой карты в demos/auto/viewer.
+
+[BestClient]
+No run available for this map. Try another archive in Viewer settings or open a local demo.
+== Не удалось найти прохождение. В настройках Viewer можно включить другой архив или добавить свою демку в demos/auto/viewer.
+
+[BestClient]
+Auto pause
+== Автопауза
+
+[BestClient]
+Pause when the tee leaves the camera view.
+== Ставить запись на паузу, когда игрок выходит за границы камеры.
+
+[BestClient]
+Back to game
+== Вернуться в игру
+
+[BestClient]
+Close the replay and resume playing.
+== Закрыть запись и продолжить игру на сервере.
+
+[BestClient]
+Follow tee
+== Следить
+
+[BestClient]
+Free camera
+== Своб. камера
+
+[BestClient]
+Switch between following the player and moving the camera yourself.
+== Переключиться между слежением за игроком и свободной камерой.
+
+[BestClient]
+Change the replay source
+== Сменить источник записей
+
+[BestClient]
+Switch solo and team runs
+== Переключить личные и командные прохождения
+
+[BestClient]
+Previous run
+== Предыдущая запись
+
+[BestClient]
+Next run
+== Следующая запись
+
+[BestClient]
+Rank / TeamRank
+== Лично / В команде
+
+[BestClient]
+TeamRank
+== Команда
+
+[BestClient]
+Rank
+== Лично
+
+[BestClient]
+Local
+== Свои демо
+
+[BestClient]
+Viewer needs an active map.
+== Для просмотра нужно зайти на карту.
+
+[BestClient]
+Could not read the demo.
+== Не удалось прочитать демку.
+
+[BestClient]
+Viewer supports 0.6 demos.
+== Viewer поддерживает демки версии 0.6.
+
+[BestClient]
+The demo is for a different map.
+== Запись сделана на другой карте.
+
+[BestClient]
+Could not open the demo.
+== Не удалось открыть демку.
+
+[BestClient]
+The demo changed before it could be opened.
+== Файл изменился во время загрузки.
+
+[BestClient]
+The map version from this demo is unavailable.
+== Версия карты из записи недоступна.
+
+[BestClient]
+The demo contains no playable frames.
+== В записи нет кадров для просмотра.
+
+[BestClient]
+No local demos for this map.
+== Нет своих записей этой карты.
+
+[BestClient]
+These demos require %s access on DDFile.
+== Для просмотра нужен доступ к %s на DDFile.
+
+[BestClient]
+The DDFile archive is temporarily unavailable.
+== Архив DDFile временно недоступен.
+
+[BestClient]
+Could not open the browser.
+== Не удалось открыть браузер.
+
+[BestClient]
+Sign-in timed out. Try again.
+== Время входа истекло. Попробуйте ещё раз.
+
+[BestClient]
+DDFile has no player demos for this map.
+== В DDFile нет записей этой карты.
+
+[BestClient]
+The DDNet archive is temporarily unavailable.
+== Архив DDNet временно недоступен.
+
+[BestClient]
+DDNet has no public demo for this map.
+== У DDNet нет открытой записи этой карты.
+
+[BestClient]
+The demo is too large.
+== Файл записи слишком большой.
+
+[BestClient]
+Sign in through your browser to watch replays from the DDFile archive.
+== Для просмотра записей из архива DDFile войдите через браузер.
+
+[BestClient]
+Refresh project access in your DDFile account, then sign in again.
+== Обновите доступ в DDFile и войдите снова.
+
+[BestClient]
+This demo is no longer available.
+== Эта запись больше недоступна.
+
+[BestClient]
+The DDNet archive is busy. Try again shortly.
+== Архив DDNet занят. Повторите чуть позже.
+
+[BestClient]
+Could not find your position in the demo.
+== В записи не удалось найти ваше место на карте.
+
+[BestClient]
+Checking demo availability
+== Проверяем доступность записей
+
+[BestClient]
+Downloading demo
+== Скачиваем запись
+
+[BestClient]
+Unpacking demo
+== Распаковываем запись
+
+[BestClient]
+Loading demo file from storage
+== Читаем файл записи
+
+[BestClient]
+Finding your position
+== Ищем ваше место на карте
+
+[BestClient]
+Preparing demo playback
+== Открываем прохождение
+
+[BestClient]
+Confirm code %s in your browser
+== Подтвердите код %s в браузере
+
+[BestClient]
+Sign in
+== Войти
+
+[BestClient]
+Return
+== Назад
+
+[BestClient]
 Focus Mode
 == Режим фокусировки
 

@@ -60,6 +60,9 @@ public:
 	void ClampMousePos();
 	vec2 CursorWorldPos() const; // bestclient
 	void ResetInput(int Dummy);
+	// bestclient
+	static void ResetInputActions(CNetObj_PlayerInput &Input);
+	// bestclient
 	bool CheckNewInput();
 	CNetObj_PlayerInput FastInputSnapshot(int Dummy) const; // bestclient
 

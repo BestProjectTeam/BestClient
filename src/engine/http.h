@@ -69,6 +69,9 @@ public:
 	// bestclient
 	void LogProgress(HTTPLOG LogProgress) { m_LogProgress = LogProgress; }
 	void SkipByFileTime(bool SkipByFileTime) { m_SkipByFileTime = SkipByFileTime; }
+	// bestclient
+	void IfModifiedSince(int64_t Timestamp) { m_IfModifiedSince = Timestamp; }
+	// bestclient
 	void IpResolve(IPRESOLVE IpResolve) { m_IpResolve = IpResolve; }
 	void FailOnErrorStatus(bool FailOnErrorStatus) { m_FailOnErrorStatus = FailOnErrorStatus; }
 	// bestclient
@@ -139,6 +142,9 @@ public:
 	const SHA256_DIGEST &ResultSha256() const;
 
 	int StatusCode() const;
+	// bestclient
+	bool ResponseTooLarge() const { return m_ResponseTooLarge; }
+	// bestclient
 	std::optional<int64_t> ResultAgeSeconds() const;
 	std::optional<int64_t> ResultLastModified() const;
 
@@ -154,7 +160,9 @@ protected:
 	static const char *GetRequestType(REQUEST Type);
 
 	// Request
-	char m_aUrl[256] = "";
+	// bestclient
+	char m_aUrl[768] = "";
+	// bestclient
 	REQUEST m_Type = REQUEST::GET;
 	unsigned char *m_pBody = nullptr;
 	size_t m_BodyLength = 0;
@@ -182,6 +190,9 @@ protected:
 	SHA256_CTX m_ActualSha256Ctx;
 	uint64_t m_ResponseLength = 0;
 	int m_StatusCode = 0;
+	// bestclient
+	std::atomic<bool> m_ResponseTooLarge = false;
+	// bestclient
 	std::optional<int64_t> m_ResultDate = std::nullopt;
 	std::optional<int64_t> m_ResultLastModified = std::nullopt;
 

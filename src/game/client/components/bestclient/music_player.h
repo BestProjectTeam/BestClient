@@ -40,6 +40,7 @@ public:
 	void OnShutdown() override;
 	void OnWindowResize() override;
 
+	void SwapPlayback(CMusicPlayer &Other) { m_pImpl.swap(Other.m_pImpl); }
 	bool NeedsMapProgress() const;
 	void ResetModern();
 	void RenderModernPreview(const CUIRect &Area);

@@ -39,6 +39,9 @@ public:
 	typedef void (*POSSIBLECFGFUNC)(const struct SConfigVariable *, void *pUserData);
 
 	virtual void Init() = 0;
+	// bestclient
+	virtual void RegisterReplayConfigCommands(class IConsole &Console) = 0;
+	// bestclient
 	virtual void Reset(const char *pScriptName) = 0;
 	virtual void ResetGameSettings() = 0;
 	virtual void SetReadOnly(const char *pScriptName, bool ReadOnly) = 0;

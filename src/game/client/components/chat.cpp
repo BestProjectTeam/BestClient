@@ -175,6 +175,9 @@ void CChat::Reset()
 	// bestclient
 	DisableMode();
 	m_vServerCommands.clear();
+	// bestclient
+	ResetReplayMentions();
+	// bestclient
 	std::fill(std::begin(m_aLastSoundPlayed), std::end(m_aLastSoundPlayed), 0);
 }
 
@@ -1287,10 +1290,13 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	FChatMsgCheckAndPrint(CurrentLine);
 
 	// play sound
+	// bestclient
+	const bool LiveChatDuringReplay = Client()->State() == IClient::STATE_ONLINE && Client()->DemoPlayer_IsInGame();
 	int64_t Now = time();
 	if(ClientId == SERVER_MSG)
 	{
-		if(Now - m_aLastSoundPlayed[CHAT_SERVER] >= time_freq() * 3 / 10)
+		if(!LiveChatDuringReplay && Now - m_aLastSoundPlayed[CHAT_SERVER] >= time_freq() * 3 / 10)
+	// bestclient
 		{
 			if(g_Config.m_SndServerMessage)
 			{
@@ -1320,9 +1326,13 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 			{
 				GameClient()->Editor()->UpdateMentions();
 			}
+			// bestclient
+			else if(Client()->DemoPlayer_IsInGame() || GameClient()->m_DDFileViewer.Active())
+				m_ReplayMentions = std::min(10, m_ReplayMentions + 1);
 		}
 	}
-	else if(Team != TEAM_WHISPER_SEND)
+	else if(Team != TEAM_WHISPER_SEND && !LiveChatDuringReplay)
+	// bestclient
 	{
 		if(Now - m_aLastSoundPlayed[CHAT_CLIENT] >= time_freq() * 3 / 10)
 		{
@@ -1342,7 +1352,10 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	}
 
 	// TClient
-	GameClient()->m_Translate.AutoTranslate(CurrentLine);
+	// bestclient
+	if(!GameClient()->IsReplayScene())
+		GameClient()->m_Translate.AutoTranslate(CurrentLine);
+	// bestclient
 }
 
 void CChat::OnPrepareLines(float y)

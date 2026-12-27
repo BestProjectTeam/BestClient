@@ -5270,6 +5270,75 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
+	{
+		const float Target = 3.0f * (MarginSmall + LineSize);
+		const float Height = BC_MODULE_REVEAL(g_Config.m_BcViewer != 0, Target, Client()->RenderFrameTime());
+		CUIRect Block, Row;
+		Column.HSplitTop(2.0f * LineSize + MarginSmall + Height, &Block, &Column);
+		CUIRect Background{Block.x - BlockPadding * 0.5f, Block.y - BlockPadding * 0.5f, Block.w + BlockPadding, Block.h + BlockPadding};
+		BestClientUiTheme::DrawUiBlock(&Background, IGraphics::CORNER_ALL, 10.0f);
+		BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcViewer, &Background);
+		Block.HSplitTop(LineSize, &Label, &Block);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Label, MarginSmall);
+		Ui()->DoLabel(&Label, BcLocalize("Viewer · Map runs"), HeadlineFontSize, TEXTALIGN_ML);
+		Block.HSplitTop(MarginSmall, nullptr, &Block);
+		Block.HSplitTop(LineSize, &Row, &Block);
+		if(DoButton_CheckBox(&g_Config.m_BcViewer, BcLocalize("Show “Watch a run” in Esc"), g_Config.m_BcViewer, &Row))
+			g_Config.m_BcViewer ^= 1;
+		Ui()->DoToolTip(&g_Config.m_BcViewer, &Row, BcLocalize("Watch a run from your position on a 0.6 server. Local demos and DDNet work without an account."), 360.0f);
+		if(Height > 0.5f)
+		{
+			Ui()->ClipEnable(&Block);
+			Block.h = Target;
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClDdfileViewerUseDdnet, BcLocalize("Use DDNet archive"), &g_Config.m_ClDdfileViewerUseDdnet, &Block, LineSize);
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			if(DoButton_CheckBox(&g_Config.m_ClDdfileViewerUseDdfile, BcLocalize("Use DDFile archive"), g_Config.m_ClDdfileViewerUseDdfile, &Row))
+				g_Config.m_ClDdfileViewerUseDdfile ^= 1;
+			Ui()->DoToolTip(&g_Config.m_ClDdfileViewerUseDdfile, &Row, BcLocalize("To find replays, DDFile receives the map name and may receive the public server address. Only the DDFile archive requires browser sign-in."), 360.0f);
+
+			Block.HSplitTop(MarginSmall, nullptr, &Block);
+			Block.HSplitTop(LineSize, &Row, &Block);
+			auto &Viewer = GameClient()->m_DDFileViewer;
+			const bool SigningIn = Viewer.LoginCode()[0] != '\0';
+			const bool LoggedIn = Viewer.LoggedIn();
+			if(SigningIn)
+			{
+				char aStatus[192];
+				str_format(aStatus, sizeof(aStatus), BcLocalize("Confirm code %s in your browser"), Viewer.LoginCode());
+				Row.VSplitRight(72.0f, &Label, &Row);
+				Label.VSplitRight(MarginSmall, &Label, nullptr);
+				Ui()->DoLabel(&Label, aStatus, 12.0f, TEXTALIGN_ML);
+			}
+			else if(LoggedIn && Viewer.AccountName()[0])
+			{
+				const float LogoutWidth = std::min(Row.w * 0.65f, TextRender()->TextWidth(14.0f, BcLocalize("Logout from DDFile")) + 24.0f);
+				Row.VSplitRight(LogoutWidth, &Label, &Row);
+				Label.VSplitRight(MarginSmall, &Label, nullptr);
+				static char s_AccountNameId;
+				SLabelProperties Props;
+				Props.m_MaxWidth = Label.w;
+				Props.m_EnableWidthCheck = false;
+				Props.m_EllipsisAtEnd = true;
+				Props.m_pTooltipId = &s_AccountNameId;
+				Ui()->DoLabel(&Label, Viewer.AccountName(), 13.0f, TEXTALIGN_ML, Props);
+			}
+			static CButtonContainer s_DDFileLogin, s_DDFileLogout, s_DDFileCancel;
+			auto *pAccountButton = SigningIn ? &s_DDFileCancel : LoggedIn ? &s_DDFileLogout : &s_DDFileLogin;
+			const char *pAction = SigningIn ? BcLocalize("Cancel") : LoggedIn ? BcLocalize("Logout from DDFile") : BcLocalize("Login to DDFile");
+			if(DoButton_Menu(pAccountButton, pAction, 0, &Row))
+				Viewer.ToggleLogin();
+			if(LoggedIn)
+				Ui()->DoToolTip(pAccountButton, &Row, BcLocalize("Sign out of DDFile on this device only."), 280.0f);
+			if(const char *pError = Viewer.TakeLoginError())
+				PopupMessage("DDFile", BcLocalize(pError), Localize("Ok"));
+			Ui()->ClipDisable();
+		}
+	}
+
+	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
+
 	const bool FocusModeEnabled = g_Config.m_ClFocusMode != 0;
 	const bool FocusModeAutoReplyEnabled = g_Config.m_ClFocusModeAutoReply != 0;
 	const float FocusModeHeaderHeight = LineSize + MarginSmall + LineSize;

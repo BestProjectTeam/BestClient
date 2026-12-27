@@ -3163,6 +3163,10 @@ if(CLIENT)
     components/bestclient/updater.cpp
     components/bestclient/updater.h
     components/bestclient/version.h
+    components/bestclient/viewer/ddfile_viewer.cpp
+    components/bestclient/viewer/ddfile_viewer.h
+    components/bestclient/viewer/official_catalog.cpp
+    components/bestclient/viewer/official_catalog.h
     components/bestclient/visualizer/analyzer.cpp
     components/bestclient/visualizer/analyzer.h
     components/bestclient/visualizer/service.cpp
@@ -3631,7 +3635,7 @@ if(CLIENT)
     endif()
   endif()
   if(WIN32)
-    target_link_libraries(game-client psapi)
+    target_link_libraries(game-client psapi crypt32)
   endif()
 
   if(TARGET_OS STREQUAL "ios")

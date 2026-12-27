@@ -105,7 +105,9 @@ const char *CGameClient::DDNetVersionStr() const { return m_aDDNetVersionStr; }
 int CGameClient::ClientVersion7() const { return CLIENT_VERSION7; }
 const char *CGameClient::GetItemName(int Type) const { return m_NetObjHandler.GetObjName(Type); }
 
-void CGameClient::OnConsoleInit()
+// bestclient
+void CGameClient::InitInterfaces()
+// bestclient
 {
 	m_pEngine = Kernel()->RequestInterface<IEngine>();
 	m_pClient = Kernel()->RequestInterface<IClient>();
@@ -128,7 +130,12 @@ void CGameClient::OnConsoleInit()
 #endif
 	m_pHttp = Kernel()->RequestInterface<IHttp>();
 	m_pMap = CreateMap();
+// bestclient
+}
 
+void CGameClient::InitComponents()
+{
+// bestclient
 	// make a list of all the systems, make sure to add them in the correct render order
 	m_vpAll.insert(m_vpAll.end(), {&m_Skins,
 					      &m_Skins7,
@@ -246,6 +253,9 @@ void CGameClient::OnConsoleInit()
 					      &m_AdminPanel, // bestclient
 					      &m_AspectRatio, // bestclient
 					      &m_Menus,
+					      // bestclient
+					      &m_DDFileViewer,
+					      // bestclient
 					      &m_Scripting, // TClient
 					      &m_KeyBinder,
 					      &m_GameConsole,
@@ -257,6 +267,9 @@ void CGameClient::OnConsoleInit()
 						  &m_HudEditor, // bestclient
 						  &m_Binds.m_SpecialBinds,
 						  &m_GameConsole,
+						  // bestclient
+						  &m_DDFileViewer,
+						  // bestclient
 						  &m_Training, // bestclient
 						  &m_Chat, // chat has higher prio, due to that you can quit it by pressing esc
 						  &m_Scoreboard,
@@ -280,6 +293,17 @@ void CGameClient::OnConsoleInit()
 		Client.m_pGameClient = this;
 		Client.m_ClientId = ClientId;
 	}
+	// bestclient
+	for(auto *pComponent : m_vpAll)
+		pComponent->OnInterfacesInit(this);
+	m_LocalServer.OnInterfacesInit(this);
+}
+
+void CGameClient::OnConsoleInit()
+{
+	InitInterfaces();
+	InitComponents();
+	// bestclient
 
 	// add basic console commands
 	Console()->Register("team", "i[team-id]", CFGFLAG_CLIENT, ConTeam, this, "Switch team");
@@ -289,12 +313,9 @@ void CGameClient::OnConsoleInit()
 	// register game commands to allow the client prediction to load settings from the map
 	Console()->Register("tune", "s[tuning] ?f[value]", CFGFLAG_GAME, ConTuneParam, this, "Tune variable to value");
 	Console()->Register("tune_zone", "i[zone] s[tuning] f[value]", CFGFLAG_GAME, ConTuneZone, this, "Tune in zone a variable to value");
+	// bestclient
 	Console()->Register("mapbug", "s[mapbug]", CFGFLAG_GAME, ConMapbug, this, "Enable map compatibility mode using the specified bug (example: grenade-doubleexplosion@ddnet.tw)");
-
-	for(auto &pComponent : m_vpAll)
-		pComponent->OnInterfacesInit(this);
-
-	m_LocalServer.OnInterfacesInit(this);
+	// bestclient
 
 	// let all the other components register their console commands
 	for(auto &pComponent : m_vpAll)
@@ -371,6 +392,141 @@ void CGameClient::OnConsoleInit()
 
 	Console()->Chain("cl_menu_map", ConchainMenuMap, this);
 }
+
+// bestclient
+std::unique_ptr<IGameClient> CGameClient::CreateReplayScene()
+{
+	auto pReplay = std::make_unique<CGameClient>();
+	pReplay->m_pLiveGameClient = this;
+	Kernel()->ReregisterInterface<IGameClient>(pReplay.get());
+	pReplay->InitInterfaces();
+
+	pReplay->m_pReplayConsole = CreateConsole(CFGFLAG_GAME | CFGFLAG_CLIENT);
+	pReplay->m_pConsole = pReplay->m_pReplayConsole.get();
+	pReplay->Console()->Register("cl_text_entities_size", "?i", CFGFLAG_CLIENT, [](IConsole::IResult *, void *) {}, nullptr, "");
+	pReplay->Console()->Register("tune", "s[tuning] ?f[value]", CFGFLAG_GAME, ConTuneParam, pReplay.get(), "");
+	pReplay->Console()->Register("tune_zone", "i[zone] s[tuning] f[value]", CFGFLAG_GAME, ConTuneZone, pReplay.get(), "");
+	pReplay->Console()->Register("mapbug", "s[mapbug]", CFGFLAG_GAME, ConMapbug, pReplay.get(), "");
+	pReplay->m_pGraphics = Graphics();
+	pReplay->m_UI.Init(Kernel());
+	pReplay->m_RenderTools.Init(Graphics(), TextRender(), pReplay.get());
+	pReplay->m_RenderMap.Init(Graphics(), TextRender());
+	pReplay->m_GameSkin = m_GameSkin;
+	pReplay->m_EmoticonsSkin = m_EmoticonsSkin;
+	pReplay->m_ParticlesSkin = m_ParticlesSkin;
+	pReplay->m_HudSkin = m_HudSkin;
+	pReplay->m_ExtrasSkin = m_ExtrasSkin;
+	pReplay->InitComponents();
+	const CComponent *apReplayComponents[] = {&pReplay->m_Skins, &pReplay->m_Skins7, &pReplay->m_CountryFlags, &pReplay->m_MapImages, &pReplay->m_Effects,
+		&pReplay->m_Binds, &pReplay->m_Binds.m_SpecialBinds, &pReplay->m_Controls, &pReplay->m_Camera, &pReplay->m_Sounds, &pReplay->m_Particles,
+		&pReplay->m_Background, &pReplay->m_MapLayersBackground, &pReplay->m_Particles.m_RenderTrail, &pReplay->m_Items, &pReplay->m_Players,
+		&pReplay->m_MapLayersForeground, &pReplay->m_Particles.m_RenderExplosions, &pReplay->m_NamePlates,
+		&pReplay->m_Particles.m_RenderExtra, &pReplay->m_Particles.m_RenderGeneral, &pReplay->m_FreezeBars, &pReplay->m_MusicPlayer, &pReplay->m_Hud, &pReplay->m_Spectator, &pReplay->m_Chat, &pReplay->m_Scoreboard, &pReplay->m_Menus, &pReplay->m_GameConsole};
+	const auto RemoveUnusedComponents = [&](CComponent *pComponent) {
+		return std::find(std::begin(apReplayComponents), std::end(apReplayComponents), pComponent) == std::end(apReplayComponents);
+	};
+	std::erase_if(pReplay->m_vpAll, RemoveUnusedComponents);
+	std::erase_if(pReplay->m_vpInput, RemoveUnusedComponents);
+	std::erase(pReplay->m_vpInput, &pReplay->m_Chat);
+	for(auto It = pReplay->m_vpAll.rbegin(); It != pReplay->m_vpAll.rend(); ++It)
+		if(*It != &pReplay->m_Menus && *It != &pReplay->m_GameConsole && *It != &pReplay->m_Chat)
+			(*It)->OnInit();
+	std::replace(pReplay->m_vpAll.begin(), pReplay->m_vpAll.end(), &pReplay->m_GameConsole, &m_GameConsole);
+	std::replace(pReplay->m_vpInput.begin(), pReplay->m_vpInput.end(), &pReplay->m_GameConsole, &m_GameConsole);
+	pReplay->m_Binds.SetBindingSource(m_Binds);
+	pReplay->m_Camera.OnConsoleInit();
+	pReplay->m_Spectator.OnConsoleInit();
+	pReplay->m_Scoreboard.OnConsoleInit();
+	m_GameConsole.RegisterCommands(*pReplay->Console());
+	ConfigManager()->RegisterReplayConfigCommands(*pReplay->Console());
+	pReplay->m_GameWorld.Init(pReplay->Collision(), pReplay->m_aTuningList, &pReplay->m_MapBugs);
+	return pReplay;
+}
+
+void CGameClient::SetReplayMap(std::unique_ptr<IMap> pMap)
+{
+	m_Collision.Unload();
+	m_Layers.Unload();
+	m_pMap.swap(pMap);
+	InitMapLayers();
+	for(auto *pComponent : m_vpAll)
+		pComponent->OnMapLoad();
+}
+
+void CGameClient::ClearLiveInputForReplay()
+{
+	OnRelease();
+	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+	{
+		m_Controls.ResetInput(Conn);
+		m_Controls.m_aFastInput[Conn] = m_Controls.m_aInputData[Conn];
+		m_Controls.m_aMousePosOnAction[Conn] = vec2(0.0f, 0.0f);
+	}
+	m_Controls.m_FastInputFireAction = false;
+	m_Controls.m_FastInputHookAction = false;
+	CControls::ResetInputActions(m_DummyInput);
+}
+
+void CGameClient::ResetReplayScene(bool FromViewer, bool KeepCamera)
+{
+	const int SpectatorId = m_DemoSpecId;
+	ResetGameState();
+	if(KeepCamera)
+		m_DemoSpecId = SpectatorId;
+	else
+		m_Camera.OnReset();
+	m_Spectator.OnReset();
+	m_Scoreboard.OnReset();
+	m_Chat.Reset();
+	m_Menus.SetActive(!Client()->DemoPlayer_IsRenderingInGame());
+	m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
+	LoadMapSettings();
+	GameConsole().SetReplayScene(this);
+	if(FromViewer)
+	{
+		auto &Viewer = m_pLiveGameClient->m_DDFileViewer;
+		if(!ReplayViewer())
+			m_MusicPlayer.SwapPlayback(m_pLiveGameClient->m_MusicPlayer);
+		Viewer.SetNativeScene(this);
+		if(!KeepCamera)
+			Viewer.RestoreView();
+	}
+}
+
+void CGameClient::UpdateReplayViewer()
+{
+	m_DDFileViewer.OnUpdate();
+}
+
+CDDFileViewer *CGameClient::ReplayViewer() const
+{
+	return m_pLiveGameClient && m_pLiveGameClient->m_DDFileViewer.IsNativePlayback() ? &m_pLiveGameClient->m_DDFileViewer : nullptr;
+}
+
+void CGameClient::EndReplayScene()
+{
+	m_Menus.CloseViewerCutPopup();
+	m_DemoTeeEditor.Close(this);
+	m_DemoTeeEditor.Reset();
+	m_Chat.Reset();
+	GameConsole().SetReplayScene(nullptr);
+	m_Binds.ClearActiveBinds();
+	if(ReplayViewer())
+	{
+		m_MusicPlayer.SwapPlayback(m_pLiveGameClient->m_MusicPlayer);
+		m_pLiveGameClient->m_DDFileViewer.SetNativeScene(nullptr);
+	}
+	else
+		m_pLiveGameClient->m_Chat.ResetReplayMentions();
+}
+
+#if defined(CONF_VIDEORECORDER)
+void CGameClient::OnReplayVideoComplete(const char *pPath)
+{
+	m_Menus.ShowDemoRenderComplete(pPath);
+}
+#endif
+// bestclient
 
 void CGameClient::InitializeLanguage()
 {
@@ -662,6 +818,10 @@ void CGameClient::OnUpdate()
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	// bestclient
+	if(m_pLiveGameClient && (Event.m_Flags & IInput::FLAG_RELEASE))
+		m_pLiveGameClient->m_Binds.ReleaseKey(Event.m_Key, false);
+	// bestclient
 	for(auto &pComponent : m_vpInput)
 	{
 		// Events with flag `FLAG_RELEASE` must always be forwarded to all components so keys being
@@ -757,20 +917,27 @@ void CGameClient::PrepareInputForSend(int *pData, int Size, bool Dummy)
 }
 // bestclient
 
-void CGameClient::OnMapLoaded() // bestclient
+// bestclient
+void CGameClient::InitMapLayers()
 {
-	// bestclient
-	m_FastPractice.InvalidateBufferedInputState();
-	// bestclient
-	const char *pConnectCaption = DemoPlayer()->IsPlaying() ? Localize("Preparing demo playback") : Localize("Connected");
-	const char *pLoadMapContent = Localize("Initializing map logic");
-	// render loading before skip is calculated
-	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
+// bestclient
 	m_Layers.Init(Map(), false, true);
 	m_Collision.Init(Layers());
 	m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
 	m_GameWorld.m_PredictedEvents.clear();
 	m_RaceHelper.Init(this);
+// bestclient
+}
+
+void CGameClient::OnMapLoaded()
+{
+	m_FastPractice.InvalidateBufferedInputState();
+	const char *pConnectCaption = DemoPlayer()->IsPlaying() ? Localize("Preparing demo playback") : Localize("Connected");
+	const char *pLoadMapContent = Localize("Initializing map logic");
+	// render loading before skip is calculated
+	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
+	InitMapLayers();
+// bestclient
 
 	// render loading before going through all components
 	m_Menus.RenderLoading(pConnectCaption, pLoadMapContent, 0);
@@ -803,6 +970,17 @@ void CGameClient::OnConnected()
 }
 
 void CGameClient::OnReset()
+// bestclient
+{
+	ResetGameState();
+	Editor()->ResetMentions();
+	Editor()->ResetIngameMoved();
+	Collision()->Unload();
+	Layers()->Unload();
+}
+
+void CGameClient::ResetGameState()
+// bestclient
 {
 	// bestclient
 	m_MeowInput = {};
@@ -915,13 +1093,11 @@ void CGameClient::OnReset()
 
 	for(auto &pComponent : m_vpAll)
 		pComponent->OnReset();
+	// bestclient
+	if(IsReplayScene())
+		m_BcGradient.OnReset();
+	// bestclient
 	Ui()->OnReset();
-
-	Editor()->ResetMentions();
-	Editor()->ResetIngameMoved();
-
-	Collision()->Unload();
-	Layers()->Unload();
 }
 
 void CGameClient::UpdatePositions()
@@ -971,10 +1147,25 @@ void CGameClient::UpdatePositions()
 	m_FastPractice.UpdateSpectatorView(); // bestclient
 }
 
-void CGameClient::OnRender()
+// bestclient
+void CGameClient::ClearGameScreen()
 {
 	const ColorRGBA ClearColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClOverlayEntities ? g_Config.m_ClBackgroundEntitiesColor : g_Config.m_ClBackgroundColor));
 	Graphics()->Clear(ClearColor.r, ClearColor.g, ClearColor.b);
+}
+
+void CGameClient::RenderReplayLoadingBackground()
+{
+	ClearGameScreen();
+	m_Background.OnRender();
+	m_MapLayersBackground.OnRender();
+	m_MapLayersForeground.OnRender();
+}
+
+void CGameClient::OnRender()
+{
+	ClearGameScreen();
+// bestclient
 
 	// check if multi view got activated
 	if(!m_MultiView.m_IsInit && m_MultiViewActivated)
@@ -2161,12 +2352,12 @@ void CGameClient::InvalidateSnapshot()
 }
 
 // bestclient
-void CGameClient::EvolveCharacter(CNetObj_Character *pCharacter, int Tick)
+void CGameClient::EvolveCharacter(CNetObj_Character *pCharacter, int Tick, CCollision *pCollision)
 {
 	CWorldCore TempWorld;
 	CCharacterCore TempCore = CCharacterCore();
 	CTeamsCore TempTeams = CTeamsCore();
-	TempCore.Init(&TempWorld, Collision(), &TempTeams);
+	TempCore.Init(&TempWorld, pCollision, &TempTeams);
 	TempCore.Read(pCharacter);
 	TempCore.m_ActiveWeapon = pCharacter->m_Weapon;
 
@@ -2903,7 +3094,10 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		pComponent->OnNewSnapshot();
 
 	// bestclient
-	m_BestClient.UpdateAutoTeamLock();
+	if(IsReplayScene())
+		m_BcGradient.OnNewSnapshot();
+	else
+		m_BestClient.UpdateAutoTeamLock();
 	// bestclient
 
 	// notify editor when local character moved

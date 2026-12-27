@@ -65,6 +65,10 @@ public:
 	int Length() const override { return (m_LastTickMarker - m_FirstTick) / SERVER_TICK_SPEED; }
 };
 
+// bestclient
+class IJob;
+// bestclient
+
 class CDemoPlayer : public IDemoPlayer
 {
 public:
@@ -118,6 +122,23 @@ private:
 		}
 	};
 
+// bestclient
+public:
+	struct CFileIndex
+	{
+		std::vector<CKeyFrame> m_vKeyFrames;
+		int64_t m_Size = -1;
+		int64_t m_Modified = -1;
+		int64_t m_ChunkOffset = -1;
+		int m_FirstTick = -1;
+		int m_LastTick = -1;
+	};
+
+private:
+	int64_t m_IndexedSize = -1;
+	int64_t m_IndexedModified = -1;
+	int64_t m_IndexedChunkOffset = -1;
+// bestclient
 	IOHANDLE m_File;
 	int64_t m_MapOffset;
 	char m_aFilename[IO_MAX_PATH_LENGTH];
@@ -160,7 +181,9 @@ private:
 		ERROR_RECOVERABLE,
 		ERROR_UNRECOVERABLE,
 	};
-	EScanFileResult ScanFile();
+	// bestclient
+	EScanFileResult ScanFile(const IJob *pJob = nullptr);
+	// bestclient
 	void UpdateTimes();
 
 	int64_t Time();
@@ -176,7 +199,10 @@ public:
 
 	void SetListener(IListener *pListener);
 
-	int Load(IStorage *pStorage, const char *pFilename, int StorageType);
+	// bestclient
+	int Load(IStorage *pStorage, const char *pFilename, int StorageType, const CFileIndex *pIndex = nullptr, const IJob *pJob = nullptr);
+	CFileIndex TakeFileIndex();
+	// bestclient
 	unsigned char *GetMapData(IStorage *pStorage);
 	bool ExtractMap(IStorage *pStorage);
 	void Play();
@@ -185,6 +211,9 @@ public:
 	void Stop(const char *pErrorMessage = "");
 	void SetSpeed(float Speed) override;
 	void SetSpeedIndex(int SpeedIndex) override;
+	// bestclient
+	int SpeedIndex() const { return m_SpeedIndex; }
+	// bestclient
 	void AdjustSpeedIndex(int Offset) override;
 	bool SeekPercent(float Percent) override;
 	bool SeekTime(float Seconds) override;
@@ -197,6 +226,9 @@ public:
 	const char *ErrorMessage() const override { return m_aErrorMessage; }
 
 	void Update(bool RealTime = true);
+	// bestclient
+	bool ReadNextTick();
+	// bestclient
 	bool IsSixup() const { return m_Sixup; }
 
 	const CPlaybackInfo *Info() const { return &m_Info; }

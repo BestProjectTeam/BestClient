@@ -67,6 +67,57 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	IEngine *m_pEngine = nullptr;
 	IFavorites *m_pFavorites = nullptr;
 	IGameClient *m_pGameClient = nullptr;
+	// bestclient
+	class CReplaySceneScope
+	{
+		CClient &m_Client;
+		const int m_PreviousDummy;
+		const int m_PreviousLiveDummy;
+		const bool m_PreviousReplayScene;
+
+	public:
+		explicit CReplaySceneScope(CClient &Client, bool Replay = true);
+		~CReplaySceneScope();
+		CReplaySceneScope(const CReplaySceneScope &) = delete;
+	};
+
+	std::unique_ptr<IGameClient> m_pReplayScene;
+	int m_ReplayLiveDummy = CONN_MAIN;
+	bool m_ReplaySceneActive = false;
+	bool m_ReplaySceneFromViewer = false;
+	bool m_ReplaySceneCloseRequested = false;
+	int m_ReplayStorageType = 0;
+	void StopInGameDemo();
+	const char *LoadInGameDemo(const char *pFilename, int StorageType, const CDemoPlayer::CFileIndex *pIndex, std::optional<int> StartTick, bool FromViewer);
+#if defined(CONF_VIDEORECORDER)
+	struct CReplayVideoRequest
+	{
+		std::string m_CutPath;
+		std::string m_VideoPath;
+		int m_SpeedIndex;
+		bool m_StartPaused;
+	};
+	struct CReplayVideoReturn
+	{
+		std::string m_Filename;
+		std::string m_VideoPath;
+		int m_StorageType;
+		CDemoPlayer::CFileIndex m_Index;
+		int m_NextTick;
+		int m_SpeedIndex;
+		float m_Speed;
+		bool m_Paused;
+		int m_SliceBegin;
+		int m_SliceEnd;
+	};
+	std::optional<CReplayVideoRequest> m_ReplayVideoRequest;
+	std::optional<CReplayVideoReturn> m_ReplayVideoReturn;
+	bool m_ReplayVideoStopRequested = false;
+	void StartInGameDemoVideo();
+	void RestoreAfterInGameDemoVideo(bool Completed);
+	void AdvanceDemoVideoFrame();
+#endif
+	// bestclient
 	IEngineGraphics *m_pGraphics = nullptr;
 	IEngineHttp *m_pHttp = nullptr;
 	IEngineInput *m_pInput = nullptr;
@@ -211,8 +262,11 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	char m_aaSnapshotIncomingData[NUM_DUMMIES][CSnapshot::MAX_SIZE];
 	int m_aSnapshotIncomingDataSize[NUM_DUMMIES] = {0, 0};
 
-	CSnapshotStorage::CHolder m_aDemorecSnapshotHolders[NUM_SNAPSHOT_TYPES];
-	CSnapshotBuffer m_aaDemorecSnapshotData[NUM_SNAPSHOT_TYPES][2];
+	// bestclient
+	CSnapshotBuffer m_aDemoSnapshotData[NUM_SNAPSHOT_TYPES];
+	CSnapshotBuffer *m_apDemoSnapshots[NUM_SNAPSHOT_TYPES];
+	const CSnapshot *GameSnapshot(int SnapId) const;
+	// bestclient
 
 	CSnapshotDelta m_SnapshotDelta;
 	CSnapshotDelta m_SnapshotDeltaSixup;
@@ -228,6 +282,9 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool ServerCapAnyPlayerFlag() const override { return m_ServerCapabilities.m_AnyPlayerFlag; }
 
 	CServerInfo m_CurrentServerInfo;
+	// bestclient
+	CServerInfo m_ReplayServerInfo;
+	// bestclient
 	int64_t m_CurrentServerInfoRequestTime = -1; // >= 0 should request, == -1 got info
 
 	int m_CurrentServerPingInfoType = -1;
@@ -319,7 +376,9 @@ public:
 	void SendReady(int Conn);
 	void SendMapRequest();
 
-	bool RconAuthed() const override { return m_aRconAuthed[g_Config.m_ClDummy] != 0; }
+	// bestclient
+	bool RconAuthed() const override { return !m_RenderingReplayScene && m_aRconAuthed[g_Config.m_ClDummy] != 0; }
+	// bestclient
 	bool UseTempRconCommands() const override { return m_UseTempRconCommands != 0; }
 	void RconAuth(const char *pName, const char *pPassword, bool Dummy = g_Config.m_ClDummy) override;
 	void Rcon(const char *pCmd) override;
@@ -394,7 +453,11 @@ public:
 	const char *ErrorString() const override;
 
 	const char *LoadMap(const char *pName, const char *pFilename, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc);
-	const char *LoadMapSearch(const char *pMapName, const std::optional<SHA256_DIGEST> &WantedSha256, int WantedCrc);
+	// bestclient
+	const char *LoadMapFile(IMap &Map, const char *pName, const char *pFilename, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc);
+	const char *LoadMapSearch(const char *pMapName, const std::optional<SHA256_DIGEST> &WantedSha256, int WantedCrc, IMap *pReplayMap = nullptr);
+	const char *LoadDemoMap(IMap *pReplayMap = nullptr);
+	// bestclient
 
 	int TranslateSysMsg(int *pMsgId, bool System, CUnpacker *pUnpacker, CPacker *pPacker, CNetChunk *pPacket, bool *pIsExMsg);
 
@@ -456,6 +519,10 @@ public:
 
 #if defined(CONF_VIDEORECORDER)
 	void StartVideo(const char *pFilename, bool WithTimestamp);
+	// bestclient
+	bool StartDemoVideo(const char *pFilename) override;
+	const char *DemoPlayer_RenderInGame(const char *pCutPath, const char *pVideoPath, int SpeedIndex, bool StartPaused) override;
+	// bestclient
 	static void Con_StartVideo(IConsole::IResult *pResult, void *pUserData);
 	static void Con_StopVideo(IConsole::IResult *pResult, void *pUserData);
 	const char *DemoPlayer_Render(const char *pFilename, int StorageType, const char *pVideoName, int SpeedIndex, bool StartPaused = false) override;
@@ -495,6 +562,15 @@ public:
 	void RegisterCommands();
 
 	const char *DemoPlayer_Play(const char *pFilename, int StorageType) override;
+	// bestclient
+	bool DemoPlayer_CanPlayInGame() const override;
+	IGameClient *DemoPlayer_FindInGameScene(const CMapInfo &Info) const override;
+	const char *DemoPlayer_PlayInGame(const char *pFilename, int StorageType, const CDemoPlayer::CFileIndex *pIndex = nullptr, std::optional<int> StartTick = std::nullopt, bool FromViewer = false) override;
+	bool DemoPlayer_RequestInGameClose() override;
+	bool DemoPlayer_IsInGame() const override { return m_ReplaySceneActive; }
+	bool DemoPlayer_IsRenderingInGame() const override;
+	bool DemoPlayer_RenderLoadingBackground() override;
+	// bestclient
 	void DemoRecorder_Start(const char *pFilename, bool WithTimestamp, int Recorder) override;
 	void DemoRecorder_Stop(int Recorder);
 	void DemoRecorder_HandleAutoStart() override;
@@ -539,7 +615,9 @@ public:
 
 	void DemoSliceBegin() override;
 	void DemoSliceEnd() override;
-	bool DemoSlice(const char *pDstPath, CLIENTFUNC_FILTER pfnFilter, void *pUser, CLIENTFUNC_SNAPSHOT pfnSnapshot = nullptr, void *pSnapshotUser = nullptr) override;
+	// bestclient
+	bool DemoSlice(const char *pDstPath, int StartTick, int EndTick, CLIENTFUNC_FILTER pfnFilter, void *pUser, CLIENTFUNC_SNAPSHOT pfnSnapshot = nullptr, void *pSnapshotUser = nullptr) override;
+	// bestclient
 	virtual void SaveReplay(int Length, const char *pFilename = "");
 
 	bool EditorHasUnsavedData() const override { return m_pEditor->HasUnsavedData(); }

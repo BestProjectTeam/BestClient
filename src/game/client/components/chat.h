@@ -184,6 +184,9 @@ class CChat : public CComponent
 	int m_PendingChatCounter;
 	int64_t m_LastChatSend;
 	int64_t m_aLastSoundPlayed[CHAT_NUM];
+	// bestclient
+	int m_ReplayMentions = 0;
+	// bestclient
 	bool m_IsInputCensored;
 	char m_aCurrentInputText[MAX_CHAT_LENGTH];
 	bool m_EditingNewLine;
@@ -242,6 +245,10 @@ public:
 	static constexpr float MESSAGE_TEE_PADDING_RIGHT = 0.5f;
 
 	bool IsActive() const { return m_Mode != MODE_NONE; }
+	// bestclient
+	int ReplayMentions() const { return m_ReplayMentions; }
+	void ResetReplayMentions() { m_ReplayMentions = 0; }
+	// bestclient
 	void AddLine(int ClientId, int Team, const char *pLine);
 	void EnableMode(int Team);
 	void DisableMode();

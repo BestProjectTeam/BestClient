@@ -58,6 +58,10 @@ void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek)
 {
 	if((PositionToSeek >= 0.0f && PositionToSeek <= 1.0f) || TimeToSeek != 0.0f)
 	{
+		// bestclient
+		if(auto *pViewer = GameClient()->ReplayViewer())
+			pViewer->ResetAutoPause();
+		// bestclient
 		GameClient()->m_Chat.Reset();
 		GameClient()->m_DamageInd.OnReset();
 		GameClient()->m_InfoMessages.OnReset();
@@ -92,8 +96,29 @@ void CMenus::DemoSeekTick(IDemoPlayer::ETickOffset TickOffset)
 void CMenus::RenderDemoPlayer(CUIRect MainView)
 {
 	const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
-	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
-	const int TotalTicks = pInfo->m_LastTick - pInfo->m_FirstTick;
+	// bestclient
+	auto *pViewer = Client()->DemoPlayer_IsRenderingInGame() ? nullptr : GameClient()->ReplayViewer();
+	if(pViewer)
+		pViewer->UpdateAutoPause();
+	if(Client()->DemoPlayer_IsInGame() && !Client()->DemoPlayer_IsRenderingInGame())
+	{
+		const int Mentions = GameClient()->ReplayMentions();
+		if(Mentions > 0)
+		{
+			char aText[128];
+			if(Mentions > 1 && Mentions <= 9)
+				str_format(aText, sizeof(aText), Localize("%d new mentions"), Mentions);
+			else
+				str_copy(aText, Mentions == 1 ? Localize("1 new mention") : Localize("9+ new mentions"));
+			const float Width = TextRender()->TextWidth(12.0f, aText) + 22.0f;
+			CUIRect Badge{MainView.x + (MainView.w - Width) * 0.5f, MainView.y + 42.0f, Width, 21.0f};
+			Badge.Draw(ColorRGBA(0.11f, 0.11f, 0.11f, 0.95f), IGraphics::CORNER_ALL, 6.0f);
+			Ui()->DoLabel(&Badge, aText, 12.0f, TEXTALIGN_MC);
+		}
+	}
+	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
+	const int CurrentTick = std::clamp(pInfo->m_CurrentTick - pInfo->m_FirstTick, 0, TotalTicks);
+	// bestclient
 
 	// When rendering a demo and starting paused, render the pause indicator permanently.
 #if defined(CONF_VIDEORECORDER)
@@ -161,7 +186,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// handle keyboard shortcuts independent of active menu
 	float PositionToSeek = -1.0f;
 	float TimeToSeek = 0.0f;
-	if(!GameClient()->m_GameConsole.IsActive() && m_DemoPlayerState == DEMOPLAYER_NONE && g_Config.m_ClDemoKeyboardShortcuts && !Ui()->IsPopupOpen())
+	// bestclient
+	if(!GameClient()->GameConsole().IsActive() && m_DemoPlayerState == DEMOPLAYER_NONE && g_Config.m_ClDemoKeyboardShortcuts && !Ui()->IsPopupOpen())
+	// bestclient
 	{
 		// increase/decrease speed
 		if(!Input()->ModifierIsPressed() && !Input()->ShiftIsPressed() && !Input()->AltIsPressed())
@@ -262,11 +289,14 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
+	// bestclient
+	const float Scale = std::min(1.0f, (MainView.w - 8.0f) / CDDFileViewer::BAR_WIDTH);
 	const float SeekBarHeight = 15.0f;
 	const float ButtonbarHeight = 20.0f;
 	const float NameBarHeight = 20.0f;
 	const float Margins = 5.0f;
-	const float TotalHeight = SeekBarHeight + ButtonbarHeight + NameBarHeight + Margins * 3;
+	const float TotalHeight = pViewer ? CDDFileViewer::BAR_HEIGHT * Scale : SeekBarHeight + ButtonbarHeight + NameBarHeight + Margins + 10.0f;
+	// bestclient
 
 	if(!m_MenuActive)
 	{
@@ -307,25 +337,32 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			m_LastSpeedChange = 0.0f;
 	}
 
-	if(CurrentTick == TotalTicks)
+	// bestclient
+	if(CurrentTick == TotalTicks && !Client()->DemoPlayer_IsRenderingInGame())
+	// bestclient
 	{
 		DemoPlayer()->Pause();
 		PositionToSeek = 0.0f;
 		UpdateLastPauseChange();
 	}
 
-	CUIRect DemoControlsProbe;
-	MainView.HSplitBottom(TotalHeight, nullptr, &DemoControlsProbe);
-	DemoControlsProbe.VSplitLeft(50.0f, nullptr, &DemoControlsProbe);
 	// bestclient
-	DemoControlsProbe.VSplitLeft(635.0f, &DemoControlsProbe, nullptr);
-	// bestclient
-	DemoControlsProbe.x += m_DemoControlsPositionOffset.x;
-	DemoControlsProbe.y += m_DemoControlsPositionOffset.y;
-
-	// bestclient
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-		GameClient()->m_DemoTeeEditor.UpdateSelection(GameClient(), DemoControlsProbe);
+	CUIRect DemoControls;
+	MainView.HSplitBottom(TotalHeight, nullptr, &DemoControls);
+	const float Width = pViewer ? CDDFileViewer::BAR_WIDTH * Scale : std::min(635.0f, MainView.w);
+	const float SpareWidth = std::max(0.0f, DemoControls.w - Width);
+	DemoControls.VSplitLeft(pViewer ? SpareWidth * 0.5f : std::min(50.0f, SpareWidth), nullptr, &DemoControls);
+	DemoControls.w = Width;
+	if(pViewer)
+		DemoControls.y -= 8.0f * Scale;
+	const CUIRect DemoControlsOriginal = DemoControls;
+	vec2 &ControlsOffset = pViewer ? m_ViewerControlsPositionOffset : m_DemoControlsPositionOffset;
+	ControlsOffset.x = std::clamp(ControlsOffset.x, MainView.x - DemoControls.x, MainView.x + MainView.w - DemoControls.w - DemoControls.x);
+	ControlsOffset.y = std::clamp(ControlsOffset.y, MainView.y - DemoControls.y, MainView.y + MainView.h - DemoControls.h - DemoControls.y);
+	DemoControls.x += ControlsOffset.x;
+	DemoControls.y += ControlsOffset.y;
+	if(!pViewer)
+		GameClient()->m_DemoTeeEditor.UpdateSelection(GameClient(), DemoControls);
 	// bestclient
 
 	if(!m_MenuActive)
@@ -339,33 +376,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		return;
 	}
 
-	CUIRect DemoControls;
-	MainView.HSplitBottom(TotalHeight, nullptr, &DemoControls);
-	DemoControls.VSplitLeft(50.0f, nullptr, &DemoControls);
-	// bestclient
-	DemoControls.VSplitLeft(635.0f, &DemoControls, nullptr);
-	// bestclient
-	const CUIRect DemoControlsOriginal = DemoControls;
-	DemoControls.x += m_DemoControlsPositionOffset.x;
-	DemoControls.y += m_DemoControlsPositionOffset.y;
-	int Corners = IGraphics::CORNER_NONE;
-	if(DemoControls.x > 0.0f && DemoControls.y > 0.0f)
-		Corners |= IGraphics::CORNER_TL;
-	if(DemoControls.x < MainView.w - DemoControls.w && DemoControls.y > 0.0f)
-		Corners |= IGraphics::CORNER_TR;
-	if(DemoControls.x > 0.0f && DemoControls.y < MainView.h - DemoControls.h)
-		Corners |= IGraphics::CORNER_BL;
-	if(DemoControls.x < MainView.w - DemoControls.w && DemoControls.y < MainView.h - DemoControls.h)
-		Corners |= IGraphics::CORNER_BR;
-	DemoControls.Draw(ms_ColorTabbarActive, Corners, 10.0f);
 	const CUIRect DemoControlsDragRect = DemoControls;
-
-	CUIRect SeekBar, ButtonBar, NameBar, SpeedBar;
-	DemoControls.Margin(5.0f, &DemoControls);
-	DemoControls.HSplitTop(SeekBarHeight, &SeekBar, &ButtonBar);
-	ButtonBar.HSplitTop(Margins, nullptr, &ButtonBar);
-	ButtonBar.HSplitBottom(NameBarHeight, &ButtonBar, &NameBar);
-	NameBar.HSplitTop(4.0f, nullptr, &NameBar);
 
 	// handle draggable demo controls
 	{
@@ -394,17 +405,145 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			if(s_Operation == OP_CLICKED && length(Ui()->MousePos() - s_InitialMouse) > 5.0f)
 			{
 				s_Operation = OP_DRAGGING;
-				s_InitialMouse -= m_DemoControlsPositionOffset;
+				// bestclient
+				s_InitialMouse -= ControlsOffset;
 			}
 
 			if(s_Operation == OP_DRAGGING)
 			{
-				m_DemoControlsPositionOffset = Ui()->MousePos() - s_InitialMouse;
-				m_DemoControlsPositionOffset.x = std::clamp(m_DemoControlsPositionOffset.x, -DemoControlsOriginal.x, MainView.w - DemoControlsDragRect.w - DemoControlsOriginal.x);
-				m_DemoControlsPositionOffset.y = std::clamp(m_DemoControlsPositionOffset.y, -DemoControlsOriginal.y, MainView.h - DemoControlsDragRect.h - DemoControlsOriginal.y);
+				ControlsOffset = Ui()->MousePos() - s_InitialMouse;
+				ControlsOffset.x = std::clamp(ControlsOffset.x, -DemoControlsOriginal.x, MainView.w - DemoControlsDragRect.w - DemoControlsOriginal.x);
+				ControlsOffset.y = std::clamp(ControlsOffset.y, -DemoControlsOriginal.y, MainView.h - DemoControlsDragRect.h - DemoControlsOriginal.y);
+				// bestclient
 			}
 		}
 	}
+
+	// bestclient
+	const auto Seek = [&](const CUIRect &SeekBar, float Rounding) {
+		static char s_SeekBarId;
+		if(Ui()->CheckActiveItem(&s_SeekBarId))
+		{
+			if(!Ui()->MouseButton(0))
+			{
+				if(!m_PausedBeforeSeeking)
+				{
+					DemoPlayer()->Unpause();
+				}
+				Ui()->SetActiveItem(nullptr);
+			}
+			else
+			{
+				float SeekAmount = std::clamp((Ui()->MouseX() - SeekBar.x - Rounding) / (SeekBar.w - 2 * Rounding), 0.0f, 1.0f);
+				if(Input()->ShiftIsPressed())
+				{
+					Ui()->SetMouseSlow(true);
+				}
+				if(absolute(m_PrevSeekAmount - SeekAmount) >= 0.0001f)
+				{
+					PositionToSeek = m_PrevSeekAmount = SeekAmount;
+				}
+			}
+		}
+		else if(Ui()->HotItem() == &s_SeekBarId)
+		{
+			if(Ui()->MouseButton(0))
+			{
+				m_PrevSeekAmount = -1.0f;
+				m_PausedBeforeSeeking = pInfo->m_Paused;
+				if(!pInfo->m_Paused)
+				{
+					DemoPlayer()->Pause();
+				}
+				Ui()->SetActiveItem(&s_SeekBarId);
+			}
+		}
+
+		if(Ui()->MouseInside(&SeekBar) && !Ui()->MouseButton(0))
+			Ui()->SetHotItem(&s_SeekBarId);
+
+		if(Ui()->HotItem() == &s_SeekBarId)
+		{
+			const int HoveredTick = (int)(std::clamp((Ui()->MouseX() - SeekBar.x - Rounding) / (SeekBar.w - 2 * Rounding), 0.0f, 1.0f) * TotalTicks);
+			static char s_aHoveredTime[32];
+			str_time((int64_t)HoveredTick / Client()->GameTickSpeed() * 100, ETimeFormat::HOURS, s_aHoveredTime, sizeof(s_aHoveredTime));
+			Ui()->DoToolTip(&s_SeekBarId, &SeekBar, s_aHoveredTime);
+		}
+	};
+	static std::vector<std::string> s_vDurationNames;
+	s_vDurationNames.resize(NumDurationLabels);
+	if(NumDurationLabels >= 2)
+	{
+
+		for(int i = 0; i < NumDurationLabels; ++i)
+		{
+			char aBuf[256];
+			if(SKIP_DURATIONS_SECONDS[i] >= 60)
+				str_format(aBuf, sizeof(aBuf), Localize("%s min.", "Demo player duration"), SKIP_DURATIONS_STRINGS[i]);
+			else
+				str_format(aBuf, sizeof(aBuf), Localize("%s sec.", "Demo player duration"), SKIP_DURATIONS_STRINGS[i]);
+			s_vDurationNames[i] = aBuf;
+		}
+	}
+
+	if(pViewer)
+	{
+		CUIRect SeekBar;
+		using EAction = CDDFileViewer::EPlaybackAction;
+		const auto Action = pViewer->DrawPlaybackBar(DemoControls, SeekBar, s_vDurationNames, m_SkipDurationIndex);
+		if(Action == EAction::CLOSE ||
+			(Input()->KeyPress(KEY_C) && !GameClient()->GameConsole().IsActive() && !Ui()->IsPopupOpen()))
+		{
+			pViewer->Close();
+			return;
+		}
+		Seek(SeekBar, 0.0f);
+		if(Action == EAction::PLAY_PAUSE)
+		{
+			if(pInfo->m_Paused)
+				DemoPlayer()->Unpause();
+			else
+				DemoPlayer()->Pause();
+			UpdateLastPauseChange();
+		}
+		else if(Action == EAction::STOP)
+		{
+			DemoPlayer()->Pause();
+			PositionToSeek = 0.0f;
+		}
+		else if(Action == EAction::PREV_MARKER)
+			PositionToSeek = FindPreviousMarkerPosition();
+		else if(Action == EAction::NEXT_MARKER)
+			PositionToSeek = FindNextMarkerPosition();
+		else if(Action == EAction::BACK || Action == EAction::FORWARD)
+			TimeToSeek = SKIP_DURATIONS_SECONDS[m_SkipDurationIndex] * (Action == EAction::BACK ? -1 : 1);
+		else if(Action == EAction::SLOWER || Action == EAction::FASTER)
+		{
+			DemoPlayer()->AdjustSpeedIndex(Action == EAction::SLOWER ? -1 : 1);
+			UpdateLastSpeedChange();
+		}
+		HandleDemoSeeking(PositionToSeek, TimeToSeek);
+		return;
+	}
+	// bestclient
+
+	int Corners = IGraphics::CORNER_NONE;
+	if(DemoControls.x > 0.0f && DemoControls.y > 0.0f)
+		Corners |= IGraphics::CORNER_TL;
+	if(DemoControls.x < MainView.w - DemoControls.w && DemoControls.y > 0.0f)
+		Corners |= IGraphics::CORNER_TR;
+	if(DemoControls.x > 0.0f && DemoControls.y < MainView.h - DemoControls.h)
+		Corners |= IGraphics::CORNER_BL;
+	if(DemoControls.x < MainView.w - DemoControls.w && DemoControls.y < MainView.h - DemoControls.h)
+		Corners |= IGraphics::CORNER_BR;
+	DemoControls.Draw(ms_ColorTabbarActive, Corners, 10.0f);
+
+	CUIRect SeekBar, ButtonBar, NameBar, SpeedBar;
+	DemoControls.Margin(5.0f, &DemoControls);
+	DemoControls.HSplitTop(SeekBarHeight, &SeekBar, &ButtonBar);
+	ButtonBar.HSplitTop(Margins, nullptr, &ButtonBar);
+	ButtonBar.HSplitBottom(NameBarHeight, &ButtonBar, &NameBar);
+	NameBar.HSplitTop(4.0f, nullptr, &NameBar);
 
 	// Live button
 	if(pInfo->m_LiveDemo)
@@ -507,54 +646,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		Ui()->DoLabel(&SeekBar, aSeekBarLabel, SeekBar.h * 0.70f, TEXTALIGN_MC);
 
 		// do the logic
-		static char s_SeekBarId;
-		if(Ui()->CheckActiveItem(&s_SeekBarId))
-		{
-			if(!Ui()->MouseButton(0))
-			{
-				if(!m_PausedBeforeSeeking)
-				{
-					DemoPlayer()->Unpause();
-				}
-				Ui()->SetActiveItem(nullptr);
-			}
-			else
-			{
-				float SeekAmount = std::clamp((Ui()->MouseX() - SeekBar.x - Rounding) / (SeekBar.w - 2 * Rounding), 0.0f, 1.0f);
-				if(Input()->ShiftIsPressed())
-				{
-					Ui()->SetMouseSlow(true);
-				}
-				if(absolute(m_PrevSeekAmount - SeekAmount) >= 0.0001f)
-				{
-					PositionToSeek = m_PrevSeekAmount = SeekAmount;
-				}
-			}
-		}
-		else if(Ui()->HotItem() == &s_SeekBarId)
-		{
-			if(Ui()->MouseButton(0))
-			{
-				m_PrevSeekAmount = -1.0f;
-				m_PausedBeforeSeeking = pInfo->m_Paused;
-				if(!pInfo->m_Paused)
-				{
-					DemoPlayer()->Pause();
-				}
-				Ui()->SetActiveItem(&s_SeekBarId);
-			}
-		}
-
-		if(Ui()->MouseInside(&SeekBar) && !Ui()->MouseButton(0))
-			Ui()->SetHotItem(&s_SeekBarId);
-
-		if(Ui()->HotItem() == &s_SeekBarId)
-		{
-			const int HoveredTick = (int)(std::clamp((Ui()->MouseX() - SeekBar.x - Rounding) / (SeekBar.w - 2 * Rounding), 0.0f, 1.0f) * TotalTicks);
-			static char s_aHoveredTime[32];
-			str_time((int64_t)HoveredTick / Client()->GameTickSpeed() * 100, ETimeFormat::HOURS, s_aHoveredTime, sizeof(s_aHoveredTime));
-			Ui()->DoToolTip(&s_SeekBarId, &SeekBar, s_aHoveredTime);
-		}
+		// bestclient
+		Seek(SeekBar, Rounding);
+		// bestclient
 	}
 
 	bool IncreaseDemoSpeed = false, DecreaseDemoSpeed = false;
@@ -606,26 +700,15 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
 		ButtonBar.VSplitLeft(4 * ButtonbarHeight, &Button, &ButtonBar);
 
-		static std::vector<std::string> s_vDurationNames;
-		static std::vector<const char *> s_vpDurationNames;
-		s_vDurationNames.resize(NumDurationLabels);
-		s_vpDurationNames.resize(NumDurationLabels);
-
+		// bestclient
+		const char *apDurationNames[std::size(SKIP_DURATIONS_SECONDS)];
 		for(int i = 0; i < NumDurationLabels; ++i)
-		{
-			char aBuf[256];
-			if(SKIP_DURATIONS_SECONDS[i] >= 60)
-				str_format(aBuf, sizeof(aBuf), Localize("%s min.", "Demo player duration"), SKIP_DURATIONS_STRINGS[i]);
-			else
-				str_format(aBuf, sizeof(aBuf), Localize("%s sec.", "Demo player duration"), SKIP_DURATIONS_STRINGS[i]);
-			s_vDurationNames[i] = aBuf;
-			s_vpDurationNames[i] = s_vDurationNames[i].c_str();
-		}
-
+			apDurationNames[i] = s_vDurationNames[i].c_str();
 		static CUi::SDropDownState s_SkipDurationDropDownState;
 		static CScrollRegion s_SkipDurationDropDownScrollRegion;
 		s_SkipDurationDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_SkipDurationDropDownScrollRegion;
-		m_SkipDurationIndex = Ui()->DoDropDown(&Button, m_SkipDurationIndex, s_vpDurationNames.data(), NumDurationLabels, s_SkipDurationDropDownState);
+		m_SkipDurationIndex = Ui()->DoDropDown(&Button, m_SkipDurationIndex, apDurationNames, NumDurationLabels, s_SkipDurationDropDownState);
+		// bestclient
 		Ui()->DoToolTip(&s_SkipDurationDropDownState.m_ButtonContainer, &Button, Localize("Change the skip duration"));
 	}
 
@@ -754,18 +837,24 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	Ui()->DoToolTip(&s_SliceSaveButton, &Button, Localize("Export cut as a separate demo"));
 
 	// close button
-	ButtonBar.VSplitRight(ButtonbarHeight, &ButtonBar, &Button);
-	static CButtonContainer s_ExitButton;
-	if(Ui()->DoButton_FontIcon(&s_ExitButton, FontIcon::XMARK, 0, &Button, BUTTONFLAG_LEFT) || (Input()->KeyPress(KEY_C) && !GameClient()->m_GameConsole.IsActive() && m_DemoPlayerState == DEMOPLAYER_NONE))
+	// bestclient
 	{
-		// bestclient
-		Ui()->ClosePopupMenu(&m_DemoCameraEffectsPopupId);
-		// bestclient
-		Client()->Disconnect();
-		SetMenuPage(PAGE_DEMOS);
-		DemolistOnUpdate(false);
+		ButtonBar.VSplitRight(ButtonbarHeight, &ButtonBar, &Button);
+		static CButtonContainer s_ExitButton;
+		if(Ui()->DoButton_FontIcon(&s_ExitButton, FontIcon::XMARK, 0, &Button, BUTTONFLAG_LEFT) ||
+			(Input()->KeyPress(KEY_C) && !GameClient()->GameConsole().IsActive() && m_DemoPlayerState == DEMOPLAYER_NONE))
+		{
+			Ui()->ClosePopupMenu(&m_DemoCameraEffectsPopupId);
+			if(!Client()->DemoPlayer_RequestInGameClose())
+			{
+				Client()->Disconnect();
+				SetMenuPage(PAGE_DEMOS);
+				DemolistOnUpdate(false);
+			}
+		}
+		Ui()->DoToolTip(&s_ExitButton, &Button, Localize("Close the demo player"));
 	}
-	Ui()->DoToolTip(&s_ExitButton, &Button, Localize("Close the demo player"));
+	// bestclient
 
 	// toggle keyboard shortcuts button
 	ButtonBar.VSplitRight(Margins, &ButtonBar, nullptr);
@@ -847,7 +936,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	if(m_DemoPlayerState == DEMOPLAYER_SLICE_SAVE)
 	{
-		RenderDemoPlayerSliceSavePopup(MainView);
+		// bestclient
+		RenderDemoPlayerSliceSavePopup(MainView, g_Config.m_ClDemoSliceBegin, g_Config.m_ClDemoSliceEnd);
+		// bestclient
 	}
 }
 
@@ -920,9 +1011,25 @@ CUi::EPopupMenuFunctionResult CMenus::PopupDemoCameraEffects(void *pContext, CUI
 }
 // bestclient
 
-void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
+// bestclient
+void CMenus::CloseViewerCutPopup()
+{
+#if defined(CONF_VIDEORECORDER)
+	m_aViewerCutPath[0] = '\0';
+	m_DemoRenderInput.Clear();
+#endif
+	m_Popup = POPUP_NONE;
+	m_DemoPlayerState = DEMOPLAYER_NONE;
+	Ui()->ClosePopupMenus();
+	Ui()->SetActiveItem(nullptr);
+}
+
+void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView, int SliceBegin, int SliceEnd)
 {
 	const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
+	const bool InGamePlayback = Client()->DemoPlayer_IsInGame();
+	const char *pFolder = InGamePlayback ? "demos" : m_aCurrentDemoFolder;
+// bestclient
 
 	CUIRect Box;
 	MainView.Margin(150.0f, &Box);
@@ -942,8 +1049,10 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 	Box.HSplitTop(24.0f, &SliceTimesBar, &Box);
 	SliceTimesBar.VSplitMid(&SliceInterval, &SliceLength, 40.0f);
 	Box.HSplitTop(20.0f, nullptr, &Box);
-	const int64_t RealSliceBegin = g_Config.m_ClDemoSliceBegin == -1 ? 0 : (g_Config.m_ClDemoSliceBegin - pInfo->m_FirstTick);
-	const int64_t RealSliceEnd = (g_Config.m_ClDemoSliceEnd == -1 ? pInfo->m_LastTick : g_Config.m_ClDemoSliceEnd) - pInfo->m_FirstTick;
+	// bestclient
+	const int64_t RealSliceBegin = SliceBegin == -1 ? 0 : (SliceBegin - pInfo->m_FirstTick);
+	const int64_t RealSliceEnd = (SliceEnd == -1 ? pInfo->m_LastTick : SliceEnd) - pInfo->m_FirstTick;
+	// bestclient
 	char aSliceBegin[32];
 	str_time(RealSliceBegin / Client()->GameTickSpeed() * 100, ETimeFormat::HOURS, aSliceBegin, sizeof(aSliceBegin));
 	char aSliceEnd[32];
@@ -994,6 +1103,9 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 		m_DemoPlayerState = DEMOPLAYER_NONE;
 
 	static CUi::SConfirmPopupContext s_ConfirmPopupContext;
+	// bestclient
+	static CUi::SMessagePopupContext s_MessagePopupContext;
+	// bestclient
 	static CButtonContainer s_ButtonOk;
 	if(DoButton_Menu(&s_ButtonOk, Localize("Ok"), 0, &OkButton) || (!Ui()->IsPopupOpen() && Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER)))
 	{
@@ -1004,9 +1116,10 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 			m_DemoSliceInput.Set(aNameWithoutExt);
 		}
 
-		static CUi::SMessagePopupContext s_MessagePopupContext;
+		// bestclient
 		char aDemoName[IO_MAX_PATH_LENGTH];
 		DemoPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
+		// bestclient
 		if(str_comp(aDemoName, m_DemoSliceInput.GetString()) == 0)
 		{
 			s_MessagePopupContext.ErrorColor();
@@ -1022,7 +1135,9 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 		else
 		{
 			char aPath[IO_MAX_PATH_LENGTH];
-			str_format(aPath, sizeof(aPath), "%s/%s.demo", m_aCurrentDemoFolder, m_DemoSliceInput.GetString());
+			// bestclient
+			str_format(aPath, sizeof(aPath), "%s/%s.demo", pFolder, m_DemoSliceInput.GetString());
+			// bestclient
 			if(Storage()->FileExists(aPath, IStorage::TYPE_SAVE))
 			{
 				s_ConfirmPopupContext.Reset();
@@ -1038,7 +1153,9 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 	if(s_ConfirmPopupContext.m_Result == CUi::SConfirmPopupContext::CONFIRMED)
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
-		str_format(aPath, sizeof(aPath), "%s/%s.demo", m_aCurrentDemoFolder, m_DemoSliceInput.GetString());
+		// bestclient
+		str_format(aPath, sizeof(aPath), "%s/%s.demo", pFolder, m_DemoSliceInput.GetString());
+		// bestclient
 		str_copy(m_aCurrentDemoSelectionName, m_DemoSliceInput.GetString());
 		if(str_endswith(m_aCurrentDemoSelectionName, ".demo"))
 			m_aCurrentDemoSelectionName[str_length(m_aCurrentDemoSelectionName) - str_length(".demo")] = '\0';
@@ -1054,7 +1171,8 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 			return;
 		}
 		// bestclient
-		if(!Client()->DemoSlice(aPath, CMenus::DemoFilterChat, &s_RemoveChat, CDemoTeeEditor::ApplyToSliceCallback, &GameClient()->m_DemoTeeEditor))
+		if(!Client()->DemoSlice(aPath, SliceBegin, SliceEnd, DemoFilterChat, &s_RemoveChat, CDemoTeeEditor::ApplyToSliceCallback, &GameClient()->m_DemoTeeEditor))
+		// bestclient
 		{
 			static CUi::SMessagePopupContext s_ErrorPopupContext;
 			s_ErrorPopupContext.ErrorColor();
@@ -1063,14 +1181,24 @@ void CMenus::RenderDemoPlayerSliceSavePopup(CUIRect MainView)
 			s_ConfirmPopupContext.Reset();
 			return;
 		}
-		DemolistPopulate();
-		DemolistOnUpdate(false);
-		m_DemoPlayerState = DEMOPLAYER_NONE;
+		// bestclient
+		if(InGamePlayback)
+			CloseViewerCutPopup();
+		else
+		{
+			DemolistPopulate();
+			DemolistOnUpdate(false);
+			m_DemoPlayerState = DEMOPLAYER_NONE;
+		}
+		// bestclient
 #if defined(CONF_VIDEORECORDER)
 		if(s_RenderCut)
 		{
 			// bestclient
-			GameClient()->m_DemoTeeEditor.PrepareCutRender(aPath);
+			if(InGamePlayback)
+				str_copy(m_aViewerCutPath, aPath);
+			else
+				GameClient()->m_DemoTeeEditor.PrepareCutRender(aPath);
 			// bestclient
 			m_Popup = POPUP_RENDER_DEMO;
 			m_StartPaused = false;
@@ -1655,7 +1783,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		CUIRect DemoSearch;
 		ButtonBarTop.VSplitLeft(ButtonBarBottom.h * 21.0f, &DemoSearch, &ButtonBarTop);
 		ButtonBarTop.VSplitLeft(ButtonBarTop.h / 2.0f, nullptr, &ButtonBarTop);
-		if(Ui()->DoEditBox_Search(&m_DemoSearchInput, &DemoSearch, 14.0f, !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive()))
+		// bestclient
+		if(Ui()->DoEditBox_Search(&m_DemoSearchInput, &DemoSearch, 14.0f, !Ui()->IsPopupOpen() && !GameClient()->GameConsole().IsActive()))
+		// bestclient
 		{
 			RefreshFilteredDemos();
 			DemolistOnUpdate(false);
@@ -1747,7 +1877,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 		static CButtonContainer s_PlayButton;
 		const bool ActivateSelectedItem = DoButton_Menu(&s_PlayButton, (m_DemolistSelectedIndex >= 0 && m_vpFilteredDemos[m_DemolistSelectedIndex]->m_IsDir) ? FontIcon::FOLDER_OPEN : FontIcon::PLAY, 0, &PlayButton) || WasListboxItemActivated ||
 						  Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) ||
-						  (Input()->KeyPress(KEY_P) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive());
+						  // bestclient
+						  (Input()->KeyPress(KEY_P) && !GameClient()->GameConsole().IsActive() && !m_DemoSearchInput.IsActive());
+						  // bestclient
 		SetIconMode(false);
 		const char *pPlayTooltip = m_vpFilteredDemos[m_DemolistSelectedIndex]->m_IsDir ? Localize("Open the selected folder") : Localize("Play the selected demo");
 		Ui()->DoToolTip(&s_PlayButton, &PlayButton, pPlayTooltip);
@@ -1789,10 +1921,13 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			}
 			else // file
 			{
-				if(GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)
+				// bestclient
+				if((!g_Config.m_BcViewer || !Client()->DemoPlayer_CanPlayInGame()) &&
+					GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)
 					PopupConfirm(Localize("Disconnect"), Localize("Are you sure that you want to disconnect and play this demo?"), Localize("Yes"), Localize("No"), &CMenus::PopupConfirmPlayDemo);
 				else
-					CMenus::PopupConfirmPlayDemo();
+					PopupConfirmPlayDemo();
+				// bestclient
 				return;
 			}
 		}
@@ -1836,7 +1971,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 				CUIRect DeleteButton;
 				ButtonBarBottom.VSplitRight(ButtonBarBottom.h * 3.0f, &ButtonBarBottom, &DeleteButton);
 				ButtonBarBottom.VSplitRight(ButtonBarBottom.h / 2.0f, &ButtonBarBottom, nullptr);
-				if(DoButton_Menu(&s_DeleteButton, FontIcon::TRASH, 0, &DeleteButton) || Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE) || (Input()->KeyPress(KEY_D) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive()))
+				// bestclient
+				if(DoButton_Menu(&s_DeleteButton, FontIcon::TRASH, 0, &DeleteButton) || Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE) || (Input()->KeyPress(KEY_D) && !GameClient()->GameConsole().IsActive() && !m_DemoSearchInput.IsActive()))
+				// bestclient
 				{
 					SetIconMode(false);
 					char aBuf[128 + IO_MAX_PATH_LENGTH];
@@ -1858,7 +1995,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 				ButtonBarTop.VSplitRight(ButtonBarBottom.h, &ButtonBarTop, nullptr);
 				SetIconMode(true);
 				static CButtonContainer s_RenderButton;
-				if(DoButton_Menu(&s_RenderButton, FontIcon::VIDEO, 0, &RenderButton) || (Input()->KeyPress(KEY_R) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive()))
+				// bestclient
+				if(DoButton_Menu(&s_RenderButton, FontIcon::VIDEO, 0, &RenderButton) || (Input()->KeyPress(KEY_R) && !GameClient()->GameConsole().IsActive() && !m_DemoSearchInput.IsActive()))
+				// bestclient
 				{
 					SetIconMode(false);
 					m_Popup = POPUP_RENDER_DEMO;
@@ -1879,9 +2018,14 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 
 void CMenus::PopupConfirmPlayDemo()
 {
+	// bestclient
+	if(m_DemolistSelectedIndex < 0 || (size_t)m_DemolistSelectedIndex >= m_vpFilteredDemos.size())
+		return;
 	char aBuf[IO_MAX_PATH_LENGTH];
 	str_format(aBuf, sizeof(aBuf), "%s/%s", m_aCurrentDemoFolder, m_vpFilteredDemos[m_DemolistSelectedIndex]->m_aFilename);
-	const char *pError = Client()->DemoPlayer_Play(aBuf, m_vpFilteredDemos[m_DemolistSelectedIndex]->m_StorageType);
+	const int StorageType = m_vpFilteredDemos[m_DemolistSelectedIndex]->m_StorageType;
+	const char *pError = g_Config.m_BcViewer && Client()->DemoPlayer_CanPlayInGame() ? Client()->DemoPlayer_PlayInGame(aBuf, StorageType) : Client()->DemoPlayer_Play(aBuf, StorageType);
+	// bestclient
 	m_LastPauseChange = -1.0f;
 	m_LastSpeedChange = -1.0f;
 	if(pError)

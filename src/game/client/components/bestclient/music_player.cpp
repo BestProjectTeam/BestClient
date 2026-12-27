@@ -4102,7 +4102,7 @@ public:
 		const bool ScoreboardCursorActive = pOwner->GameClient()->m_Scoreboard.IsMouseUnlocked();
 		const bool AllowInteraction = ChatActive || ScoreboardCursorActive;
 		const bool FreezeNonChatLayout = !ChatActive &&
-						 (pOwner->GameClient()->m_GameConsole.IsActive() || pOwner->GameClient()->m_Menus.IsActive());
+						 (pOwner->GameClient()->GameConsole().IsActive() || pOwner->GameClient()->m_Menus.IsActive());
 
 		const float Delta = std::clamp(pOwner->Client()->RenderFrameTime(), 0.0f, 0.1f);
 		if(LyricsEnabled)
@@ -4213,6 +4213,8 @@ void CMusicPlayer::EnsureImpl()
 
 void CMusicPlayer::OnReset()
 {
+	if(GameClient()->IsReplayScene())
+		return;
 	InvalidateMusicPlayerTextWidthCache();
 	EnsureImpl();
 	m_pImpl->Reset(Graphics());
@@ -4543,7 +4545,7 @@ void CMusicPlayer::UpdateModern()
 	const bool Online = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool HudVisible = Online &&
 				g_Config.m_ClShowhud && HudLayout::Alpha(HudLayout::MODULE_MUSIC_PLAYER) > 0 &&
-				!(g_Config.m_ClFocusMode && (g_Config.m_ClFocusModeHideSongPlayer || g_Config.m_ClFocusModeHideHud || g_Config.m_ClFocusModeHideUI));
+				!(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
 	const bool Visible = HudVisible && g_Config.m_BcMusicPlayer && HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER);
 	if(!Visible && !Editor)
 	{
@@ -4559,7 +4561,7 @@ void CMusicPlayer::UpdateModern()
 	if(!Impl.m_pModern)
 		Impl.m_pModern = std::make_unique<MusicModern::CPlayer>(TextRender());
 	auto Media = ModernMedia(false);
-	const bool Interactive = Visible && !Editor && static_cast<IEngineGraphics *>(Graphics())->WindowActive() && !GameClient()->m_Menus.IsActive() && !GameClient()->m_GameConsole.IsActive() &&
+	const bool Interactive = Visible && !Editor && static_cast<IEngineGraphics *>(Graphics())->WindowActive() && !GameClient()->m_Menus.IsActive() && !GameClient()->GameConsole().IsActive() &&
 				 !Ui()->IsPopupOpen() && (GameClient()->m_Chat.IsActive() || GameClient()->m_Scoreboard.IsMouseUnlocked());
 	const int Command = Impl.m_pModern->Update(GameClient(), std::move(Media), Interactive);
 	if(Command >= 0 && Impl.m_pProviderThread)
@@ -4579,6 +4581,8 @@ void CMusicPlayer::UpdateModern()
 
 void CMusicPlayer::OnUpdate()
 {
+	if(GameClient()->IsReplayScene() && (!GameClient()->ReplayViewer() || Client()->DemoPlayer_IsRenderingInGame()))
+		return;
 	EnsureImpl();
 	const bool Modern = g_Config.m_BcMusicPlayerMode != 0;
 	if(Modern != m_pImpl->m_ModernMode)
@@ -4713,6 +4717,8 @@ void CMusicPlayer::OnUpdate()
 
 void CMusicPlayer::OnRender()
 {
+	if(GameClient()->IsReplayScene() && (!GameClient()->ReplayViewer() || Client()->DemoPlayer_IsRenderingInGame()))
+		return;
 	if(!m_pImpl)
 		return;
 	if(g_Config.m_BcMusicPlayerMode)

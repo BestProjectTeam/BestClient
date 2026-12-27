@@ -406,6 +406,9 @@ protected:
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoSearchInput;
 #if defined(CONF_VIDEORECORDER)
 	CLineInputBuffered<IO_MAX_PATH_LENGTH> m_DemoRenderInput;
+	// bestclient
+	char m_aViewerCutPath[IO_MAX_PATH_LENGTH] = "";
+	// bestclient
 #endif
 	int m_DemolistSelectedIndex;
 	bool m_DemolistSelectedReveal = false;
@@ -533,6 +536,9 @@ protected:
 
 	// found in menus_demo.cpp
 	vec2 m_DemoControlsPositionOffset = vec2(0.0f, 0.0f);
+	// bestclient
+	vec2 m_ViewerControlsPositionOffset = vec2(0.0f, 0.0f);
+	// bestclient
 	bool m_PausedBeforeSeeking;
 	float m_PrevSeekAmount;
 	float m_LastPauseChange = -1.0f;
@@ -544,8 +550,8 @@ protected:
 	void FetchAllHeaders();
 	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek);
 	void RenderDemoPlayer(CUIRect MainView);
-	void RenderDemoPlayerSliceSavePopup(CUIRect MainView);
 	// bestclient
+	void RenderDemoPlayerSliceSavePopup(CUIRect MainView, int SliceBegin, int SliceEnd);
 	SPopupMenuId m_DemoCameraEffectsPopupId;
 	static CUi::EPopupMenuFunctionResult PopupDemoCameraEffects(void *pContext, CUIRect View, bool Active);
 	// bestclient
@@ -763,6 +769,14 @@ public:
 	CMenus();
 	int Sizeof() const override { return sizeof(*this); }
 
+	// bestclient
+	void CloseViewerCutPopup();
+#if defined(CONF_VIDEORECORDER)
+	void ShowDemoRenderComplete(const char *pPath);
+#endif
+	bool RenderLoadingPanel(const char *pCaption, const char *pContent, std::optional<float> Progress, bool ShowAbort = false);
+	bool DoLoadingAbortButton(const CUIRect &Box);
+	// bestclient
 	void RenderLoadingDirect(const char *pCaption, const char *pContent, std::optional<float> Progress);
 	void RenderLoading(const char *pCaption, const char *pContent, int IncreaseCounter);
 	void FinishLoading();
@@ -872,6 +886,9 @@ public:
 		SMALL_TAB_SETTINGS,
 		SMALL_TAB_EDITOR,
 		SMALL_TAB_DEMOBUTTON,
+		// bestclient
+		SMALL_TAB_VIEWER,
+		// bestclient
 		SMALL_TAB_SERVER,
 		SMALL_TAB_BROWSER_FILTER,
 		SMALL_TAB_BROWSER_INFO,

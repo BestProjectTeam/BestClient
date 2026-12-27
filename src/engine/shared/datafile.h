@@ -34,6 +34,9 @@ class CDataFileReader
 {
 	class CDatafile *m_pDataFile = nullptr;
 
+	// bestclient
+	[[nodiscard]] bool Read(const char *pFullName, const char *pPath, IOHANDLE File, int64_t Offset, int64_t FileSize, unsigned Crc, SHA256_DIGEST Sha256);
+	// bestclient
 	int GetExternalItemType(int InternalType, CUuid *pUuid);
 	int GetInternalItemType(int ExternalType);
 
@@ -43,6 +46,9 @@ public:
 
 	[[nodiscard]] bool Open(const char *pFullName, IStorage *pStorage, const char *pPath, int StorageType);
 	[[nodiscard]] bool Open(IStorage *pStorage, const char *pPath, int StorageType);
+	// bestclient
+	[[nodiscard]] bool OpenMetadata(IOHANDLE File, const char *pPath, unsigned Size);
+	// bestclient
 	void Close();
 	bool IsOpen() const;
 	IOHANDLE File() const;

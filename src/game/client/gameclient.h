@@ -87,6 +87,9 @@
 #include "components/controls.h"
 #include "components/countryflags.h"
 #include "components/damageind.h"
+// bestclient
+#include "components/bestclient/viewer/ddfile_viewer.h"
+// bestclient
 #include "components/debughud.h"
 #include "components/effects.h"
 #include "components/emoticon.h"
@@ -223,7 +226,7 @@ public:
 	friend class CTClient;
 	// bestclient
 	friend class CFastPractice;
-	void EvolveCharacter(CNetObj_Character *pCharacter, int Tick);
+	void EvolveCharacter(CNetObj_Character *pCharacter, int Tick) { EvolveCharacter(pCharacter, Tick, Collision()); }
 	// bestclient
 	friend class CDemoTeeEditor; // bestclient
 
@@ -320,6 +323,9 @@ public:
 	CFreezeBars m_FreezeBars;
 	CItems m_Items;
 	CMapImages m_MapImages;
+	// bestclient
+	CDDFileViewer m_DDFileViewer;
+	// bestclient
 
 	CMapLayers m_MapLayersBackground = CMapLayers{ERenderType::RENDERTYPE_BACKGROUND};
 	CMapLayers m_MapLayersForeground = CMapLayers{ERenderType::RENDERTYPE_FOREGROUND};
@@ -384,6 +390,10 @@ private:
 	class IConfigManager *m_pConfigManager;
 	class CConfig *m_pConfig;
 	class IConsole *m_pConsole;
+	// bestclient
+	std::unique_ptr<IConsole> m_pReplayConsole;
+	CGameClient *m_pLiveGameClient = nullptr;
+	// bestclient
 	class IStorage *m_pStorage;
 	class IDemoPlayer *m_pDemoPlayer;
 	class IFavorites *m_pFavorites;
@@ -404,6 +414,13 @@ private:
 
 	void ProcessEvents();
 	void UpdatePositions();
+	// bestclient
+	void InitInterfaces();
+	void InitComponents();
+	void ClearGameScreen();
+	void ResetGameState();
+	void InitMapLayers();
+	// bestclient
 
 	int m_EditorMovementDelay = 5;
 	void UpdateEditorIngameMoved();
@@ -808,6 +825,23 @@ public:
 	void OnMapLoaded() override; // bestclient
 	void OnConnected() override;
 	void OnRender() override;
+	// bestclient
+	std::unique_ptr<IGameClient> CreateReplayScene() override;
+	void SetReplayMap(std::unique_ptr<IMap> pMap) override;
+	void ResetReplayScene(bool FromViewer, bool KeepCamera) override;
+	void UpdateReplayViewer() override;
+	CDDFileViewer *ReplayViewer() const;
+	bool IsReplayScene() const { return m_pLiveGameClient != nullptr; }
+	static void EvolveCharacter(CNetObj_Character *pCharacter, int Tick, CCollision *pCollision);
+	int ReplayMentions() const { return (m_pLiveGameClient ? m_pLiveGameClient : this)->m_Chat.ReplayMentions(); }
+	void EndReplayScene() override;
+#if defined(CONF_VIDEORECORDER)
+	void OnReplayVideoComplete(const char *pPath) override;
+#endif
+	CGameConsole &GameConsole() { return m_pLiveGameClient ? m_pLiveGameClient->m_GameConsole : m_GameConsole; }
+	void RenderReplayLoadingBackground() override;
+	void ClearLiveInputForReplay() override;
+	// bestclient
 	void OnUpdate() override;
 	void OnDummyDisconnect() override;
 	virtual void OnRelease();

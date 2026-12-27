@@ -324,13 +324,15 @@ void CVideo::Stop()
 
 	m_Recording = false;
 
-	FinishFrames(&m_VideoStream);
-
-	if(m_HasAudio)
-		FinishFrames(&m_AudioStream);
-
+	// bestclient
 	if(m_pFormatContext && m_Started)
+	{
+		FinishFrames(&m_VideoStream);
+		if(m_HasAudio)
+			FinishFrames(&m_AudioStream);
 		av_write_trailer(m_pFormatContext);
+	}
+	// bestclient
 
 	CloseStream(&m_VideoStream);
 

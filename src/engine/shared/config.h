@@ -295,6 +295,9 @@ public:
 	CConfigManager();
 
 	void Init() override;
+	// bestclient
+	void RegisterReplayConfigCommands(IConsole &Console) override;
+	// bestclient
 	void Reset(const char *pScriptName) override;
 	void ResetGameSettings() override;
 	void SetReadOnly(const char *pScriptName, bool ReadOnly) override;

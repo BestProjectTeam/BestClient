@@ -550,6 +550,27 @@ bool CDataFileReader::Open(const char *pFullName, IStorage *pStorage, const char
 		}
 	}
 
+	// bestclient
+	return Read(pFullName, pPath, File, 0, FileSize, Crc, Sha256);
+}
+
+bool CDataFileReader::OpenMetadata(IOHANDLE File, const char *pPath, unsigned Size)
+{
+	dbg_assert(m_pDataFile == nullptr, "File already open");
+	const int64_t Offset = io_tell(File);
+	const int64_t Length = io_length(File);
+	if(Offset < 0 || Length < Offset || Size > Length - Offset || Offset + Size > std::numeric_limits<int>::max() ||
+		io_seek(File, Offset, EIoSeekOrigin::START) != 0)
+	{
+		io_close(File);
+		return false;
+	}
+	return Read(pPath, pPath, File, Offset, Size, 0, {});
+}
+
+bool CDataFileReader::Read(const char *pFullName, const char *pPath, IOHANDLE File, int64_t Offset, int64_t FileSize, unsigned Crc, SHA256_DIGEST Sha256)
+{
+	// bestclient
 	// read header
 	CDatafileHeader Header;
 	if(io_read(File, &Header, sizeof(Header)) != sizeof(Header))
@@ -673,7 +694,9 @@ bool CDataFileReader::Open(const char *pFullName, IStorage *pStorage, const char
 		return false;
 	}
 	pTmpDataFile->m_Header = Header;
-	pTmpDataFile->m_DataStartOffset = sizeof(CDatafileHeader) + Size;
+	// bestclient
+	pTmpDataFile->m_DataStartOffset = Offset + sizeof(CDatafileHeader) + Size;
+	// bestclient
 	pTmpDataFile->m_ppDataPtrs = (void **)(pTmpDataFile + 1);
 	pTmpDataFile->m_ppDataProcessors = (CDataProcessorWrapper **)(pTmpDataFile->m_ppDataPtrs + Header.m_NumRawData);
 	pTmpDataFile->m_ppOverriddenItems = (CDatafileItem **)(pTmpDataFile->m_ppDataProcessors + Header.m_NumRawData);

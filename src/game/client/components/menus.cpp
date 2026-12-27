@@ -617,6 +617,29 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	}
 	Ui()->DoToolTip(&s_EditorButton, &Button, Localize("Editor"));
 
+	// bestclient
+	auto &Viewer = GameClient()->m_DDFileViewer;
+	const bool ShowViewer = ClientState == IClient::STATE_ONLINE && Viewer.ShowViewerButton();
+	if(ShowViewer)
+	{
+		Box.VSplitRight(10.0f, &Box, nullptr);
+		Box.VSplitRight(std::clamp(Box.w * 0.16f, 85.0f, 116.0f), &Box, &Button);
+		static CButtonContainer s_ViewerButton;
+		TextRender()->SetRenderFlags(0);
+		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+		const bool Searching = Viewer.Searching();
+		const char *pTitle = Searching ? BcLocalize("Searching...") : BcLocalize("Watch a run");
+		if(DoButton_MenuTab(&s_ViewerButton, pTitle, 0, &Button, IGraphics::CORNER_T, &m_aAnimatorsSmallPage[SMALL_TAB_VIEWER]) && !Searching)
+		{
+			if(!Viewer.HasRecording())
+				PopupMessage(pTitle, Viewer.MenuStatus(), Localize("Ok"));
+			else if(const char *pError = Viewer.Open())
+				PopupWarning(pTitle, pError, Localize("Ok"), 0s);
+		}
+		Ui()->DoToolTip(&s_ViewerButton, &Button, Viewer.MenuStatus(), 300.0f);
+	}
+	// bestclient
+
 	if(ClientState == IClient::STATE_OFFLINE)
 	{
 		Box.VSplitRight(10.0f, &Box, nullptr);
@@ -762,37 +785,40 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		TextRender()->SetRenderFlags(0);
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
-		// online menus
-		Box.VSplitLeft(90.0f, &Button, &Box);
+		// bestclient
+		const float TabsWidth = GameClient()->m_GameInfo.m_Race ? 594.0f : 504.0f;
+		const float Scale = ShowViewer ? std::clamp((Box.w - 54.0f) / TabsWidth, 0.0f, 1.0f) : 1.0f;
+		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_GameButton;
 		if(DoButton_MenuTab(&s_GameButton, Localize("Game"), ActivePage == PAGE_GAME, &Button, IGraphics::CORNER_TL))
 			NewPage = PAGE_GAME;
 
-		Box.VSplitLeft(90.0f, &Button, &Box);
+		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_PlayersButton;
 		if(DoButton_MenuTab(&s_PlayersButton, Localize("Players"), ActivePage == PAGE_PLAYERS, &Button, IGraphics::CORNER_NONE))
 			NewPage = PAGE_PLAYERS;
 
-		Box.VSplitLeft(130.0f, &Button, &Box);
+		Box.VSplitLeft(130.0f * Scale, &Button, &Box);
 		static CButtonContainer s_ServerInfoButton;
 		if(DoButton_MenuTab(&s_ServerInfoButton, Localize("Server info"), ActivePage == PAGE_SERVER_INFO, &Button, IGraphics::CORNER_NONE))
 			NewPage = PAGE_SERVER_INFO;
 
-		Box.VSplitLeft(90.0f, &Button, &Box);
+		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_NetworkButton;
 		if(DoButton_MenuTab(&s_NetworkButton, Localize("Browser"), ActivePage == PAGE_NETWORK, &Button, IGraphics::CORNER_NONE))
 			NewPage = PAGE_NETWORK;
 
 		if(GameClient()->m_GameInfo.m_Race)
 		{
-			Box.VSplitLeft(90.0f, &Button, &Box);
+			Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 			static CButtonContainer s_GhostButton;
 			if(DoButton_MenuTab(&s_GhostButton, Localize("Ghost"), ActivePage == PAGE_GHOST, &Button, IGraphics::CORNER_NONE))
 				NewPage = PAGE_GHOST;
 		}
 
-		Box.VSplitLeft(100.0f, &Button, &Box);
-		Box.VSplitLeft(4.0f, nullptr, &Box);
+		Box.VSplitLeft(100.0f * Scale, &Button, &Box);
+		Box.VSplitLeft(4.0f * Scale, nullptr, &Box);
+		// bestclient
 		static CButtonContainer s_CallVoteButton;
 		if(DoButton_MenuTab(&s_CallVoteButton, Localize("Call vote"), ActivePage == PAGE_CALLVOTE, &Button, IGraphics::CORNER_TR))
 		{
@@ -886,19 +912,18 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 	Ui()->MapScreen();
 
 	// bestclient
-	if(GameClient()->m_MenuBackground.IsLoading())
-	// bestclient
+	if(Client()->DemoPlayer_RenderLoadingBackground())
+		Ui()->MapScreen();
+	else
 	{
 		// Avoid rendering while loading the menu background as this would otherwise
 		// cause the regular menu background to be rendered for a few frames while
 		// the menu background is not loaded yet.
-		return;
-	}
+		if(GameClient()->m_MenuBackground.IsLoading())
+			return;
+		if(!GameClient()->m_MenuBackground.Render())
+			RenderBackground();
 	// bestclient
-	if(!GameClient()->m_MenuBackground.Render())
-	// bestclient
-	{
-		RenderBackground();
 	}
 
 	m_LoadingState.m_LastRender = Now;
@@ -911,12 +936,21 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 	}
 	// bestclient
 
+	// bestclient
+	RenderLoadingPanel(pCaption, pContent, Progress);
+	Client()->UpdateAndSwap();
+}
+
+bool CMenus::RenderLoadingPanel(const char *pCaption, const char *pContent, std::optional<float> Progress, bool ShowAbort)
+{
 	CUIRect Box;
-	Ui()->Screen()->Margin(160.0f, &Box);
+	Ui()->Screen()->Margin(ShowAbort ? 150.0f : 160.0f, &Box);
 
 	Graphics()->TextureClear();
 	Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f), IGraphics::CORNER_ALL, 15.0f);
 	Box.Margin(20.0f, &Box);
+	const CUIRect Content = Box;
+	// bestclient
 
 	CUIRect Label;
 	Box.HSplitTop(24.0f, &Label, &Box);
@@ -929,7 +963,9 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 	if(Progress.has_value())
 	{
 		CUIRect ProgressBar;
-		Box.HSplitBottom(30.0f, &Box, nullptr);
+		// bestclient
+		Box.HSplitBottom(ShowAbort ? 54.0f : 30.0f, &Box, nullptr);
+		// bestclient
 		Box.HSplitBottom(25.0f, &Box, &ProgressBar);
 		ProgressBar.VMargin(20.0f, &ProgressBar);
 		Ui()->RenderProgressBar(ProgressBar, std::clamp(Progress.value(), 0.0f, 1.0f));
@@ -937,7 +973,9 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 
 	Graphics()->SetColor(1.0, 1.0, 1.0, 1.0);
 
-	Client()->UpdateAndSwap();
+	// bestclient
+	return ShowAbort && DoLoadingAbortButton(Content);
+	// bestclient
 }
 
 void CMenus::RenderLoading(const char *pCaption, const char *pContent, int IncreaseCounter)
@@ -1410,7 +1448,13 @@ void CMenus::Render()
 		}
 		else
 		{
-			RenderDemoPlayer(Screen);
+			// bestclient
+			auto *pViewer = GameClient()->ReplayViewer();
+			if(pViewer && !Client()->DemoPlayer_IsRenderingInGame() && (pViewer->Opening() || pViewer->ArchivePickerOpen()))
+				pViewer->RenderArchivePanel(*this, Screen);
+			else
+				RenderDemoPlayer(Screen);
+			// bestclient
 		}
 		break;
 	}
@@ -1848,6 +1892,9 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 			GameClient()->m_DemoTeeEditor.ClearCutRender();
 			// bestclient
 			m_Popup = POPUP_NONE;
+			// bestclient
+			m_aViewerCutPath[0] = '\0';
+			// bestclient
 		}
 
 		static CButtonContainer s_ButtonOk;
@@ -1936,8 +1983,9 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Ui()->DoLabel(&Label, Localize("Video name:"), 12.8f, TEXTALIGN_ML);
 		Ui()->DoEditBox(&m_DemoRenderInput, &TextBox, 12.8f);
 
-		// Warn about disconnect if online
-		if(Client()->State() == IClient::STATE_ONLINE)
+		// bestclient
+		if(!m_aViewerCutPath[0] && Client()->State() == IClient::STATE_ONLINE)
+		// bestclient
 		{
 			Box.HSplitBottom(10.0f, &Box, nullptr);
 			Box.HSplitBottom(20.0f, &Box, &Row);
@@ -2361,6 +2409,18 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		Ui()->SetActiveItem(nullptr);
 }
 
+// bestclient
+bool CMenus::DoLoadingAbortButton(const CUIRect &Box)
+{
+	CUIRect Button;
+	Box.HSplitBottom(24.0f, nullptr, &Button);
+	Button.VMargin(100.0f, &Button);
+
+	static CButtonContainer s_Button;
+	return DoButton_Menu(&s_Button, Localize("Abort"), 0, &Button);
+}
+// bestclient
+
 void CMenus::RenderPopupConnecting(CUIRect Screen)
 {
 	const float FontSize = 20.0f;
@@ -2413,12 +2473,9 @@ void CMenus::RenderPopupConnecting(CUIRect Screen)
 		}
 	}
 
-	CUIRect Button;
-	Box.HSplitBottom(24.0f, &Box, &Button);
-	Button.VMargin(100.0f, &Button);
-
-	static CButtonContainer s_Button;
-	if(DoButton_Menu(&s_Button, Localize("Abort"), 0, &Button) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	// bestclient
+	if(DoLoadingAbortButton(Box) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	// bestclient
 	{
 		Client()->Disconnect();
 		Ui()->SetActiveItem(nullptr);
@@ -2543,16 +2600,41 @@ void CMenus::RenderPopupLoading(CUIRect Screen)
 }
 
 #if defined(CONF_VIDEORECORDER)
+// bestclient
+void CMenus::ShowDemoRenderComplete(const char *pPath)
+{
+	char aName[IO_MAX_PATH_LENGTH];
+	fs_split_file_extension(fs_filename(pPath), aName, sizeof(aName));
+	m_DemoRenderInput.Set(aName);
+	m_Popup = POPUP_RENDER_DONE;
+	SetActive(true);
+}
+// bestclient
+
 void CMenus::PopupConfirmDemoReplaceVideo()
 {
 	char aBuf[IO_MAX_PATH_LENGTH];
 	str_format(aBuf, sizeof(aBuf), "%s/%s.demo", m_aCurrentDemoFolder, m_aCurrentDemoSelectionName);
 	char aVideoName[IO_MAX_PATH_LENGTH];
 	str_copy(aVideoName, m_DemoRenderInput.GetString());
-	const char *pError = Client()->DemoPlayer_Render(aBuf, m_DemolistStorageType, aVideoName, m_Speed, m_StartPaused);
 	// bestclient
-	if(!pError)
-		GameClient()->m_DemoTeeEditor.RestoreCutRender(aBuf);
+	const bool ViewerCut = m_aViewerCutPath[0] != '\0';
+	const char *pError;
+	if(ViewerCut)
+	{
+		char aVideoPath[IO_MAX_PATH_LENGTH];
+		str_format(aVideoPath, sizeof(aVideoPath), "videos/%s", aVideoName);
+		if(!str_endswith(aVideoPath, ".mp4"))
+			str_append(aVideoPath, ".mp4");
+		pError = Client()->DemoPlayer_RenderInGame(m_aViewerCutPath, aVideoPath, m_Speed, m_StartPaused);
+	}
+	else
+	{
+		pError = Client()->DemoPlayer_Render(aBuf, m_DemolistStorageType, aVideoName, m_Speed, m_StartPaused);
+		if(!pError)
+			GameClient()->m_DemoTeeEditor.RestoreCutRender(aBuf);
+	}
+	m_aViewerCutPath[0] = '\0';
 	// bestclient
 	m_Speed = DEMO_SPEED_INDEX_DEFAULT;
 	m_StartPaused = false;
@@ -2632,6 +2714,10 @@ bool CMenus::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 
 bool CMenus::OnInput(const IInput::CEvent &Event)
 {
+	// bestclient
+	if(auto *pViewer = GameClient()->ReplayViewer(); pViewer && pViewer->OnInput(Event))
+		return true;
+	// bestclient
 	// Escape key is always handled to activate/deactivate menu
 	// bestclient
 	if((Event.m_Flags & IInput::FLAG_PRESS && Event.m_Key == KEY_ESCAPE) || IsActive() || GameClient()->m_AspectRatio.ConfirmWantsInput())

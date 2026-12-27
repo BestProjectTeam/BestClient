@@ -7,6 +7,13 @@
 #define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Save, Desc) ;
 #endif
 
+MACRO_CONFIG_INT(BcViewer, bc_viewer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Watch demos while connected to a server")
+MACRO_CONFIG_INT(BcViewerAutoPause, bc_viewer_auto_pause, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pause the replay when the tee leaves the camera view")
+MACRO_CONFIG_INT(ClDdfileViewerTeamRank, cl_ddfile_viewer_teamrank, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Prefer the team rank replay in the DDFile Viewer")
+MACRO_CONFIG_INT(ClDdfileViewerSource, cl_ddfile_viewer_source, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Preferred Viewer source (0: automatic, 1: DDFile, 2: Local, 3: DDNet)")
+MACRO_CONFIG_INT(ClDdfileViewerUseDdnet, cl_ddfile_viewer_use_ddnet, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use the DDNet archive in Viewer")
+MACRO_CONFIG_INT(ClDdfileViewerUseDdfile, cl_ddfile_viewer_use_ddfile, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use the DDFile archive in Viewer")
+
 // Client-side skin
 MACRO_CONFIG_STR(BcPlayerClientSideSkin, bc_player_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the player")
 MACRO_CONFIG_STR(BcDummyClientSideSkin, bc_dummy_client_side_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Local skin override for the dummy")

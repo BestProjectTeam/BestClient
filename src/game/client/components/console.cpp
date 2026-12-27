@@ -376,7 +376,9 @@ void CGameConsole::CInstance::UpdateCompletionSuggestions()
 	GetCommand(m_aCompletionBuffer, aSearch);
 	const bool RemoteConsoleCompletion = m_Type == CGameConsole::CONSOLETYPE_REMOTE && m_pGameConsole->Client()->RconAuthed();
 	const bool UseTempCommands = RemoteConsoleCompletion && m_pGameConsole->Client()->UseTempRconCommands();
-	m_pGameConsole->m_pConsole->PossibleCommands(aSearch, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpCommandSuggestions);
+	// bestclient
+	m_pGameConsole->CommandConsole()->PossibleCommands(aSearch, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpCommandSuggestions);
+	// bestclient
 	SortCompletions(m_vpCommandSuggestions, aSearch);
 
 	// Argument completion
@@ -388,7 +390,9 @@ void CGameConsole::CInstance::UpdateCompletionSuggestions()
 		else if(CompletionType == EArgumentCompletionType::TUNE)
 			PossibleTunings(m_aCompletionBufferArgument, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
 		else if(CompletionType == EArgumentCompletionType::SETTING)
-			m_pGameConsole->m_pConsole->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
+			// bestclient
+			m_pGameConsole->CommandConsole()->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
+			// bestclient
 		else if(CompletionType == EArgumentCompletionType::KEY)
 			PossibleKeys(m_aCompletionBufferArgument, m_pGameConsole->Input(), CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
 		SortCompletions(m_vpArgumentSuggestions, m_aCompletionBufferArgument);
@@ -427,6 +431,11 @@ void CGameConsole::CInstance::UpdateCompletionSuggestions()
 
 void CGameConsole::CInstance::ExecuteLine(const char *pLine)
 {
+	// bestclient
+	if(m_Type == CONSOLETYPE_REMOTE && m_pGameConsole->m_pReplayScene)
+		return;
+	// bestclient
+
 	if(m_Type == CONSOLETYPE_LOCAL || m_pGameConsole->Client()->RconAuthed())
 	{
 		const char *pPrevEntry = m_History.Last();
@@ -444,7 +453,9 @@ void CGameConsole::CInstance::ExecuteLine(const char *pLine)
 
 	if(m_Type == CGameConsole::CONSOLETYPE_LOCAL)
 	{
-		m_pGameConsole->m_pConsole->ExecuteLine(pLine, IConsole::CLIENT_ID_UNSPECIFIED);
+		// bestclient
+		m_pGameConsole->CommandConsole()->ExecuteLine(pLine, IConsole::CLIENT_ID_UNSPECIFIED);
+		// bestclient
 	}
 	else
 	{
@@ -747,7 +758,9 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 			char aBuf[IConsole::CMDLINE_LENGTH];
 			StrCopyUntilSpace(aBuf, sizeof(aBuf), aCmd);
 
-			const IConsole::ICommandInfo *pCommand = m_pGameConsole->m_pConsole->GetCommandInfo(aBuf, m_CompletionFlagmask,
+			// bestclient
+			const IConsole::ICommandInfo *pCommand = m_pGameConsole->CommandConsole()->GetCommandInfo(aBuf, m_CompletionFlagmask,
+			// bestclient
 				m_Type != CGameConsole::CONSOLETYPE_LOCAL && m_pGameConsole->Client()->RconAuthed() && m_pGameConsole->Client()->UseTempRconCommands());
 			if(pCommand)
 			{
@@ -1021,6 +1034,37 @@ CGameConsole::~CGameConsole()
 {
 	if(m_pConsoleLogger)
 		m_pConsoleLogger->OnConsoleDeletion();
+// bestclient
+}
+
+CGameClient *CGameConsole::GameClient() const
+{
+	return m_pReplayScene ? m_pReplayScene : CComponentInterfaces::GameClient();
+}
+
+CUi *CGameConsole::Ui() const
+{
+	return GameClient()->Ui();
+}
+
+IConsole *CGameConsole::CommandConsole() const
+{
+	return GameClient()->Console();
+}
+
+void CGameConsole::SetReplayScene(CGameClient *pReplayScene)
+{
+	if(!pReplayScene && IsActive())
+	{
+		CurrentConsole()->m_Input.Deactivate();
+		Ui()->SetEnabled(true);
+		Input()->MouseModeRelative();
+		m_ConsoleState = CONSOLE_CLOSED;
+	}
+	m_pReplayScene = pReplayScene;
+	m_LocalConsole.m_CompletionDirty = true;
+	m_RemoteConsole.m_CompletionDirty = true;
+// bestclient
 }
 
 CGameConsole::CInstance *CGameConsole::ConsoleForType(int ConsoleType)
@@ -1646,7 +1690,9 @@ void CGameConsole::OnRender()
 		str_format(aBuf, sizeof(aBuf), Localize("Lines %d - %d (%s)"), pConsole->m_BacklogCurLine + 1, pConsole->m_BacklogCurLine + pConsole->m_LinesRendered, pConsole->m_BacklogCurLine != 0 ? Localize("Locked") : Localize("Following"));
 		TextRender()->Text(10.0f, FONT_SIZE / 2.f, FONT_SIZE, aBuf);
 
-		if(m_ConsoleType == CONSOLETYPE_REMOTE && (Client()->ReceivingRconCommands() || Client()->ReceivingMaplist()))
+		// bestclient
+		if(!m_pReplayScene && m_ConsoleType == CONSOLETYPE_REMOTE && (Client()->ReceivingRconCommands() || Client()->ReceivingMaplist()))
+		// bestclient
 		{
 			const float Percentage = Client()->ReceivingRconCommands() ? Client()->GotRconCommandsPercentage() : Client()->GotMaplistPercentage();
 			SProgressSpinnerProperties ProgressProps;
@@ -1829,23 +1875,26 @@ void CGameConsole::OnConsoleInit()
 	m_LocalConsole.Init(this);
 	m_RemoteConsole.Init(this);
 
-	m_pConsole = Kernel()->RequestInterface<IConsole>();
-
-	// TClient
-	Console()->Register("clear", "", CFGFLAG_CLIENT, ConClearLocalConsole, this, "Clear local console");
-
-	Console()->Register("toggle_local_console", "", CFGFLAG_CLIENT, ConToggleLocalConsole, this, "Toggle local console");
-	Console()->Register("toggle_remote_console", "", CFGFLAG_CLIENT, ConToggleRemoteConsole, this, "Toggle remote console");
-	Console()->Register("clear_local_console", "", CFGFLAG_CLIENT, ConClearLocalConsole, this, "Clear local console");
-	Console()->Register("clear_remote_console", "", CFGFLAG_CLIENT, ConClearRemoteConsole, this, "Clear remote console");
-	Console()->Register("dump_local_console", "", CFGFLAG_CLIENT, ConDumpLocalConsole, this, "Write local console contents to a text file");
-	Console()->Register("dump_remote_console", "", CFGFLAG_CLIENT, ConDumpRemoteConsole, this, "Write remote console contents to a text file");
-
-	Console()->Register("console_page_up", "", CFGFLAG_CLIENT, ConConsolePageUp, this, "Previous page in console");
-	Console()->Register("console_page_down", "", CFGFLAG_CLIENT, ConConsolePageDown, this, "Next page in console");
-	Console()->Register("console_page_top", "", CFGFLAG_CLIENT, ConConsolePageTop, this, "Last page in console");
-	Console()->Register("console_page_bottom", "", CFGFLAG_CLIENT, ConConsolePageBottom, this, "First page in console");
+	// bestclient
+	RegisterCommands(*Console());
 	Console()->Chain("console_output_level", ConchainConsoleOutputLevel, this);
+}
+
+void CGameConsole::RegisterCommands(IConsole &CommandConsole)
+{
+	CommandConsole.Register("clear", "", CFGFLAG_CLIENT, ConClearLocalConsole, this, "Clear local console");
+	CommandConsole.Register("toggle_local_console", "", CFGFLAG_CLIENT, ConToggleLocalConsole, this, "Toggle local console");
+	CommandConsole.Register("toggle_remote_console", "", CFGFLAG_CLIENT, ConToggleRemoteConsole, this, "Toggle remote console");
+	CommandConsole.Register("clear_local_console", "", CFGFLAG_CLIENT, ConClearLocalConsole, this, "Clear local console");
+	CommandConsole.Register("clear_remote_console", "", CFGFLAG_CLIENT, ConClearRemoteConsole, this, "Clear remote console");
+	CommandConsole.Register("dump_local_console", "", CFGFLAG_CLIENT, ConDumpLocalConsole, this, "Write local console contents to a text file");
+	CommandConsole.Register("dump_remote_console", "", CFGFLAG_CLIENT, ConDumpRemoteConsole, this, "Write remote console contents to a text file");
+
+	CommandConsole.Register("console_page_up", "", CFGFLAG_CLIENT, ConConsolePageUp, this, "Previous page in console");
+	CommandConsole.Register("console_page_down", "", CFGFLAG_CLIENT, ConConsolePageDown, this, "Next page in console");
+	CommandConsole.Register("console_page_top", "", CFGFLAG_CLIENT, ConConsolePageTop, this, "Last page in console");
+	CommandConsole.Register("console_page_bottom", "", CFGFLAG_CLIENT, ConConsolePageBottom, this, "First page in console");
+	// bestclient
 }
 
 void CGameConsole::OnInit()
