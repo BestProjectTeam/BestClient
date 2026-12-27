@@ -14,6 +14,7 @@ MACRO_CONFIG_STR(BcDummyClientSideSkin, bc_dummy_client_side_skin, 24, "", CFGFL
 // Frozen skin
 MACRO_CONFIG_STR(BcFrozenSkin, bc_frozen_skin, 24, "", CFGFLAG_CLIENT | CFGFLAG_SAVE | CFGFLAG_INSENSITIVE, "Skin to show on frozen players, empty keeps the default behavior")
 MACRO_CONFIG_INT(BcFrozenSkinDarken, bc_frozen_skin_darken, 0, 0, 70, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Darken the frozen skin override (0 - normal, 70 - max darkened)")
+MACRO_CONFIG_INT(BcDisableColoredFreezeForSelf, bc_disable_colored_freeze_for_self, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Disable colored frozen tee skins for the active local player")
 
 // SettingsTabs
 MACRO_CONFIG_INT(BcBestClientSettingsTabs, bc_bestclient_settings_tabs, 0, 0, 65536, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Bit flags to disable BestClient settings tabs") // bestclient

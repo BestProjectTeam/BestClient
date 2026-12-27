@@ -138,6 +138,7 @@ public:
 	CTeeRenderInfo TeeRenderInfoForClient(int ClientId);
 	CTeeRenderInfo TeeRenderInfoForEvent(const CManagedTeeRenderInfo &Info);
 	bool ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen);
+	bool UseDefaultFreezeColor(int ClientId, bool Frozen) const;
 
 	void EnsureAudioDefaultPack();
 

@@ -1078,7 +1078,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 17.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 18.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1112,6 +1112,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
 		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &Row, LineSize);
+	}
+	{
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcDisableColoredFreezeForSelf, BcLocalize("Disable colored freeze for self"), &g_Config.m_BcDisableColoredFreezeForSelf, &Row, LineSize);
 	}
 	{
 		CUIRect Row;

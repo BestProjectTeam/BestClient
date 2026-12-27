@@ -1369,7 +1369,9 @@ void CPlayers::OnRender()
 				aRenderInfo[i].m_ColorBody = ColorRGBA(1, 1, 1);
 				aRenderInfo[i].m_ColorFeet = ColorRGBA(1, 1, 1);
 
-				if(g_Config.m_TcColorFreeze)
+				// bestclient
+				if(g_Config.m_TcColorFreeze && !GameClient()->m_BestClient.UseDefaultFreezeColor(i, Frozen))
+				// bestclient
 				{
 					bool CustomColor = GameClient()->m_aClients[i].m_RenderInfo.m_CustomColoredSkin;
 					aRenderInfo[i].m_CustomColoredSkin = true;

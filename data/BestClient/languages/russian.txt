@@ -115,6 +115,10 @@ Map preview in server list
 == Предпросмотр карты в списке серверов
 
 [BestClient]
+Disable colored freeze for self
+== Отключить цветной фриз для себя
+
+[BestClient]
 Show coordinates above tees
 == Показывать координаты над тии
 

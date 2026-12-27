@@ -1556,6 +1556,11 @@ bool CBestClient::ApplyFrozenSkin(CTeeRenderInfo &RenderInfo, bool Frozen)
 	return true;
 }
 
+bool CBestClient::UseDefaultFreezeColor(int ClientId, bool Frozen) const
+{
+	return g_Config.m_BcDisableColoredFreezeForSelf && Frozen && ClientId == GameClient()->m_Snap.m_LocalClientId;
+}
+
 void CBestClient::EnsureAudioDefaultPack()
 {
 	const char *pDefaultDir = "assets/audio/default";
