@@ -5,6 +5,7 @@
 #include "browser_cache.h"
 #include "client_indicator_sync.h"
 #include "presence_cache.h"
+#include "release_session.h"
 
 #include <base/net.h>
 
@@ -70,10 +71,17 @@ private:
 	CUuid m_ClientInstanceId = UUID_ZEROED;
 	std::unordered_set<int> m_RegisteredClientIds;
 	std::unordered_set<int> m_DeveloperClientIds;
-	std::unordered_set<int> m_FakeClientIds;
-	std::unordered_set<int> m_LightClientIds;
-	std::unordered_map<int, std::string> m_ClientVersions;
+	struct CPeerInfo
+	{
+		std::string m_Name;
+		std::string m_Version;
+		bool m_Fake = false;
+		bool m_Light = false;
+		bool m_SeenInGame = false;
+	};
+	std::unordered_map<int, CPeerInfo> m_Peers;
 	CPresenceCache m_PresenceCache;
+	CReleaseSession m_ReleaseSession;
 
 	std::shared_ptr<IHttpRequest> m_pBrowserTask = nullptr;
 	std::shared_ptr<class CBrowserCacheJob> m_pBrowserJob = nullptr;
@@ -82,6 +90,9 @@ private:
 	char m_aWebSharedToken[256] = "";
 	std::string m_LastPresenceBlockReason;
 
+	const CPeerInfo *PeerInfo(int ClientId) const;
+	CPeerInfo &UpdatePeer(int ClientId, const std::string &Name);
+	void ForgetPeer(int ClientId);
 	void OpenPresenceSocket();
 	void ClosePresenceSocket();
 	void StopPresence(bool SendLeavePackets);

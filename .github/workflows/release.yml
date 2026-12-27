@@ -114,7 +114,7 @@ jobs:
         workspaces: |
           ./
 
-    - name: Build release binaries
+    - name: Build release binaries with voice authentication
       env:
         OFFICIAL_CODE: ${{ secrets.BESTCLIENT_OFFICIAL_CODE }}
       shell: bash
@@ -190,11 +190,15 @@ jobs:
         mkdir artifacts
         mv build-release/${{ matrix.package-file }} artifacts/${{ matrix.asset-name }}
 
+    - name: Include final macOS executable for release verification
+      if: matrix.name == 'macos'
+      run: cp build-release/pack_*_dmg/DDNet.app/Contents/MacOS/DDNet artifacts/indicator-macos
+
     - name: Upload release package
       uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.artifact-name }}
-        path: artifacts/${{ matrix.asset-name }}
+        path: artifacts/
 
   publish:
     name: Publish Release Assets
@@ -202,12 +206,24 @@ jobs:
       - build-cmake
     runs-on: ubuntu-latest
     steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
     - name: Download release packages
       uses: actions/download-artifact@v4
       with:
         pattern: release-*
         path: artifacts
         merge-multiple: true
+
+    - name: Hash packaged executables
+      run: python3 scripts/indicator_release.py prepare
+
+    - name: Install release signing dependency
+      run: |
+        python3 -m venv "$RUNNER_TEMP/indicator"
+        "$RUNNER_TEMP/indicator/bin/python" -m pip install cryptography==46.0.5
 
     - name: List downloaded release packages
       run: ls -R artifacts
@@ -239,3 +255,8 @@ jobs:
           artifacts/${{ env.CLIENT_NAME }}-linux.tar.xz
           artifacts/${{ env.CLIENT_NAME }}-windows.zip
           artifacts/${{ env.CLIENT_NAME }}-macos.dmg
+
+    - name: Register all three signed builds together
+      env:
+        BESTCLIENT_RELEASE_SIGNING_KEY: ${{ secrets.BESTCLIENT_RELEASE_SIGNING_KEY }}
+      run: '"$RUNNER_TEMP/indicator/bin/python" scripts/indicator_release.py register'

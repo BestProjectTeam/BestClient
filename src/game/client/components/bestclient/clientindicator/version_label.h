@@ -60,4 +60,15 @@ inline std::string BestClientStripVersionProofStr(const std::string &Version)
 	return aBuf;
 }
 
+inline std::string BestClientDisplayVersion(const std::string &Version, bool Verified)
+{
+	std::string Label = BestClientStripVersionProofStr(Version);
+	const auto Bracket = Label.find_first_of("[]");
+	if(Bracket != std::string::npos)
+		Label.resize(Bracket);
+	if(Verified)
+		Label += " [V]";
+	return Label;
+}
+
 #endif

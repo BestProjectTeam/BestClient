@@ -2980,6 +2980,8 @@ if(CLIENT)
     components/bestclient/clientindicator/presence_cache.cpp
     components/bestclient/clientindicator/presence_cache.h
     components/bestclient/clientindicator/protocol.h
+    components/bestclient/clientindicator/release_session.cpp
+    components/bestclient/clientindicator/release_session.h
     components/bestclient/clientindicator/version_label.h
     components/bestclient/cloud_input.cpp
     components/bestclient/cloud_input.h

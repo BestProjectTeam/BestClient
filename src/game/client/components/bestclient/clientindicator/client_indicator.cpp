@@ -129,24 +129,8 @@ namespace
 		StripVersionProof(pVersion);
 	}
 
-	bool HasOfficialCode()
-	{
-		return BESTCLIENT_OFFICIAL_CODE[0] != '\0';
-	}
-
-	bool BuildVersionAnnounceFields(char *pVersionOut, int VersionOutSize, char *pOfficialCodeOut, int OfficialCodeOutSize)
-	{
-		if(!pVersionOut || VersionOutSize <= 0 || !pOfficialCodeOut || OfficialCodeOutSize <= 0)
-			return false;
-		pVersionOut[0] = '\0';
-		pOfficialCodeOut[0] = '\0';
-		if(BESTCLIENT_VERSION[0] == '\0')
-			return false;
-
-		str_copy(pVersionOut, BESTCLIENT_VERSION, VersionOutSize);
-		str_copy(pOfficialCodeOut, BESTCLIENT_OFFICIAL_CODE, OfficialCodeOutSize);
-		return true;
-	}
+	constexpr int V4_JOIN = 17;
+	constexpr int V4_EXPIRED = 20;
 
 	bool IsValidPeerClientId(int ClientId)
 	{
@@ -210,7 +194,7 @@ void CClientIndicator::OnInit()
 
 void CClientIndicator::OnReset()
 {
-	ResetPresenceState();
+	StopPresence(true);
 	ResetTokenState();
 }
 
@@ -237,6 +221,36 @@ void CClientIndicator::OnShutdown()
 	ResetTokenTask();
 }
 
+const CClientIndicator::CPeerInfo *CClientIndicator::PeerInfo(int ClientId) const
+{
+	const auto It = m_Peers.find(ClientId);
+	if(It == m_Peers.end() || It->second.m_Name != PlayerNameForClient(ClientId))
+		return nullptr;
+	return &It->second;
+}
+
+CClientIndicator::CPeerInfo &CClientIndicator::UpdatePeer(int ClientId, const std::string &Name)
+{
+	auto &Peer = m_Peers[ClientId];
+	if(Peer.m_Name != Name)
+	{
+		if(!Peer.m_Name.empty())
+			m_DeveloperClientIds.erase(ClientId);
+		Peer = {};
+		Peer.m_Name = Name;
+		Peer.m_SeenInGame = GameClient()->m_aClients[ClientId].m_Active && Name == PlayerNameForClient(ClientId);
+	}
+	m_PresenceCache.SetPresent(ClientId, true);
+	return Peer;
+}
+
+void CClientIndicator::ForgetPeer(int ClientId)
+{
+	m_PresenceCache.SetPresent(ClientId, false);
+	m_DeveloperClientIds.erase(ClientId);
+	m_Peers.erase(ClientId);
+}
+
 bool CClientIndicator::IsPlayerBestClient(int ClientId) const
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
@@ -247,7 +261,10 @@ bool CClientIndicator::IsPlayerBestClient(int ClientId) const
 			return true;
 	}
 	if(m_PresenceCache.IsPresent(ClientId))
-		return true;
+	{
+		const auto It = m_Peers.find(ClientId);
+		return It == m_Peers.end() || It->second.m_Name == PlayerNameForClient(ClientId);
+	}
 
 	const char *pPlayerName = PlayerNameForClient(ClientId);
 	if(pPlayerName[0] == '\0')
@@ -319,11 +336,11 @@ bool CClientIndicator::IsPlayerFakeVersion(int ClientId) const
 	for(const int LocalId : GameClient()->m_aLocalIds)
 	{
 		if(LocalId >= 0 && ClientId == LocalId)
-			return !HasOfficialCode();
+			return m_ReleaseSession.Rejected();
 	}
 
-	if(m_FakeClientIds.find(ClientId) != m_FakeClientIds.end())
-		return true;
+	if(const auto *pPeer = PeerInfo(ClientId))
+		return pPeer->m_Fake;
 
 	const char *pPlayerName = PlayerNameForClient(ClientId);
 	if(pPlayerName[0] != '\0')
@@ -362,8 +379,8 @@ bool CClientIndicator::IsPlayerLightEdition(int ClientId) const
 		if(LocalId >= 0 && ClientId == LocalId)
 			return false;
 	}
-	if(m_LightClientIds.find(ClientId) != m_LightClientIds.end())
-		return true;
+	if(const auto *pPeer = PeerInfo(ClientId))
+		return pPeer->m_Light;
 
 	const char *pPlayerName = PlayerNameForClient(ClientId);
 	if(pPlayerName[0] == '\0')
@@ -406,7 +423,7 @@ bool CClientIndicator::GetPlayerVersionLabel(int ClientId, char *pVersion, int V
 	{
 		if(LocalId >= 0 && ClientId == LocalId)
 		{
-			str_copy(pVersion, BESTCLIENT_VERSION, VersionSize);
+			str_copy(pVersion, m_ReleaseSession.Active() ? BESTCLIENT_VERSION " [V]" : BESTCLIENT_VERSION, VersionSize);
 			return true;
 		}
 	}
@@ -415,10 +432,9 @@ bool CClientIndicator::GetPlayerVersionLabel(int ClientId, char *pVersion, int V
 	if(pPlayerName[0] == '\0')
 		return false;
 
-	const auto It = m_ClientVersions.find(ClientId);
-	if(It != m_ClientVersions.end() && !It->second.empty())
+	if(const auto *pPeer = PeerInfo(ClientId))
 	{
-		CopyVersionLabel(It->second.c_str(), pVersion, VersionSize);
+		CopyVersionLabel(pPeer->m_Version.empty() ? "under" : pPeer->m_Version.c_str(), pVersion, VersionSize);
 		return true;
 	}
 	char aCurrentServerAddress[NETADDR_MAXSTRSIZE];
@@ -517,7 +533,7 @@ void CClientIndicator::OnUpdate()
 	const bool PresenceEnabled = IsPresenceEnabled();
 	const int64_t Now = time_get();
 	const int64_t PerfStart = g_Config.m_DbgClientIndicator >= 2 ? Now : 0;
-	const int64_t TokenRefreshInterval = 5 * 60 * time_freq();
+	const int64_t TokenRefreshInterval = (EffectiveSharedToken()[0] ? 300 : 5) * time_freq();
 
 	if(!m_pBrowserTask && !m_pBrowserJob && m_LastBrowserRefreshTick == 0)
 		RefreshBrowserCache(false);
@@ -763,16 +779,23 @@ void CClientIndicator::SendPresencePacket(int ClientId, int PacketType)
 
 	std::vector<uint8_t> vPacket;
 	vPacket.reserve(256);
-	const int SecurePacketType = PacketType + 13;
+	const int JoinType = m_ReleaseSession.Active() ? V4_JOIN : (int)BestClientIndicator::PACKET_SECURE_JOIN;
+	const int SecurePacketType = JoinType + PacketType - BestClientIndicator::PACKET_JOIN;
 	BestClientIndicator::WriteHeader(vPacket, (BestClientIndicator::EPacketType)SecurePacketType);
 	BestClientIndicator::WriteUuid(vPacket, m_ClientInstanceId);
 	const CUuid Nonce = RandomUuid();
 	BestClientIndicator::WriteUuid(vPacket, Nonce);
 	BestClientIndicator::WriteU64(vPacket, (uint64_t)time_timestamp());
-	BestClientIndicator::WriteString(vPacket, CurrentGameServerAddress());
+	BestClientIndicator::WriteString(vPacket, PacketType == BestClientIndicator::PACKET_LEAVE ? m_aCachedGameServerAddr : CurrentGameServerAddress());
 	BestClientIndicator::WriteString(vPacket, PlayerNameForClient(ClientId));
 	BestClientIndicator::WriteS16(vPacket, (int16_t)ClientId);
-	BestClientIndicator::AppendProof(vPacket, pSharedToken);
+	if(m_ReleaseSession.Active())
+	{
+		BestClientIndicator::WriteUuid(vPacket, m_ReleaseSession.Id());
+		BestClientIndicator::AppendHmacSha256(vPacket, m_ReleaseSession.Secret());
+	}
+	else
+		BestClientIndicator::AppendProof(vPacket, pSharedToken);
 
 	const int Sent = net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
 	if(g_Config.m_DbgClientIndicator >= 2 || Sent < 0)
@@ -806,16 +829,10 @@ void CClientIndicator::SendDevAuthPacket(int ClientId)
 
 void CClientIndicator::SendVersionPacket(int ClientId)
 {
-	if(!m_Socket || !m_HasServerAddr)
+	if(!m_Socket || !m_HasServerAddr || !m_ReleaseSession.Rejected())
 		return;
-
 	const char *pSharedToken = EffectiveSharedToken();
-	if(pSharedToken[0] == '\0' || BESTCLIENT_VERSION[0] == '\0')
-		return;
-
-	char aVersion[64];
-	char aOfficialCode[128];
-	if(!BuildVersionAnnounceFields(aVersion, sizeof(aVersion), aOfficialCode, sizeof(aOfficialCode)))
+	if(!pSharedToken[0])
 		return;
 
 	std::vector<uint8_t> vPacket;
@@ -828,8 +845,8 @@ void CClientIndicator::SendVersionPacket(int ClientId)
 	BestClientIndicator::WriteString(vPacket, CurrentGameServerAddress());
 	BestClientIndicator::WriteString(vPacket, PlayerNameForClient(ClientId));
 	BestClientIndicator::WriteS16(vPacket, (int16_t)ClientId);
-	BestClientIndicator::WriteString(vPacket, aVersion);
-	BestClientIndicator::WriteString(vPacket, aOfficialCode);
+	BestClientIndicator::WriteString(vPacket, BESTCLIENT_VERSION);
+	BestClientIndicator::WriteString(vPacket, "");
 	BestClientIndicator::AppendProof(vPacket, pSharedToken);
 
 	const int Sent = net_udp_send(m_Socket, &m_ServerAddr, vPacket.data(), (int)vPacket.size());
@@ -889,13 +906,23 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		}
 
 		ProcessedPackets++;
+		if(PayloadSize == 6 + (int)sizeof(CUuid) && m_ReleaseSession.Active() && pRawData[4] == V4_EXPIRED)
+		{
+			BestClientIndicator::EPacketType Type;
+			int Offset;
+			CUuid Session;
+			if(BestClientIndicator::ReadHeader(pRawData, PayloadSize, Type, Offset) &&
+				BestClientIndicator::ReadUuid(pRawData, PayloadSize, Offset, Session) && Session == m_ReleaseSession.Id())
+				m_ReleaseSession.Reset();
+			continue;
+		}
 		BestClientIndicator::CPeerState PeerState;
 		if(BestClientIndicator::ReadPeerStatePacket(pRawData, PayloadSize, PeerState))
 		{
 			DebugLogF("received peer_state client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
-				m_PresenceCache.SetPresent(PeerState.m_ClientId, true);
+				UpdatePeer(PeerState.m_ClientId, PeerState.m_PlayerName);
 			}
 			continue;
 		}
@@ -905,11 +932,9 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			DebugLogF("received peer_remove client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
-				m_PresenceCache.SetPresent(PeerState.m_ClientId, false);
-				m_DeveloperClientIds.erase(PeerState.m_ClientId);
-				m_FakeClientIds.erase(PeerState.m_ClientId);
-				m_LightClientIds.erase(PeerState.m_ClientId);
-				m_ClientVersions.erase(PeerState.m_ClientId);
+				const auto It = m_Peers.find(PeerState.m_ClientId);
+				if(It == m_Peers.end() || It->second.m_Name == PeerState.m_PlayerName)
+					ForgetPeer(PeerState.m_ClientId);
 			}
 			continue;
 		}
@@ -923,10 +948,10 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 							    [](int ClientId) { return !IsValidPeerClientId(ClientId); }),
 				PeerList.m_vClientIds.end());
 			m_PresenceCache.Replace(PeerList.m_vClientIds);
-			for(auto It = m_LightClientIds.begin(); It != m_LightClientIds.end();)
+			for(auto It = m_Peers.begin(); It != m_Peers.end();)
 			{
-				if(!m_PresenceCache.IsPresent(*It))
-					It = m_LightClientIds.erase(It);
+				if(!m_PresenceCache.IsPresent(It->first))
+					It = m_Peers.erase(It);
 				else
 					++It;
 			}
@@ -965,11 +990,12 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			DebugLogF("received peer_version_state client_id=%d", PeerVersionState.m_ClientId);
 			if(IsValidPeerClientId(PeerVersionState.m_ClientId) && PeerVersionState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
-				m_ClientVersions[PeerVersionState.m_ClientId] = PeerVersionState.m_ClientVersion;
-				if(PeerVersionState.m_Fake)
-					m_FakeClientIds.insert(PeerVersionState.m_ClientId);
-				else
-					m_FakeClientIds.erase(PeerVersionState.m_ClientId);
+				const bool Verified = !PeerVersionState.m_Fake && PeerVersionState.m_Checksum == "verified";
+				auto &Peer = UpdatePeer(PeerVersionState.m_ClientId, PeerVersionState.m_PlayerName);
+				Peer.m_Version = BestClientDisplayVersion(PeerVersionState.m_ClientVersion, Verified);
+				Peer.m_Fake = PeerVersionState.m_Fake;
+				if(Verified)
+					Peer.m_Light = false;
 			}
 			continue;
 		}
@@ -979,10 +1005,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 			DebugLogF("received peer_edition_state client_id=%d", PeerState.m_ClientId);
 			if(IsValidPeerClientId(PeerState.m_ClientId) && PeerState.m_ServerAddress == m_PresenceCache.ServerAddress())
 			{
-				if(PeerState.m_Light)
-					m_LightClientIds.insert(PeerState.m_ClientId);
-				else
-					m_LightClientIds.erase(PeerState.m_ClientId);
+				UpdatePeer(PeerState.m_ClientId, PeerState.m_PlayerName).m_Light = PeerState.m_Light;
 			}
 			continue;
 		}
@@ -1041,6 +1064,7 @@ void CClientIndicator::SyncLocalRegistrations(bool Force)
 			SendPresencePacket(ClientId, BestClientIndicator::PACKET_JOIN);
 			SendVersionPacket(ClientId);
 			SendDevAuthPacket(ClientId);
+			ForgetPeer(ClientId);
 			m_RegisteredClientIds.insert(ClientId);
 			m_PresenceCache.SetPresent(ClientId, true);
 			DebugLogF("registered local client_id=%d", ClientId);
@@ -1052,9 +1076,7 @@ void CClientIndicator::SyncLocalRegistrations(bool Force)
 		if(!DesiredClientIds.Contains(*It))
 		{
 			SendPresencePacket(*It, BestClientIndicator::PACKET_LEAVE);
-			m_PresenceCache.SetPresent(*It, false);
-			m_DeveloperClientIds.erase(*It);
-			m_LightClientIds.erase(*It);
+			ForgetPeer(*It);
 			DebugLogF("unregistered local client_id=%d", *It);
 			It = m_RegisteredClientIds.erase(It);
 		}
@@ -1093,6 +1115,8 @@ void CClientIndicator::UpdatePresence()
 	}
 
 	const char *pCurrentGameServer = CurrentGameServerAddress();
+	if(m_PresenceCache.ServerAddress() != pCurrentGameServer && !m_RegisteredClientIds.empty())
+		SendLeaveForAll();
 	if(pCurrentGameServer[0] == '\0')
 	{
 		SetPresenceBlockReason("presence update skipped: current game server address is empty");
@@ -1100,7 +1124,7 @@ void CClientIndicator::UpdatePresence()
 		{
 			m_RegisteredClientIds.clear();
 			m_DeveloperClientIds.clear();
-			m_LightClientIds.clear();
+			m_Peers.clear();
 			m_LastHeartbeatTick = 0;
 		}
 		m_WasPresenceEnabled = true;
@@ -1111,9 +1135,7 @@ void CClientIndicator::UpdatePresence()
 		DebugLog("presence game server changed");
 		m_RegisteredClientIds.clear();
 		m_DeveloperClientIds.clear();
-		m_FakeClientIds.clear();
-		m_LightClientIds.clear();
-		m_ClientVersions.clear();
+		m_Peers.clear();
 		m_LastHeartbeatTick = 0;
 	}
 	str_copy(m_aCachedGameServerAddr, pCurrentGameServer, sizeof(m_aCachedGameServerAddr));
@@ -1123,6 +1145,28 @@ void CClientIndicator::UpdatePresence()
 	if(m_LastPollTick == 0 || Now - m_LastPollTick >= time_freq() / 10) // 10 Hz (~every 5 ticks)
 	{
 		m_LastPollTick = Now;
+		for(auto It = m_Peers.begin(); It != m_Peers.end();)
+		{
+			const int ClientId = It->first;
+			const bool Matches = GameClient()->m_aClients[ClientId].m_Active && It->second.m_Name == PlayerNameForClient(ClientId);
+			if(Matches)
+				It->second.m_SeenInGame = true;
+			const bool Stale = !Matches && It->second.m_SeenInGame;
+			++It;
+			if(Stale)
+				ForgetPeer(ClientId);
+		}
+		if(str_comp(g_Config.m_BcClientIndicatorServerAddress, "150.241.70.188:8778") == 0)
+		{
+			const bool WasActive = m_ReleaseSession.Active();
+			const bool WasRejected = m_ReleaseSession.Rejected();
+			m_ReleaseSession.Update(Engine(), Http(), m_ClientInstanceId);
+			if(WasActive != m_ReleaseSession.Active() || WasRejected != m_ReleaseSession.Rejected())
+			{
+				m_LastHeartbeatTick = 0;
+				DebugLog(m_ReleaseSession.Active() ? "release verified" : (m_ReleaseSession.Rejected() ? "release rejected" : "release pending"));
+			}
+		}
 		SyncLocalRegistrations(false);
 		ProcessIncomingPackets(false);
 	}
@@ -1195,15 +1239,14 @@ void CClientIndicator::ApplyBrowserSnapshot()
 
 void CClientIndicator::ResetPresenceState()
 {
+	m_ReleaseSession.Reset();
 	m_LastHeartbeatTick = 0;
 	m_LastPollTick = 0;
 	m_LastPresenceStartAttempt = 0;
 	m_WasPresenceEnabled = false;
 	m_RegisteredClientIds.clear();
 	m_DeveloperClientIds.clear();
-	m_FakeClientIds.clear();
-	m_LightClientIds.clear();
-	m_ClientVersions.clear();
+	m_Peers.clear();
 	m_PresenceCache.Clear();
 	m_aLastGameServerAddr[0] = '\0';
 	m_aLastBlockedGameServerAddr[0] = '\0';

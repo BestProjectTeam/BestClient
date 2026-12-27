@@ -19,6 +19,7 @@ namespace
 		bool m_Developer = false;
 		bool m_Fake = false;
 		bool m_Light = false;
+		bool m_Verified = false;
 		std::string m_Version;
 	};
 
@@ -72,7 +73,7 @@ namespace
 		return true;
 	}
 
-	void AddPlayer(CParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false)
+	void AddPlayer(CParsedPlayers &Map, const char *pServerAddress, const char *pName, bool Developer = false, bool Fake = false, const char *pVersion = nullptr, bool Light = false, bool Verified = false)
 	{
 		if(!Map.m_Valid || Map.m_Count >= MAX_BROWSER_PLAYERS || !pServerAddress || str_length(pServerAddress) > 128 ||
 			!pName || str_length(pName) > 64 || (pVersion && str_length(pVersion) > 64))
@@ -96,7 +97,10 @@ namespace
 		Info.m_Fake = Info.m_Fake || Fake;
 		Info.m_Light = Info.m_Light || Light;
 		if(pVersion && pVersion[0] != '\0' && Info.m_Version.empty())
+		{
 			Info.m_Version = pVersion;
+			Info.m_Verified = Verified;
+		}
 	}
 
 	void ParsePlayerObject(CParsedPlayers &Map, const char *pServerAddress, const json_value &Player)
@@ -115,12 +119,12 @@ namespace
 
 		if(const char *pName = GetStringField(Player, "name"))
 		{
-			AddPlayer(Map, pServerAddress, pName, Developer, Fake, pVersion, Light);
+			AddPlayer(Map, pServerAddress, pName, Developer, Fake, pVersion, Light, GetBoolField(Player, "verified"));
 			return;
 		}
 		if(const char *pName = GetStringField(Player, "player_name"))
 		{
-			AddPlayer(Map, pServerAddress, pName, Developer, Fake, pVersion, Light);
+			AddPlayer(Map, pServerAddress, pName, Developer, Fake, pVersion, Light, GetBoolField(Player, "verified"));
 			return;
 		}
 
@@ -130,7 +134,7 @@ namespace
 			if(Entry.value->type == json_object)
 			{
 				if(const char *pName = GetStringField(*Entry.value, "name"))
-					AddPlayer(Map, pServerAddress, pName, GetBoolField(*Entry.value, "developer"), GetBoolField(*Entry.value, "fake"), GetStringField(*Entry.value, "version"), GetBoolField(*Entry.value, "light"));
+					AddPlayer(Map, pServerAddress, pName, GetBoolField(*Entry.value, "developer"), GetBoolField(*Entry.value, "fake"), GetStringField(*Entry.value, "version"), GetBoolField(*Entry.value, "light"), GetBoolField(*Entry.value, "verified"));
 			}
 			else if(Entry.value->type == json_string)
 			{
@@ -232,7 +236,7 @@ bool CBrowserCache::Load(const json_value &Json)
 			Entry.m_Fake = Name.second.m_Fake;
 			Entry.m_Light = Name.second.m_Light;
 			auto &Version = m_PlayerVersionsByServer[ServerEntry.first][Name.first];
-			Version = Name.second.m_Version.empty() ? "under" : BestClientStripVersionProofStr(Name.second.m_Version);
+			Version = Name.second.m_Version.empty() ? "under" : BestClientDisplayVersion(Name.second.m_Version, Name.second.m_Verified && !Entry.m_Fake);
 			Entry.m_Ego = Version == BESTCLIENT_EGO_VERSION;
 			m_DeveloperByServer[ServerEntry.first][Name.first] = Name.second.m_Developer;
 			m_FakeByServer[ServerEntry.first][Name.first] = Name.second.m_Fake;
