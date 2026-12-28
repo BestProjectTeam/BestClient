@@ -47,6 +47,9 @@ public:
 	void OnInit() override;
 	void OnReset() override;
 	void OnWindowResize() override;
+	// bestclient
+	void OnUpdate() override;
+	// bestclient
 	bool OnTouchState(std::vector<IInput::CTouchFingerState> &vTouchFingerStates) override;
 	void OnRender() override;
 
@@ -590,6 +593,10 @@ private:
 	int NextDirectTouchAction() const;
 	void UpdateButtonsGame(const std::vector<IInput::CTouchFingerState> &vTouchFingerStates);
 	void ResetButtons();
+	// bestclient
+	bool m_WasTouchControlsEnabled = false;
+	void RememberDisabledFingers();
+	// bestclient
 	void RenderButtonsGame();
 	vec2 CalculateScreenSize() const;
 

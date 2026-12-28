@@ -793,10 +793,52 @@ void CTouchControls::OnWindowResize()
 	}
 }
 
+// bestclient
+void CTouchControls::OnUpdate()
+{
+	if(g_Config.m_ClTouchControls)
+	{
+		m_WasTouchControlsEnabled = true;
+		return;
+	}
+	if(!m_WasTouchControlsEnabled)
+		return;
+	m_WasTouchControlsEnabled = false;
+
+	for(CTouchButton &TouchButton : m_vTouchButtons)
+		TouchButton.m_pBehavior->SetInactive(false);
+	m_JoystickPressCount = 0;
+	for(int Action = ACTION_AIM; Action < NUM_ACTIONS; ++Action)
+	{
+		if(!m_aDirectTouchActionStates[Action].m_Active)
+			continue;
+		m_aDirectTouchActionStates[Action].m_Active = false;
+		if(Action != ACTION_AIM)
+			Console()->ExecuteLineStroked(0, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+	}
+	RememberDisabledFingers();
+}
+
+void CTouchControls::RememberDisabledFingers()
+{
+	m_vStaleFingers.clear();
+	for(const auto &FingerState : Input()->TouchFingerStates())
+		m_vStaleFingers.push_back(FingerState.m_Finger);
+}
+// bestclient
+
 bool CTouchControls::OnTouchState(std::vector<IInput::CTouchFingerState> &vTouchFingerStates)
 {
 	if(!g_Config.m_ClTouchControls)
+	{
+		// bestclient
+		RememberDisabledFingers();
+		// bestclient
 		return false;
+	}
+	// bestclient
+	m_WasTouchControlsEnabled = true;
+	// bestclient
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return false;
 	if(GameClient()->m_Chat.IsActive() ||
