@@ -1,33 +1,40 @@
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use tempfile::NamedTempFile;
+
+fn read_key(file: File) -> io::Result<Ed25519KeyPair> {
+    let mut bytes = Vec::new();
+    file.take(256).read_to_end(&mut bytes)?;
+    Ed25519KeyPair::from_pkcs8(&bytes).map_err(|_| io::Error::other("invalid installation key"))
+}
 
 fn load(path: &Path) -> io::Result<Ed25519KeyPair> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut bytes = Vec::new();
     match File::open(path) {
-        Ok(file) => {
-            file.take(256).read_to_end(&mut bytes)?;
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
-                .map_err(|_| io::Error::other("key generation failed"))?;
-            let mut file = options.open(path)?;
-            file.write_all(key.as_ref())?;
-            file.sync_all()?;
-            bytes.extend_from_slice(key.as_ref());
-        }
+        Ok(file) => return read_key(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
         Err(e) => return Err(e),
     }
-    Ed25519KeyPair::from_pkcs8(&bytes).map_err(|_| io::Error::other("invalid installation key"))
+
+    let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map_err(|_| io::Error::other("key generation failed"))?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    // Write into a private temporary file first and publish without replacing
+    // an existing identity. Concurrent clients then use the winning key.
+    let mut file = NamedTempFile::new_in(parent)?;
+    file.write_all(key.as_ref())?;
+    file.as_file().sync_all()?;
+    match file.persist_noclobber(path) {
+        Ok(_) => Ed25519KeyPair::from_pkcs8(key.as_ref())
+            .map_err(|_| io::Error::other("invalid installation key")),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => read_key(File::open(path)?),
+        Err(e) => Err(e.error),
+    }
 }
 
 #[allow(non_snake_case)]
@@ -55,8 +62,8 @@ mod tests {
 
     #[test]
     fn signs_with_same_key_after_reload() {
-        let path = std::env::temp_dir().join(format!("bc-install-{}.test", std::process::id()));
-        assert!(!path.exists());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation.key");
         let name = path.to_str().unwrap().as_bytes();
         let mut a = [1; 160];
         let mut b = [2; 160];
@@ -70,6 +77,63 @@ mod tests {
         assert!(key.verify(&message, &a[96..]).is_ok());
         assert!(key.verify(&message, &b[96..]).is_err());
         assert!(!RustSignIndicatorInstallation(name, &mut b[..64]));
-        std::fs::remove_file(path).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o077,
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_creation_uses_one_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation.key");
+        let barrier = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        let key = load(&path).unwrap();
+                        key.public_key().as_ref().to_vec()
+                    })
+                })
+                .collect();
+            let keys: Vec<_> = workers
+                .into_iter()
+                .map(|worker| worker.join().unwrap())
+                .collect();
+            let expected = load(&path).unwrap();
+            for key in keys {
+                assert_eq!(key, expected.public_key().as_ref());
+            }
+        });
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn invalid_existing_key_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation.key");
+        std::fs::write(&path, b"incomplete").unwrap();
+        assert!(load(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"incomplete");
+    }
+
+    #[test]
+    fn incomplete_temporary_file_does_not_block_creation() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut incomplete = NamedTempFile::new_in(dir.path()).unwrap();
+        incomplete.write_all(b"incomplete").unwrap();
+        let path = dir.path().join("installation.key");
+        let key = load(&path).unwrap();
+        assert_eq!(
+            key.public_key().as_ref(),
+            load(&path).unwrap().public_key().as_ref()
+        );
+        assert_eq!(std::fs::read(incomplete.path()).unwrap(), b"incomplete");
     }
 }

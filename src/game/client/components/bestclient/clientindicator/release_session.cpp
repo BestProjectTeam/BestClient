@@ -5,6 +5,7 @@
 
 #include <base/hash_ctxt.h>
 #include <base/io.h>
+#include <base/log.h>
 #include <base/time.h>
 
 #include <engine/engine.h>
@@ -85,9 +86,12 @@ class CReleaseFileJob : public IJob
 			}
 			std::memcpy(m_aResponse, m_aChallenge, 32);
 			std::memcpy(m_aResponse + 32, sha256_finish(&Hash).data, 32);
-			return RustSignIndicatorInstallation(
+			const bool Signed = RustSignIndicatorInstallation(
 				rust::Slice<const uint8_t>(reinterpret_cast<const uint8_t *>(m_KeyPath.data()), m_KeyPath.size()),
 				rust::Slice<uint8_t>(m_aResponse, sizeof(m_aResponse)));
+			if(!Signed)
+				log_warn("indicator", "installation key unavailable; release verification not completed");
+			return Signed;
 		}
 		else
 		{
