@@ -1294,6 +1294,7 @@ if(CMAKE_OSX_ARCHITECTURES AND TARGET_OS STREQUAL "mac")
 endif()
 
 set(RUST_SRC
+      src/game/client/components/bestclient/clientindicator/installation.rs
       src/game/client/components/bestclient/voice/transport.rs # bestclient
       ${RUST_BASE}
       ${RUST_ENGINE_INTERFACE}

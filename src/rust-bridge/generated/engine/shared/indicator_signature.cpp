@@ -418,8 +418,14 @@ std::size_t align_of() {
 } // namespace rust
 
 extern "C" {
+bool cxxbridge1$194$RustSignIndicatorInstallation(::rust::Slice<::std::uint8_t const> path, ::rust::Slice<::std::uint8_t > answer) noexcept;
+
 bool cxxbridge1$194$RustVerifyClientIndicatorSignature(::rust::Slice<::std::uint8_t const> message, ::rust::Slice<::std::uint8_t const> signature) noexcept;
 } // extern "C"
+
+bool RustSignIndicatorInstallation(::rust::Slice<::std::uint8_t const> path, ::rust::Slice<::std::uint8_t > answer) noexcept {
+  return cxxbridge1$194$RustSignIndicatorInstallation(path, answer);
+}
 
 bool RustVerifyClientIndicatorSignature(::rust::Slice<::std::uint8_t const> message, ::rust::Slice<::std::uint8_t const> signature) noexcept {
   return cxxbridge1$194$RustVerifyClientIndicatorSignature(message, signature);

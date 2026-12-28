@@ -10,6 +10,9 @@
 #include <engine/engine.h>
 #include <engine/http.h>
 #include <engine/shared/jobs.h>
+#include <engine/storage.h>
+
+#include <generated/engine/shared/indicator_signature.h>
 
 #include <algorithm>
 #include <cstring>
@@ -40,6 +43,7 @@ class CReleaseFileJob : public IJob
 	static constexpr unsigned BLOCK_SIZE = 65536;
 	unsigned char m_aChallenge[64] = {};
 	bool m_Answer = false;
+	std::string m_KeyPath;
 
 	bool Calculate(IOHANDLE File)
 	{
@@ -81,6 +85,9 @@ class CReleaseFileJob : public IJob
 			}
 			std::memcpy(m_aResponse, m_aChallenge, 32);
 			std::memcpy(m_aResponse + 32, sha256_finish(&Hash).data, 32);
+			return RustSignIndicatorInstallation(
+				rust::Slice<const uint8_t>(reinterpret_cast<const uint8_t *>(m_KeyPath.data()), m_KeyPath.size()),
+				rust::Slice<uint8_t>(m_aResponse, sizeof(m_aResponse)));
 		}
 		else
 		{
@@ -110,11 +117,12 @@ public:
 	bool m_Success = false;
 	int64_t m_Size = 0;
 	char m_aDigest[SHA256_MAXSTRSIZE] = {};
-	unsigned char m_aResponse[64] = {};
+	unsigned char m_aResponse[160] = {};
 
 	CReleaseFileJob() = default;
-	explicit CReleaseFileJob(const unsigned char *pChallenge) :
-		m_Answer(true)
+	CReleaseFileJob(const unsigned char *pChallenge, const char *pKeyPath) :
+		m_Answer(true),
+		m_KeyPath(pKeyPath)
 	{
 		std::memcpy(m_aChallenge, pChallenge, sizeof(m_aChallenge));
 	}
@@ -146,7 +154,7 @@ void CReleaseSession::Reset()
 	m_Rejected = false;
 }
 
-void CReleaseSession::Update(IEngine *pEngine, IHttp *pHttp, const CUuid &Instance)
+void CReleaseSession::Update(IEngine *pEngine, IHttp *pHttp, IStorage *pStorage, const CUuid &Instance)
 {
 	const int64_t Now = time_get();
 	if(Active() && Now >= m_Expires)
@@ -210,7 +218,11 @@ void CReleaseSession::Update(IEngine *pEngine, IHttp *pHttp, const CUuid &Instan
 	pRequest->Result(&pData, &Size);
 	if(!Answer && Size == 64)
 	{
-		m_pProof = std::make_shared<CReleaseFileJob>(pData);
+		if(!pStorage)
+			return;
+		char aKeyPath[IO_MAX_PATH_LENGTH];
+		pStorage->GetCompletePath(IStorage::TYPE_SAVE, "bestclient-indicator.key", aKeyPath, sizeof(aKeyPath));
+		m_pProof = std::make_shared<CReleaseFileJob>(pData, aKeyPath);
 		pEngine->AddJob(m_pProof);
 		m_NextAttempt = 0;
 	}

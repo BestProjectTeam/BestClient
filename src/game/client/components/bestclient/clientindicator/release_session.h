@@ -10,6 +10,7 @@
 class IEngine;
 class IHttp;
 class IHttpRequest;
+class IStorage;
 class CReleaseFileJob;
 
 class CReleaseSession
@@ -27,7 +28,7 @@ class CReleaseSession
 
 public:
 	void Reset();
-	void Update(IEngine *pEngine, IHttp *pHttp, const CUuid &Instance);
+	void Update(IEngine *pEngine, IHttp *pHttp, IStorage *pStorage, const CUuid &Instance);
 	bool Active() const { return m_aSecret[0] != 0; }
 	bool Rejected() const { return m_Rejected; }
 	const CUuid &Id() const { return m_Id; }

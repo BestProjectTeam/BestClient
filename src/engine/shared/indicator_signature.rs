@@ -1,6 +1,15 @@
+// bestclient
+#[path = "../../game/client/components/bestclient/clientindicator/installation.rs"]
+mod installation;
+use installation::RustSignIndicatorInstallation;
+// bestclient
+
 #[cxx::bridge]
 mod ffi {
     extern "Rust" {
+        // bestclient
+        fn RustSignIndicatorInstallation(path: &[u8], answer: &mut [u8]) -> bool;
+        // bestclient
         fn RustVerifyClientIndicatorSignature(message: &[u8], signature: &[u8]) -> bool;
     }
 }

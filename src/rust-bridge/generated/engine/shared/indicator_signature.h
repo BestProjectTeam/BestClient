@@ -419,6 +419,8 @@ std::size_t align_of() {
 } // namespace cxxbridge1
 } // namespace rust
 
+bool RustSignIndicatorInstallation(::rust::Slice<::std::uint8_t const> path, ::rust::Slice<::std::uint8_t > answer) noexcept;
+
 bool RustVerifyClientIndicatorSignature(::rust::Slice<::std::uint8_t const> message, ::rust::Slice<::std::uint8_t const> signature) noexcept;
 
 #ifdef __clang__

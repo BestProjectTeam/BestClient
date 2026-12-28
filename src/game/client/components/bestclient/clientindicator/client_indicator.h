@@ -69,7 +69,16 @@ private:
 	int64_t m_UpdateSamples = 0;
 	char m_aCachedGameServerAddr[NETADDR_MAXSTRSIZE] = "";
 	CUuid m_ClientInstanceId = UUID_ZEROED;
-	std::unordered_set<int> m_RegisteredClientIds;
+	struct CLocalStatus
+	{
+		CUuid m_Session = UUID_ZEROED;
+		CUuid m_Nonce = UUID_ZEROED;
+		std::string m_Name;
+		uint64_t m_Revision = 0;
+		int64_t m_SentAt = 0;
+		int64_t m_FakeUntil = 0;
+	};
+	std::unordered_map<int, CLocalStatus> m_LocalPlayers;
 	std::unordered_set<int> m_DeveloperClientIds;
 	struct CPeerInfo
 	{

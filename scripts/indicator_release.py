@@ -58,7 +58,7 @@ def manifest(package, stream):
 		blocks.append(hashlib.sha256(block).hexdigest())
 	if not size:
 		raise ValueError(f"Empty {platform} executable")
-	record = {"edition": "bestclient", "platform": platform, "architecture": architecture, "commit": os.environ["GITHUB_SHA"], "version": version, "size": size, "sha256": digest.hexdigest(), "blocks": blocks}
+	record = {"edition": "bestclient", "installation": True, "platform": platform, "architecture": architecture, "commit": os.environ["GITHUB_SHA"], "version": version, "size": size, "sha256": digest.hexdigest(), "blocks": blocks}
 	Path(f"artifacts/{package}.json").write_text(json.dumps(record, separators=(",", ":")), encoding="utf-8")
 
 
