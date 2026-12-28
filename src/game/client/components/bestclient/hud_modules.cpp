@@ -37,6 +37,7 @@ namespace
 		const char *m_pName = "";
 		char m_aPing[16]{};
 		char m_aFps[16]{};
+		const char *m_pFpsWidthText = "";
 		char m_aTime[16]{};
 	};
 
@@ -79,6 +80,7 @@ namespace
 		}
 		if(g_Config.m_BcWatermarkShowFps)
 		{
+			Content.m_pFpsWidthText = Fps >= 10000 ? "00000 fps" : "0000 fps";
 			if(Fps >= 0)
 				str_format(Content.m_aFps, sizeof(Content.m_aFps), "%d fps", Fps);
 			else
@@ -107,7 +109,7 @@ namespace
 		};
 		const float NameWidth = std::min(TextWidth(Content.m_pName), 49.0f);
 		const float PingWidth = TextWidth(Content.m_aPing);
-		const float FpsWidth = TextWidth(Content.m_aFps);
+		const float FpsWidth = TextWidth(Content.m_pFpsWidthText);
 		const float TimeWidth = TextWidth(Content.m_aTime);
 		const int Fields = (Content.m_pName[0] != '\0') + (Content.m_aPing[0] != '\0') + (Content.m_aFps[0] != '\0') + (Content.m_aTime[0] != '\0');
 		const float FieldsWidth = Fields * (WATERMARK_GAP + WATERMARK_ICON_WIDTH + WATERMARK_ICON_GAP) + NameWidth + PingWidth + FpsWidth + TimeWidth;
@@ -256,11 +258,11 @@ void CHudModules::RenderWatermark(CHud &Hud, bool Preview)
 	const ColorRGBA IconColor(0.90f, 0.92f, 0.96f, 0.88f * Alpha);
 	const float IconCenterY = Panel.y + Panel.h * 0.5f;
 	float X = Panel.x + Padding;
-	const auto RenderValue = [&](const char *pText, float MaxWidth = -1.0f) {
+	const auto RenderValue = [&](float TextX, const char *pText, float MaxWidth = -1.0f) {
 		pTextRender->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		pTextRender->TextColor(ColorRGBA(1.0f, 1.0f, 1.0f, Alpha));
 		CTextCursor Cursor;
-		Cursor.SetPosition(vec2(X, TextY));
+		Cursor.SetPosition(vec2(TextX, TextY));
 		Cursor.m_FontSize = FontSize;
 		if(MaxWidth >= 0.0f)
 		{
@@ -270,10 +272,11 @@ void CHudModules::RenderWatermark(CHud &Hud, bool Preview)
 		}
 		pTextRender->TextEx(&Cursor, pText);
 	};
-	const auto RenderField = [&](const char *pIcon, const char *pText, float TextWidth, bool Ellipsis = false) {
+	const auto RenderField = [&](const char *pIcon, const char *pText, float TextWidth, bool Ellipsis = false, ETextAlignment Align = TEXTALIGN_ML) {
 		DrawWatermarkIcon(pTextRender, pIcon, vec2(X + IconWidth * 0.5f, IconCenterY), IconSize, IconColor);
 		X += IconWidth + IconGap;
-		RenderValue(pText, Ellipsis ? TextWidth : -1.0f);
+		const float TextX = Align == TEXTALIGN_MR ? X + TextWidth - pTextRender->TextWidth(FontSize, pText) : X;
+		RenderValue(TextX, pText, Ellipsis ? TextWidth : -1.0f);
 		X += TextWidth + Gap;
 	};
 	if(Content.m_pName[0])
@@ -281,7 +284,7 @@ void CHudModules::RenderWatermark(CHud &Hud, bool Preview)
 	if(Content.m_aPing[0])
 		RenderField(WATERMARK_PING_ICON, Content.m_aPing, Layout.m_PingWidth);
 	if(Content.m_aFps[0])
-		RenderField(WATERMARK_FPS_ICON, Content.m_aFps, Layout.m_FpsWidth);
+		RenderField(WATERMARK_FPS_ICON, Content.m_aFps, Layout.m_FpsWidth, false, TEXTALIGN_MR);
 	if(Content.m_aTime[0])
 		RenderField(WATERMARK_TIME_ICON, Content.m_aTime, Layout.m_TimeWidth);
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
