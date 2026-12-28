@@ -1,6 +1,6 @@
-//! DDNet's engine interfaces, Rust part.
+//! `DDNet`'s engine interfaces, Rust part.
 //!
-//! DDNet's code base is separated into three major parts, `base`, `engine` and
+//! `DDNet`'s code base is separated into three major parts, `base`, `engine` and
 //! `game`.
 //!
 //! The engine consists of game-independent code such as display setup,

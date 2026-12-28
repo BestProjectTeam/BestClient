@@ -37,8 +37,8 @@ use tokio::fs;
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time;
-use warp::Filter;
 use warp::http::StatusCode;
+use warp::Filter;
 
 #[macro_use]
 extern crate log;
@@ -46,8 +46,8 @@ extern crate log;
 use crate::addr::Addr;
 use crate::addr::Protocol;
 use crate::addr::RegisterAddr;
-use crate::config::Config;
 use crate::config::ConfigLocation;
+use crate::config::{BanReason, Config};
 use crate::locations::Location;
 use crate::locations::Locations;
 
@@ -58,7 +58,7 @@ mod community_token;
 mod config;
 mod locations;
 
-const SERVER_TIMEOUT_SECONDS: u64 = 30;
+const SERVER_TIMEOUT_SECONDS: i64 = 30;
 
 type ShortString = ArrayString<[u8; 64]>;
 
@@ -119,6 +119,12 @@ impl RegisterError {
             message: Cow::Borrowed("The request's Content-Type is not supported"),
         }
     }
+    fn internal(message: &'static str) -> RegisterError {
+        RegisterError {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: Cow::Borrowed(message),
+        }
+    }
     fn status(&self) -> StatusCode {
         self.status
     }
@@ -138,11 +144,12 @@ impl From<&'static str> for RegisterError {
 struct Timestamp(i64);
 
 impl Timestamp {
-    fn minus_seconds(self, seconds: u64) -> Timestamp {
-        Timestamp(self.0 - seconds.checked_mul(1_000).unwrap() as i64)
+    fn minus_seconds(self, seconds: i64) -> Timestamp {
+        Timestamp(self.0.saturating_sub(seconds.saturating_mul(1_000)))
     }
-    fn difference_added(self, other: Timestamp, base: Timestamp) -> Timestamp {
-        Timestamp(self.0 + (other.0 - base.0))
+    fn difference_added(self, other: Timestamp, base: Timestamp) -> Option<Timestamp> {
+        let millis = i128::from(self.0) + i128::from(other.0) - i128::from(base.0);
+        i64::try_from(millis).ok().map(Timestamp)
     }
 }
 
@@ -160,13 +167,12 @@ impl Timekeeper {
         }
     }
     fn now(&self) -> Timestamp {
-        Timestamp(self.instant.elapsed().as_millis() as i64)
+        Timestamp(i64::try_from(self.instant.elapsed().as_millis()).unwrap_or(i64::MAX))
     }
-    fn from_system_time(&self, system: SystemTime) -> Timestamp {
-        let difference = if let Ok(d) = system.duration_since(self.system) {
-            d.as_millis() as i64
-        } else {
-            -(self.system.duration_since(system).unwrap().as_millis() as i64)
+    fn translate_system_time(&self, system: SystemTime) -> Timestamp {
+        let difference = match system.duration_since(self.system) {
+            Ok(d) => i64::try_from(d.as_millis()).unwrap_or(i64::MAX),
+            Err(e) => i64::try_from(e.duration().as_millis()).map_or(i64::MIN, |millis| -millis),
         };
         Timestamp(difference)
     }
@@ -251,13 +257,18 @@ impl<'a> Dump<'a> {
                 .collect(),
         }
     }
-    fn fixup_timestamps(&mut self, new_now: Timestamp) {
+    fn fixup_timestamps(&mut self, new_now: Timestamp) -> io::Result<()> {
         let self_now = self.now;
-        let translate_timestamp = |ts| new_now.difference_added(ts, self_now);
-        self.now = translate_timestamp(self.now);
+        let translate_timestamp = |ts| {
+            new_now.difference_added(ts, self_now).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "dump timestamp overflow")
+            })
+        };
+        self.now = translate_timestamp(self.now)?;
         for a_info in self.addresses.values_mut() {
-            a_info.ping_time = translate_timestamp(a_info.ping_time);
+            a_info.ping_time = translate_timestamp(a_info.ping_time)?;
         }
+        Ok(())
     }
 }
 
@@ -306,22 +317,22 @@ impl Challenger {
     fn reseed(&mut self) {
         self.prev_seed = mem::replace(&mut self.seed, random());
     }
-    fn for_addr(&self, addr: &Addr) -> Challenge {
-        fn hash(seed: &[u8], addr: &[u8]) -> ShortString {
+    fn for_addr(&self, addr: &Addr) -> Option<Challenge> {
+        fn hash(seed: &[u8], addr: &[u8]) -> Option<ShortString> {
             let mut hash = SecureHash::new();
             hash.update(addr);
             hash.update(seed);
             let mut buf = [0; 64];
             let len =
                 base64::encode_config_slice(&hash.finalize()[..16], base64::STANDARD, &mut buf);
-            ShortString::from(str::from_utf8(&buf[..len]).unwrap()).unwrap()
+            ShortString::from(str::from_utf8(&buf[..len]).ok()?).ok()
         }
         let mut buf: ArrayVec<[u8; 128]> = ArrayVec::new();
-        write!(&mut buf, "{}", addr).unwrap();
-        Challenge {
-            current: hash(&self.seed, &buf),
-            prev: hash(&self.prev_seed, &buf),
-        }
+        write!(&mut buf, "{addr}").ok()?;
+        Some(Challenge {
+            current: hash(&self.seed, &buf)?,
+            prev: hash(&self.prev_seed, &buf)?,
+        })
     }
 }
 
@@ -334,16 +345,17 @@ struct Shared<'a> {
 }
 
 impl<'a> Shared<'a> {
-    fn challenge_for_addr(&self, addr: &Addr) -> Challenge {
+    fn challenge_for_addr(&self, addr: &Addr) -> Result<Challenge, RegisterError> {
         self.challenger
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .for_addr(addr)
+            .ok_or_else(|| RegisterError::internal("could not generate challenge"))
     }
     fn lock_servers(&'a self) -> sync::MutexGuard<'a, Servers> {
         self.servers
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -361,11 +373,13 @@ enum AddResult {
     Refreshed,
     NeedInfo,
     Obsolete,
+    Inconsistent,
 }
 
 enum RemoveResult {
     Removed,
     NotFound,
+    Inconsistent,
 }
 
 struct FromDumpError;
@@ -385,68 +399,68 @@ impl Servers {
         info: Option<Cow<'_, json::value::RawValue>>,
         community: Option<&ShortString>,
     ) -> AddResult {
+        let secret = a_info.secret;
         let need_info = self
             .servers
-            .get(&a_info.secret)
-            .map(|entry| info_serial > entry.info_serial)
-            .unwrap_or(true);
+            .get(&secret)
+            .is_none_or(|entry| info_serial > entry.info_serial);
         if need_info && info.is_none() {
             return AddResult::NeedInfo;
         }
-        let insert_addr;
-        let secret = a_info.secret;
-        match self.addresses.entry(addr) {
-            hash_map::Entry::Vacant(v) => {
-                v.insert(a_info);
-                insert_addr = true;
-            }
-            hash_map::Entry::Occupied(mut o) => {
-                if a_info.kind < o.get().kind {
-                    // Don't replace masterserver entries with stuff from backcompat.
-                    return AddResult::Obsolete;
-                }
-                if a_info.ping_time < o.get().ping_time {
-                    // Don't replace address info with older one.
-                    return AddResult::Obsolete;
-                }
-                let old = o.insert(a_info);
-                insert_addr = old.secret != secret;
-                if insert_addr {
-                    let server = self.servers.get_mut(&old.secret).unwrap();
-                    server.addresses.retain(|&a| a != addr);
-                    if server.addresses.is_empty() {
-                        assert!(self.servers.remove(&old.secret).is_some());
-                    }
-                }
-            }
+        let old = self.addresses.get(&addr);
+        if old.is_some_and(|old| a_info.kind < old.kind || a_info.ping_time < old.ping_time) {
+            // Do not replace newer or masterserver entries with stale/backcompat entries.
+            return AddResult::Obsolete;
         }
+        let insert_addr = old.is_none_or(|old| old.secret != secret);
+        let old_secret = old.filter(|old| old.secret != secret).map(|old| old.secret);
+        if old.is_some_and(|old| !self.servers.contains_key(&old.secret)) {
+            return AddResult::Inconsistent;
+        }
+        let info = info.filter(|_| need_info).map(Cow::into_owned);
         match self.servers.entry(secret) {
             hash_map::Entry::Vacant(v) => {
-                assert!(insert_addr);
+                let Some(info) = info else {
+                    return AddResult::Inconsistent;
+                };
                 v.insert(Server {
                     addresses: vec![addr],
                     info_serial,
-                    info: info.unwrap().into_owned(),
-                    community: community.cloned(),
+                    info,
+                    community: community.copied(),
                 });
             }
             hash_map::Entry::Occupied(mut o) => {
-                let server = &mut o.get_mut();
+                let server = o.get_mut();
                 if insert_addr {
                     server.addresses.push(addr);
                     server.addresses.sort_unstable();
                 }
-                if info_serial > server.info_serial {
+                if let Some(info) = info {
                     server.info_serial = info_serial;
-                    server.info = info.unwrap().into_owned();
-                    server.community = community.cloned();
+                    server.info = info;
+                    server.community = community.copied();
                 }
             }
         }
+        if let Some(old_secret) = old_secret {
+            self.detach_address(addr, old_secret);
+        }
+        self.addresses.insert(addr, a_info);
         if insert_addr {
             AddResult::Added
         } else {
             AddResult::Refreshed
+        }
+    }
+    fn detach_address(&mut self, addr: Addr, secret: ShortString) {
+        if let Some(server) = self.servers.get_mut(&secret) {
+            server.addresses.retain(|&a| a != addr);
+            if server.addresses.is_empty() {
+                self.servers.remove(&secret);
+            }
+        } else {
+            error!("inconsistent server registry while detaching {addr}");
         }
     }
     fn remove(&mut self, addr: Addr, secret: ShortString) -> RemoveResult {
@@ -454,36 +468,35 @@ impl Servers {
             Some(a_info) if secret == a_info.secret => {}
             _ => return RemoveResult::NotFound,
         }
-        assert!(self.addresses.remove(&addr).is_some());
-        let server = self.servers.get_mut(&secret).unwrap();
-        server.addresses.retain(|&a| a != addr);
-        if server.addresses.is_empty() {
-            assert!(self.servers.remove(&secret).is_some());
+        if !self.servers.contains_key(&secret) {
+            return RemoveResult::Inconsistent;
         }
+        self.addresses.remove(&addr);
+        self.detach_address(addr, secret);
         RemoveResult::Removed
     }
     fn prune_before(&mut self, time: Timestamp, log: bool) {
-        let mut remove = Vec::new();
-        for (&addr, a_info) in &self.addresses {
-            if a_info.ping_time < time {
-                remove.push(addr);
-            }
-        }
+        let remove: Vec<_> = self
+            .addresses
+            .iter()
+            .filter(|(_, info)| info.ping_time < time)
+            .map(|(&addr, _)| addr)
+            .collect();
         for addr in remove {
             if log {
-                debug!("removing {} due to timeout", addr);
+                debug!("removing {addr} due to timeout");
             }
-            let secret = self.addresses.remove(&addr).unwrap().secret;
-            let server = self.servers.get_mut(&secret).unwrap();
-            server.addresses.retain(|&a| a != addr);
-            if server.addresses.is_empty() {
-                assert!(self.servers.remove(&secret).is_some());
+            if let Some(info) = self.addresses.remove(&addr) {
+                self.detach_address(addr, info.secret);
             }
         }
     }
     fn merge(&mut self, other: &Dump) {
         for (&addr, a_info) in &other.addresses {
-            let server = &other.servers[&*a_info.secret];
+            let Some(server) = other.servers.get(&a_info.secret) else {
+                error!("inconsistent imported dump at {addr}");
+                continue;
+            };
             self.add(
                 addr,
                 a_info.clone(),
@@ -545,34 +558,44 @@ async fn handle_periodic_reseed(challenger: Arc<Mutex<Challenger>>) {
         tokio::time::sleep(Duration::from_secs(3600)).await;
         challenger
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .reseed();
     }
 }
 
 async fn read_dump(path: &Path, timekeeper: Timekeeper) -> Result<Dump<'static>, io::Error> {
     let mut buffer = Vec::new();
-    let timestamp = timekeeper.from_system_time(fs::metadata(&path).await?.modified().unwrap());
+    let timestamp = timekeeper.translate_system_time(fs::metadata(path).await?.modified()?);
     buffer.clear();
     File::open(&path).await?.read_to_end(&mut buffer).await?;
     let mut dump: Dump = json::from_slice(&buffer)?;
-    dump.fixup_timestamps(timestamp);
+    if dump
+        .addresses
+        .values()
+        .any(|info| !dump.servers.contains_key(&info.secret))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "dump has an address without server info",
+        ));
+    }
+    dump.fixup_timestamps(timestamp)?;
     Ok(dump)
 }
 
-async fn read_dump_dir(path: &Path, timekeeper: Timekeeper) -> Vec<Dump<'static>> {
-    let mut dir_entries = fs::read_dir(path).await.unwrap();
+async fn read_dump_dir(path: &Path, timekeeper: Timekeeper) -> io::Result<Vec<Dump<'static>>> {
+    let mut dir_entries = fs::read_dir(path).await?;
     let mut dumps = Vec::new();
-    while let Some(entry) = dir_entries.next_entry().await.unwrap() {
+    while let Some(entry) = dir_entries.next_entry().await? {
         let path = entry.path();
         if path.extension() != Some(OsStr::new("json")) {
             continue;
         }
-        let dump = read_dump(&path, timekeeper).await.unwrap();
+        let dump = read_dump(&path, timekeeper).await?;
         dumps.push((path, dump));
     }
     dumps.sort_unstable_by(|(path1, _), (path2, _)| path1.cmp(path2));
-    dumps.into_iter().map(|(_, dump)| dump).collect()
+    Ok(dumps.into_iter().map(|(_, dump)| dump).collect())
 }
 
 async fn overwrite_atomically(
@@ -585,7 +608,7 @@ async fn overwrite_atomically(
     Ok(())
 }
 
-fn servers_json(config: &Config, now: Timestamp, mut servers: Servers) -> String {
+fn servers_json(config: &Config, now: Timestamp, mut servers: Servers) -> json::Result<String> {
     let mut serialized = SerializedServers::new(config.communities.as_deref());
     servers.prune_before(now.minus_seconds(SERVER_TIMEOUT_SECONDS), false);
     serialized.servers.extend(servers.servers.values().map(|s| {
@@ -594,12 +617,11 @@ fn servers_json(config: &Config, now: Timestamp, mut servers: Servers) -> String
         let location = s
             .addresses
             .iter()
-            .filter_map(|addr| servers.addresses[addr].location)
-            .next();
+            .find_map(|addr| servers.addresses.get(addr).and_then(|info| info.location));
         SerializedServer::new(s, location)
     }));
     serialized.servers.sort_by_key(|s| s.addresses);
-    json::to_string(&serialized).unwrap() + "\n"
+    Ok(json::to_string(&serialized)? + "\n")
 }
 
 async fn handle_test_servers_json(
@@ -607,20 +629,20 @@ async fn handle_test_servers_json(
     servers: Arc<Mutex<Servers>>,
     dumps_dir: Option<String>,
     timekeeper: Timekeeper,
-) -> String {
+) -> io::Result<String> {
     let now = timekeeper.now();
     let mut servers = servers
         .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     let other_dumps = match &dumps_dir {
-        Some(dir) => read_dump_dir(Path::new(dir), timekeeper).await,
+        Some(dir) => read_dump_dir(Path::new(dir), timekeeper).await?,
         None => Vec::new(),
     };
     for other_dump in &other_dumps {
         servers.merge(other_dump);
     }
-    servers_json(&config, now, servers)
+    Ok(servers_json(&config, now, servers)?)
 }
 
 async fn handle_periodic_writeout(
@@ -631,7 +653,7 @@ async fn handle_periodic_writeout(
     addresses_filename: Option<String>,
     servers_filename: String,
     timekeeper: Timekeeper,
-) {
+) -> io::Result<()> {
     let dump_filename = dump_filename.map(|f| {
         let tmp = format!("{}.tmp.{}", f, process::id());
         (f, tmp)
@@ -649,19 +671,19 @@ async fn handle_periodic_writeout(
         let now = timekeeper.now();
         let config = config.load();
         let mut servers = {
-            let mut servers = servers.lock().unwrap_or_else(|poison| poison.into_inner());
+            let mut servers = servers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             servers.prune_before(now.minus_seconds(SERVER_TIMEOUT_SECONDS), true);
             servers.clone()
         };
         if let Some((filename, filename_temp)) = &dump_filename {
-            let json = json::to_string(&Dump::new(now, &servers)).unwrap() + "\n";
-            overwrite_atomically(filename, filename_temp, json.as_bytes())
-                .await
-                .unwrap();
+            let json = json::to_string(&Dump::new(now, &servers))? + "\n";
+            overwrite_atomically(filename, filename_temp, json.as_bytes()).await?;
         }
         {
             let other_dumps = match &dumps_dir {
-                Some(dir) => read_dump_dir(Path::new(dir), timekeeper).await,
+                Some(dir) => read_dump_dir(Path::new(dir), timekeeper).await?,
                 None => Vec::new(),
             };
             if let Some((filename, filename_temp)) = &addresses_filename {
@@ -681,19 +703,15 @@ async fn handle_periodic_writeout(
                 }
                 non_backcompat_addrs.sort_unstable();
                 non_backcompat_addrs.dedup();
-                let json = json::to_string(&non_backcompat_addrs).unwrap() + "\n";
-                overwrite_atomically(filename, filename_temp, json.as_bytes())
-                    .await
-                    .unwrap();
+                let json = json::to_string(&non_backcompat_addrs)? + "\n";
+                overwrite_atomically(filename, filename_temp, json.as_bytes()).await?;
             }
             for other_dump in &other_dumps {
                 servers.merge(other_dump);
             }
             drop(other_dumps);
-            let json = servers_json(&config, now, servers);
-            overwrite_atomically(&servers_filename, servers_filename_temp, json.as_bytes())
-                .await
-                .unwrap();
+            let json = servers_json(&config, now, servers)?;
+            overwrite_atomically(&servers_filename, servers_filename_temp, json.as_bytes()).await?;
         }
         let elapsed = start.elapsed();
         if elapsed.as_secs() <= iteration {
@@ -706,7 +724,10 @@ async fn handle_periodic_writeout(
     }
 }
 
-async fn handle_config_reread(config_location: ConfigLocation, config: Arc<ArcSwap<Config>>) {
+async fn handle_config_reread(
+    config_location: ConfigLocation,
+    config: Arc<ArcSwap<Config>>,
+) -> io::Result<()> {
     #[cfg(not(unix))]
     {
         use std::future;
@@ -720,15 +741,17 @@ async fn handle_config_reread(config_location: ConfigLocation, config: Arc<ArcSw
         use tokio::signal::unix::signal;
         use tokio::signal::unix::SignalKind;
 
-        let mut sighup = signal(SignalKind::hangup()).unwrap();
+        let mut sighup = signal(SignalKind::hangup())?;
         loop {
-            sighup.recv().await.unwrap();
+            sighup
+                .recv()
+                .await
+                .ok_or_else(|| io::Error::other("SIGHUP stream ended"))?;
 
             // This is theoretically blocking, but it should™ be fine.
             match config_location.read() {
                 Err(e) => {
-                    error!("error re-reading config: {}", e);
-                    continue;
+                    error!("error re-reading config: {e}");
                 }
                 Ok(new_config) => {
                     config.store(Arc::new(new_config));
@@ -758,25 +781,26 @@ async fn send_challenge(
     packet.push(0);
     packet.extend_from_slice(challenge.as_bytes());
     packet.push(0);
-    socket.send_to(&packet, target).await.unwrap();
+    if let Err(error) = socket.send_to(&packet, target).await {
+        warn!("could not send challenge to {target}: {error}");
+    }
 }
 
 fn handle_register(
-    shared: Shared,
+    shared: &Shared,
     remote_addr: IpAddr,
     register: Register,
 ) -> Result<RegisterResponse, RegisterError> {
     let connless_request_token_7 = match register.address.protocol {
-        Protocol::V5 => None,
-        Protocol::V6 => None,
+        Protocol::V5 | Protocol::V6 => None,
         Protocol::V7 => {
             let token_hex = register
                 .connless_request_token
                 .as_ref()
-                .ok_or_else(|| "registering with tw-0.7+udp:// requires header Connless-Token")?;
+                .ok_or("registering with tw-0.7+udp:// requires header Connless-Token")?;
             let mut token = [0; 4];
             hex::decode_to_slice(token_hex.as_bytes(), &mut token).map_err(|e| {
-                RegisterError::new(format!("invalid hex in Connless-Request-Token: {}", e))
+                RegisterError::new(format!("invalid hex in Connless-Request-Token: {e}"))
             })?;
             Some(token)
         }
@@ -784,31 +808,29 @@ fn handle_register(
 
     let addr = register.address.with_ip(remote_addr);
 
-    if let Some(reason) = shared.config.is_banned(addr) {
+    if let Some(BanReason(reason)) = shared.config.is_banned(addr) {
         return Err(RegisterError::banned(reason));
     }
 
     let is_exempt = shared.config.is_exempt_from_port_forward_check(addr);
-    let challenge = shared.challenge_for_addr(&addr);
+    let challenge = shared.challenge_for_addr(&addr)?;
     let correct_challenge = is_exempt
         || register
             .challenge_token
             .as_ref()
-            .map(|ct| challenge.is_valid(ct))
-            .unwrap_or(false);
+            .is_some_and(|ct| challenge.is_valid(ct));
     let should_send_challenge = !is_exempt
         && register
             .challenge_token
             .as_ref()
-            .map(|ct| ct != challenge.current())
-            .unwrap_or(true);
+            .is_none_or(|ct| ct != challenge.current());
 
     let community = register
         .community_token
         .and_then(|t| shared.config.community_for_token(&t).transpose())
         .transpose()
         .map_err(RegisterError::new)?
-        .map(|c| ArrayString::from(c))
+        .map(ArrayString::from)
         .transpose()
         .map_err(|_| "invalid community name length")?;
 
@@ -819,7 +841,8 @@ fn handle_register(
                 let info = i.as_object().ok_or("register info must be an object")?;
 
                 // Normalize the JSON to strip any spaces etc.
-                Ok(json::value::to_raw_value(&info).unwrap())
+                json::value::to_raw_value(&info)
+                    .map_err(|_| RegisterError::internal("could not serialize registration info"))
             })
             .transpose()?;
 
@@ -837,8 +860,10 @@ fn handle_register(
         );
         match add_result {
             AddResult::Added => debug!("successfully registered {}", addr),
-            AddResult::Refreshed => {}
-            AddResult::NeedInfo => {}
+            AddResult::Refreshed | AddResult::NeedInfo => {}
+            AddResult::Inconsistent => {
+                return Err(RegisterError::internal("inconsistent server registry"))
+            }
             AddResult::Obsolete => {
                 warn!(
                     "received obsolete entry {}, shouldn't normally happen",
@@ -874,9 +899,9 @@ fn handle_register(
 }
 
 fn handle_delete(
-    shared: Shared,
+    shared: &Shared,
     remote_addr: IpAddr,
-    delete: Delete,
+    delete: &Delete,
 ) -> Result<RegisterResponse, RegisterError> {
     let addr = delete.address.with_ip(remote_addr);
     match shared.lock_servers().remove(addr, delete.secret) {
@@ -885,6 +910,7 @@ fn handle_delete(
             Ok(RegisterResponse::Success)
         }
         RemoveResult::NotFound => Err("could not find registered server".into()),
+        RemoveResult::Inconsistent => Err(RegisterError::internal("inconsistent server registry")),
     }
 }
 
@@ -899,9 +925,9 @@ where
         .get(name)
         .map(|v| -> Result<T, RegisterError> {
             v.to_str()
-                .map_err(|e| RegisterError::new(format!("invalid header {}: {}", name, e)))?
+                .map_err(|e| RegisterError::new(format!("invalid header {name}: {e}")))?
                 .parse()
-                .map_err(|e| RegisterError::new(format!("invalid header {}: {}", name, e)))
+                .map_err(|e| RegisterError::new(format!("invalid header {name}: {e}")))
         })
         .transpose()
 }
@@ -910,7 +936,7 @@ where
     T::Err: fmt::Display,
 {
     parse_opt(headers, name)?
-        .ok_or_else(|| RegisterError::new(format!("missing required header {}", name)))
+        .ok_or_else(|| RegisterError::new(format!("missing required header {name}")))
 }
 
 fn register_from_headers(
@@ -925,7 +951,9 @@ fn register_from_headers(
         challenge_token: parse_opt(headers, "Challenge-Token")?,
         community_token: parse_opt(headers, "Community-Token")?,
         info_serial: parse(headers, "Info-Serial")?,
-        info: if !info.is_empty() {
+        info: if info.is_empty() {
+            None
+        } else {
             match headers
                 .typed_get::<headers::ContentType>()
                 .map(mime::Mime::from)
@@ -933,11 +961,11 @@ fn register_from_headers(
                 Some(mime) if mime.essence_str() == mime::APPLICATION_JSON => {}
                 _ => return Err(RegisterError::unsupported_media_type()),
             }
-            Some(json::from_slice(info).map_err(|e| {
-                RegisterError::new(format!("Request body deserialize error: {}", e))
-            })?)
-        } else {
-            None
+            Some(
+                json::from_slice(info).map_err(|e| {
+                    RegisterError::new(format!("Request body deserialize error: {e}"))
+                })?,
+            )
         },
     })
 }
@@ -971,11 +999,43 @@ async fn recover(err: warp::Rejection) -> Result<impl warp::Reply, warp::Rejecti
         return Err(err);
     };
 
-    let response = RegisterResponse::Error(RegisterError::new(format!("{}", e)));
-    Ok(warp::http::Response::builder()
+    let response = RegisterResponse::Error(RegisterError::new(format!("{e}")));
+    Ok(json_response(status, &response))
+}
+
+fn json_response(
+    status: StatusCode,
+    response: &RegisterResponse,
+) -> Result<warp::http::Response<String>, warp::http::Error> {
+    let (status, body) = match json::to_string(response) {
+        Ok(body) => (status, body + "\n"),
+        Err(error) => {
+            error!("could not serialize HTTP response: {error}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{\"status\":\"error\",\"message\":\"serialization failed\"}\n".to_owned(),
+            )
+        }
+    };
+    warp::http::Response::builder()
         .status(status)
         .header(warp::http::header::CONTENT_TYPE, "application/json")
-        .body(json::to_string(&response).unwrap() + "\n"))
+        .body(body)
+}
+
+fn build_response<F>(f: F) -> Result<warp::http::Response<String>, warp::http::Error>
+where
+    F: FnOnce() -> Result<RegisterResponse, RegisterError> + UnwindSafe,
+{
+    let (http_status, body) = match panic::catch_unwind(f) {
+        Ok(Ok(r)) => (StatusCode::OK, r),
+        Ok(Err(e)) => (e.status(), RegisterResponse::Error(e)),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            RegisterResponse::Error("unexpected panic".into()),
+        ),
+    };
+    json_response(http_status, &body)
 }
 
 #[derive(Clone)]
@@ -992,11 +1052,7 @@ macro_rules! fatal {
     }
 }
 
-// TODO: put active part masterservers on a different domain?
-#[tokio::main]
-async fn main() {
-    env_logger::init();
-
+fn command() -> App<'static, 'static> {
     let mut command = App::new("mastersrv")
         .about("Collects game server info via an HTTP endpoint and aggregates them.")
         .arg(Arg::with_name("listen")
@@ -1065,19 +1121,30 @@ async fn main() {
         );
     }
 
-    let matches = command.get_matches();
+    command
+}
+
+// TODO: put active part masterservers on a different domain?
+#[tokio::main]
+async fn main() -> io::Result<()> {
+    env_logger::init();
+    let matches = command().get_matches();
 
     let listen_address = value_t_or_exit!(matches.value_of("listen"), SocketAddr);
     let connecting_ip_header = matches
         .value_of("connecting-ip-header")
-        .map(|s| s.to_owned());
+        .map(std::borrow::ToOwned::to_owned);
     let listen_unix = if cfg!(unix) {
         matches.value_of("listen-unix")
     } else {
         None
     };
-    let read_dump_dir = matches.value_of("read-dump-dir").map(|s| s.to_owned());
-    let read_write_dump = matches.value_of("read-write-dump").map(|s| s.to_owned());
+    let read_dump_dir = matches
+        .value_of("read-dump-dir")
+        .map(std::borrow::ToOwned::to_owned);
+    let read_write_dump = matches
+        .value_of("read-write-dump")
+        .map(std::borrow::ToOwned::to_owned);
     let test_servers_route = matches.is_present("test-servers-route");
     let config_filename = matches.value_of("config");
 
@@ -1095,21 +1162,21 @@ async fn main() {
     let timekeeper = Timekeeper::new();
     let challenger = Arc::new(Mutex::new(Challenger::new()));
     let mut servers = Servers::new();
-    match &read_write_dump {
-        Some(path) => match read_dump(Path::new(&path), timekeeper).await {
-            Ok(dump) => match Servers::from_dump(dump) {
-                Ok(read_servers) => {
+    if let Some(path) = &read_write_dump {
+        match read_dump(Path::new(&path), timekeeper).await {
+            Ok(dump) => {
+                if let Ok(read_servers) = Servers::from_dump(dump) {
                     info!("successfully read previous dump");
                     servers = read_servers;
+                } else {
+                    error!("previous dump was inconsistent");
                 }
-                Err(FromDumpError) => error!("previous dump was inconsistent"),
-            },
+            }
             Err(e) => error!("couldn't read previous dump: {}", e),
-        },
-        None => {}
+        }
     }
     let servers = Arc::new(Mutex::new(servers));
-    let socket = Arc::new(tokio::net::UdpSocket::bind("[::]:0").await.unwrap());
+    let socket = Arc::new(tokio::net::UdpSocket::bind("[::]:0").await?);
     let socket = AssertUnwindSafe(socket);
 
     let task_reseed = tokio::spawn(handle_periodic_reseed(challenger.clone()));
@@ -1119,54 +1186,95 @@ async fn main() {
         read_dump_dir.clone(),
         matches
             .value_of("write-dump")
-            .map(|s| s.to_owned())
+            .map(std::borrow::ToOwned::to_owned)
             .or(read_write_dump),
-        matches.value_of("write-addresses").map(|s| s.to_owned()),
-        matches.value_of("out").unwrap().to_owned(),
+        matches
+            .value_of("write-addresses")
+            .map(std::borrow::ToOwned::to_owned),
+        matches
+            .value_of("out")
+            .ok_or_else(|| io::Error::other("missing output filename"))?
+            .to_owned(),
         timekeeper,
     ));
     let task_reread = tokio::spawn(handle_config_reread(config_location, config.clone()));
 
-    let connecting_addr = move |addr: Option<SocketAddr>,
-                                headers: &warp::http::HeaderMap|
-          -> Result<IpAddr, RegisterError> {
-        let mut addr = if let Some(header) = &connecting_ip_header {
-            headers
-                .get(header)
-                .ok_or_else(|| RegisterError::new(format!("missing {} header", header)))?
-                .to_str()
-                .map_err(|_| RegisterError::from("non-ASCII in connecting IP header"))?
-                .parse()
-                .map_err(|e| RegisterError::new(format!("{}", e)))?
-        } else {
-            addr.unwrap().ip()
-        };
-        if let IpAddr::V6(v6) = addr {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                addr = IpAddr::from(v4);
-            }
-        }
-        Ok(addr)
-    };
+    let task_server = start_server(
+        RouteContext {
+            config,
+            servers,
+            challenger,
+            socket,
+            timekeeper,
+        },
+        connecting_ip_header,
+        read_dump_dir,
+        test_servers_route,
+        listen_address,
+        listen_unix,
+    )
+    .await?;
 
-    fn build_response<F>(f: F) -> Result<warp::http::Response<String>, warp::http::Error>
-    where
-        F: FnOnce() -> Result<RegisterResponse, RegisterError> + UnwindSafe,
-    {
-        let (http_status, body) = match panic::catch_unwind(f) {
-            Ok(Ok(r)) => (warp::http::StatusCode::OK, r),
-            Ok(Err(e)) => (e.status(), RegisterResponse::Error(e)),
-            Err(_) => (
-                warp::http::StatusCode::INTERNAL_SERVER_ERROR,
-                RegisterResponse::Error("unexpected panic".into()),
-            ),
-        };
-        warp::http::Response::builder()
-            .status(http_status)
-            .header(warp::http::header::CONTENT_TYPE, "application/json")
-            .body(json::to_string(&body).unwrap() + "\n")
+    tokio::select! {
+        result = task_reseed => result.map_err(io::Error::other)?,
+        result = task_writeout => result.map_err(io::Error::other)??,
+        result = task_reread => result.map_err(io::Error::other)??,
+        result = task_server => result.map_err(io::Error::other)?,
     }
+    Err(io::Error::other("masterserver task unexpectedly ended"))
+}
 
+struct RouteContext {
+    config: Arc<ArcSwap<Config>>,
+    servers: Arc<Mutex<Servers>>,
+    challenger: Arc<Mutex<Challenger>>,
+    socket: AssertUnwindSafe<Arc<tokio::net::UdpSocket>>,
+    timekeeper: Timekeeper,
+}
+
+#[derive(Debug)]
+struct TestServersError;
+impl warp::reject::Reject for TestServersError {}
+
+fn resolve_connecting_addr(
+    connecting_ip_header: Option<&str>,
+    addr: Option<SocketAddr>,
+    headers: &warp::http::HeaderMap,
+) -> Result<IpAddr, RegisterError> {
+    let mut addr = if let Some(header) = connecting_ip_header {
+        headers
+            .get(header)
+            .ok_or_else(|| RegisterError::new(format!("missing {header} header")))?
+            .to_str()
+            .map_err(|_| RegisterError::from("non-ASCII in connecting IP header"))?
+            .parse()
+            .map_err(|e| RegisterError::new(format!("{e}")))?
+    } else {
+        addr.ok_or("missing remote address")?.ip()
+    };
+    if let IpAddr::V6(v6) = addr {
+        if let Some(v4) = v6.to_ipv4_mapped() {
+            addr = IpAddr::from(v4);
+        }
+    }
+    Ok(addr)
+}
+
+async fn start_server(
+    ctx: RouteContext,
+    connecting_ip_header: Option<String>,
+    read_dump_dir: Option<String>,
+    test_servers_route: bool,
+    listen_address: SocketAddr,
+    listen_unix: Option<&str>,
+) -> io::Result<tokio::task::JoinHandle<()>> {
+    let RouteContext {
+        config,
+        servers,
+        challenger,
+        socket,
+        timekeeper,
+    } = ctx;
     let register = warp::path!("ddnet" / "15" / "register")
         .and(warp::post())
         .and(warp::header::headers_cloned())
@@ -1186,15 +1294,15 @@ async fn main() {
                         socket: &socket.0,
                         timekeeper,
                     };
-                    let addr = connecting_addr(addr, &headers)?;
+                    let addr = resolve_connecting_addr(connecting_ip_header.as_deref(), addr, &headers)?;
                     match headers.get("Action").map(warp::http::HeaderValue::as_bytes) {
                         None => {
                             let register = register_from_headers(&headers, &info)?;
-                            handle_register(shared, addr, register)
+                            handle_register(&shared, addr, register)
                         }
                         Some(b"delete") => {
                             let delete = delete_from_headers(&headers)?;
-                            handle_delete(shared, addr, delete)
+                            handle_delete(&shared, addr, &delete)
                         }
                         Some(action) => {
                             Err(RegisterError::new(format!("Unknown Action header value {:?} (must either not be present or have value \"delete\"", String::from_utf8_lossy(action))))
@@ -1215,7 +1323,17 @@ async fn main() {
                 let read_dump_dir = read_dump_dir.clone();
                 async move {
                     if test_servers_route {
-                        Ok(handle_test_servers_json(config.load_full(), servers, read_dump_dir, timekeeper).await)
+                        handle_test_servers_json(
+                            config.load_full(),
+                            servers,
+                            read_dump_dir,
+                            timekeeper,
+                        )
+                        .await
+                        .map_err(|error| {
+                            error!("could not build test servers JSON: {error}");
+                            warp::reject::custom(TestServersError)
+                        })
                     } else {
                         Err(warp::reject())
                     }
@@ -1230,7 +1348,7 @@ async fn main() {
             use tokio::net::UnixListener;
             use tokio_stream::wrappers::UnixListenerStream;
             let _ = fs::remove_file(path).await;
-            let unix_socket = UnixListener::bind(path).unwrap();
+            let unix_socket = UnixListener::bind(path)?;
             tokio::spawn(server.run_incoming(UnixListenerStream::new(unix_socket)))
         }
         #[cfg(not(unix))]
@@ -1242,8 +1360,127 @@ async fn main() {
         tokio::spawn(server.run(listen_address))
     };
 
-    match tokio::try_join!(task_reseed, task_writeout, task_reread, task_server) {
-        Ok(((), (), (), ())) => unreachable!(),
-        Err(e) => panic::resume_unwind(e.into_panic()),
+    Ok(task_server)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    fn entry(secret: ShortString, kind: EntryKind, millis: i64) -> AddrInfo {
+        AddrInfo {
+            kind,
+            ping_time: Timestamp(millis),
+            location: None,
+            secret,
+        }
+    }
+
+    #[test]
+    fn register_refresh_replace_and_prune_keep_both_indexes_consistent(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut servers = Servers::new();
+        let addr = Addr {
+            ip: Ipv4Addr::LOCALHOST.into(),
+            port: 8303,
+            protocol: Protocol::V6,
+        };
+        let other = Addr { port: 8304, ..addr };
+        let first = ShortString::from("first").map_err(|_| "invalid first secret")?;
+        let second = ShortString::from("second").map_err(|_| "invalid second secret")?;
+        let raw = json::value::to_raw_value(&json::json!({"name":"fixture"}))?;
+        let info = || Some(Cow::Borrowed(raw.as_ref()));
+        assert!(matches!(
+            servers.add(addr, entry(first, EntryKind::Mastersrv, 10), 0, None, None),
+            AddResult::NeedInfo
+        ));
+        assert!(servers.addresses.is_empty());
+        assert!(matches!(
+            servers.add(
+                addr,
+                entry(first, EntryKind::Mastersrv, 10),
+                0,
+                info(),
+                None
+            ),
+            AddResult::Added
+        ));
+        assert!(matches!(
+            servers.add(other, entry(first, EntryKind::Mastersrv, 20), 0, None, None),
+            AddResult::Added
+        ));
+        assert!(matches!(
+            servers.add(addr, entry(first, EntryKind::Mastersrv, 21), 0, None, None),
+            AddResult::Refreshed
+        ));
+        assert!(matches!(
+            servers.add(addr, entry(first, EntryKind::Backcompat, 22), 0, None, None),
+            AddResult::Obsolete
+        ));
+        assert!(matches!(
+            servers.add(
+                addr,
+                entry(second, EntryKind::Mastersrv, 30),
+                0,
+                info(),
+                None
+            ),
+            AddResult::Added
+        ));
+        assert_eq!(
+            servers.servers.get(&first).map(|s| s.addresses.as_slice()),
+            Some(&[other][..])
+        );
+        assert_eq!(
+            servers.servers.get(&second).map(|s| s.addresses.as_slice()),
+            Some(&[addr][..])
+        );
+        assert!(matches!(
+            servers.remove(addr, first),
+            RemoveResult::NotFound
+        ));
+        servers.prune_before(Timestamp(25), false);
+        assert_eq!(servers.addresses.len(), 1);
+        assert!(!servers.servers.contains_key(&first));
+        assert!(matches!(
+            servers.remove(addr, second),
+            RemoveResult::Removed
+        ));
+        assert!(servers.addresses.is_empty() && servers.servers.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn timestamp_translation_rejects_overflow() {
+        assert_eq!(
+            Timestamp(100).difference_added(Timestamp(150), Timestamp(200)),
+            Some(Timestamp(50))
+        );
+        assert_eq!(
+            Timestamp(i64::MAX).difference_added(Timestamp(1), Timestamp(0)),
+            None
+        );
+        assert_eq!(
+            Timestamp(i64::MIN).difference_added(Timestamp(0), Timestamp(1)),
+            None
+        );
+    }
+
+    #[test]
+    fn missing_remote_address_is_bad_request() {
+        let headers = warp::http::HeaderMap::new();
+        assert!(
+            matches!(resolve_connecting_addr(None, None, &headers), Err(error) if error.status() == StatusCode::BAD_REQUEST)
+        );
+        assert_eq!(
+            resolve_connecting_addr(
+                None,
+                Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 1234))),
+                &headers
+            )
+            .ok(),
+            Some(IpAddr::V4(Ipv4Addr::LOCALHOST))
+        );
     }
 }

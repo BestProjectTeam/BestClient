@@ -23,7 +23,7 @@ pub struct Addr {
 }
 
 /// A register address, serialized like
-/// tw-0.6+udp://connecting-address.invalid:8303.
+/// <tw-0.6+udp://connecting-address.invalid:8303>.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RegisterAddr {
     pub port: u16,
@@ -48,7 +48,7 @@ impl fmt::Display for UnknownProtocol {
 impl FromStr for Protocol {
     type Err = UnknownProtocol;
     fn from_str(s: &str) -> Result<Protocol, UnknownProtocol> {
-        use self::Protocol::*;
+        use self::Protocol::{V5, V6, V7};
         Ok(match s {
             "tw-0.5+udp" => V5,
             "tw-0.6+udp" => V6,
@@ -69,7 +69,7 @@ impl serde::Serialize for Protocol {
 
 struct ProtocolVisitor;
 
-impl<'de> serde::de::Visitor<'de> for ProtocolVisitor {
+impl serde::de::Visitor<'_> for ProtocolVisitor {
     type Value = Protocol;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -77,7 +77,7 @@ impl<'de> serde::de::Visitor<'de> for ProtocolVisitor {
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Protocol, E> {
         let invalid_value = || E::invalid_value(serde::de::Unexpected::Str(v), &self);
-        Ok(Protocol::from_str(v).map_err(|_| invalid_value())?)
+        Protocol::from_str(v).map_err(|_| invalid_value())
     }
 }
 
@@ -92,7 +92,7 @@ impl<'de> serde::Deserialize<'de> for Protocol {
 
 impl Protocol {
     fn as_str(self) -> &'static str {
-        use self::Protocol::*;
+        use self::Protocol::{V5, V6, V7};
         match self {
             V5 => "tw-0.5+udp",
             V6 => "tw-0.6+udp",
@@ -110,7 +110,7 @@ impl Addr {
 impl fmt::Display for Addr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let mut buf: ArrayString<[u8; 128]> = ArrayString::new();
-        write!(&mut buf, "{}://{}", self.protocol, self.to_socket_addr()).unwrap();
+        write!(&mut buf, "{}://{}", self.protocol, self.to_socket_addr())?;
         buf.fmt(f)
     }
 }
@@ -130,7 +130,7 @@ impl FromStr for Addr {
             url.host_str().ok_or(InvalidAddr)?,
             url.port().ok_or(InvalidAddr)?
         )
-        .unwrap();
+        .map_err(|_| InvalidAddr)?;
         let sock_addr: SocketAddr = ip_port.parse().map_err(|_| InvalidAddr)?;
         if sock_addr.port() == 0 {
             return Err(InvalidAddr);
@@ -149,14 +149,14 @@ impl serde::Serialize for Addr {
         S: serde::Serializer,
     {
         let mut buf: ArrayString<[u8; 128]> = ArrayString::new();
-        write!(&mut buf, "{}", self).unwrap();
+        write!(&mut buf, "{self}").map_err(serde::ser::Error::custom)?;
         serializer.serialize_str(&buf)
     }
 }
 
 struct AddrVisitor;
 
-impl<'de> serde::de::Visitor<'de> for AddrVisitor {
+impl serde::de::Visitor<'_> for AddrVisitor {
     type Value = Addr;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -164,7 +164,7 @@ impl<'de> serde::de::Visitor<'de> for AddrVisitor {
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Addr, E> {
         let invalid_value = || E::invalid_value(serde::de::Unexpected::Str(v), &self);
-        Ok(Addr::from_str(v).map_err(|_| invalid_value())?)
+        Addr::from_str(v).map_err(|_| invalid_value())
     }
 }
 
@@ -194,8 +194,7 @@ impl fmt::Display for RegisterAddr {
             &mut buf,
             "{}://connecting-address.invalid:{}",
             self.protocol, self.port,
-        )
-        .unwrap();
+        )?;
         buf.fmt(f)
     }
 }
@@ -211,10 +210,12 @@ pub enum ParseRegisterAddrError {
 
 impl fmt::Display for ParseRegisterAddrError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        use self::ParseRegisterAddrError::*;
+        use self::ParseRegisterAddrError::{
+            HostNotConnectingAddressInvalid, Port0, PortNotPresent, Protocol, Url,
+        };
         match *self {
-            Url(e) => write!(f, "URL parse error: {}", e),
-            Protocol(e) => write!(f, "protocol parse error: {}", e),
+            Url(e) => write!(f, "URL parse error: {e}"),
+            Protocol(e) => write!(f, "protocol parse error: {e}"),
             HostNotConnectingAddressInvalid => write!(
                 f,
                 "register address must have domain connecting-address.invalid"
@@ -248,14 +249,14 @@ impl serde::Serialize for RegisterAddr {
         S: serde::Serializer,
     {
         let mut buf: ArrayString<[u8; 128]> = ArrayString::new();
-        write!(&mut buf, "{}", self).unwrap();
+        write!(&mut buf, "{self}").map_err(serde::ser::Error::custom)?;
         serializer.serialize_str(&buf)
     }
 }
 
 struct RegisterAddrVisitor;
 
-impl<'de> serde::de::Visitor<'de> for RegisterAddrVisitor {
+impl serde::de::Visitor<'_> for RegisterAddrVisitor {
     type Value = RegisterAddr;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -263,7 +264,7 @@ impl<'de> serde::de::Visitor<'de> for RegisterAddrVisitor {
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<RegisterAddr, E> {
         let invalid_value = || E::invalid_value(serde::de::Unexpected::Str(v), &self);
-        Ok(RegisterAddr::from_str(v).map_err(|_| invalid_value())?)
+        RegisterAddr::from_str(v).map_err(|_| invalid_value())
     }
 }
 
@@ -281,37 +282,41 @@ mod test {
     use super::Addr;
     use super::Protocol;
     use super::RegisterAddr;
-    use std::net::IpAddr;
+    use std::net::{Ipv4Addr, Ipv6Addr};
     use std::str::FromStr;
 
     #[test]
-    fn addr_from_str() {
+    fn addr_from_str() -> Result<(), super::InvalidAddr> {
         assert_eq!(
-            Addr::from_str("tw-0.6+udp://127.0.0.1:8303").unwrap(),
+            Addr::from_str("tw-0.6+udp://127.0.0.1:8303")?,
             Addr {
-                ip: IpAddr::from_str("127.0.0.1").unwrap(),
+                ip: Ipv4Addr::LOCALHOST.into(),
                 port: 8303,
                 protocol: Protocol::V6,
             }
         );
         assert_eq!(
-            Addr::from_str("tw-0.6+udp://[::1]:8303").unwrap(),
+            Addr::from_str("tw-0.6+udp://[::1]:8303")?,
             Addr {
-                ip: IpAddr::from_str("::1").unwrap(),
+                ip: Ipv6Addr::LOCALHOST.into(),
                 port: 8303,
                 protocol: Protocol::V6,
             }
         );
+        // Hostnames exceeding the bounded parse buffer are invalid, not panics.
+        assert!(Addr::from_str(&format!("tw-0.6+udp://{}:8303", "a".repeat(65))).is_err());
+        Ok(())
     }
 
     #[test]
-    fn register_addr_from_str() {
+    fn register_addr_from_str() -> Result<(), super::ParseRegisterAddrError> {
         assert_eq!(
-            RegisterAddr::from_str("tw-0.6+udp://connecting-address.invalid:8303").unwrap(),
+            RegisterAddr::from_str("tw-0.6+udp://connecting-address.invalid:8303")?,
             RegisterAddr {
                 port: 8303,
                 protocol: Protocol::V6,
             }
         );
+        Ok(())
     }
 }

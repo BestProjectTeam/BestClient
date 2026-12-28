@@ -145,8 +145,8 @@ mod ffi {
         /// It supports the following formats:
         /// - `$XXX` (RGB, e.g. `$f00` for red)
         /// - `$XXXX` (RGBA, e.g. `$f00f` for red with maximum opacity)
-        /// - `$XXXXXX` (RGB, e.g. `$ffa500` for DDNet's logo color)
-        /// - `$XXXXXXXX` (RGBA, e.g. `$ffa500ff` for DDNet's logo color with maximum opacity)
+        /// - `$XXXXXX` (RGB, e.g. `$ffa500` for `DDNet`'s logo color)
+        /// - `$XXXXXXXX` (RGBA, e.g. `$ffa500ff` for `DDNet`'s logo color with maximum opacity)
         /// - base 10 integers (24/32 bit HSL in base 10, e.g. `0` for black)
         /// - the following color names: `red`, `yellow`, `green`, `cyan`,
         /// `blue`, `magenta`, `white`, `gray`, `black`.
@@ -461,6 +461,7 @@ mod ffi {
         /// let mut console = CreateConsole(CFGFLAG_SERVER);
         /// console.pin_mut().ExecuteLine(s!("cmdlist; echo hi!"), -1, true);
         /// ```
+        #[must_use]
         pub fn CreateConsole(FlagMask: i32) -> UniquePtr<IConsole>;
     }
 }

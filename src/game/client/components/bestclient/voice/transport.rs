@@ -18,11 +18,13 @@ struct VoiceTransport {
     task: JoinHandle<()>,
 }
 
-fn config(_addr: SocketAddr) -> Option<ClientConfig> {
+fn config(addr: SocketAddr) -> Option<ClientConfig> {
+    #[cfg(not(debug_assertions))]
+    let _ = addr;
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     #[cfg(debug_assertions)]
     let roots = if let Some(path) =
-        std::env::var_os("BC_VOICE_TEST_CA").filter(|_| _addr.ip().is_loopback())
+        std::env::var_os("BC_VOICE_TEST_CA").filter(|_| addr.ip().is_loopback())
     {
         use rustls::pki_types::{pem::PemObject, CertificateDer};
         let mut roots = roots;
@@ -184,8 +186,10 @@ unsafe extern "C" fn bc_voice_recv(
     let transport = unsafe { &*handle };
     if let Ok(data) = transport.incoming.try_recv() {
         if data.len() <= capacity {
-            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), buf, data.len()) };
-            return data.len() as i32;
+            if let Ok(len) = i32::try_from(data.len()) {
+                unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), buf, data.len()) };
+                return len;
+            }
         }
     }
     0
