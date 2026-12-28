@@ -482,7 +482,9 @@ public:
 	virtual void LinesBatchEnd(CLineItemBatch *pBatch) = 0;
 	virtual void LinesBatchDraw(CLineItemBatch *pBatch, const CLineItem *pArray, size_t Num) = 0;
 
-	virtual void QuadsBegin() = 0;
+	// bestclient
+	virtual void QuadsBegin(bool AlphaMask = false) = 0;
+	// bestclient
 	virtual void QuadsEnd() = 0;
 	virtual void QuadsTex3DBegin() = 0;
 	virtual void QuadsTex3DEnd() = 0;

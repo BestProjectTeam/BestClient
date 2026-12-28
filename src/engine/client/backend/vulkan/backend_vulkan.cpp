@@ -723,6 +723,20 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		float m_aPos[4 * 2];
 	};
 
+	// bestclient
+	struct SUniformPrimitive
+	{
+		std::array<float, 4 * 2> m_aPos;
+		int32_t m_AlphaMask;
+	};
+
+	static void PushPrimitiveConstants(VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, const std::array<float, 4 * 2> &Matrix, bool AlphaMask)
+	{
+		const SUniformPrimitive Constants = {Matrix, AlphaMask};
+		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Constants), &Constants);
+	}
+	// bestclient
+
 	struct SUniformGTextPos
 	{
 		float m_aPos[4 * 2];
@@ -3593,7 +3607,12 @@ protected:
 			vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipeLayout, 0, 1, &ExecBuffer.m_aDescriptors[0].m_Descriptor, 0, nullptr);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+		// bestclient
+		if constexpr(Is3DTextured)
+			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+		else
+			PushPrimitiveConstants(CommandBuffer, PipeLayout, m, State.m_AlphaMask);
+		// bestclient
 
 		if(IsIndexed)
 			vkCmdDrawIndexed(CommandBuffer, static_cast<uint32_t>(PrimitiveCount * 6), 1, 0, 0, 0);
@@ -4981,7 +5000,9 @@ public:
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_StandardTexturedDescriptorSetLayout};
 
 		std::array<VkPushConstantRange, 1> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		// bestclient
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformPrimitive)};
+		// bestclient
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode, IsLinePrim);
 	}
@@ -7567,7 +7588,9 @@ public:
 			vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipeLayout, 0, 1, &ExecBuffer.m_aDescriptors[0].m_Descriptor, 0, nullptr);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), m.data());
+		// bestclient
+		PushPrimitiveConstants(CommandBuffer, PipeLayout, m, false);
+		// bestclient
 
 		vkCmdDrawIndexed(CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
 

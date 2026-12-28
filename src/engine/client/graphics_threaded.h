@@ -200,6 +200,9 @@ public:
 
 		// clip
 		bool m_ClipEnable;
+		// bestclient
+		bool m_AlphaMask = false;
+		// bestclient
 		int m_ClipX;
 		int m_ClipY;
 		int m_ClipW;
@@ -985,7 +988,9 @@ public:
 
 	void Clear(float r, float g, float b, bool ForceClearNow = false) override;
 
-	void QuadsBegin() override;
+	// bestclient
+	void QuadsBegin(bool AlphaMask = false) override;
+	// bestclient
 	void QuadsEnd() override;
 	void QuadsTex3DBegin() override;
 	void QuadsTex3DEnd() override;

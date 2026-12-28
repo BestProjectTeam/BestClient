@@ -326,7 +326,8 @@ void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Ang
 	if(Flip & IGraphics::SPRITE_FLAG_FLIP_Y)
 		std::swap(UvMin.y, UvMax.y);
 
-	const ColorRGBA Tint = color_cast<ColorRGBA>(ColorHSLA(Weapon ? g_Config.m_BcEnchantmentWeaponColor : g_Config.m_BcEnchantmentColor, true)).WithMultipliedAlpha(Alpha);
+	const ColorHSLA Color(Weapon ? g_Config.m_BcEnchantmentWeaponColor : g_Config.m_BcEnchantmentColor, true);
+	const ColorRGBA Tint = color_cast<ColorRGBA>(Color).WithMultipliedAlpha(Alpha);
 	if(Tint.a <= 0.0f)
 		return;
 	static SGlintPattern s_aPatterns[2];
@@ -348,7 +349,8 @@ void BestClientDrawGlint(IGraphics *pGraphics, vec2 Center, vec2 Size, float Ang
 	const vec2 Origin = Center - (StepX * Grid.x + StepY * Grid.y) * 0.5f;
 	const vec2 UvStep = (UvMax - UvMin) / Grid;
 
-	pGraphics->QuadsBegin();
+	const bool White = Color.l == 1.0f;
+	pGraphics->QuadsBegin(White);
 	for(int Y = 0; Y < GLINT_GRID; Y += StrideY)
 	{
 		const float Row = (float)(Y / StrideY);

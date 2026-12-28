@@ -159,6 +159,9 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 		m_pPrimitiveProgramTextured->m_LocPos = m_pPrimitiveProgramTextured->GetUniformLoc("gPos");
 		m_pPrimitiveProgramTextured->m_LocTextureSampler = m_pPrimitiveProgramTextured->GetUniformLoc("gTextureSampler");
+		// bestclient
+		m_LocAlphaMask = m_pPrimitiveProgramTextured->GetUniformLoc("gAlphaMask");
+		// bestclient
 	}
 
 	{
@@ -804,6 +807,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
 
+	// bestclient
+	const bool AlphaMask = pCommand->m_State.m_AlphaMask && pProgram == m_pPrimitiveProgramTextured;
+	if(AlphaMask)
+		pProgram->SetUniform(m_LocAlphaMask, true);
+	// bestclient
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
 
 	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
@@ -829,6 +837,10 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 		dbg_assert_failed("Invalid primitive type: %d", (int)pCommand->m_PrimType);
 	};
 
+	// bestclient
+	if(AlphaMask)
+		pProgram->SetUniform(m_LocAlphaMask, false);
+	// bestclient
 	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 }
 

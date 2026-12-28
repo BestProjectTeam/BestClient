@@ -32,6 +32,9 @@ protected:
 
 	CGLSLPrimitiveProgram *m_pPrimitiveProgram;
 	CGLSLPrimitiveProgram *m_pPrimitiveProgramTextured;
+	// bestclient
+	int m_LocAlphaMask = -1;
+	// bestclient
 	CGLSLQuadProgram *m_pQuadProgram;
 	CGLSLQuadProgram *m_pQuadProgramTextured;
 	CGLSLQuadProgram *m_pQuadProgramGrouped;

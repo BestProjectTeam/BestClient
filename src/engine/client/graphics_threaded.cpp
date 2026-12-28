@@ -816,10 +816,15 @@ void CGraphics_Threaded::Clear(float r, float g, float b, bool ForceClearNow)
 	AddCmd(Cmd);
 }
 
-void CGraphics_Threaded::QuadsBegin()
+// bestclient
+void CGraphics_Threaded::QuadsBegin(bool AlphaMask)
+// bestclient
 {
 	dbg_assert(m_Drawing == EDrawing::NONE, "called Graphics()->QuadsBegin twice");
 	m_Drawing = EDrawing::QUADS;
+	// bestclient
+	m_State.m_AlphaMask = AlphaMask;
+	// bestclient
 
 	QuadsSetSubset(0, 0, 1, 1);
 	QuadsSetRotation(0);
@@ -830,6 +835,9 @@ void CGraphics_Threaded::QuadsEnd()
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsEnd without begin");
 	FlushVertices();
+	// bestclient
+	m_State.m_AlphaMask = false;
+	// bestclient
 	m_Drawing = EDrawing::NONE;
 }
 
@@ -866,6 +874,9 @@ void CGraphics_Threaded::QuadsEndKeepVertices()
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsEndKeepVertices without begin");
 	FlushVertices(true);
+	// bestclient
+	m_State.m_AlphaMask = false;
+	// bestclient
 	m_Drawing = EDrawing::NONE;
 }
 
