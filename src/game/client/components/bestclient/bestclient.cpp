@@ -1783,6 +1783,8 @@ float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool
 	}
 
 	int ButtonRows = 7;
+	if(pGameClient->m_Menus.ServerProfileGeneration(ClientId))
+		ButtonRows++;
 	if(ShowCopyGunpack)
 		ButtonRows++;
 	if(!IsSpectatorRow)

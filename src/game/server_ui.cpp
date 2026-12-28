@@ -273,3 +273,63 @@ namespace ServerUi
 		return true;
 	}
 }
+
+namespace ServerUi
+{
+	bool CModules::Decode(std::span<const unsigned char> Data, int Nonce, int Revision, int Caps)
+	{
+		int aFields[8];
+		if(!ReadFields(Data, aFields))
+			return false;
+		const auto &[Version, N, R, Mask, Score, Claimed, Event, Value] = aFields;
+		if(Version != MODULE_VERSION || !Nonce || N != Nonce || R != Revision || R <= m_Revision || Mask != Caps || (Mask & ~ALL_CAPS) || !(Mask & CAP_MENU) || Score > 100 || Claimed > 1 || (Claimed && !(Mask & CAP_INTERACT)) || Event > static_cast<int>(EEvent::CAMERA))
+			return false;
+		const auto Kind = static_cast<EEvent>(Event);
+		if((Kind == EEvent::CAMERA && !(Caps & CAP_CAMERA)) || (Kind == EEvent::CLAIM && !Claimed) || (Kind == EEvent::PROFILE && !(Caps & CAP_CONTEXT)) || (Kind == EEvent::PROFILE ? Value > 100 : Value != 0))
+			return false;
+		*this = {R, Score, Claimed != 0, Kind, Value};
+		return true;
+	}
+
+	bool CWorld::Decode(std::span<const unsigned char> Data, int Nonce, int Revision, int Caps)
+	{
+		int aFields[8];
+		if(!ReadFields(Data, aFields))
+			return false;
+		const auto &[Version, N, R, Generation, X, Y, Target, TargetGeneration] = aFields;
+		if(Version != MODULE_VERSION || !Nonce || N != Nonce || !R || R != Revision || !(Caps & (CAP_WORLD | CAP_CONTEXT | CAP_INTERACT)) ||
+			X > 1048576 || Y > 1048576 || Target > 128 || (!Target != !TargetGeneration) || (Target && !(Caps & CAP_CONTEXT)) ||
+			(Generation && !(Caps & (CAP_WORLD | CAP_INTERACT))) || (!Generation && (X || Y)))
+			return false;
+		*this = {Generation, X, Y, Target - 1, TargetGeneration};
+		return true;
+	}
+
+	bool CSession::ApplyDelta(std::span<const unsigned char> Payload)
+	{
+		// One atomic pair of progress updates for the two demo pages.
+		int aFields[7];
+		if(!ReadFields(Payload, aFields))
+			return false;
+		const auto &[Nonce, Base, Revision, Id1, Value1, Id2, Value2] = aFields;
+		if(!m_Nonce || Nonce != m_Nonce || !Base || Base != m_Revision || Revision <= Base || m_Pending || Id1 == Id2 || Value1 > 100 || Value2 > 100)
+			return false;
+		CItem *pFirst = nullptr, *pSecond = nullptr;
+		for(int i = 0; i < m_Active.m_NumItems; ++i)
+		{
+			auto &Item = m_Active.m_aItems[i];
+			if(Item.m_Kind != EKind::PROGRESS)
+				continue;
+			if(Item.m_Id == Id1)
+				pFirst = &Item;
+			if(Item.m_Id == Id2)
+				pSecond = &Item;
+		}
+		if(!pFirst || !pSecond)
+			return false;
+		pFirst->m_Value = Value1;
+		pSecond->m_Value = Value2;
+		m_Revision = Revision;
+		return true;
+	}
+}

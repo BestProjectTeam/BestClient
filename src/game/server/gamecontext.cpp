@@ -1258,6 +1258,8 @@ void CGameContext::OnTick()
 
 			m_apPlayers[i]->Tick();
 			m_apPlayers[i]->PostTick();
+			if(g_Config.m_SvBestclientServerUiDemo && m_aServerUi[i].m_Nonce && Server()->Tick() % Server()->TickSpeed() == i % Server()->TickSpeed())
+				SendServerWorld(i);
 		}
 	}
 

@@ -232,11 +232,24 @@ public:
 		int m_Seq = 0;
 		int m_Score = 0;
 		bool m_Hint = false;
+		int m_Available = 0;
+		int m_Caps = ServerUi::CAP_MENU;
+		int m_Generation = 0;
+		vec2 m_Beacon{};
+		bool m_Claimed = false;
+		int m_Target = -1;
+		int m_TargetGeneration = 0;
+		ServerUi::CBudget m_Refresh{1, 1};
+		ServerUi::EEvent m_Event = ServerUi::EEvent::INITIAL;
+		int m_Value = 0;
 		bool ApplyAction(std::span<const unsigned char> Payload, ServerUi::TClock::time_point Now);
 	};
 	CServerUiDemo m_aServerUi[MAX_CLIENTS];
 	void HandleServerUi(int ClientId, int Msg, CUnpacker &Unpacker);
 	void SendServerUi(int ClientId);
+	void SendServerModules(int ClientId);
+	void SendServerWorld(int ClientId);
+	void HandleServerInteraction(int ClientId, std::span<const unsigned char> Payload);
 
 	// keep last input to always apply when none is sent
 	CNetObj_PlayerInput m_aLastPlayerInput[MAX_CLIENTS];

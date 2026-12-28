@@ -215,6 +215,20 @@ protected:
 		bool m_Offered = false;
 		int m_Nonce = 0;
 		int m_Seq = 0;
+		int m_Available = 0;
+		int m_Caps = ServerUi::CAP_MENU;
+		ServerUi::CModules m_Modules;
+		ServerUi::CWorld m_World;
+		ServerUi::TClock::time_point m_WorldUntil{};
+		ServerUi::TClock::time_point m_EventTime{};
+		ServerUi::TClock::time_point m_CameraRequest{};
+		ServerUi::TClock::time_point m_CameraStart{};
+		ServerUi::CBudget m_Resync{1, 1};
+		ServerUi::CBudget m_WorldBudget{4, 2};
+		bool m_CameraReady = false;
+		int m_ProfileId = -1;
+		int m_ProfileGeneration = 0;
+
 		int m_Page = 0;
 	};
 	CServerMenu m_aServerMenus[2];
@@ -222,6 +236,10 @@ protected:
 	int m_ServerMenuConn = -1;
 	void UpdateServerMenus();
 	void RenderServerMenu(CUIRect View);
+	void RenderServerModules();
+	void RenderServerPermissions(CUIRect View);
+	void SendServerInteraction(int Capability, int Target, int Generation);
+	void RequestServerRefresh(int Conn);
 	void ResetServerMenu(int Conn);
 	void ReceiveServerMenu(int Conn, int Msg, CUnpacker &Unpacker);
 
@@ -850,6 +868,9 @@ public:
 	// bestclient
 	int Popup() const { return m_Popup; }
 	CServerMapPreview &ServerMapPreview() { return m_ServerMapPreview; }
+	void ApplyServerCamera(vec2 &Center);
+	int ServerProfileGeneration(int ClientId) const;
+	void RequestServerProfile(int Target, int Generation);
 	bool IsIngameGamePage() const { return m_MenuActive && Client()->State() == IClient::STATE_ONLINE && m_GamePage == PAGE_GAME; }
 	bool IsServerBrowserPageActive() const
 	{

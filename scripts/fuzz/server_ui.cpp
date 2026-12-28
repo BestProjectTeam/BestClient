@@ -16,6 +16,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *pData, size_t Size)
 	}
 
 	CSession Session;
+	CModules Modules;
+	CWorld World;
+	Modules.Decode({pData, Size}, 1, 1, ALL_CAPS);
+	World.Decode({pData, Size}, 1, 1, ALL_CAPS);
 	Session.Reset(1);
 	std::chrono::steady_clock::time_point Now{};
 	while(Size >= 2)
@@ -24,7 +28,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *pData, size_t Size)
 		const size_t Length = pData[1];
 		if(Length > Size - 2)
 			break;
-		Session.Receive(Message, {pData + 2, Length}, Now);
+		if(pData[0] == 3)
+			Session.ApplyDelta({pData + 2, Length});
+		else
+			Session.Receive(Message, {pData + 2, Length}, Now);
 		Now += std::chrono::milliseconds(pData[0]);
 		Size -= Length + 2;
 		pData += Length + 2;

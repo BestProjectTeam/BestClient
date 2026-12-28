@@ -478,6 +478,8 @@ void CScoreboard::RenderSpectators(CUIRect Spectators)
 			{
 				m_ScoreboardPopupContext.m_pScoreboard = this;
 				m_ScoreboardPopupContext.m_ClientId = pInfo->m_ClientId;
+				m_ScoreboardPopupContext.m_ServerConn = g_Config.m_ClDummy;
+				m_ScoreboardPopupContext.m_ServerGeneration = GameClient()->m_Menus.ServerProfileGeneration(pInfo->m_ClientId);
 				m_ScoreboardPopupContext.m_IsLocal = GameClient()->m_aLocalIds[0] == pInfo->m_ClientId ||
 								     (Client()->DummyConnected() && GameClient()->m_aLocalIds[1] == pInfo->m_ClientId);
 				m_ScoreboardPopupContext.m_IsSpectating = true;
@@ -786,6 +788,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				{
 					m_ScoreboardPopupContext.m_pScoreboard = this;
 					m_ScoreboardPopupContext.m_ClientId = pInfo->m_ClientId;
+					m_ScoreboardPopupContext.m_ServerConn = g_Config.m_ClDummy;
+					m_ScoreboardPopupContext.m_ServerGeneration = GameClient()->m_Menus.ServerProfileGeneration(pInfo->m_ClientId);
 					m_ScoreboardPopupContext.m_IsLocal = GameClient()->m_aLocalIds[0] == pInfo->m_ClientId ||
 									     (Client()->DummyConnected() && GameClient()->m_aLocalIds[1] == pInfo->m_ClientId);
 					m_ScoreboardPopupContext.m_IsSpectating = false;
@@ -1706,6 +1710,15 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 		pScoreboard->Console()->ExecuteLine(aEscapedCommand, IConsole::CLIENT_ID_UNSPECIFIED);
 	};
 
+	if(pPopupContext->m_ServerGeneration)
+	{
+		auto &Menus = pScoreboard->GameClient()->m_Menus;
+		if(pPopupContext->m_ServerConn != g_Config.m_ClDummy || Menus.ServerProfileGeneration(pPopupContext->m_ClientId) != pPopupContext->m_ServerGeneration)
+			return CUi::POPUP_CLOSE_CURRENT;
+		AddTextButton(&pPopupContext->m_ServerProfile, BcLocalize("Server score"), [&]() {
+			Menus.RequestServerProfile(pPopupContext->m_ClientId, pPopupContext->m_ServerGeneration);
+		});
+	}
 	AddTextButton(&pPopupContext->m_ProfileButton, Localize("Profile"), [&]() {
 		const CServerInfo &ServerInfo = pScoreboard->Client()->ServerInfo();
 		char aEncodedName[256];

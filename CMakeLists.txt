@@ -3260,6 +3260,7 @@ if(CLIENT)
     components/menus_ingame.cpp
     components/menus_ingame_touch_controls.cpp
     components/menus_ingame_touch_controls.h
+    components/menus_server_modules.cpp
     components/menus_server_ui.cpp
     components/menus_settings.cpp
     components/menus_settings_appearance.cpp
@@ -3870,6 +3871,7 @@ if(SERVER)
     score.h
     scoreworker.cpp
     scoreworker.h
+    server_modules.cpp
     server_ui_demo.cpp
     teams.cpp
     teams.h

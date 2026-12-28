@@ -17,6 +17,45 @@ namespace ServerUi
 	constexpr int MAX_PAYLOAD = 800;
 
 	constexpr int CAP_MENU = 1;
+	constexpr int CAP_HUD = 1 << 1;
+	constexpr int CAP_NOTICES = 1 << 2;
+	constexpr int CAP_WORLD = 1 << 3;
+	constexpr int CAP_CONTEXT = 1 << 4;
+	constexpr int CAP_INTERACT = 1 << 5;
+	constexpr int CAP_TUTORIAL = 1 << 6;
+	constexpr int CAP_FX = 1 << 7;
+	constexpr int CAP_COSMETIC = 1 << 8;
+	constexpr int CAP_CAMERA = 1 << 9;
+	constexpr int ALL_CAPS = (1 << 10) - 1;
+	constexpr int MODULE_VERSION = 1;
+	constexpr int BEACON_RADIUS = 150;
+	enum class EEvent
+	{
+		INITIAL,
+		SCORE,
+		CLAIM,
+		PROFILE,
+		CAMERA
+	};
+	struct CModules
+	{
+		int m_Revision = 0;
+		int m_Score = 0;
+		bool m_Claimed = false;
+		EEvent m_Event = EEvent::INITIAL;
+		int m_Value = 0;
+		bool Decode(std::span<const unsigned char> Data, int Nonce, int Revision, int Caps);
+	};
+	struct CWorld
+	{
+		int m_Generation = 0;
+		int m_X = 0;
+		int m_Y = 0;
+		int m_Target = -1;
+		int m_TargetGeneration = 0;
+		bool Decode(std::span<const unsigned char> Data, int Nonce, int Revision, int Caps);
+	};
+
 	using TClock = std::chrono::steady_clock;
 	bool ReadFields(std::span<const unsigned char> Data, std::span<int> Fields);
 
@@ -67,6 +106,7 @@ namespace ServerUi
 
 	class CDocument
 	{
+		friend class CSession;
 		char m_aText[MAX_TEXT + MAX_ITEMS + MAX_PAGES]{};
 		int m_aOffsets[MAX_ITEMS + MAX_PAGES]{};
 		int m_NumStrings = 0;
@@ -114,6 +154,7 @@ namespace ServerUi
 	public:
 		void Reset(int Nonce = 0);
 		void Expire(TTime Now);
+		bool ApplyDelta(std::span<const unsigned char> Payload);
 		bool Receive(EMessage Message, std::span<const unsigned char> Payload, TTime Now);
 		int Revision() const { return m_Revision; }
 		const CDocument &Active() const { return m_Active; }

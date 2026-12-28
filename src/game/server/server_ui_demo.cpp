@@ -32,12 +32,13 @@ void CGameContext::HandleServerUi(int ClientId, int Msg, CUnpacker &Unpacker)
 	if(Msg == NETMSGTYPE_CL_SERVERUIPROBE)
 	{
 		int aProbe[2];
-		if(State.m_Offered || !ReadFields(Payload, aProbe) || aProbe[0] != VERSION || aProbe[1] != CAP_MENU)
+		if(State.m_Offered || !ReadFields(Payload, aProbe) || aProbe[0] != VERSION || !(aProbe[1] & CAP_MENU))
 			return;
 		State.m_Offered = true;
+		State.m_Available = aProbe[1] & ALL_CAPS;
 		CMsgPacker Offer(NETMSGTYPE_SV_SERVERUIOFFER);
 		Offer.AddInt(VERSION);
-		Offer.AddInt(CAP_MENU);
+		Offer.AddInt(State.m_Available);
 		Server()->SendMsg(&Offer, FLAGS, ClientId);
 		return;
 	}
@@ -46,9 +47,14 @@ void CGameContext::HandleServerUi(int ClientId, int Msg, CUnpacker &Unpacker)
 	if(Msg == NETMSGTYPE_CL_SERVERUIENABLE)
 	{
 		int aEnable[3];
-		if(State.m_Nonce || !ReadFields(Payload, aEnable) || aEnable[0] != VERSION || aEnable[1] <= 0 || aEnable[2] != CAP_MENU || !State.m_Traffic.m_Updates.Take(Now))
+		if(State.m_Nonce || !ReadFields(Payload, aEnable) || aEnable[0] != VERSION || aEnable[1] <= 0 || !(aEnable[2] & CAP_MENU) || (aEnable[2] & ~State.m_Available) || !State.m_Traffic.m_Updates.Take(Now))
 			return;
 		State.m_Nonce = aEnable[1];
+		State.m_Caps = aEnable[2];
+		State.m_Generation = 0;
+		State.m_Target = -1;
+		State.m_Event = EEvent::INITIAL;
+		State.m_Value = 0;
 		State.m_Seq = 0;
 		State.m_Revision = 0;
 		SendServerUi(ClientId);
@@ -63,7 +69,38 @@ void CGameContext::HandleServerUi(int ClientId, int Msg, CUnpacker &Unpacker)
 			State.m_Nonce = 0;
 		return;
 	}
-	if(Msg == NETMSGTYPE_CL_SERVERUIACTION && State.ApplyAction(Payload, Now))
+	if(Msg == NETMSGTYPE_CL_SERVERUIINTERACT)
+	{
+		HandleServerInteraction(ClientId, Payload);
+		return;
+	}
+	if(Msg == NETMSGTYPE_CL_SERVERUIRESYNC)
+	{
+		int aFields[1];
+		if(ReadFields(Payload, aFields) && aFields[0] == State.m_Nonce && State.m_Revision < INT_MAX && State.m_Refresh.Take(Now) && State.m_Traffic.m_Updates.Take(Now))
+		{
+			State.m_Event = EEvent::INITIAL;
+			State.m_Value = 0;
+			SendServerUi(ClientId);
+		}
+		return;
+	}
+	const int OldScore = State.m_Score;
+	if(Msg != NETMSGTYPE_CL_SERVERUIACTION || !State.ApplyAction(Payload, Now))
+		return;
+	State.m_Event = State.m_Score != OldScore ? EEvent::SCORE : EEvent::INITIAL;
+	State.m_Value = 0;
+	if(State.m_Event == EEvent::SCORE && State.m_Caps != CAP_MENU)
+	{
+		CMsgPacker Delta(NETMSGTYPE_SV_SERVERUIDELTA);
+		for(int Field : {State.m_Nonce, State.m_Revision, State.m_Revision + 1, 2, State.m_Score, 9, State.m_Score})
+			Delta.AddInt(Field);
+		++State.m_Revision;
+		Server()->SendMsg(&Delta, FLAGS, ClientId);
+		SendServerModules(ClientId);
+		log_info("server_ui", "delta client=%d revision=%d score=%d bytes=%d", ClientId, State.m_Revision, State.m_Score, Delta.Size());
+	}
+	else
 		SendServerUi(ClientId);
 }
 
@@ -131,5 +168,6 @@ void CGameContext::SendServerUi(int ClientId)
 	CMsgPacker Commit(NETMSGTYPE_SV_SERVERUICOMMIT);
 	Header(Commit);
 	Server()->SendMsg(&Commit, FLAGS, ClientId);
+	SendServerModules(ClientId);
 	log_info("server_ui", "client=%d revision=%d score=%d hint=%d payload=%d", ClientId, State.m_Revision, State.m_Score, State.m_Hint, Bytes + Commit.Size());
 }

@@ -230,4 +230,68 @@ namespace
 		EXPECT_TRUE(Demo.ApplyAction(Packet({42, 2, 1, 4, 3, 0}), START + 250ms));
 		EXPECT_EQ(Demo.m_Score, 0);
 	}
+
+	TEST(ServerUi, ModuleConsentAndRevisions)
+	{
+		CModules State;
+		const int Caps = CAP_MENU | CAP_HUD;
+		const auto Good = Packet({1, 32, 1, Caps, 70, 0, 1, 0});
+		ASSERT_TRUE(State.Decode(Good, 32, 1, Caps));
+		EXPECT_FALSE(State.Decode(Good, 32, 1, Caps));
+		EXPECT_FALSE(State.Decode(Packet({1, 32, 2, Caps, 90, 0, 4, 0}), 32, 2, Caps));
+		EXPECT_FALSE(State.Decode(Packet({1, 32, 2, Caps, 90, 0, 3, 80}), 32, 2, Caps));
+		EXPECT_FALSE(State.Decode(Packet({1, 32, 2, Caps, 90, 1, 2, 0}), 32, 2, Caps));
+		EXPECT_FALSE(State.Decode(Packet({1, 32, 2, ALL_CAPS, 90, 0, 0, 0}), 32, 2, Caps));
+		EXPECT_FALSE(State.Decode(Packet({2, 32, 2, Caps, 90, 0, 0, 0}), 32, 2, Caps));
+		EXPECT_FALSE(State.Decode(Packet({1, 32, 2, Caps, 101, 0, 0, 0}), 32, 2, Caps));
+		EXPECT_EQ(State.m_Score, 70);
+		EXPECT_EQ(State.m_Revision, 1);
+		EXPECT_TRUE(State.Decode(Packet({1, 32, 2, ALL_CAPS, 100, 1, 2, 0}), 32, 2, ALL_CAPS));
+	}
+
+	TEST(ServerUi, WorldBoundsAndGeneration)
+	{
+		CWorld World;
+		auto Valid = Packet({1, 8, 7, 5, 1000, 250, 2, 21});
+		EXPECT_FALSE(World.Decode(Valid, 8, 7, CAP_WORLD));
+		EXPECT_FALSE(World.Decode(Valid, 8, 7, CAP_CONTEXT));
+		EXPECT_FALSE(World.Decode(Valid, 9, 7, ALL_CAPS));
+		EXPECT_FALSE(World.Decode(Valid, 8, 8, ALL_CAPS));
+		ASSERT_TRUE(World.Decode(Valid, 8, 7, ALL_CAPS));
+		EXPECT_EQ(World.m_Target, 1);
+		EXPECT_EQ(World.m_TargetGeneration, 21);
+		for(auto Bad : {Packet({1, 8, 7, 5, 1000, 250, 2, 0}), Packet({1, 8, 7, 0, 1000, 250, 0, 0}), Packet({1, 8, 7, 5, INT_MAX, 250, 0, 0}), Packet({1, 8, 7, 5, 10, 250, 129, 1})})
+			EXPECT_FALSE(World.Decode(Bad, 8, 7, ALL_CAPS));
+		EXPECT_EQ(World.m_X, 1000);
+		EXPECT_TRUE(World.Decode(Packet({1, 8, 7, 0, 0, 0, 0, 0}), 8, 7, ALL_CAPS));
+		EXPECT_EQ(World.m_Target, -1);
+	}
+
+	TEST(ServerUi, ProgressDeltaAtomicity)
+	{
+		CDocument Doc;
+		ASSERT_TRUE(Doc.AddPage(1, "One"));
+		ASSERT_TRUE(Doc.AddItem(2, EKind::PROGRESS, "Score", 10));
+		ASSERT_TRUE(Doc.AddPage(2, "Two"));
+		ASSERT_TRUE(Doc.AddItem(9, EKind::PROGRESS, "Score", 10));
+		TBytes Buffer(MAX_DOCUMENT);
+		const int Size = Doc.Encode(Buffer);
+		ASSERT_GT(Size, 0);
+		Buffer.resize(Size);
+		CSession Session;
+		Session.Reset(1);
+		ASSERT_TRUE(Session.Receive(EMessage::BEGIN, Packet({1, 1, Size}), START));
+		ASSERT_TRUE(Session.Receive(EMessage::CHUNK, Packet({1, 1, 0}, Buffer), START));
+		ASSERT_TRUE(Session.Receive(EMessage::COMMIT, Packet({1, 1}), START));
+		for(auto Bad : {Packet({1, 2, 3, 2, 90, 9, 90}), Packet({1, 1, 2, 2, 90, 9, 101}), Packet({1, 1, 2, 2, 90, 2, 80}), Packet({1, 1, 2, 2, 90, 10, 90}), Packet({2, 1, 2, 2, 90, 9, 90})})
+			EXPECT_FALSE(Session.ApplyDelta(Bad));
+		EXPECT_EQ(Session.Active().Items()[0].m_Value, 10);
+		EXPECT_EQ(Session.Revision(), 1);
+		const auto Change = Packet({1, 1, 2, 2, 90, 9, 90});
+		ASSERT_TRUE(Session.ApplyDelta(Change));
+		EXPECT_FALSE(Session.ApplyDelta(Change));
+		EXPECT_EQ(Session.Active().Items()[0].m_Value, 90);
+		EXPECT_EQ(Session.Active().Items()[1].m_Value, 90);
+		EXPECT_EQ(Session.Revision(), 2);
+	}
 }

@@ -73,6 +73,9 @@ class CScoreboard : public CComponent
 		// bestclient
 		CButtonContainer m_VoteKickButton;
 		CButtonContainer m_FindHoursButton;
+		CButtonContainer m_ServerProfile;
+		int m_ServerGeneration = 0;
+		int m_ServerConn = -1;
 		CButtonContainer m_ClipNameButton;
 		CButtonContainer m_SwapButton;
 		CButtonContainer m_VoiceMuteButton;

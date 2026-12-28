@@ -446,6 +446,7 @@ void CCamera::OnRender()
 	// bestclient
 	GameClient()->m_WeaponVfx.ApplyCameraShake(m_Center);
 	GameClient()->m_Lightning.ApplyCameraShake(m_Center);
+	GameClient()->m_Menus.ApplyServerCamera(m_Center);
 	// bestclient
 }
 

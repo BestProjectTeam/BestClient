@@ -4396,3 +4396,115 @@ Waiting for server…
 [BestClient]
 Enable to view this server's menu for this connection.
 == Включите интерфейс, чтобы открыть меню сервера для этого подключения.
+
+[BestClient]
+Quest tracker
+== Задание на экране
+
+[BestClient]
+Server notices
+== Уведомления сервера
+
+[BestClient]
+World marker
+== Метка в мире
+
+[BestClient]
+Share demo score in TAB
+== Показывать мой счёт в TAB
+
+[BestClient]
+Beacon interaction
+== Активация маяка
+
+[BestClient]
+Tutorial steps
+== Обучение
+
+[BestClient]
+Celebration effects
+== Конфетти
+
+[BestClient]
+Player aura
+== Аура персонажа
+
+[BestClient]
+Spectator flyover
+== Пролёт камеры наблюдателя
+
+[BestClient]
+Server permissions
+== Разрешения сервера
+
+[BestClient]
+Disable to change permissions
+== Для изменения отключите интерфейс
+
+[BestClient]
+Choose features before enabling
+== Выберите функции перед включением
+
+[BestClient]
+Server flyover   /   Esc to exit
+== Пролёт камеры   /   Esc для выхода
+
+[BestClient]
+Server quest
+== Задание
+
+[BestClient]
+Training   /   1 of 3
+== Обучение   /   1 из 3
+
+[BestClient]
+Training   /   2 of 3
+== Обучение   /   2 из 3
+
+[BestClient]
+Training   /   3 of 3
+== Обучение   /   3 из 3
+
+[BestClient]
+Open Esc and press +10
+== Откройте Esc и нажмите «+10»
+
+[BestClient]
+Quest complete!
+== Задание выполнено!
+
+[BestClient]
+Activate the nearby beacon
+== Активируйте маяк рядом
+
+[BestClient]
+Reach 100 points
+== Наберите 100 очков
+
+[BestClient]
+Server score
+== Счёт на сервере
+
+[BestClient]
+Beacon activated
+== Маяк активирован
+
+[BestClient]
+Activated
+== Активирован
+
+[BestClient]
+Beacon
+== Маяк
+
+[BestClient]
+Activate beacon   +30
+== Активировать маяк   +30
+
+[BestClient]
+Start flyover   4 s
+== Пролёт камеры   4 с
+
+[BestClient]
+Press Enable to start
+== Для запуска нажмите «Включить»

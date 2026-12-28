@@ -62,6 +62,12 @@ void CMenus::UpdateServerMenus()
 	const int Conn = g_Config.m_ClDummy;
 	if(m_ServerMenuConn != Conn)
 	{
+		for(auto &Other : m_aServerMenus)
+		{
+			Other.m_CameraReady = false;
+			Other.m_CameraRequest = {};
+			Other.m_CameraStart = {};
+		}
 		if(m_GamePage == PAGE_SERVER_UI || (m_GamePage == PAGE_GAME && m_ServerMenuConn >= 0 && m_aServerMenus[m_ServerMenuConn].m_Nonce))
 		{
 			Ui()->SetActiveItem(nullptr);
@@ -75,7 +81,7 @@ void CMenus::UpdateServerMenus()
 		if(!Menu.m_Probed && (i == 0 || Client()->DummyConnected()))
 		{
 			Menu.m_Probed = true;
-			SendUi(Client(), i, NETMSGTYPE_CL_SERVERUIPROBE, {VERSION, CAP_MENU});
+			SendUi(Client(), i, NETMSGTYPE_CL_SERVERUIPROBE, {VERSION, ALL_CAPS});
 		}
 		if(Menu.m_Nonce)
 			Menu.m_Session.Expire(TClock::now());
@@ -98,8 +104,11 @@ void CMenus::ReceiveServerMenu(int Conn, int Msg, CUnpacker &Unpacker)
 	if(Msg == NETMSGTYPE_SV_SERVERUIOFFER)
 	{
 		int aOffer[2];
-		if(ReadFields(Payload, aOffer) && aOffer[0] == VERSION && aOffer[1] == CAP_MENU)
+		if(!Menu.m_Offered && ReadFields(Payload, aOffer) && aOffer[0] == VERSION && (aOffer[1] & CAP_MENU))
+		{
+			Menu.m_Available = aOffer[1] & ALL_CAPS;
 			Menu.m_Offered = true;
+		}
 		return;
 	}
 	if(!Menu.m_Nonce)
@@ -111,10 +120,44 @@ void CMenus::ReceiveServerMenu(int Conn, int Msg, CUnpacker &Unpacker)
 			ResetServerMenu(Conn);
 		return;
 	}
+	if(Msg == NETMSGTYPE_SV_SERVERUIWORLD)
+	{
+		if(Menu.m_WorldBudget.Take(Now) && Menu.m_World.Decode(Payload, Menu.m_Nonce, Menu.m_Session.Revision(), Menu.m_Caps))
+			Menu.m_WorldUntil = Now + std::chrono::milliseconds(1800);
+		return;
+	}
+	if(Msg == NETMSGTYPE_SV_SERVERUIMODULES)
+	{
+		if(Menu.m_Caps == CAP_MENU || !Menu.m_Modules.Decode(Payload, Menu.m_Nonce, Menu.m_Session.Revision(), Menu.m_Caps))
+			return;
+		Menu.m_EventTime = Now;
+		if(Menu.m_Modules.m_Event == EEvent::CAMERA && Conn == g_Config.m_ClDummy && Menu.m_CameraRequest > Now)
+		{
+			Menu.m_CameraReady = true;
+			Menu.m_CameraRequest = {};
+		}
+		return;
+	}
+	if(Msg == NETMSGTYPE_SV_SERVERUIDELTA)
+	{
+		if(Menu.m_Caps == CAP_MENU)
+			return;
+		if(!Menu.m_Traffic.m_Updates.Take(Now) || !m_ServerMenuTotal.m_Updates.Take(Now) || !Menu.m_Session.ApplyDelta(Payload))
+			RequestServerRefresh(Conn);
+		else if(Conn == g_Config.m_ClDummy && IsActive())
+			CancelItemPress(Ui(), Conn);
+		return;
+	}
 	if(Msg == NETMSGTYPE_SV_SERVERUIBEGIN && (!Menu.m_Traffic.m_Updates.Take(Now) || !m_ServerMenuTotal.m_Updates.Take(Now)))
 		return;
 	const auto Type = Msg == NETMSGTYPE_SV_SERVERUIBEGIN ? EMessage::BEGIN : (Msg == NETMSGTYPE_SV_SERVERUICHUNK ? EMessage::CHUNK : EMessage::COMMIT);
-	if(Menu.m_Session.Receive(Type, Payload, Now) && Type == EMessage::COMMIT)
+	if(!Menu.m_Session.Receive(Type, Payload, Now))
+	{
+		if(Type == EMessage::COMMIT && Menu.m_Caps != CAP_MENU)
+			RequestServerRefresh(Conn);
+		return;
+	}
+	if(Type == EMessage::COMMIT)
 	{
 		if(Menu.m_Page >= (int)Menu.m_Session.Active().Pages().size())
 			Menu.m_Page = 0;
@@ -152,9 +195,14 @@ void CMenus::RenderServerMenu(CUIRect View)
 			if(Menu.m_Nonce)
 			{
 				SendUi(Client(), Conn, NETMSGTYPE_CL_SERVERUIDISABLE, {Menu.m_Nonce});
-				Menu.m_Nonce = 0;
-				Menu.m_Session.Reset();
-				Menu.m_Page = 0;
+				const auto Available = Menu.m_Available;
+				const auto Caps = Menu.m_Caps;
+				const auto Traffic = Menu.m_Traffic;
+				Menu = {};
+				Menu.m_Probed = Menu.m_Offered = true;
+				Menu.m_Available = Available;
+				Menu.m_Caps = Caps;
+				Menu.m_Traffic = Traffic;
 				for(auto &Scroll : s_aScroll[Conn])
 					Scroll.Reset();
 			}
@@ -165,22 +213,16 @@ void CMenus::RenderServerMenu(CUIRect View)
 				Menu.m_Nonce = 1 + Random % INT_MAX;
 				Menu.m_Seq = 0;
 				Menu.m_Session.Reset(Menu.m_Nonce);
-				SendUi(Client(), Conn, NETMSGTYPE_CL_SERVERUIENABLE, {VERSION, Menu.m_Nonce, CAP_MENU});
+				SendUi(Client(), Conn, NETMSGTYPE_CL_SERVERUIENABLE, {VERSION, Menu.m_Nonce, Menu.m_Caps});
 			}
 		}
-		if(!Menu.m_Session.Revision())
-		{
-			CUIRect Status = *Ui()->Screen();
-			Status.Margin(20.0f, &Status);
-			Status.y += 100.0f;
-			Status.h = 50.0f;
-			Status.Draw(ColorRGBA(0.03f, 0.06f, 0.10f, 0.85f), IGraphics::CORNER_ALL, 9.0f);
-			Status.VMargin(10.0f, &Status);
-			Ui()->DoLabel(&Status, Menu.m_Nonce ? BcLocalize("Waiting for server…") : BcLocalize("Enable to view this server's menu for this connection."), 16.0f, TEXTALIGN_MC);
-			return;
-		}
+		RenderServerPermissions(*Ui()->Screen());
 	}
 	if(!Menu.m_Session.Revision())
+		return;
+	if(Menu.m_Caps != CAP_MENU && Menu.m_Modules.m_Revision == Menu.m_Session.Revision())
+		RenderServerModules();
+	if(Menu.m_CameraStart != TClock::time_point{} || (Interactive && !IsActive()))
 		return;
 	const auto &Doc = Menu.m_Session.Active();
 	const auto Pages = Doc.Pages();
