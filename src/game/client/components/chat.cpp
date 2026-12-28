@@ -1868,6 +1868,12 @@ void CChat::OnRender()
 	// bestclient
 	CChatScroll::SActionFrame ActionFrame = CChatScroll::BeginActions(*this);
 	m_TranslateMessageHoverLine = -1;
+	const float HistoryYScale = Graphics()->ScreenHeight() / Height;
+	const int HistoryClipTop = round_to_int(HeightLimit * HistoryYScale);
+	const int HistoryClipBottom = round_to_int(y * HistoryYScale);
+	Graphics()->ClipEnable(0, HistoryClipTop, Graphics()->ScreenWidth(), HistoryClipBottom - HistoryClipTop);
+	const vec2 MousePos = ChatMousePos();
+	const bool MouseInHistory = MousePos.y >= HeightLimit && MousePos.y < y;
 	float RenderY = y + m_BacklogScrollOffset;
 	bool AllowTopClip = true;
 	// bestclient
@@ -1893,7 +1899,7 @@ void CChat::OnRender()
 		const float LineRenderY = RenderY + GameClient()->m_BcUiAnimations.ChatMessageYOffset(Line.m_Time, Now);
 		const float LineW = ChatWidth();
 		const int ArrayIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
-		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, x, LineW, LineRenderY, LineH, ChatInteractionActive);
+		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, x, LineW, LineRenderY, LineH, ChatInteractionActive && MouseInHistory);
 		if(g_Config.m_BcTranslateMessageButton && ChatInteractionActive && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && Line.m_aText[0] != '\0')
 		{
 			bool OwnMessage = false;
@@ -1906,8 +1912,7 @@ void CChat::OnRender()
 			{
 				const float ButtonSize = MeasureFontSize * 1.6f;
 				CUIRect ButtonRect = {x + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
-				const vec2 MousePos = ChatMousePos();
-				const bool Hovered = MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
+				const bool Hovered = MouseInHistory && MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
 						     MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
 				if(Hovered)
 					m_TranslateMessageHoverLine = ArrayIndex;
@@ -1970,6 +1975,7 @@ void CChat::OnRender()
 	}
 
 	// bestclient
+	Graphics()->ClipDisable();
 	CChatScroll::EndActions(*this, ActionFrame, ModuleAlpha);
 
 	if(m_Mode != MODE_NONE && Ui()->IsPopupOpen(&m_TranslateSettingsPopupId))

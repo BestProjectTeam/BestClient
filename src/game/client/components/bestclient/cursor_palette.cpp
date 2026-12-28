@@ -1,3 +1,4 @@
+/* Copyright © 2026 BestProject Team */
 #include "cursor_palette.h"
 
 #include <base/str.h>
@@ -111,9 +112,9 @@ namespace BestClientCursor
 		if(str_comp(pName, "default") == 0)
 			return pGraphics->LoadTexture(pDefault, IStorage::TYPE_ALL);
 
-		const auto TryLoad = [&](const char *pFormat) {
+		const auto TryLoad = [&](const char *pSuffix) {
 			char aPath[IO_MAX_PATH_LENGTH];
-			str_format(aPath, sizeof(aPath), pFormat, pName);
+			str_format(aPath, sizeof(aPath), "assets/cursor/%s%s", pName, pSuffix);
 			CImageInfo Image;
 			if(!pGraphics->LoadPng(Image, aPath, IStorage::TYPE_ALL))
 				return pGraphics->NullTexture();
@@ -125,11 +126,11 @@ namespace BestClientCursor
 			return Texture;
 		};
 
-		auto Texture = AsDir ? pGraphics->NullTexture() : TryLoad("assets/cursor/%s.png");
+		auto Texture = AsDir ? pGraphics->NullTexture() : TryLoad(".png");
 		if(Texture.IsNullTexture())
-			Texture = TryLoad("assets/cursor/%s/gui_cursor.png");
+			Texture = TryLoad("/gui_cursor.png");
 		if(Texture.IsNullTexture())
-			Texture = TryLoad("assets/cursor/%s/cursor.png");
+			Texture = TryLoad("/cursor.png");
 		return Texture;
 	}
 }
