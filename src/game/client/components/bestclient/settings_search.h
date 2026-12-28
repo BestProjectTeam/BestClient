@@ -27,6 +27,7 @@ namespace BestClientSettingsSearch
 		const void *m_pId;
 		const int *m_pRequireEnabled;
 		const char *m_pEnableLabel = nullptr;
+		const char *m_pKeywords = nullptr;
 	};
 
 	void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner);

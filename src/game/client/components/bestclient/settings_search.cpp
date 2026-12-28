@@ -110,6 +110,8 @@ namespace BestClientSettingsSearch
 			return false;
 		if(str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pQuery) || str_utf8_find_nocase(Entry.m_pName, pQuery))
 			return true;
+		if(Entry.m_pKeywords && str_utf8_find_nocase(Entry.m_pKeywords, pQuery))
+			return true;
 		return Entry.m_pEnableLabel && (str_utf8_find_nocase(BcLocalize(Entry.m_pEnableLabel), pQuery) || str_utf8_find_nocase(Entry.m_pEnableLabel, pQuery));
 	}
 
