@@ -308,6 +308,19 @@ void CScrollRegion::UpdateHotScrollRegion()
 	{
 		Ui()->SetHotScrollRegion(this);
 	}
+
+	// bestclient
+	if(Ui()->Enabled() && Ui()->m_AutoScroll.Wants(this))
+	{
+		const bool Hovered = !Ui()->ActiveItem() && Ui()->MouseHovered(&RegionRect) && (!Ui()->IsPopupOpen() || Ui()->HotScrollRegion() == this);
+		float Delta;
+		if(Ui()->m_AutoScroll.Update(*Ui(), this, Hovered, m_Params.m_ScrollHorizontal, Ui()->UpdatedMousePos(), m_Params.m_ScrollHorizontal ? Ui()->Screen()->w : Ui()->Screen()->h, Delta))
+		{
+			m_RequestScrollSmooth = false;
+			ScrollRelativeDirect(vec2(Delta, Delta));
+		}
+	}
+	// bestclient
 }
 
 void CScrollRegion::AdvanceAnimation()

@@ -5,6 +5,8 @@
 
 #include <engine/graphics.h>
 #include <engine/input.h>
+#include <engine/keys.h>
+#include <engine/shared/config.h>
 
 #include <game/client/components/bestclient/scroll_bar.h>
 #include <game/client/gameclient.h>
@@ -49,7 +51,21 @@ void CConsoleScroll::Render(CGameConsole &GameConsole, CGameConsole::CInstance *
 	const vec2 ScreenSize = vec2(Screen.w, Screen.h);
 	const vec2 WindowSize = vec2(std::max(1.0f, (float)pClient->Graphics()->WindowWidth()), std::max(1.0f, (float)pClient->Graphics()->WindowHeight()));
 	const vec2 MousePos = GameConsole.m_TouchState.m_PrimaryPressed ? (GameConsole.m_TouchState.m_PrimaryPosition * ScreenSize) : (pClient->Input()->NativeMousePos() / WindowSize * ScreenSize);
-	const bool MouseDown = GameConsole.m_TouchState.m_PrimaryPressed || pClient->Input()->NativeMousePressed(1);
+	CAutoScroll &AutoScroll = pClient->Ui()->m_AutoScroll;
+	const bool MouseDown = GameConsole.m_TouchState.m_PrimaryPressed || (!AutoScroll.Blocked(KEY_MOUSE_1) && pClient->Input()->NativeMousePressed(1));
+	float Delta;
+	if(AutoScroll.Wants(pConsole) && MaxScroll > 0 && GameConsole.m_ConsoleState == CONSOLE_OPEN &&
+		AutoScroll.Update(*pClient->Ui(), pConsole, !pConsole->m_MouseIsPress && MousePos.y >= LogTop && MousePos.y < LogBottom, false, pClient->Input()->NativeMousePos(), Screen.h, Delta))
+	{
+		const double Offset = std::clamp((double)pConsole->m_BacklogCurLine * LineHeight + pConsole->m_AutoScrollOffset - Delta, 0.0, (double)MaxScroll * LineHeight);
+		pConsole->m_BacklogCurLine = (int)(Offset / LineHeight);
+		pConsole->m_BacklogLastActiveLine = pConsole->m_BacklogCurLine;
+		pConsole->m_AutoScrollOffset = (float)(Offset - (double)pConsole->m_BacklogCurLine * LineHeight);
+		pConsole->m_HasSelection = false;
+	}
+	else if(!g_Config.m_BcAutoScroll || MouseDown || GameConsole.m_ConsoleState != CONSOLE_OPEN ||
+		pConsole->m_BacklogLastActiveLine != pConsole->m_BacklogCurLine || pConsole->m_BacklogCurLine >= MaxScroll)
+		pConsole->m_AutoScrollOffset = 0.0f;
 
 	BestClientScrollBar::SDragState ScrollState;
 	ScrollState.m_Dragging = pConsole->m_ScrollbarDragging;

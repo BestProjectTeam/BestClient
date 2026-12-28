@@ -289,6 +289,9 @@ void CGameConsole::CInstance::ClearBacklog()
 
 	m_Backlog.Init();
 	m_BacklogCurLine = 0;
+	// bestclient
+	m_AutoScrollOffset = 0.0f;
+	// bestclient
 	ClearSearch();
 }
 
@@ -1324,7 +1327,9 @@ void CGameConsole::OnRender()
 			// Keep the text selection suppressed until the frame after the buttons were released.
 			m_ButtonPressed = false;
 		}
-		if(!pConsole->m_MouseIsPress && (m_TouchState.m_PrimaryPressed || Input()->NativeMousePressed(1)))
+		// bestclient
+		if(!pConsole->m_MouseIsPress && !Ui()->m_AutoScroll.Blocked(KEY_MOUSE_1) && (m_TouchState.m_PrimaryPressed || Input()->NativeMousePressed(1)))
+		// bestclient
 		{
 			pConsole->m_MouseIsPress = true;
 			pConsole->m_MousePress = GetMousePosition();
@@ -1506,7 +1511,9 @@ void CGameConsole::OnRender()
 			pConsole->UpdateSearch();
 
 			// keep scroll position when new entries are printed.
-			if(pConsole->m_BacklogCurLine != 0 || pConsole->m_HasSelection)
+			// bestclient
+			if(pConsole->m_BacklogCurLine != 0 || pConsole->m_AutoScrollOffset > 0.0f || pConsole->m_HasSelection)
+			// bestclient
 			{
 				pConsole->m_BacklogCurLine += pConsole->m_NewLineCounter;
 				pConsole->m_BacklogLastActiveLine += pConsole->m_NewLineCounter;
@@ -1522,7 +1529,9 @@ void CGameConsole::OnRender()
 
 		// render console log (current entry, status, wrap lines)
 		CInstance::CBacklogEntry *pEntry = pConsole->m_Backlog.Last();
-		float OffsetY = 0.0f;
+		// bestclient
+		float OffsetY = -pConsole->m_AutoScrollOffset;
+		// bestclient
 
 		std::string SelectionString;
 
@@ -1573,7 +1582,9 @@ void CGameConsole::OnRender()
 
 			// stop rendering when lines reach the top
 			const bool Outside = y - OffsetY <= RowHeight;
-			const bool CanRenderOneLine = y - LocalOffsetY > RowHeight;
+			// bestclient
+			const bool CanRenderOneLine = y - LocalOffsetY > (pConsole->m_AutoScrollOffset > 0.0f ? RowHeight - LineHeight : RowHeight);
+			// bestclient
 			if(Outside && !CanRenderOneLine)
 				break;
 
@@ -1733,6 +1744,12 @@ bool CGameConsole::OnInput(const IInput::CEvent &Event)
 		return false;
 	if((Event.m_Key >= KEY_F1 && Event.m_Key <= KEY_F12) || (Event.m_Key >= KEY_F13 && Event.m_Key <= KEY_F24))
 		return false;
+
+	// bestclient
+	Ui()->m_AutoScroll.Request(Event);
+	if((Event.m_Flags & IInput::FLAG_PRESS) && (Event.m_Key == KEY_HOME || Event.m_Key == KEY_END))
+		CurrentConsole()->m_AutoScrollOffset = 0.0f;
+	// bestclient
 
 	if(Event.m_Key == KEY_ESCAPE && (Event.m_Flags & IInput::FLAG_PRESS) && !CurrentConsole()->m_Searching)
 	{

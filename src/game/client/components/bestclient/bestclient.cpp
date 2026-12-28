@@ -761,7 +761,7 @@ void CBestClient::UpdateAbsoluteMenuCursor(bool MenuActive)
 	else if(SDL_GetRelativeMouseMode() == SDL_TRUE)
 		Input()->MouseModeAbsolute();
 
-	if(SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE)
+	if(!Ui()->m_AutoScroll.HidesCursor() && SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE)
 		SDL_ShowCursor(SDL_ENABLE);
 
 	if(Ui()->Enabled() && SDL_GetMouseFocus() == pKeyboardWindow && !Ui()->CheckMouseLock())

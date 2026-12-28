@@ -1078,7 +1078,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 18.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 19.0f * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1112,6 +1112,13 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
 		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &Row, LineSize);
+	}
+	{
+		CUIRect Row;
+		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoScroll, BcLocalize("Auto Scroll"), &g_Config.m_BcAutoScroll, &Row, LineSize);
+		Ui()->DoToolTip(&g_Config.m_BcAutoScroll, &Row, BcLocalize("Middle-click and move the mouse to scroll. Click again or press Esc to stop."));
 	}
 	{
 		CUIRect Row;
@@ -4803,6 +4810,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 
 			if(Ui()->MouseButtonClicked(0) || Ui()->MouseButtonClicked(2))
 			{
+				Ui()->m_AutoScroll.CancelRequest();
 				s_SelectedBindIndex = HoveringIndex;
 				const CFastActions::CBind &Bind = GameClient()->m_FastActions.m_vBinds[HoveringIndex];
 				if(IsLegacySlotName(Bind.m_aName, HoveringIndex))

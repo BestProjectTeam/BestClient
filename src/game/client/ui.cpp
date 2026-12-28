@@ -190,6 +190,9 @@ void CUi::OnElementsReset()
 
 void CUi::OnWindowResize()
 {
+	// bestclient
+	m_AutoScroll.Reset();
+	// bestclient
 	OnElementsReset();
 }
 
@@ -240,7 +243,9 @@ void CUi::Update()
 		// Update mouse buttons based on mouse keys
 		for(int MouseKey = KEY_MOUSE_1; MouseKey <= KEY_MOUSE_3; ++MouseKey)
 		{
-			if(Input()->KeyIsPressed(MouseKey))
+			// bestclient
+			if(Input()->KeyIsPressed(MouseKey) && !m_AutoScroll.Blocked(MouseKey))
+			// bestclient
 			{
 				m_UpdatedMouseButtons |= 1 << (MouseKey - KEY_MOUSE_1);
 			}
@@ -450,6 +455,10 @@ bool CUi::OnInput(const IInput::CEvent &Event)
 {
 	if(!Enabled())
 		return false;
+
+	// bestclient
+	m_AutoScroll.Request(Event);
+	// bestclient
 
 	CLineInput *pActiveInput = CLineInput::GetActiveInput();
 	if(pActiveInput && pActiveInput->ProcessInput(Event))

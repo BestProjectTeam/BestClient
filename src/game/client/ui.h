@@ -7,6 +7,10 @@
 #include "tooltips.h"
 #include "ui_rect.h"
 
+// bestclient
+#include "components/bestclient/auto_scroll.h"
+// bestclient
+
 #include <engine/input.h>
 #include <engine/textrender.h>
 
@@ -529,6 +533,10 @@ public:
 
 	static const float ms_FontmodHeight;
 
+	// bestclient
+	CAutoScroll m_AutoScroll;
+	// bestclient
+
 	void Init(IKernel *pKernel);
 	IClient *Client() const { return m_pClient; }
 	IGraphics *Graphics() const { return m_pGraphics; }
@@ -918,7 +926,13 @@ public:
 	void SetTooltipFadeTime(const void *pId, float Time) const { m_pTooltips->SetFadeTime(pId, Time); } // TClient
 	void SetTooltipTextColor(const void *pId, ColorRGBA TextColor) const { m_pTooltips->SetTextColor(pId, TextColor); } // bestclient
 	void OnRenderTooltip() const { m_pTooltips->OnRender(); }
-	void OnReset() const { m_pTooltips->OnReset(); }
+	// bestclient
+	void OnReset()
+	{
+		m_AutoScroll.Reset();
+		m_pTooltips->OnReset();
+	}
+	// bestclient
 };
 
 #endif

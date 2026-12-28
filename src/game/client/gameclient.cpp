@@ -8,6 +8,7 @@
 #include "components/bestclient/nova_input.h" // bestclient
 #include "components/bestclient/profiler.h" // bestclient
 // bestclient
+#include "components/bestclient/cursor_palette.h"
 #include "components/bestclient/startup_animation.h"
 // bestclient
 #include "components/binds.h"
@@ -825,6 +826,8 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 	// bestclient
 	if(m_pLiveGameClient && (Event.m_Flags & IInput::FLAG_RELEASE))
 		m_pLiveGameClient->m_Binds.ReleaseKey(Event.m_Key, false);
+	if(Ui()->m_AutoScroll.OnInput(Event))
+		return;
 	// bestclient
 	for(auto &pComponent : m_vpInput)
 	{
@@ -1307,8 +1310,10 @@ void CGameClient::OnRender()
 	m_AspectRatio.BeforeFogRect();
 	m_Optimizer.RenderFpsFogRect();
 	m_AspectRatio.AfterFogRect();
+	if(!Ui()->m_AutoScroll.Active())
+		Ui()->OnRenderTooltip();
+	Ui()->m_AutoScroll.FinishFrame(*Ui());
 	// bestclient
-	Ui()->OnRenderTooltip();
 
 	// clear all events/input for this frame
 	Input()->Clear();
@@ -1605,6 +1610,9 @@ void CGameClient::FormatClientId(int ClientId, char (&aClientId)[16], EClientIdF
 
 void CGameClient::OnRelease()
 {
+	// bestclient
+	Ui()->m_AutoScroll.Reset();
+	// bestclient
 	// release all systems
 	for(auto &pComponent : m_vpAll)
 		pComponent->OnRelease();
@@ -5697,46 +5705,12 @@ bool CGameClient::IsLocalCharSuper() const
 
 void CGameClient::LoadCursorAsset(const char *pPath, bool AsDir)
 {
+	// bestclient
 	if(m_CursorTextureOverrideLoaded)
-	{
 		Graphics()->UnloadTexture(&m_CursorTextureOverride);
-		m_CursorTextureOverrideLoaded = false;
-		m_CursorTextureOverride = IGraphics::CTextureHandle();
-	}
-
-	if(pPath == nullptr || pPath[0] == '\0')
-		return;
-
-	if(str_comp(pPath, "default") == 0)
-	{
-		m_CursorTextureOverride = Graphics()->LoadTexture(g_pData->m_aImages[IMAGE_CURSOR].m_pFilename, IStorage::TYPE_ALL);
-		if(!m_CursorTextureOverride.IsNullTexture())
-			m_CursorTextureOverrideLoaded = true;
-		return;
-	}
-
-	char aPath[IO_MAX_PATH_LENGTH];
-	if(!AsDir)
-	{
-		str_format(aPath, sizeof(aPath), "assets/cursor/%s.png", pPath);
-		m_CursorTextureOverride = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL);
-		if(!m_CursorTextureOverride.IsNullTexture())
-		{
-			m_CursorTextureOverrideLoaded = true;
-			return;
-		}
-	}
-
-	str_format(aPath, sizeof(aPath), "assets/cursor/%s/gui_cursor.png", pPath);
-	m_CursorTextureOverride = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL);
-	if(m_CursorTextureOverride.IsNullTexture())
-	{
-		str_format(aPath, sizeof(aPath), "assets/cursor/%s/cursor.png", pPath);
-		m_CursorTextureOverride = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL);
-	}
-
-	if(!m_CursorTextureOverride.IsNullTexture())
-		m_CursorTextureOverrideLoaded = true;
+	m_CursorTextureOverride = BestClientCursor::Load(Graphics(), pPath, AsDir, g_pData->m_aImages[IMAGE_CURSOR].m_pFilename);
+	m_CursorTextureOverrideLoaded = m_CursorTextureOverride.IsValid() && !m_CursorTextureOverride.IsNullTexture();
+	// bestclient
 }
 
 void CGameClient::LoadArrowAsset(const char *pPath, bool AsDir)

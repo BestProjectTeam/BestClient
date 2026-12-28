@@ -63,6 +63,7 @@ class CGameConsole : public CComponent
 		// bestclient
 		bool m_ScrollbarDragging = false;
 		float m_ScrollbarDragOffset = 0.0f;
+		float m_AutoScrollOffset = 0.0f;
 		// bestclient
 
 		CGameConsole *m_pGameConsole;

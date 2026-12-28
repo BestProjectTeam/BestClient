@@ -136,6 +136,10 @@ void CRenderTools::Init(IGraphics *pGraphics, ITextRender *pTextRender, CGameCli
 
 void CRenderTools::RenderCursor(vec2 Center, float Size, float Alpha) const
 {
+	// bestclient
+	if(GameClient()->Ui()->m_AutoScroll.Active())
+		return;
+	// bestclient
 	Graphics()->WrapClamp();
 	Graphics()->TextureSet(GameClient()->CursorTexture()); // bestclient
 	Graphics()->QuadsBegin();

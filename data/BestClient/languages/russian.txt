@@ -4326,6 +4326,14 @@ Skin folders
 == Папки скинов
 
 [BestClient]
+Auto Scroll
+== Автопрокрутка
+
+[BestClient]
+Middle-click and move the mouse to scroll. Click again or press Esc to stop.
+== Нажмите колёсико и двигайте мышь для прокрутки. Чтобы остановиться, щёлкните мышью или нажмите Esc.
+
+[BestClient]
 All skins
 == Все скины
 

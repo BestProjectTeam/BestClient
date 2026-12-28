@@ -4442,6 +4442,10 @@ void CEditor::UpdateColorPipette()
 
 void CEditor::RenderMousePointer()
 {
+	// bestclient
+	if(Ui()->m_AutoScroll.Active())
+		return;
+	// bestclient
 	if(!m_ShowMousePointer)
 		return;
 
@@ -5136,6 +5140,10 @@ void CEditor::OnUpdate()
 
 void CEditor::OnInput(const IInput::CEvent &Event)
 {
+	// bestclient
+	if(Ui()->m_AutoScroll.OnInput(Event))
+		return;
+	// bestclient
 	if(m_MultiMappingSession.WaitingForMap()) // bestclient
 	{
 		Ui()->OnInput(Event);
@@ -5225,6 +5233,9 @@ void CEditor::OnRender()
 
 	Ui()->FinishCheck();
 	Ui()->ClearHotkeys();
+	// bestclient
+	Ui()->m_AutoScroll.FinishFrame(*Ui());
+	// bestclient
 	Input()->Clear();
 
 	CLineInput::RenderCandidates();
@@ -5237,6 +5248,7 @@ void CEditor::OnRender()
 void CEditor::OnActivate()
 {
 	// bestclient
+	Ui()->m_AutoScroll.Reset();
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif
@@ -5253,6 +5265,7 @@ void CEditor::OnWindowResize()
 void CEditor::OnClose()
 {
 	// bestclient
+	Ui()->m_AutoScroll.Reset();
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	MapAssetCatalog().CloseMapEditor(*this);
 #endif

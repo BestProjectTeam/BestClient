@@ -2947,6 +2947,8 @@ if(CLIENT)
     components/bestclient/aspect_ratio.h
     components/bestclient/asset_catalog.cpp
     components/bestclient/asset_catalog.h
+    components/bestclient/auto_scroll.cpp
+    components/bestclient/auto_scroll.h
     components/bestclient/automargin.cpp
     components/bestclient/automargin.h # bestclient
     components/bestclient/bestclient.cpp
@@ -2991,6 +2993,8 @@ if(CLIENT)
     components/bestclient/console_scroll.h
     components/bestclient/corner_indicator.cpp
     components/bestclient/corner_indicator.h
+    components/bestclient/cursor_palette.cpp
+    components/bestclient/cursor_palette.h
     components/bestclient/cursor_trail.cpp
     components/bestclient/cursor_trail.h
     components/bestclient/death_shatter.cpp

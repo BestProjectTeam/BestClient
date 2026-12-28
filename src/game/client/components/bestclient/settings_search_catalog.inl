@@ -227,6 +227,7 @@
 	{"Outline width", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_OUTLINE, &g_Config.m_BcAnimatedSkin},
 	{"Show eyes", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_EYES, &g_Config.m_BcAnimatedSkin},
 	{"Skin folders", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSkinFolders, nullptr},
+	{"Auto Scroll", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcAutoScroll, nullptr},
 	{"Disable colored freeze for self", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcDisableColoredFreezeForSelf, nullptr},
 	{"Skip MotD", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSkipMotd, nullptr},
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},

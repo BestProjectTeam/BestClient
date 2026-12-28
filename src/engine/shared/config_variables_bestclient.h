@@ -117,6 +117,7 @@ MACRO_CONFIG_INT(BcPhysicBallsSpawnCount, bc_physic_balls_spawn_count, 1, 1, 50,
 
 // Menu cursor
 MACRO_CONFIG_INT(BcAbsoluteCursor, absolute_cursor, 0, 0, 1, CFGFLAG_CLIENT, "Use the system cursor in menus")
+MACRO_CONFIG_INT(BcAutoScroll, bc_auto_scroll, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Middle-click to auto-scroll")
 
 // Cursor trail
 MACRO_CONFIG_INT(BcCursorTrail, bc_cursor_trail, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable cursor trail")

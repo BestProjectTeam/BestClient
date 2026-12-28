@@ -111,6 +111,9 @@ bool CChatScroll::OnInput(CChat &Chat, const IInput::CEvent &Event)
 	if(Chat.BcGameClient()->Ui()->IsPopupOpen())
 		return false;
 
+	if(Chat.m_Mode != CChat::MODE_NONE)
+		Chat.BcGameClient()->Ui()->m_AutoScroll.Request(Event);
+
 	if(Chat.m_Mode != CChat::MODE_NONE || Chat.m_Show)
 	{
 		if(Event.m_Flags & IInput::FLAG_PRESS)
@@ -382,7 +385,19 @@ void CChatScroll::UpdateScrollbar(CChat &Chat, float X, float Y, float Width, fl
 	ScrollbarRect.h = ViewportHeight;
 
 	const vec2 ScreenPos = MousePos(Chat);
-	const bool MouseDown = pClient->Input()->NativeMousePressed(1);
+	CAutoScroll &AutoScroll = pClient->Ui()->m_AutoScroll;
+	if(AutoScroll.Wants(&Chat) && MaxScroll > 0.0f && pClient->Ui()->Enabled() && !pClient->m_Menus.IsActive() && !pClient->m_Scoreboard.IsActive())
+	{
+		const CUIRect Log{ScrollbarRect.x, HeightLimit, X + Chat.ChatWidth() - ScrollbarRect.x, ViewportHeight};
+		float Delta;
+		if(AutoScroll.Update(*pClient->Ui(), &Chat, !Chat.m_ScrollbarDragging && Log.Inside(ScreenPos), false, pClient->Ui()->UpdatedMousePos(), Height, Delta))
+		{
+			Chat.m_ActionLineIndex = -1;
+			Chat.m_BacklogScrollOffsetChange = 0.0f;
+			Chat.m_BacklogScrollOffset = std::clamp(Chat.m_BacklogScrollOffset - Delta, 0.0f, MaxScroll);
+		}
+	}
+	const bool MouseDown = !AutoScroll.Blocked(KEY_MOUSE_1) && pClient->Input()->NativeMousePressed(1);
 
 	BestClientScrollBar::SDragState ScrollState;
 	ScrollState.m_Dragging = Chat.m_ScrollbarDragging;
@@ -417,8 +432,9 @@ CChatScroll::SActionFrame CChatScroll::BeginActions(CChat &Chat)
 		return Frame;
 	}
 	Frame.m_MousePos = MousePos(Chat);
-	Frame.m_LeftClicked = !Chat.m_ScrollbarDragging && Chat.m_TranslateMessageHoverLine < 0 && pClient->Input()->KeyPress(KEY_MOUSE_1);
-	Frame.m_RightClicked = !Chat.m_ScrollbarDragging && pClient->Input()->KeyPress(KEY_MOUSE_2);
+	const CAutoScroll &AutoScroll = pClient->Ui()->m_AutoScroll;
+	Frame.m_LeftClicked = !Chat.m_ScrollbarDragging && Chat.m_TranslateMessageHoverLine < 0 && !AutoScroll.Blocked(KEY_MOUSE_1) && pClient->Input()->KeyPress(KEY_MOUSE_1);
+	Frame.m_RightClicked = !Chat.m_ScrollbarDragging && !AutoScroll.Blocked(KEY_MOUSE_2) && pClient->Input()->KeyPress(KEY_MOUSE_2);
 	if(Chat.m_Mode != CChat::MODE_NONE && Chat.m_ActionLineIndex >= 0)
 	{
 		const CChat::CLine &ActionLine = Chat.m_aLines[Chat.m_ActionLineIndex];
