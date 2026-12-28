@@ -413,8 +413,8 @@ static bool CopyTree(const wchar_t *pSrc, const wchar_t *pDst)
 		Dst += L"\\";
 		Dst += Fd.cFileName;
 		const bool Copied = (Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ?
-			CopyTree(Src.c_str(), Dst.c_str()) :
-			CopyFileW(Src.c_str(), Dst.c_str(), FALSE) != 0;
+					    CopyTree(Src.c_str(), Dst.c_str()) :
+					    CopyFileW(Src.c_str(), Dst.c_str(), FALSE) != 0;
 		if(!Copied)
 		{
 			FindClose(h);

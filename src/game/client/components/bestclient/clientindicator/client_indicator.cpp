@@ -911,7 +911,7 @@ void CClientIndicator::ProcessIncomingPackets(bool Force)
 		ReceivedPackets++;
 		if(g_Config.m_DbgClientIndicator >= 2)
 		{
-			BestClientIndicator::EPacketType Type = (BestClientIndicator::EPacketType)0;
+			BestClientIndicator::EPacketType Type = BestClientIndicator::PACKET_JOIN;
 			int Offset = 0;
 			const bool HasHeader = BestClientIndicator::ReadHeader(pRawData, DataSize, Type, Offset);
 			DebugLogF("received udp bytes=%d type=%s", DataSize, HasHeader ? PacketTypeName((int)Type) : "invalid");
