@@ -244,6 +244,7 @@ void CServer::CClient::Reset()
 	m_Flags = 0;
 	m_RedirectDropTime = 0;
 	m_IngameBeforeRejoin = false;
+	m_ServerUi.Reset(true);
 
 	std::fill(std::begin(m_aIdMap), std::end(m_aIdMap), -1);
 	std::fill(std::begin(m_aReverseIdMap), std::end(m_aReverseIdMap), -1);
@@ -1205,6 +1206,7 @@ int CServer::ClientRejoinCallback(int ClientId, void *pUser, bool Sixup, bool Va
 	pThis->m_aClients[ClientId].m_GotDDNetVersionPacket = false;
 	pThis->m_aClients[ClientId].m_DDNetVersionSettled = false;
 
+	pThis->m_aClients[ClientId].m_ServerUi.Reset(false);
 	pThis->m_aClients[ClientId].Reset();
 	// Keep game slot
 	pThis->m_aClients[ClientId].m_IngameBeforeRejoin = true;
@@ -1241,6 +1243,7 @@ int CServer::NewClientNoAuthCallback(int ClientId, void *pUser)
 	pThis->m_aClients[ClientId].m_DDNetVersion = VERSION_NONE;
 	pThis->m_aClients[ClientId].m_GotDDNetVersionPacket = false;
 	pThis->m_aClients[ClientId].m_DDNetVersionSettled = false;
+	pThis->m_aClients[ClientId].m_ServerUi.Reset(false);
 	pThis->m_aClients[ClientId].Reset();
 
 	pThis->GameServer()->TeehistorianRecordPlayerJoin(ClientId, false);
@@ -1275,6 +1278,7 @@ int CServer::NewClientCallback(int ClientId, void *pUser, bool Sixup)
 	pThis->m_aClients[ClientId].m_DDNetVersion = VERSION_NONE;
 	pThis->m_aClients[ClientId].m_GotDDNetVersionPacket = false;
 	pThis->m_aClients[ClientId].m_DDNetVersionSettled = false;
+	pThis->m_aClients[ClientId].m_ServerUi.Reset(false);
 	pThis->m_aClients[ClientId].Reset();
 	pThis->m_aClients[ClientId].m_Sixup = Sixup;
 
@@ -1367,6 +1371,7 @@ int CServer::DelClientCallback(int ClientId, const char *pReason, void *pUser)
 	pThis->m_aClients[ClientId].m_RedirectDropTime = 0;
 	pThis->m_aClients[ClientId].m_IngameBeforeRejoin = false;
 	pThis->m_aClients[ClientId].m_HasPersistentData = false;
+	pThis->m_aClients[ClientId].m_ServerUi.Reset(false);
 
 	pThis->GameServer()->TeehistorianRecordPlayerDrop(ClientId, pReason);
 	pThis->Antibot()->OnEngineClientDrop(ClientId, pReason);
@@ -1821,8 +1826,40 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 		}
 	}
 
+	// Server UI is a raw game UUID protocol, never recorded by TeeHistorian,
+	// and accepted only in the correct direction on an entered connection.
+	if(Msg == NETMSGTYPE_CL_SERVERUI || Msg == NETMSGTYPE_SV_SERVERUI)
+	{
+		if(!Sys && Msg == NETMSGTYPE_CL_SERVERUI && Config()->m_SvBestclientServerUiDemo && m_aClients[ClientId].m_State == CClient::STATE_INGAME)
+		{
+			const int Size = Unpacker.RemainingSize();
+			if(Size > 0 && Size <= static_cast<int>(ServerUi::MAX_PAYLOAD - 17))
+			{
+				const auto *pData = Unpacker.GetRaw(Size);
+				if(pData && !Unpacker.Error())
+					m_aClients[ClientId].m_ServerUi.Receive(*this, ClientId, {pData, static_cast<size_t>(Size)}, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(time_get_nanoseconds()).count()));
+			}
+		}
+		return;
+	}
 	if(Sys)
 	{
+		// Existing BestClient capability marker. Do not send a new hello to ordinary servers.
+		if(Msg == NETMSG_IAMBESTCLIENT)
+		{
+			auto &Client = m_aClients[ClientId];
+			if(Client.m_State >= CClient::STATE_PREAUTH && Client.m_State <= CClient::STATE_CONNECTING)
+			{
+				const int Size = Unpacker.RemainingSize();
+				if(Size > 1 && Size <= 129)
+				{
+					const auto *pData = Unpacker.GetRaw(Size);
+					if(pData && !Unpacker.Error() && pData[Size - 1] == 0 && ServerUi::ValidText({reinterpret_cast<const char *>(pData), static_cast<size_t>(Size - 1)}, 128))
+						Client.m_ServerUi.m_Capable = true;
+				}
+			}
+			return;
+		}
 		// system message
 		if(Msg == NETMSG_CLIENTVER)
 		{
@@ -2217,6 +2254,8 @@ void CServer::OnNetMsgEnterGame(int ClientId)
 	{
 		GameServer()->OnClientEnter(ClientId);
 	}
+	if(Config()->m_SvBestclientServerUiDemo)
+		m_aClients[ClientId].m_ServerUi.Offer(*this, ClientId);
 }
 
 void CServer::OnNetMsgRconCmd(int ClientId, const char *pCmd)
@@ -3655,6 +3694,22 @@ int CServer::Run()
 			if(NewTicks)
 			{
 				DoSnapshot();
+
+				const bool ServerUiDemo = Config()->m_SvBestclientServerUiDemo != 0;
+				if(ServerUiDemo != m_ServerUiDemoActive)
+				{
+					m_ServerUiDemoActive = ServerUiDemo;
+					for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+					{
+						auto &Client = m_aClients[ClientId];
+						if(Client.m_State != CClient::STATE_INGAME || !Client.m_ServerUi.m_Capable)
+							continue;
+						if(ServerUiDemo)
+							Client.m_ServerUi.Offer(*this, ClientId);
+						else
+							Client.m_ServerUi.Remove(*this, ClientId);
+					}
+				}
 
 				const int CommandSendingClientId = Tick() % MAX_CLIENTS;
 				UpdateClientRconCommands(CommandSendingClientId);

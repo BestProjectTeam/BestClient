@@ -490,6 +490,7 @@ public:
 	virtual void OnMapLoaded() = 0; // bestclient
 	virtual void OnConnected() = 0;
 	virtual void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) = 0;
+	virtual void OnServerUiPacket(CUnpacker &Unpacker, int Conn) = 0;
 	virtual void OnPredict() = 0;
 	virtual void OnActivateEditor() = 0;
 	virtual void OnWindowResize() = 0;

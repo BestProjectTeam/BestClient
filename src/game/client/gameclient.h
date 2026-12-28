@@ -102,6 +102,7 @@
 #include "components/items.h"
 #include "components/key_binder.h"
 // bestclient
+#include <game/client/components/bestclient/server_ui.h>
 #include <game/client/components/bestclient/training/training_client.h>
 // bestclient
 #include "components/local_server.h"
@@ -258,6 +259,7 @@ public:
 	CAspectRatio m_AspectRatio; // bestclient
 	C3DParticles m_3DParticles; // bestclient
 	CJellyTee m_JellyTee; // bestclient
+	CServerUiClient m_ServerUi;
 	CBcGradient m_BcGradient; // bestclient
 	CFlyingNamePlates m_FlyingNamePlates; // bestclient
 	CQuickBinds m_QuickBinds; // bestclient
@@ -858,6 +860,7 @@ public:
 	void *TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn);
 	int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, bool Dummy) override;
 	void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) override;
+	void OnServerUiPacket(CUnpacker &Unpacker, int Conn) override;
 	void InvalidateSnapshot() override;
 	void OnNewSnapshot(bool DummySwapped) override;
 	void OnPredict() override;

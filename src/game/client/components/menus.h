@@ -29,6 +29,8 @@
 #include <game/client/components/tclient/warlist.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui.h>
+#include <game/client/ui_scrollregion.h>
+#include <game/server_ui.h>
 #include <game/voting.h>
 
 #include <array>
@@ -207,6 +209,16 @@ protected:
 	int m_Popup;
 	bool m_ShowStart;
 	bool m_MenuActive;
+
+	CUIElement m_ServerUiLabels;
+	CScrollRegion m_ServerUiScroll;
+	CButtonContainer m_ServerUiControlButton;
+	std::array<CButtonContainer, ServerUi::MAX_PAGES> m_aServerUiPageButtons;
+	std::array<CButtonContainer, ServerUi::MAX_ITEMS> m_aServerUiItemButtons;
+	uint64_t m_ServerUiRenderEpoch = 0;
+	uint16_t m_ServerUiPage = 0;
+	int m_ServerUiRenderConn = -1;
+	bool m_ServerUiBlockClick = true;
 
 	bool m_DummyNamePlatePreview = false;
 
@@ -569,6 +581,7 @@ protected:
 	// found in menus_ingame.cpp
 	STextContainerIndex m_MotdTextContainerIndex;
 	void RenderGame(CUIRect MainView);
+	void RenderServerUi(CUIRect MainView);
 	void PopupConfirmDisconnect();
 	void PopupConfirmDisconnectDummy();
 	void PopupConfirmDiscardTouchControlsChanges();
@@ -821,6 +834,7 @@ public:
 		PAGE_NETWORK,
 		PAGE_GHOST,
 		PAGE_CHANGELOG, // bestclient
+		PAGE_SERVER_UI,
 
 		PAGE_LENGTH,
 	};
@@ -828,6 +842,7 @@ public:
 	// bestclient
 	int Popup() const { return m_Popup; }
 	CServerMapPreview &ServerMapPreview() { return m_ServerMapPreview; }
+	void InvalidateServerUiFocus();
 	bool IsIngameGamePage() const { return m_MenuActive && Client()->State() == IClient::STATE_ONLINE && m_GamePage == PAGE_GAME; }
 	bool IsServerBrowserPageActive() const
 	{

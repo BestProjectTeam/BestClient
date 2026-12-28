@@ -2745,6 +2745,8 @@ set_src(GAME_SHARED GLOB src/game
   prng.cpp
   prng.h
   race_state.h
+  server_ui.cpp
+  server_ui.h
   team_state.h
   teamscore.cpp
   teamscore.h
@@ -3129,6 +3131,8 @@ if(CLIENT)
     components/bestclient/server_loading.h
     components/bestclient/server_map_preview.cpp
     components/bestclient/server_map_preview.h
+    components/bestclient/server_ui.cpp
+    components/bestclient/server_ui.h
     components/bestclient/settings_search.cpp
     components/bestclient/settings_search.h
     components/bestclient/settings_search_catalog.inl
@@ -3258,6 +3262,7 @@ if(CLIENT)
     components/menus_ingame.cpp
     components/menus_ingame_touch_controls.cpp
     components/menus_ingame_touch_controls.h
+    components/menus_server_ui.cpp
     components/menus_settings.cpp
     components/menus_settings_appearance.cpp
     components/menus_settings_assets.cpp
@@ -3815,6 +3820,8 @@ if(SERVER)
   list(REMOVE_ITEM ENGINE_SERVER_WITHOUT_MAIN "${PROJECT_SOURCE_DIR}/src/engine/server/main.cpp")
 
   set_src(GAME_SERVER GLOB_RECURSE src/game/server
+    bestclient/server_ui_demo.cpp # bestclient
+    bestclient/server_ui_demo.h # bestclient
     bestclient/training_server.cpp # bestclient
     bestclient/training_server.h # bestclient
     # tidy-alphabetical-start
@@ -4180,6 +4187,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     score_test.cpp
     secure_random_test.cpp
     server_test.cpp
+    server_ui_test.cpp
     serverbrowser_test.cpp
     serverinfo_test.cpp
     snapshot_test.cpp

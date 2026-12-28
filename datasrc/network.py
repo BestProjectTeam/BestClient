@@ -678,4 +678,7 @@ Messages = [
 	]),
 
 	NetMessageEx("De_NickStyleState", "nickstyle-state@demo.bestclient.fun", []),
+	# Raw bounded compact Server UI v1 payload; parsed before generated message translation.
+	NetMessageEx("Sv_ServerUi", "server-ui-sv-v1@netmsg.bestclient.fun", []),
+	NetMessageEx("Cl_ServerUi", "server-ui-cl-v1@netmsg.bestclient.fun", []),
 ]

@@ -1856,6 +1856,14 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 	// bestclient
 	if(!Sys && Msg == NETMSGTYPE_DE_NICKSTYLESTATE)
 		return;
+	// Handle live Server UI UUIDs before sixup translation, demo recording or
+	// the inactive-dummy path. Never accept the client-to-server direction.
+	if(Msg == NETMSGTYPE_SV_SERVERUI || Msg == NETMSGTYPE_CL_SERVERUI)
+	{
+		if(!Sys && Msg == NETMSGTYPE_SV_SERVERUI && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) != 0)
+			GameClient()->OnServerUiPacket(Unpacker, Conn);
+		return;
+	}
 	// bestclient
 
 	// allocates the memory for the translated data
@@ -4910,8 +4918,7 @@ void CClient::DemoRecorder_AddDemoMarker(int Recorder)
 	}
 }
 
-CDemoRecorder (&CClient::DemoRecorders())[RECORDER_MAX]
-{
+CDemoRecorder (&CClient::DemoRecorders()) [RECORDER_MAX] {
 	if(IsSixup())
 	{
 		return m_aDemoRecordersSixup;

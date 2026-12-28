@@ -786,8 +786,9 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
 		// bestclient
-		const float TabsWidth = GameClient()->m_GameInfo.m_Race ? 594.0f : 504.0f;
-		const float Scale = ShowViewer ? std::clamp((Box.w - 54.0f) / TabsWidth, 0.0f, 1.0f) : 1.0f;
+		const bool ShowServerUi = GameClient()->m_ServerUi.Session(g_Config.m_ClDummy).Offered();
+		const float TabsWidth = (GameClient()->m_GameInfo.m_Race ? 594.0f : 504.0f) + (ShowServerUi ? 94.0f : 0.0f);
+		const float Scale = ShowViewer || ShowServerUi ? std::clamp((Box.w - (ShowViewer ? 54.0f : 0.0f)) / TabsWidth, 0.0f, 1.0f) : 1.0f;
 		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_GameButton;
 		if(DoButton_MenuTab(&s_GameButton, Localize("Game"), ActivePage == PAGE_GAME, &Button, IGraphics::CORNER_TL))
@@ -802,6 +803,13 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		static CButtonContainer s_ServerInfoButton;
 		if(DoButton_MenuTab(&s_ServerInfoButton, Localize("Server info"), ActivePage == PAGE_SERVER_INFO, &Button, IGraphics::CORNER_NONE))
 			NewPage = PAGE_SERVER_INFO;
+		if(ShowServerUi)
+		{
+			Box.VSplitLeft(94.0f * Scale, &Button, &Box);
+			static CButtonContainer s_ServerUiButton;
+			if(DoButton_MenuTab(&s_ServerUiButton, Localize("Server UI"), ActivePage == PAGE_SERVER_UI, &Button, IGraphics::CORNER_NONE))
+				NewPage = PAGE_SERVER_UI;
+		}
 
 		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_NetworkButton;
@@ -874,7 +882,11 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		if(ClientState == IClient::STATE_OFFLINE)
 			SetMenuPage(NewPage);
 		else
+		{
+			if(m_GamePage != NewPage && (m_GamePage == PAGE_SERVER_UI || NewPage == PAGE_SERVER_UI))
+				InvalidateServerUiFocus();
 			m_GamePage = NewPage;
+		}
 	}
 }
 
@@ -1396,6 +1408,10 @@ void CMenus::Render()
 			else if(m_GamePage == PAGE_SERVER_INFO)
 			{
 				RenderServerInfo(MainView);
+			}
+			else if(m_GamePage == PAGE_SERVER_UI)
+			{
+				RenderServerUi(MainView);
 			}
 			else if(m_GamePage == PAGE_NETWORK)
 			{
@@ -2652,6 +2668,8 @@ void CMenus::SetActive(bool Active)
 {
 	if(Active != m_MenuActive)
 	{
+		if(m_GamePage == PAGE_SERVER_UI)
+			InvalidateServerUiFocus();
 		Ui()->SetHotItem(nullptr);
 		Ui()->SetActiveItem(nullptr);
 	}
@@ -2785,6 +2803,8 @@ void CMenus::OnStateChange(int NewState, int OldState)
 void CMenus::OnWindowResize()
 {
 	TextRender()->DeleteTextContainer(m_MotdTextContainerIndex);
+	if(m_GamePage == PAGE_SERVER_UI)
+		InvalidateServerUiFocus();
 }
 
 void CMenus::OnRender()
@@ -2837,6 +2857,13 @@ void CMenus::OnRender()
 		const BestClientUiTheme::CMenuThemeScope MenuThemeScope(IsActive() || Client()->State() == IClient::STATE_DEMOPLAYBACK);
 
 		Ui()->Update();
+
+		if(IsActive() && m_GamePage == PAGE_SERVER_UI && (m_Popup != POPUP_NONE || ShowAspectConfirmOverlay))
+		{
+			m_ServerUiBlockClick = true;
+			Ui()->SetActiveItem(nullptr);
+			Ui()->SetHotItem(nullptr);
+		}
 
 		if(ShowAspectConfirmOverlay && IsActive())
 			Ui()->SetActiveItem(nullptr);

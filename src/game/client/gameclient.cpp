@@ -840,6 +840,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 
 void CGameClient::OnDummySwap()
 {
+	m_Menus.InvalidateServerUiFocus();
 	if(g_Config.m_ClDummyResetOnSwitch)
 	{
 		int PlayerOrDummy = (g_Config.m_ClDummyResetOnSwitch == 2) ? g_Config.m_ClDummy : (!g_Config.m_ClDummy);
@@ -938,6 +939,8 @@ void CGameClient::InitMapLayers()
 
 void CGameClient::OnMapLoaded()
 {
+	m_ServerUi.Reset();
+	m_Menus.InvalidateServerUiFocus();
 	m_FastPractice.InvalidateBufferedInputState();
 	const char *pConnectCaption = DemoPlayer()->IsPlaying() ? Localize("Preparing demo playback") : Localize("Connected");
 	const char *pLoadMapContent = Localize("Initializing map logic");
@@ -1103,6 +1106,8 @@ void CGameClient::ResetGameState()
 	// bestclient
 	if(IsReplayScene())
 		m_BcGradient.OnReset();
+	m_ServerUi.Reset();
+	m_Menus.InvalidateServerUiFocus();
 	// bestclient
 	Ui()->OnReset();
 }
@@ -1410,6 +1415,8 @@ void CGameClient::OnDummyDisconnect()
 	m_PredictedDummyId = -1;
 	m_FastPractice.OnDummyDisconnect();
 	m_BcGradient.OnDummyDisconnect();
+	m_ServerUi.ResetConn(IClient::CONN_DUMMY);
+	m_Menus.InvalidateServerUiFocus();
 	m_BestClient.OnLocalKillProtectionDummyDisconnect();
 	// bestclient
 }
@@ -1618,8 +1625,16 @@ void CGameClient::OnRelease()
 		pComponent->OnRelease();
 }
 
+void CGameClient::OnServerUiPacket(CUnpacker &Unpacker, int Conn)
+{
+	m_ServerUi.Receive(*Client(), Conn, Unpacker);
+}
+
 void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy)
 {
+	// Server UI is accepted only from the engine's live, vital packet path.
+	if(MsgId == NETMSGTYPE_SV_SERVERUI || MsgId == NETMSGTYPE_CL_SERVERUI)
+		return;
 	// special messages
 	static_assert((int)NETMSGTYPE_SV_TUNEPARAMS == (int)protocol7::NETMSGTYPE_SV_TUNEPARAMS, "0.6 and 0.7 tune message id do not match");
 	if(MsgId == NETMSGTYPE_SV_TUNEPARAMS)

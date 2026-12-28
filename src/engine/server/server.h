@@ -21,6 +21,8 @@
 #include <engine/shared/snapshot.h>
 #include <engine/shared/uuid_manager.h>
 
+#include <game/server/bestclient/server_ui_demo.h>
+
 #include <memory>
 #include <optional>
 #include <vector>
@@ -110,6 +112,8 @@ public:
 
 	static const char *DnsblStateStr(EDnsblState State);
 
+	bool m_ServerUiDemoActive = false;
+
 	class CClient
 	{
 	public:
@@ -145,6 +149,7 @@ public:
 
 		// Rejoining session while a game slot exists already
 		bool m_IngameBeforeRejoin;
+		ServerUi::SDemoSession m_ServerUi{};
 		bool IsKnownToGame() const { return m_State == STATE_INGAME || m_IngameBeforeRejoin; }
 
 		double m_Traffic;

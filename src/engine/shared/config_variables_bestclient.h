@@ -747,3 +747,6 @@ MACRO_CONFIG_INT(BcKeybindMapFormat, bc_keybind_map_format, 2, 0, 2, CFGFLAG_CLI
 
 // Profiler
 MACRO_CONFIG_INT(BcProfiler, bc_profiler, 0, 0, 1, CFGFLAG_CLIENT, "Show the BestClient profiler overlay")
+
+// Opt-in local demonstration; no effect on ordinary clients.
+MACRO_CONFIG_INT(SvBestclientServerUiDemo, sv_bestclient_server_ui_demo, 0, 0, 1, CFGFLAG_SERVER, "Offer the bounded BestClient Server UI demo")
