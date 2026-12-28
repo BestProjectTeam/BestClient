@@ -1756,6 +1756,7 @@ void CGameContext::ProgressVoteOptions(int ClientId)
 
 void CGameContext::OnClientEnter(int ClientId)
 {
+	m_aServerUi[ClientId] = {};
 	// bestclient
 	if(TrainingServer().Active())
 		TrainingServer().Enter(*this, ClientId);
@@ -1895,6 +1896,7 @@ void CGameContext::OnClientInfoChange(int ClientId)
 
 void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 {
+	m_aServerUi[ClientId] = {};
 	// bestclient
 	if(TrainingServer().Active())
 		TrainingServer().Drop(*this, ClientId);
@@ -2234,6 +2236,13 @@ void CGameContext::CensorMessage(char *pCensoredMessage, const char *pMessage, i
 
 void CGameContext::OnMessage(int MsgId, CUnpacker *pUnpacker, int ClientId)
 {
+	if(MsgId >= NETMSGTYPE_CL_SERVERUIPROBE && MsgId <= NETMSGTYPE_CL_SERVERUIDISABLE)
+	{
+		if(g_Config.m_SvBestclientServerUiDemo && Server()->ClientIngame(ClientId))
+			HandleServerUi(ClientId, MsgId, *pUnpacker);
+		return;
+	}
+
 	if(m_TeeHistorianActive)
 	{
 		if(m_NetObjHandler.TeeHistorianRecordMsg(MsgId))
@@ -5525,6 +5534,7 @@ void CGameContext::SendStartMessages(int ClientId)
 
 void CGameContext::OnClientRejoin(int ClientId)
 {
+	m_aServerUi[ClientId] = {};
 	if(!m_apPlayers[ClientId])
 		return;
 

@@ -18,6 +18,7 @@
 #include <game/collision.h>
 #include <game/layers.h>
 #include <game/mapbugs.h>
+#include <game/server_ui.h>
 #include <game/voting.h>
 
 #include <map>
@@ -222,6 +223,21 @@ public:
 
 	CEventHandler m_Events;
 	CPlayer *m_apPlayers[MAX_CLIENTS];
+	struct CServerUiDemo
+	{
+		ServerUi::CTraffic m_Traffic;
+		bool m_Offered = false;
+		int m_Nonce = 0;
+		int m_Revision = 0;
+		int m_Seq = 0;
+		int m_Score = 0;
+		bool m_Hint = false;
+		bool ApplyAction(std::span<const unsigned char> Payload, ServerUi::TClock::time_point Now);
+	};
+	CServerUiDemo m_aServerUi[MAX_CLIENTS];
+	void HandleServerUi(int ClientId, int Msg, CUnpacker &Unpacker);
+	void SendServerUi(int ClientId);
+
 	// keep last input to always apply when none is sent
 	CNetObj_PlayerInput m_aLastPlayerInput[MAX_CLIENTS];
 	bool m_aPlayerHasInput[MAX_CLIENTS];

@@ -786,8 +786,9 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
 		// bestclient
-		const float TabsWidth = GameClient()->m_GameInfo.m_Race ? 594.0f : 504.0f;
-		const float Scale = ShowViewer ? std::clamp((Box.w - 54.0f) / TabsWidth, 0.0f, 1.0f) : 1.0f;
+		const bool ServerUiOffered = m_aServerMenus[g_Config.m_ClDummy].m_Offered;
+		const float TabsWidth = (GameClient()->m_GameInfo.m_Race ? 594.0f : 504.0f) + (ServerUiOffered ? 94.0f : 0.0f);
+		const float Scale = ShowViewer || ServerUiOffered ? std::clamp((Box.w - 54.0f) / TabsWidth, 0.0f, 1.0f) : 1.0f;
 		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_GameButton;
 		if(DoButton_MenuTab(&s_GameButton, Localize("Game"), ActivePage == PAGE_GAME, &Button, IGraphics::CORNER_TL))
@@ -802,6 +803,13 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		static CButtonContainer s_ServerInfoButton;
 		if(DoButton_MenuTab(&s_ServerInfoButton, Localize("Server info"), ActivePage == PAGE_SERVER_INFO, &Button, IGraphics::CORNER_NONE))
 			NewPage = PAGE_SERVER_INFO;
+		if(ServerUiOffered)
+		{
+			Box.VSplitLeft(94.0f * Scale, &Button, &Box);
+			static CButtonContainer s_ServerUi;
+			if(DoButton_MenuTab(&s_ServerUi, BcLocalize("Server UI"), ActivePage == PAGE_SERVER_UI, &Button, IGraphics::CORNER_NONE))
+				NewPage = PAGE_SERVER_UI;
+		}
 
 		Box.VSplitLeft(90.0f * Scale, &Button, &Box);
 		static CButtonContainer s_NetworkButton;
@@ -1392,6 +1400,10 @@ void CMenus::Render()
 			else if(m_GamePage == PAGE_PLAYERS)
 			{
 				RenderPlayers(MainView);
+			}
+			else if(m_GamePage == PAGE_SERVER_UI)
+			{
+				RenderServerMenu(MainView);
 			}
 			else if(m_GamePage == PAGE_SERVER_INFO)
 			{
@@ -2731,6 +2743,13 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 
 void CMenus::OnStateChange(int NewState, int OldState)
 {
+	if(NewState != IClient::STATE_ONLINE)
+	{
+		ResetServerMenu(0);
+		ResetServerMenu(1);
+		m_ServerMenuTotal = {};
+	}
+
 	// reset active item
 	Ui()->SetActiveItem(nullptr);
 	// bestclient
@@ -2789,6 +2808,7 @@ void CMenus::OnWindowResize()
 
 void CMenus::OnRender()
 {
+	UpdateServerMenus();
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		SetActive(true);
 

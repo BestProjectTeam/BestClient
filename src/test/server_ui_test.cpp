@@ -1,5 +1,6 @@
 #include <engine/shared/packer.h>
 
+#include <game/server/gamecontext.h>
 #include <game/server_ui.h>
 
 #include <gtest/gtest.h>
@@ -187,5 +188,46 @@ namespace
 		EXPECT_FALSE(Session.Receive(EMessage::COMMIT, Packet({1, 1}), START + 2s));
 		ASSERT_TRUE(Session.Receive(EMessage::BEGIN, Packet({1, 1, MAX_DOCUMENT}), START + 2s));
 		EXPECT_FALSE(Session.Receive(EMessage::CHUNK, TBytes(MAX_PAYLOAD + 1, 1), START + 2s));
+	}
+
+	TEST(ServerUi, RateLimits)
+	{
+		CTraffic Traffic;
+		EXPECT_FALSE(Traffic.Accept(START, MAX_PAYLOAD + 1));
+		for(int i = 0; i < 16; ++i)
+			ASSERT_TRUE(Traffic.Accept(START, MAX_PAYLOAD));
+		EXPECT_FALSE(Traffic.Accept(START, 1));
+		EXPECT_FALSE(Traffic.Accept(START + 16ms, MAX_PAYLOAD));
+		EXPECT_TRUE(Traffic.Accept(START + 32ms, MAX_PAYLOAD));
+		for(int i = 0; i < 2; ++i)
+		{
+			ASSERT_TRUE(Traffic.m_Clicks.Take(START));
+			ASSERT_TRUE(Traffic.m_Updates.Take(START));
+		}
+		EXPECT_FALSE(Traffic.m_Clicks.Take(START + 199ms));
+		EXPECT_TRUE(Traffic.m_Clicks.Take(START + 200ms));
+		EXPECT_FALSE(Traffic.m_Updates.Take(START + 249ms));
+		EXPECT_TRUE(Traffic.m_Updates.Take(START + 250ms));
+	}
+
+	TEST(ServerUi, ServerActions)
+	{
+		CGameContext::CServerUiDemo Demo;
+		auto Add = Packet({42, 1, 1, 3, 1, 0});
+		EXPECT_FALSE(Demo.ApplyAction(Add, START));
+		Demo.m_Nonce = 42;
+		Demo.m_Revision = 1;
+		for(auto Bad : {Packet({41, 1, 1, 3, 1, 0}), Packet({42, 2, 1, 3, 1, 0}), Packet({42, 1, 2, 3, 1, 0}), Packet({42, 1, 1, 1, 1, 0}), Packet({42, 1, 1, 3, 1, 1}), Packet({42, 1, 1, 5, 1, 2}), Packet({42, 1, 1, 3, 1, 0, 0})})
+			EXPECT_FALSE(Demo.ApplyAction(Bad, START));
+		EXPECT_TRUE(Demo.ApplyAction(Add, START));
+		EXPECT_FALSE(Demo.ApplyAction(Add, START));
+		EXPECT_EQ(Demo.m_Score, 10);
+		++Demo.m_Revision;
+		EXPECT_FALSE(Demo.ApplyAction(Packet({42, 1, 1, 3, 2, 0}), START));
+		EXPECT_TRUE(Demo.ApplyAction(Packet({42, 2, 1, 5, 2, 1}), START));
+		EXPECT_TRUE(Demo.m_Hint);
+		EXPECT_FALSE(Demo.ApplyAction(Packet({42, 2, 1, 4, 3, 0}), START));
+		EXPECT_TRUE(Demo.ApplyAction(Packet({42, 2, 1, 4, 3, 0}), START + 250ms));
+		EXPECT_EQ(Demo.m_Score, 0);
 	}
 }

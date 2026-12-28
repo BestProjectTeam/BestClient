@@ -677,5 +677,15 @@ Messages = [
 		NetString("m_pCommand"),
 	]),
 
+	NetMessageEx("Cl_ServerUiProbe", "server-ui-probe@netmsg.bestclient.fun", []),
+	NetMessageEx("Cl_ServerUiEnable", "server-ui-enable@netmsg.bestclient.fun", []),
+	NetMessageEx("Cl_ServerUiAction", "server-ui-action@netmsg.bestclient.fun", []),
+	NetMessageEx("Cl_ServerUiDisable", "server-ui-disable@netmsg.bestclient.fun", []),
+	NetMessageEx("Sv_ServerUiOffer", "server-ui-offer@netmsg.bestclient.fun", []),
+	NetMessageEx("Sv_ServerUiBegin", "server-ui-begin@netmsg.bestclient.fun", []),
+	NetMessageEx("Sv_ServerUiChunk", "server-ui-chunk@netmsg.bestclient.fun", []),
+	NetMessageEx("Sv_ServerUiCommit", "server-ui-commit@netmsg.bestclient.fun", []),
+	NetMessageEx("Sv_ServerUiClear", "server-ui-clear@netmsg.bestclient.fun", []),
+
 	NetMessageEx("De_NickStyleState", "nickstyle-state@demo.bestclient.fun", []),
 ]

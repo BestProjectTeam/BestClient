@@ -1401,6 +1401,7 @@ void CGameClient::OnRender()
 
 void CGameClient::OnDummyDisconnect()
 {
+	m_Menus.ResetServerMenu(1);
 	m_aLocalIds[1] = -1;
 	m_aDDRaceMsgSent[1] = false;
 	m_aShowOthers[1] = SHOW_OTHERS_NOT_SET;
@@ -1658,6 +1659,11 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	}
 
 	// bestclient
+	if(MsgId >= NETMSGTYPE_SV_SERVERUIOFFER && MsgId <= NETMSGTYPE_SV_SERVERUICLEAR)
+	{
+		m_Menus.ReceiveServerMenu(Conn, MsgId, *pUnpacker);
+		return;
+	}
 	if(MsgId == NETMSGTYPE_DE_NICKSTYLESTATE)
 	{
 		m_BcGradient.ReceiveDemoState(*pUnpacker);

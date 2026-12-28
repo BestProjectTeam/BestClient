@@ -4376,3 +4376,23 @@ Delete folder?
 [BestClient]
 The skins will be kept
 == Сами скины останутся
+
+[BestClient]
+Server UI
+== Сервер
+
+[BestClient]
+Server interface
+== Интерфейс сервера
+
+[BestClient]
+Disable
+== Отключить
+
+[BestClient]
+Waiting for server…
+== Ожидание ответа сервера…
+
+[BestClient]
+Enable to view this server's menu for this connection.
+== Включите интерфейс, чтобы открыть меню сервера для этого подключения.

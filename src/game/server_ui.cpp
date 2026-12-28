@@ -44,6 +44,35 @@ namespace ServerUi
 		}
 	}
 
+	bool ReadFields(std::span<const unsigned char> Data, std::span<int> Fields)
+	{
+		if(Data.size() > MAX_PAYLOAD)
+			return false;
+		CReader Reader{Data};
+		for(int &Field : Fields)
+			if(!Reader.Read(Field))
+				return false;
+		return Reader.m_Data.empty();
+	}
+
+	bool CBudget::Take(TClock::time_point Now, int Cost)
+	{
+		if(Now > m_Last)
+		{
+			m_Tokens = std::min(m_Burst, m_Tokens + std::chrono::duration<double>(Now - m_Last).count() * m_Rate);
+			m_Last = Now;
+		}
+		if(Cost <= 0 || m_Tokens < Cost)
+			return false;
+		m_Tokens -= Cost;
+		return true;
+	}
+
+	bool CTraffic::Accept(TClock::time_point Now, int Size)
+	{
+		return Size > 0 && Size <= MAX_PAYLOAD && m_Messages.Take(Now) && m_Bytes.Take(Now, Size);
+	}
+
 	int CDocument::Intern(std::string_view Text, int Limit)
 	{
 		if(Text.empty() || Text.size() > static_cast<size_t>(Limit) || Text.find('\0') != Text.npos)

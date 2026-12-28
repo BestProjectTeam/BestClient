@@ -1854,6 +1854,13 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 	}
 
 	// bestclient
+	// Route only live, reliable server UI payloads. Never record these in demos.
+	if(Msg >= NETMSGTYPE_CL_SERVERUIPROBE && Msg <= NETMSGTYPE_SV_SERVERUICLEAR)
+	{
+		if(!Sys && Msg >= NETMSGTYPE_SV_SERVERUIOFFER && (pPacket->m_Flags & NET_CHUNKFLAG_VITAL) && State() == STATE_ONLINE)
+			GameClient()->OnMessage(Msg, &Unpacker, Conn, Dummy);
+		return;
+	}
 	if(!Sys && Msg == NETMSGTYPE_DE_NICKSTYLESTATE)
 		return;
 	// bestclient
@@ -3074,7 +3081,7 @@ void CClient::OnDemoPlayerMessage(void *pData, int Size)
 		return;
 	}
 
-	if(!Sys)
+	if(!Sys && (Msg < NETMSGTYPE_CL_SERVERUIPROBE || Msg > NETMSGTYPE_SV_SERVERUICLEAR))
 		// bestclient
 		(m_RenderingReplayScene ? m_pReplayScene.get() : GameClient())->OnMessage(Msg, &Unpacker, CONN_MAIN, false);
 	// bestclient

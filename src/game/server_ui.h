@@ -16,6 +16,31 @@ namespace ServerUi
 	constexpr int MAX_DOCUMENT = 8192;
 	constexpr int MAX_PAYLOAD = 800;
 
+	constexpr int CAP_MENU = 1;
+	using TClock = std::chrono::steady_clock;
+	bool ReadFields(std::span<const unsigned char> Data, std::span<int> Fields);
+
+	class CBudget
+	{
+		TClock::time_point m_Last{};
+		double m_Tokens = 0;
+		double m_Rate;
+		double m_Burst;
+
+	public:
+		CBudget(int Rate, int Burst) : m_Tokens(Burst), m_Rate(Rate), m_Burst(Burst) {}
+		bool Take(TClock::time_point Now, int Cost = 1);
+	};
+
+	struct CTraffic
+	{
+		CBudget m_Messages{64, 16};
+		CBudget m_Bytes{32768, 12800};
+		CBudget m_Updates{4, 2};
+		CBudget m_Clicks{5, 2};
+		bool Accept(TClock::time_point Now, int Size);
+	};
+
 	enum class EKind
 	{
 		LABEL = 1,

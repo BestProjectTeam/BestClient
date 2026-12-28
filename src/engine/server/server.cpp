@@ -1774,6 +1774,10 @@ void CServer::ProcessClientPacket(CNetChunk *pPacket)
 		return;
 	}
 
+	if(Msg >= NETMSGTYPE_CL_SERVERUIPROBE && Msg <= NETMSGTYPE_SV_SERVERUICLEAR &&
+		(Sys || Msg > NETMSGTYPE_CL_SERVERUIDISABLE || !(pPacket->m_Flags & NET_CHUNKFLAG_VITAL)))
+		return;
+
 	if(m_aClients[ClientId].m_Sixup && (Msg = MsgFromSixup(Msg, Sys)) < 0)
 	{
 		return;

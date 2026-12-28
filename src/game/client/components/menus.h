@@ -29,6 +29,7 @@
 #include <game/client/components/tclient/warlist.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui.h>
+#include <game/server_ui.h>
 #include <game/voting.h>
 
 #include <array>
@@ -38,10 +39,12 @@
 #include <string>
 #include <vector>
 
+class CUnpacker;
 class CDemoTeeEditor; // bestclient
 
 class CMenus : public CComponent
 {
+	friend class CGameClient;
 	friend class CDemoTeeEditor; // bestclient
 	friend class CAssetCatalog; // bestclient
 	static ColorRGBA ms_GuiColor;
@@ -204,6 +207,24 @@ protected:
 
 	int m_MenuPage;
 	int m_GamePage;
+	struct CServerMenu
+	{
+		ServerUi::CSession m_Session;
+		ServerUi::CTraffic m_Traffic;
+		bool m_Probed = false;
+		bool m_Offered = false;
+		int m_Nonce = 0;
+		int m_Seq = 0;
+		int m_Page = 0;
+	};
+	CServerMenu m_aServerMenus[2];
+	ServerUi::CTraffic m_ServerMenuTotal;
+	int m_ServerMenuConn = -1;
+	void UpdateServerMenus();
+	void RenderServerMenu(CUIRect View);
+	void ResetServerMenu(int Conn);
+	void ReceiveServerMenu(int Conn, int Msg, CUnpacker &Unpacker);
+
 	int m_Popup;
 	bool m_ShowStart;
 	bool m_MenuActive;
@@ -822,6 +843,7 @@ public:
 		PAGE_GHOST,
 		PAGE_CHANGELOG, // bestclient
 
+		PAGE_SERVER_UI,
 		PAGE_LENGTH,
 	};
 
