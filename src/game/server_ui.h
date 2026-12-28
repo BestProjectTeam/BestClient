@@ -1,0 +1,98 @@
+#ifndef GAME_SERVER_UI_H
+#define GAME_SERVER_UI_H
+
+#include <chrono>
+#include <span>
+#include <string_view>
+
+namespace ServerUi
+{
+	constexpr int VERSION = 1;
+	constexpr int MAX_PAGES = 2;
+	constexpr int MAX_ITEMS = 32;
+	constexpr int MAX_TITLE = 64;
+	constexpr int MAX_CAPTION = 128;
+	constexpr int MAX_TEXT = 4096;
+	constexpr int MAX_DOCUMENT = 8192;
+	constexpr int MAX_PAYLOAD = 800;
+
+	enum class EKind
+	{
+		LABEL = 1,
+		BUTTON,
+		CHECKBOX,
+		PROGRESS,
+		SEPARATOR,
+	};
+
+	struct CPage
+	{
+		int m_Id;
+		int m_Title;
+		int m_NumItems;
+	};
+
+	struct CItem
+	{
+		int m_Id;
+		EKind m_Kind;
+		int m_Caption;
+		int m_Value;
+	};
+
+	class CDocument
+	{
+		char m_aText[MAX_TEXT + MAX_ITEMS + MAX_PAGES]{};
+		int m_aOffsets[MAX_ITEMS + MAX_PAGES]{};
+		int m_NumStrings = 0;
+		int m_TextBytes = 0;
+		CPage m_aPages[MAX_PAGES]{};
+		CItem m_aItems[MAX_ITEMS]{};
+		int m_NumPages = 0;
+		int m_NumItems = 0;
+
+		int Intern(std::string_view Text, int Limit);
+
+	public:
+		bool AddPage(int Id, std::string_view Title);
+		bool AddItem(int Id, EKind Kind, std::string_view Caption = {}, int Value = 0);
+		std::span<const CPage> Pages() const { return {m_aPages, static_cast<size_t>(m_NumPages)}; }
+		std::span<const CItem> Items() const { return {m_aItems, static_cast<size_t>(m_NumItems)}; }
+		const char *Text(int Index) const { return Index >= 0 && Index < m_NumStrings ? m_aText + m_aOffsets[Index] : ""; }
+
+		// Returns the encoded size or zero on failure.
+		int Encode(std::span<unsigned char> Buffer) const;
+		// Leaves this document unchanged on failure.
+		bool Decode(std::span<const unsigned char> Data);
+	};
+
+	enum class EMessage
+	{
+		BEGIN,
+		CHUNK,
+		COMMIT,
+	};
+
+	// One instance per connection. The caller supplies the negotiated nonce and monotonic time.
+	class CSession
+	{
+		using TTime = std::chrono::steady_clock::time_point;
+		CDocument m_Active;
+		int m_Nonce = 0;
+		int m_Revision = 0;
+		int m_Pending = 0;
+		int m_Expected = 0;
+		int m_Received = 0;
+		TTime m_Deadline{};
+		unsigned char m_aStaging[MAX_DOCUMENT]{};
+
+	public:
+		void Reset(int Nonce = 0);
+		void Expire(TTime Now);
+		bool Receive(EMessage Message, std::span<const unsigned char> Payload, TTime Now);
+		int Revision() const { return m_Revision; }
+		const CDocument &Active() const { return m_Active; }
+	};
+}
+
+#endif

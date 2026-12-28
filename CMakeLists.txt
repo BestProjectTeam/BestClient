@@ -2745,6 +2745,8 @@ set_src(GAME_SHARED GLOB src/game
   prng.cpp
   prng.h
   race_state.h
+  server_ui.cpp
+  server_ui.h
   team_state.h
   teamscore.cpp
   teamscore.h
@@ -4180,6 +4182,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     score_test.cpp
     secure_random_test.cpp
     server_test.cpp
+    server_ui_test.cpp
     serverbrowser_test.cpp
     serverinfo_test.cpp
     snapshot_test.cpp
