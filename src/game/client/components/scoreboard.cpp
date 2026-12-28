@@ -954,9 +954,11 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 			// name
 			{
+				// bestclient
+				char aClientId[16] = "";
+				// bestclient
 				if(g_Config.m_ClShowIds)
 				{
-					char aClientId[16];
 					GameClient()->FormatClientId(pInfo->m_ClientId, aClientId, EClientIdFormat::INDENT_AUTO);
 					str_copy(aBuf, aClientId);
 					str_append(aBuf, ClientData.m_aName);
@@ -1001,7 +1003,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				const CUIRect NameArea{NameTextOffset, Row.y, std::max(NameLength - (NameTextOffset - NameOffset), 0.0f), Row.h};
 				const auto TitleLayout = Titles.Layout(pInfo->m_ClientId, NameArea.w, TextY, FontSize, Row.h);
 				const bool HasWarNameColor = pInfo->m_ClientId >= 0 && g_Config.m_TcWarList && g_Config.m_TcWarListScoreboard && GameClient()->m_WarList.GetAnyWar(pInfo->m_ClientId);
-				const bool GroupChanged = Gradient.UpdateGroupText(Player.m_GroupText, pGroup, aBuf, NameColor.WithAlpha(1.0f), Gradient.NickStyle(pInfo->m_ClientId), HasWarNameColor);
+				const bool GroupChanged = Gradient.UpdateGroupText(Player.m_GroupText, pGroup, aBuf, NameColor.WithAlpha(1.0f), Gradient.NickStyle(pInfo->m_ClientId), HasWarNameColor, str_length(aClientId));
 				if(Player.m_GroupText.Active())
 				{
 					if(GroupChanged || Player.m_GroupWidth != TitleLayout.m_NameWidth || Player.m_GroupSize != FontSize)

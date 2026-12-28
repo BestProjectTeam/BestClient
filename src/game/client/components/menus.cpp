@@ -923,7 +923,7 @@ void CMenus::RenderLoadingDirect(const char *pCaption, const char *pContent, std
 			return;
 		if(!GameClient()->m_MenuBackground.Render())
 			RenderBackground();
-	// bestclient
+		// bestclient
 	}
 
 	m_LoadingState.m_LastRender = Now;

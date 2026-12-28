@@ -5326,8 +5326,10 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 				Ui()->DoLabel(&Label, Viewer.AccountName(), 13.0f, TEXTALIGN_ML, Props);
 			}
 			static CButtonContainer s_DDFileLogin, s_DDFileLogout, s_DDFileCancel;
-			auto *pAccountButton = SigningIn ? &s_DDFileCancel : LoggedIn ? &s_DDFileLogout : &s_DDFileLogin;
-			const char *pAction = SigningIn ? BcLocalize("Cancel") : LoggedIn ? BcLocalize("Logout from DDFile") : BcLocalize("Login to DDFile");
+			auto *pAccountButton = SigningIn ? &s_DDFileCancel : LoggedIn ? &s_DDFileLogout :
+											&s_DDFileLogin;
+			const char *pAction = SigningIn ? BcLocalize("Cancel") : LoggedIn ? BcLocalize("Logout from DDFile") :
+											    BcLocalize("Login to DDFile");
 			if(DoButton_Menu(pAccountButton, pAction, 0, &Row))
 				Viewer.ToggleLogin();
 			if(LoggedIn)

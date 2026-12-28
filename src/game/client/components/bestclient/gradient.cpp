@@ -272,7 +272,7 @@ bool CBcGradient::UpdateEventText(CBcGroupText &Cache, int ClientId, int Display
 	return UpdateGroupText(Cache, pGroup, pName, Color, nullptr, WarColor);
 }
 
-bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal, bool KeepColor) const
+bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGroup, const char *pName, std::optional<ColorRGBA> Color, const CBcNickStyle *pPersonal, bool KeepColor, int LeadingLength) const
 {
 	const bool Labels = pGroup && g_Config.m_BcServerGroupPrefixes && (!pGroup->m_Prefix.empty() || !pGroup->m_Suffix.empty());
 	const auto *pStyle = KeepColor ? nullptr : pPersonal;
@@ -293,7 +293,7 @@ bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGrou
 	const unsigned StyleRevision = pStyle ? pStyle->m_Revision : 0;
 	const double Now = Client()->GlobalTime();
 	const bool Changed = !Cache.Active() || Cache.m_Name != pName || Cache.m_GroupRevision != GroupRevision ||
-			     Cache.m_StyleRevision != StyleRevision || Cache.m_Labels != Labels || Cache.m_BaseColor != Color;
+			     Cache.m_StyleRevision != StyleRevision || Cache.m_Labels != Labels || Cache.m_BaseColor != Color || Cache.m_LeadingLength != LeadingLength;
 	if(!Changed && (!pStyle || Now - Cache.m_LastUpdate < 1.0 / 30.0))
 		return false;
 	const float Phase = pStyle ? pStyle->Phase(NickStyleTime()) : -1.0f;
@@ -302,18 +302,23 @@ bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGrou
 		return false;
 
 	Cache.m_Name = pName;
+	Cache.m_LeadingLength = LeadingLength;
 	Cache.m_GroupRevision = GroupRevision;
 	Cache.m_StyleRevision = StyleRevision;
 	Cache.m_Labels = Labels;
 	Cache.m_Phase = Phase;
 	Cache.m_LastUpdate = Now;
 	Cache.m_BaseColor = Color;
-	Cache.m_Text.clear();
+	Cache.m_Text.assign(pName, LeadingLength);
 	Cache.m_vSplits.clear();
+	if(LeadingLength && Color)
+		Cache.m_vSplits.emplace_back(0, LeadingLength, *Color);
+	pName += LeadingLength;
 	if(Labels && !pGroup->m_Prefix.empty())
 	{
-		Cache.m_Text = pGroup->m_Prefix + " ";
-		Cache.m_vSplits.emplace_back(0, (int)Cache.m_Text.size(), pGroup->m_PrefixColor);
+		Cache.m_vSplits.emplace_back((int)Cache.m_Text.size(), (int)pGroup->m_Prefix.size() + 1, pGroup->m_PrefixColor);
+		Cache.m_Text += pGroup->m_Prefix;
+		Cache.m_Text += " ";
 	}
 	const int Offset = (int)Cache.m_Text.size();
 	Cache.m_Text += pName;
@@ -322,8 +327,8 @@ bool CBcGradient::UpdateGroupText(CBcGroupText &Cache, const CBcNickGroup *pGrou
 		for(const auto &Split : BuildNickStyleSplits(pName, *pStyle, Phase))
 			Cache.m_vSplits.emplace_back(Offset + Split.m_CharIndex, Split.m_Length, Split.m_Color);
 	}
-	else if(Color)
-		Cache.m_vSplits.emplace_back(Offset, (int)Cache.m_Name.size(), *Color);
+	else if(Color && pName[0])
+		Cache.m_vSplits.emplace_back(Offset, (int)Cache.m_Name.size() - LeadingLength, *Color);
 	if(Labels && !pGroup->m_Suffix.empty())
 	{
 		Cache.m_vSplits.emplace_back((int)Cache.m_Text.size(), (int)pGroup->m_Suffix.size() + 1, pGroup->m_SuffixColor);

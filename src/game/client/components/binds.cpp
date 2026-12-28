@@ -191,7 +191,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 			{
 				const std::string BindCopy = Source.m_aapKeyBindings[ActiveBind->m_ModifierMask][ActiveBind->m_Key];
 				Console()->ExecuteLineStroked(true, BindCopy.c_str(), IConsole::CLIENT_ID_UNSPECIFIED);
-			// bestclient
+				// bestclient
 			}
 			Handled = true;
 		}

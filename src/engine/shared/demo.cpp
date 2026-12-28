@@ -1052,7 +1052,7 @@ bool CDemoPlayer::SetPos(int WantedTick)
 {
 	// bestclient
 	if(!m_File || m_vKeyFrames.empty() || m_Info.m_Info.m_LastTick <= m_Info.m_Info.m_FirstTick)
-	// bestclient
+		// bestclient
 		return false;
 
 	// TODO: Early exit when WantedTick > m_Info.m_Info.m_CurrentTick && WantedTick <= m_Info.m_NextTick with https://github.com/ddnet/ddnet/issues/11681
@@ -1138,7 +1138,7 @@ void CDemoPlayer::SetSpeedIndex(int SpeedIndex)
 void CDemoPlayer::AdjustSpeedIndex(int Offset)
 {
 	SetSpeedIndex(std::clamp(m_SpeedIndex + Offset, 0, (int)(std::size(DEMO_SPEEDS) - 1)));
-// bestclient
+	// bestclient
 }
 
 bool CDemoPlayer::ReadNextTick()
@@ -1147,7 +1147,7 @@ bool CDemoPlayer::ReadNextTick()
 		return false;
 	DoTick();
 	return IsPlaying();
-// bestclient
+	// bestclient
 }
 
 void CDemoPlayer::Update(bool RealTime)

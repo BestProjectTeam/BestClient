@@ -24,7 +24,7 @@ namespace
 
 	std::string_view Text(const json_value &Value)
 	{
-		if(Value.type != json_string || Value.u.string.length != str_length(Value.u.string.ptr) || !str_utf8_check(Value.u.string.ptr))
+		if(Value.type != json_string || !std::cmp_equal(Value.u.string.length, str_length(Value.u.string.ptr)) || !str_utf8_check(Value.u.string.ptr))
 			return {};
 		return {Value.u.string.ptr, Value.u.string.length};
 	}
@@ -237,6 +237,7 @@ int COfficialReplayCatalog::RankIn(const json_value &MapRanks, double Time, bool
 		if(Players.type != json_array || Players.u.array.length != vPlayers.size())
 			continue;
 		std::vector<std::string_view> vNames;
+		vNames.reserve(Players.u.array.length);
 		for(unsigned j = 0; j < Players.u.array.length; ++j)
 			vNames.push_back(Text(Players[j]));
 		std::sort(vNames.begin(), vNames.end());

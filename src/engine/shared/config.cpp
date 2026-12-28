@@ -351,12 +351,10 @@ void CConfigManager::RegisterReplayConfigCommands(IConsole &Console)
 	}
 	Console.Register("toggle", "s[config-option] s[value 1] s[value 2]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
 		if(str_comp(pResult->GetString(0), pEntities) == 0)
-			Con_Toggle(pResult, pUser);
-	}, this, "Toggle a replay display setting");
+			Con_Toggle(pResult, pUser); }, this, "Toggle a replay display setting");
 	Console.Register("+toggle", "s[config-option] s[value 1] s[value 2]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
 		if(str_comp(pResult->GetString(1), pEntities) == 0)
-			Con_ToggleStroke(pResult, pUser);
-	}, this, "Hold a replay display setting");
+			Con_ToggleStroke(pResult, pUser); }, this, "Hold a replay display setting");
 }
 // bestclient
 

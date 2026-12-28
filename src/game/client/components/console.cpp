@@ -392,7 +392,7 @@ void CGameConsole::CInstance::UpdateCompletionSuggestions()
 		else if(CompletionType == EArgumentCompletionType::SETTING)
 			// bestclient
 			m_pGameConsole->CommandConsole()->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
-			// bestclient
+		// bestclient
 		else if(CompletionType == EArgumentCompletionType::KEY)
 			PossibleKeys(m_aCompletionBufferArgument, m_pGameConsole->Input(), CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
 		SortCompletions(m_vpArgumentSuggestions, m_aCompletionBufferArgument);
@@ -760,7 +760,7 @@ bool CGameConsole::CInstance::OnInput(const IInput::CEvent &Event)
 
 			// bestclient
 			const IConsole::ICommandInfo *pCommand = m_pGameConsole->CommandConsole()->GetCommandInfo(aBuf, m_CompletionFlagmask,
-			// bestclient
+				// bestclient
 				m_Type != CGameConsole::CONSOLETYPE_LOCAL && m_pGameConsole->Client()->RconAuthed() && m_pGameConsole->Client()->UseTempRconCommands());
 			if(pCommand)
 			{
@@ -1034,7 +1034,7 @@ CGameConsole::~CGameConsole()
 {
 	if(m_pConsoleLogger)
 		m_pConsoleLogger->OnConsoleDeletion();
-// bestclient
+	// bestclient
 }
 
 CGameClient *CGameConsole::GameClient() const
@@ -1064,7 +1064,7 @@ void CGameConsole::SetReplayScene(CGameClient *pReplayScene)
 	m_pReplayScene = pReplayScene;
 	m_LocalConsole.m_CompletionDirty = true;
 	m_RemoteConsole.m_CompletionDirty = true;
-// bestclient
+	// bestclient
 }
 
 CGameConsole::CInstance *CGameConsole::ConsoleForType(int ConsoleType)

@@ -386,7 +386,7 @@ int CControls::SnapInput(int *pData)
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_CHATTING;
 	// bestclient
 	else if(GameClient()->m_Menus.IsActive() || GameClient()->m_DDFileViewer.Active() || Client()->DemoPlayer_IsInGame())
-	// bestclient
+		// bestclient
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_IN_MENU;
 	else
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_PLAYING;

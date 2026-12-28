@@ -49,6 +49,9 @@ def parse_flags(flags_str, name):
 def parse_commands(lines):
 	parsed_commands = []
 	for line in lines:
+		# Replay scenes use a separate internal console, not the public client console.
+		if line.lstrip().startswith("pReplay->Console()->Register("):
+			continue
 		args = re.match(r".*Register\((.*)\);", line)
 		if args is None or "CFGFLAG_" not in args[1]:
 			continue
