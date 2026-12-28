@@ -2948,6 +2948,7 @@ if(CLIENT)
     components/bestclient/aspect_ratio.h
     components/bestclient/asset_catalog.cpp
     components/bestclient/asset_catalog.h
+    components/bestclient/audio_pack.h
     components/bestclient/auto_scroll.cpp
     components/bestclient/auto_scroll.h
     components/bestclient/automargin.cpp

@@ -1,6 +1,7 @@
 /* Copyright © 2026 BestProject Team */
 #include "bestclient.h"
 
+#include "audio_pack.h"
 #include "chat_qol.h"
 #include "clientindicator/version_label.h"
 #include "http_json.h"
@@ -1574,17 +1575,17 @@ void CBestClient::EnsureAudioDefaultPack()
 	if(!Storage()->CreateFolder(pDefaultDir, IStorage::TYPE_SAVE))
 		return;
 
-	Storage()->ListDirectory(IStorage::TYPE_ALL, "data/audio", [](const char *pName, int IsDir, int DirType, void *pUser) {
+	auto CopySound = [](const char *pName, int IsDir, int, void *pUser) {
 		auto *pStorage = static_cast<IStorage *>(pUser);
 		if(IsDir || !str_endswith(pName, ".wv"))
 			return 0;
 
 		char aSrc[IO_MAX_PATH_LENGTH];
-		str_format(aSrc, sizeof(aSrc), "data/audio/%s", pName);
+		str_format(aSrc, sizeof(aSrc), "audio/%s", pName);
 
 		void *pData;
 		unsigned DataSize;
-		if(!pStorage->ReadFile(aSrc, IStorage::TYPE_ALL, &pData, &DataSize))
+		if(!BcAudioPack::ReadDefault(pStorage, aSrc, IStorage::TYPE_ALL, &pData, &DataSize))
 			return 0;
 
 		char aDst[IO_MAX_PATH_LENGTH];
@@ -1599,7 +1600,15 @@ void CBestClient::EnsureAudioDefaultPack()
 			io_close(File);
 		}
 		free(pData);
-		return 0; }, Storage());
+		return 0;
+	};
+
+	char aAudioDir[IO_MAX_PATH_LENGTH];
+	Storage()->GetBinaryPath("data/audio", aAudioDir, sizeof(aAudioDir));
+	if(fs_is_dir(aAudioDir))
+		fs_listdir(aAudioDir, CopySound, IStorage::TYPE_ABSOLUTE, Storage());
+	else
+		Storage()->ListDirectory(IStorage::TYPE_ALL, "audio", CopySound, Storage());
 }
 
 namespace

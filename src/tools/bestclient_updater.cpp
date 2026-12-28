@@ -391,15 +391,17 @@ static int CountFiles(const wchar_t *pDir)
 	return N > 0 ? N : 1;
 }
 
-static void CopyTree(const wchar_t *pSrc, const wchar_t *pDst, std::function<void()> PerFile = nullptr)
+static bool CopyTree(const wchar_t *pSrc, const wchar_t *pDst)
 {
-	CreateDirectoryW(pDst, NULL);
+	zip::EnsureDirectories(pDst);
+	if(!CreateDirectoryW(pDst, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+		return false;
 	std::wstring Search(pSrc);
 	Search += L"\\*";
 	WIN32_FIND_DATAW Fd;
 	HANDLE h = FindFirstFileW(Search.c_str(), &Fd);
 	if(h == INVALID_HANDLE_VALUE)
-		return;
+		return GetLastError() == ERROR_FILE_NOT_FOUND;
 	do
 	{
 		if(!wcscmp(Fd.cFileName, L".") || !wcscmp(Fd.cFileName, L".."))
@@ -410,16 +412,18 @@ static void CopyTree(const wchar_t *pSrc, const wchar_t *pDst, std::function<voi
 		std::wstring Dst(pDst);
 		Dst += L"\\";
 		Dst += Fd.cFileName;
-		if(Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-			CopyTree(Src.c_str(), Dst.c_str(), PerFile);
-		else
+		const bool Copied = (Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ?
+			CopyTree(Src.c_str(), Dst.c_str()) :
+			CopyFileW(Src.c_str(), Dst.c_str(), FALSE) != 0;
+		if(!Copied)
 		{
-			CopyFileW(Src.c_str(), Dst.c_str(), FALSE);
-			if(PerFile)
-				PerFile();
+			FindClose(h);
+			return false;
 		}
 	} while(FindNextFileW(h, &Fd));
+	const bool Done = GetLastError() == ERROR_NO_MORE_FILES;
 	FindClose(h);
+	return Done;
 }
 
 static bool InstallFile(const wchar_t *pSrc, const wchar_t *pDst)
@@ -460,7 +464,7 @@ static bool InstallFile(const wchar_t *pSrc, const wchar_t *pDst)
 	return true;
 }
 
-static void InstallTree(const wchar_t *pSrc, const wchar_t *pDst, std::function<void()> PerFile = nullptr)
+static void InstallTree(const wchar_t *pSrc, const wchar_t *pDst, const std::wstring &AudioPrefix, const std::function<void()> &PerFile)
 {
 	CreateDirectoryW(pDst, NULL);
 	std::wstring Search(pSrc);
@@ -480,10 +484,13 @@ static void InstallTree(const wchar_t *pSrc, const wchar_t *pDst, std::function<
 		Dst += L"\\";
 		Dst += Fd.cFileName;
 		if(Fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-			InstallTree(Src.c_str(), Dst.c_str(), PerFile);
+			InstallTree(Src.c_str(), Dst.c_str(), AudioPrefix, PerFile);
 		else
 		{
-			InstallFile(Src.c_str(), Dst.c_str());
+			if(_wcsnicmp(Dst.c_str(), AudioPrefix.c_str(), AudioPrefix.size()) == 0)
+				CopyFileW(Src.c_str(), Dst.c_str(), TRUE);
+			else
+				InstallFile(Src.c_str(), Dst.c_str());
 			if(PerFile)
 				PerFile();
 		}
@@ -551,7 +558,6 @@ static const wchar_t *k_aUserDirs[] = {
 	L"data\\assets\\arrow",
 	L"data\\assets\\arrows",
 	L"data\\assets\\audio",
-	L"data\\audio",
 };
 
 struct WorkerArgs
@@ -649,8 +655,12 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 		wchar_t aSrc[MAX_PATH], aDst[MAX_PATH];
 		_snwprintf_s(aSrc, std::size(aSrc), _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
 		_snwprintf_s(aDst, std::size(aDst), _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
-		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES)
-			CopyTree(aSrc, aDst);
+		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES && !CopyTree(aSrc, aDst))
+		{
+			Fail(L"Failed to back up settings. Update cancelled.");
+			delete pA;
+			return 1;
+		}
 	}
 	SetPercent(55);
 
@@ -658,7 +668,8 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 	{
 		int Total = CountFiles(aCopyRoot);
 		int Done = 0;
-		InstallTree(aCopyRoot, pA->aInstallDir, [&]() {
+		const std::wstring AudioPrefix = std::wstring(pA->aInstallDir) + L"\\data\\audio\\";
+		InstallTree(aCopyRoot, pA->aInstallDir, AudioPrefix, [&]() {
 			++Done;
 			int Pct = 55 + Done * 35 / Total;
 			SetPercent(Pct < 90 ? Pct : 90);
@@ -672,8 +683,12 @@ static DWORD WINAPI WorkerThread(LPVOID pParam)
 		wchar_t aSrc[MAX_PATH], aDst[MAX_PATH];
 		_snwprintf_s(aSrc, std::size(aSrc), _TRUNCATE, L"%ls\\%ls", aBackup, pRel);
 		_snwprintf_s(aDst, std::size(aDst), _TRUNCATE, L"%ls\\%ls", pA->aInstallDir, pRel);
-		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES)
-			CopyTree(aSrc, aDst);
+		if(GetFileAttributesW(aSrc) != INVALID_FILE_ATTRIBUTES && !CopyTree(aSrc, aDst))
+		{
+			Fail(L"Failed to restore settings. Backup kept in the update folder.");
+			delete pA;
+			return 1;
+		}
 	}
 	SetPercent(95);
 
