@@ -3,7 +3,7 @@
 
   <p>An open-source DDNet client focused on everyday play, practice, customization and map creation.<br>Now out of beta.</p>
 
-  <p><strong>100K+ GitHub Release Downloads</strong> · <strong>1K+ Estimated Peak Online</strong></p>
+  <p><strong>100K+ GitHub Release Downloads</strong> · <strong>1K+ Peak Online</strong></p>
 
   <p>
     <a href="https://github.com/BestProjectTeam/BestClient/releases/latest"><img src="https://img.shields.io/badge/Download-latest_release-238636?style=for-the-badge" alt="Download the latest release" /></a>
