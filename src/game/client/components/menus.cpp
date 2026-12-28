@@ -1396,6 +1396,7 @@ void CMenus::Render()
 			{
 				RenderGame(MainView);
 				RenderIngameHint();
+				RenderServerMenu(MainView);
 			}
 			else if(m_GamePage == PAGE_PLAYERS)
 			{
@@ -2839,6 +2840,15 @@ void CMenus::OnRender()
 		else if(Client()->State() != IClient::STATE_DEMOPLAYBACK && !ShowAspectConfirmOverlay)
 		{
 			Ui()->ClearHotkeys();
+			if(m_aServerMenus[g_Config.m_ClDummy].m_Session.Revision() && g_Config.m_ClShowhud &&
+				!GameClient()->m_Scoreboard.IsActive() && !GameClient()->m_Motd.IsActive() &&
+				!GameClient()->m_ImportantAlert.IsActive() && !GameClient()->m_Chat.IsActive() && !GameClient()->m_GameConsole.IsActive())
+			{
+				const auto Screen = Graphics()->GetScreen();
+				Ui()->MapScreen();
+				RenderServerMenu(*Ui()->Screen());
+				Graphics()->MapScreen(Screen);
+			}
 			m_ServerMapPreview.Clear();
 			return;
 		}
