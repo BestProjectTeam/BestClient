@@ -1179,6 +1179,7 @@ private:
 	static CUi::EPopupMenuFunctionResult AssetsEditorPopupColorEditor(void *pContext, CUIRect View, bool Active);
 	// bestclient
 public:
+	CServerLoading &ServerLoading() { return m_ServerLoading; }
 	void CloseBestClientFun();
 	void RefreshGameAssets(); // bestclient
 	void RefreshCatalogAssetList(const char *pCategory); // bestclient

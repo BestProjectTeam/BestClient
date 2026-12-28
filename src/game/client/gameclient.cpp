@@ -1231,6 +1231,8 @@ void CGameClient::OnRender()
 	m_AspectRatio.BeginFrame();
 	m_BestClient.UpdateDynamicCamera();
 	const bool DynamicCameraActive = m_BestClient.DynamicCameraRotation().Active();
+	auto &Loading = m_Menus.ServerLoading();
+	const bool Revealing = Loading.BeginWorldFrame();
 	// bestclient
 
 	// render all systems
@@ -1245,6 +1247,8 @@ void CGameClient::OnRender()
 			m_AspectRatio.PrepareComponent(pComponent);
 			if(DynamicCameraActive)
 				m_BestClient.PrepareDynamicCamera(pComponent);
+			if(Revealing)
+				Loading.PrepareComponent(pComponent);
 			pComponent->OnRender();
 			const int64_t TimeDelta = time_get_nanoseconds().count() - TimeStart;
 			bool MissingName = false;
@@ -1271,6 +1275,8 @@ void CGameClient::OnRender()
 			m_AspectRatio.PrepareComponent(pComponent);
 			if(DynamicCameraActive)
 				m_BestClient.PrepareDynamicCamera(pComponent);
+			if(Revealing)
+				Loading.PrepareComponent(pComponent);
 			pComponent->OnRender();
 		}
 	}

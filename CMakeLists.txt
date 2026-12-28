@@ -3088,6 +3088,7 @@ if(CLIENT)
     components/bestclient/motion_blur.h
     components/bestclient/motion_blur_opengl.h
     components/bestclient/motion_blur_opengl.inl
+    components/bestclient/motion_blur_opengl_legacy.inl
     components/bestclient/motion_blur_vulkan.inl
     components/bestclient/motion_blur_vulkan_members.inl
     components/bestclient/motion_blur_vulkan_state.inl

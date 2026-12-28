@@ -88,9 +88,11 @@ protected:
 
 	// bestclient
 	SBcMotionBlurOpenGLState m_MotionBlur;
-	void EnsureMotionBlurTexture();
+	bool EnsureMotionBlurTexture(int Count);
 	void DestroyMotionBlurTexture();
 	void RenderMotionBlurGL();
+	void DrawFrameTexture(TWGLuint Texture, const IGraphics::SFrameEffect &Effect);
+	void Cmd_FrameEffect(const IGraphics::SFrameEffect &Effect) override;
 	// bestclient
 
 	void TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, uint8_t *pTexData);

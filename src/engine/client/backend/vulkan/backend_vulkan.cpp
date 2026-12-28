@@ -1347,6 +1347,9 @@ protected:
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXT_TEXTURE_UPDATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_TextTexture_Update(static_cast<const CCommandBuffer::SCommand_TextTexture_Update *>(pBaseCommand)); }};
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_TEXTURE_UPDATE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Texture_Update(static_cast<const CCommandBuffer::SCommand_Texture_Update *>(pBaseCommand)); }};
 
+		// bestclient
+		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_FRAME_EFFECT)] = {false, [](SRenderCommandExecuteBuffer &, const CCommandBuffer::SCommand *) {}, [this](const CCommandBuffer::SCommand *pCommand, SRenderCommandExecuteBuffer &) { return Cmd_FrameEffect(static_cast<const CCommandBuffer::SCommand_FrameEffect *>(pCommand)->m_Effect); }};
+		// bestclient
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_CLEAR)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_Clear_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Clear *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Clear(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Clear *>(pBaseCommand)); }};
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_Render_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_Render *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_Render(static_cast<const CCommandBuffer::SCommand_Render *>(pBaseCommand), ExecBuffer); }};
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_RENDER_TEX3D)] = {true, [this](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) { Cmd_RenderTex3D_FillExecuteBuffer(ExecBuffer, static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBaseCommand)); }, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_RenderTex3D(static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBaseCommand), ExecBuffer); }};
@@ -2313,14 +2316,11 @@ protected:
 		ShrinkUnusedCaches();
 	}
 
-	[[nodiscard]] bool WaitFrame()
+	// bestclient
+	void FinishFrameDraws(VkCommandBuffer &CommandBuffer)
 	{
 		FinishRenderThreads();
-		m_LastCommandsInPipeThreadIndex = 0;
-
-		UploadNonFlushedBuffers<true>();
-
-		auto &CommandBuffer = GetMainGraphicCommandBuffer();
+		// bestclient
 
 		// render threads
 		if(m_ThreadCount > 1)
@@ -2356,21 +2356,29 @@ protected:
 		}
 
 		// bestclient
+	}
+
+	[[nodiscard]] bool WaitFrame()
+	{
+		auto &CommandBuffer = GetMainGraphicCommandBuffer();
+		FinishFrameDraws(CommandBuffer);
+		m_LastCommandsInPipeThreadIndex = 0;
+		UploadNonFlushedBuffers<true>();
+
 		const bool FrameBlendEnabled = BcMotionBlurEnabled();
 		if(FrameBlendEnabled != m_FrameBlendEnabledLastFrame)
 		{
 			ResetFrameBlendHistory();
 			m_FrameBlendEnabledLastFrame = FrameBlendEnabled;
 		}
-		if(FrameBlendEnabled && !RenderFrameBlend(CommandBuffer))
+		if(FrameBlendEnabled && !m_InlineFrameEffect && !RenderFrameBlend(CommandBuffer))
 			return false;
 		// bestclient
 
 		vkCmdEndRenderPass(CommandBuffer);
 
 		// bestclient
-		if(FrameBlendEnabled)
-			CopyFrameToFrameBlendHistory(CommandBuffer);
+		SaveFrameHistory(CommandBuffer, FrameBlendEnabled);
 		// bestclient
 
 		if(vkEndCommandBuffer(CommandBuffer) != VK_SUCCESS)
@@ -2539,7 +2547,7 @@ protected:
 		}
 
 		// bestclient
-		if(BcMotionBlurEnabled() && m_LastPresentedSwapChainImageIndex != std::numeric_limits<decltype(m_LastPresentedSwapChainImageIndex)>::max() && m_LastPresentedSwapChainImageIndex != m_CurImageIndex)
+		if(BcMotionBlurEnabled() && m_LastPresentedSwapChainImageIndex < m_vFrameBlendImages.size() && m_LastPresentedSwapChainImageIndex != m_CurImageIndex)
 		{
 			auto &HistoryImage = m_vFrameBlendImages[m_LastPresentedSwapChainImageIndex];
 			if(HistoryImage.m_Valid)
@@ -2547,6 +2555,16 @@ protected:
 		}
 		// bestclient
 
+		// bestclient
+		m_InlineFrameEffect = false;
+		m_FrameCaptured = false;
+		BeginFramePass(CommandBuffer);
+		return true;
+	}
+
+	void BeginFramePass(VkCommandBuffer &CommandBuffer)
+	{
+		// bestclient
 		VkRenderPassBeginInfo RenderPassInfo{};
 		RenderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 		RenderPassInfo.renderPass = m_VKRenderPass;
@@ -2558,12 +2576,11 @@ protected:
 		RenderPassInfo.clearValueCount = 1;
 		RenderPassInfo.pClearValues = &ClearColorVal;
 
-		vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, m_ThreadCount > 1 ? VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS : VK_SUBPASS_CONTENTS_INLINE);
-
+		// bestclient
+		vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, m_ThreadCount > 1 && !m_InlineFrameEffect ? VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS : VK_SUBPASS_CONTENTS_INLINE);
 		for(auto &LastPipe : m_vLastPipeline)
 			LastPipe = VK_NULL_HANDLE;
-
-		return true;
+		// bestclient
 	}
 
 	void UploadStagingBuffers()
@@ -2976,9 +2993,13 @@ protected:
 		return m_aSamplers[SamplerType];
 	}
 
-	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount)
+	// bestclient
+	VkImageView CreateImageView(VkImage Image, VkFormat Format, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount, bool Opaque = false)
 	{
 		VkImageViewCreateInfo ViewCreateInfo{};
+		if(Opaque)
+			ViewCreateInfo.components.a = VK_COMPONENT_SWIZZLE_ONE;
+		// bestclient
 		ViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		ViewCreateInfo.image = Image;
 		ViewCreateInfo.viewType = ViewType;
@@ -6489,7 +6510,9 @@ public:
 
 	[[nodiscard]] bool GetGraphicCommandBuffer(VkCommandBuffer *&pDrawCommandBuffer, size_t RenderThreadIndex)
 	{
-		if(m_ThreadCount < 2)
+		// bestclient
+		if(m_ThreadCount < 2 || m_InlineFrameEffect)
+		// bestclient
 		{
 			pDrawCommandBuffer = &m_vMainDrawCommandBuffers[m_CurImageIndex];
 			return true;
@@ -7073,10 +7096,14 @@ public:
 	[[nodiscard]] bool Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
 		// bestclient
-		if(!pCommand->m_Presented && !*pCommand->m_pSwapped && !NextFrame())
+		if(pCommand->m_Presented)
+		{
+			ReadLoadingFrame(*pCommand->m_pImage);
+			return true;
+		}
+		if(!*pCommand->m_pSwapped && !NextFrame())
 			return false;
-		if(!pCommand->m_Presented)
-			*pCommand->m_pSwapped = true;
+		*pCommand->m_pSwapped = true;
 		// bestclient
 
 		uint32_t Width;
@@ -7089,6 +7116,13 @@ public:
 			pCommand->m_pImage->m_Height = (int)Height;
 			pCommand->m_pImage->m_Format = Format;
 			pCommand->m_pImage->Allocate();
+			// bestclient
+			if(!pCommand->m_pImage->m_pData)
+			{
+				pCommand->m_pImage->Free();
+				return true;
+			}
+			// bestclient
 			mem_copy(pCommand->m_pImage->m_pData, m_vScreenshotHelper.data(), pCommand->m_pImage->DataSize());
 		}
 		else

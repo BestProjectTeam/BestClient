@@ -69,7 +69,13 @@ void CMapLayers::OnRender()
 	m_Params.m_FpsFogHalfW = GameClient()->m_Optimizer.FogHalfW();
 	m_Params.m_FpsFogHalfH = GameClient()->m_Optimizer.FogHalfH();
 	m_Params.m_DisableMapQuads = GameClient()->m_Optimizer.DisableQuads();
+	auto &Loading = GameClient()->m_Menus.ServerLoading();
+	if(this == &GameClient()->m_MapLayersBackground && Loading.Revealing())
+		m_Params.m_GroupTransition = [&Loading](int Parallax, CScreenRect &Screen) { Loading.MapGroup(Parallax, Screen); };
 	// bestclient
 
 	m_MapRenderer.Render(m_Params);
+	// bestclient
+	m_Params.m_GroupTransition = nullptr;
+	// bestclient
 }

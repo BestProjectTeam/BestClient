@@ -5,6 +5,7 @@
 
 #include <string>
 
+class CComponent;
 class CMenus;
 class CUIRect;
 
@@ -60,6 +61,12 @@ class CServerLoading
 	bool m_FromGame = false;
 	bool m_Demo = false;
 	bool m_Captured = false;
+	bool m_Revealing = false;
+	bool m_TerrainStarted = false;
+	double m_WorldStart = 0;
+	float m_Progress = 0;
+	float m_Drift = 0;
+	float m_LayerOpacity = 1;
 	float m_Angle = 0;
 	float m_Arc = 0.25f;
 	float m_Spin = 1;
@@ -70,6 +77,10 @@ class CServerLoading
 	CFrame Loading(double Now, const char *pMessage);
 	CFrame Disconnected() const;
 	void Draw(CFrame Frame, double Now, bool Interactive);
+	void DrawWorldOverlay();
+	void StartLayer(float Opacity);
+	void FinishLayer();
+	float Stage(float From, float To) const;
 	void DrawBackdrop(const CUIRect &Screen, float Enter);
 	void Buttons(const CUIRect &Screen, float Scale, float Opacity);
 
@@ -77,6 +88,10 @@ public:
 	explicit CServerLoading(CMenus &Menus) :
 		m_Menus(Menus) {}
 	void Reset();
+	bool BeginWorldFrame();
+	bool Revealing() const { return m_Revealing; }
+	void MapGroup(int Parallax, CScreenRect &Screen);
+	void PrepareComponent(const CComponent *pComponent);
 	void OnStateChange(int NewState, int OldState);
 	bool Render(const char *pMessage = nullptr);
 };

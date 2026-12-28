@@ -129,6 +129,9 @@ public:
 		CMD_TEXTURE_UPDATE,
 
 		// rendering
+		// bestclient
+		CMD_FRAME_EFFECT,
+		// bestclient
 		CMD_CLEAR,
 		CMD_RENDER,
 		CMD_RENDER_TEX3D,
@@ -208,6 +211,15 @@ public:
 		int m_ClipW;
 		int m_ClipH;
 	};
+
+	// bestclient
+	struct SCommand_FrameEffect : public SCommand
+	{
+		explicit SCommand_FrameEffect(const IGraphics::SFrameEffect &Effect) :
+			SCommand(CMD_FRAME_EFFECT), m_Effect(Effect) {}
+		IGraphics::SFrameEffect m_Effect;
+	};
+	// bestclient
 
 	struct SCommand_Clear : public SCommand
 	{
@@ -946,7 +958,14 @@ public:
 	const TTwGraphicsGpuList &GetGpus() const override;
 
 	void MapScreen(const CScreenRect &ScreenRect) override;
-	void SetScreenRotation(const SScreenRotation &Rotation) override; // bestclient
+	// bestclient
+	void SetScreenRotation(const SScreenRotation &Rotation) override;
+	void FrameEffect(const SFrameEffect &Effect) override
+	{
+		CCommandBuffer::SCommand_FrameEffect Cmd(Effect);
+		AddCmd(Cmd);
+	}
+	// bestclient
 	CScreenRect GetScreen() const override;
 	CScreenRect GetScreenBounds() const override; // bestclient
 

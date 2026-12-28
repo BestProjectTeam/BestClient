@@ -41,6 +41,10 @@
 #endif
 #endif
 
+// bestclient
+#include <game/client/components/bestclient/motion_blur_opengl_legacy.inl>
+// bestclient
+
 // ------------ CCommandProcessorFragment_OpenGL
 void CCommandProcessorFragment_OpenGL::Cmd_Update_Viewport(const CCommandBuffer::SCommand_Update_Viewport *pCommand)
 {
@@ -1095,16 +1099,21 @@ void CCommandProcessorFragment_OpenGL::Cmd_Screenshot(const CCommandBuffer::SCom
 	int w = aViewport[2];
 	int h = aViewport[3];
 
-	pCommand->m_pImage->m_Width = w;
-	pCommand->m_pImage->m_Height = h;
-	pCommand->m_pImage->m_Format = CImageInfo::FORMAT_RGBA;
-	pCommand->m_pImage->Allocate();
-
-	uint8_t *pPixelData = pCommand->m_pImage->m_pData;
-
-	// we create a tmp row to use when we are flipping the texture
-	std::vector<uint8_t> vTmpRow(w * 4);
-	uint8_t *pTempRow = vTmpRow.data();
+	// bestclient
+	if(w <= 0 || h <= 0 || (size_t)w > SIZE_MAX / 4 / h)
+		return;
+	CImageInfo &Image = *pCommand->m_pImage;
+	Image.m_Width = w;
+	Image.m_Height = h;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.Allocate();
+	uint8_t *pPixelData = Image.m_pData;
+	if(!pPixelData)
+	{
+		Image.Free();
+		return;
+	}
+	// bestclient
 
 	// fetch the pixels
 	GLint Alignment;
@@ -1120,22 +1129,24 @@ void CCommandProcessorFragment_OpenGL::Cmd_Screenshot(const CCommandBuffer::SCom
 	glReadPixels(ViewportX, ViewportY, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pPixelData);
 	if(pCommand->m_Presented)
 		glReadBuffer(ReadBuffer);
-	// bestclient
 	glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
-
-	// flip the pixel because opengl works from bottom left corner
-	// with an odd height also flip the middle row (with itself) so it forces alpha = 255
-	for(int y = 0; y < (h + 1) / 2; y++)
+	if(glGetError() != GL_NO_ERROR)
 	{
-		mem_copy(pTempRow, pPixelData + y * w * 4, w * 4);
-		mem_copy(pPixelData + y * w * 4, pPixelData + (h - y - 1) * w * 4, w * 4);
-		mem_copy(pPixelData + (h - y - 1) * w * 4, pTempRow, w * 4);
-		for(int x = 0; x < w; x++)
-		{
-			pPixelData[y * w * 4 + x * 4 + 3] = 255;
-			pPixelData[(h - y - 1) * w * 4 + x * 4 + 3] = 255;
-		}
+		Image.Free();
+		return;
 	}
+
+	const size_t Pitch = Image.m_Width * 4;
+	for(size_t y = 0; y < (Image.m_Height + 1) / 2; ++y)
+	{
+		auto *pTop = pPixelData + y * Pitch;
+		auto *pBottom = pPixelData + (Image.m_Height - y - 1) * Pitch;
+		if(pTop != pBottom)
+			std::swap_ranges(pTop, pTop + Pitch, pBottom);
+		for(size_t x = 3; x < Pitch; x += 4)
+			pTop[x] = pBottom[x] = 255;
+	}
+	// bestclient
 }
 
 CCommandProcessorFragment_OpenGL::CCommandProcessorFragment_OpenGL()
@@ -1152,6 +1163,13 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		Cmd_Init(static_cast<const SCommand_Init *>(pBaseCommand));
 		break;
 	case CCommandProcessorFragment_OpenGL::CMD_SHUTDOWN:
+		// bestclient
+		if(m_FrameTexture.m_Tex)
+		{
+			glDeleteTextures(1, &m_FrameTexture.m_Tex);
+			m_FrameTexture = {};
+		}
+		// bestclient
 		Cmd_Shutdown(static_cast<const SCommand_Shutdown *>(pBaseCommand));
 		break;
 	case CCommandBuffer::CMD_TEXTURE_CREATE:
@@ -1172,6 +1190,11 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 	case CCommandBuffer::CMD_TEXTURE_UPDATE:
 		Cmd_Texture_Update(static_cast<const CCommandBuffer::SCommand_Texture_Update *>(pBaseCommand));
 		break;
+	// bestclient
+	case CCommandBuffer::CMD_FRAME_EFFECT:
+		Cmd_FrameEffect(static_cast<const CCommandBuffer::SCommand_FrameEffect *>(pBaseCommand)->m_Effect);
+		break;
+	// bestclient
 	case CCommandBuffer::CMD_CLEAR:
 		Cmd_Clear(static_cast<const CCommandBuffer::SCommand_Clear *>(pBaseCommand));
 		break;

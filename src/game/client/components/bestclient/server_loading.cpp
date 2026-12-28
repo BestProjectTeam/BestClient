@@ -14,6 +14,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -35,11 +36,11 @@ namespace
 		return T * T * (3.0f - 2.0f * T);
 	}
 
-	void DrawArc(IGraphics *pGraphics, vec2 Center, float Scale, float Angle, float Length, ColorRGBA Color)
+	void DrawArc(IGraphics *pGraphics, vec2 Center, float Scale, float RingScale, float Angle, float Length, ColorRGBA Color)
 	{
 		const int Segments = std::max(1, (int)std::ceil(128.0f * Length));
 		const float Step = 2.0f * pi * Length / Segments;
-		const float Radius = 52.0f * Scale;
+		const float Radius = 52.0f * RingScale;
 		const float HalfWidth = 2.25f * Scale;
 		pGraphics->SetColor(Color);
 		vec2 Direction = direction(Angle);
@@ -67,32 +68,38 @@ namespace
 		Small.m_Width = std::max<size_t>(1, Image.m_Width * Small.m_Height / Image.m_Height);
 		Small.m_Format = CImageInfo::FORMAT_RGBA;
 		Small.Allocate();
+		if(!Small.m_pData)
+			return {};
 		for(size_t y = 0; y < Small.m_Height; ++y)
 		{
+			const uint8_t *apRows[3];
+			for(int j = 0; j < 3; ++j)
+			{
+				const size_t Y = std::clamp((int)y + j - 1, 0, (int)Small.m_Height - 1);
+				const size_t SrcY = (2 * Y + 1) * Image.m_Height / (2 * Small.m_Height);
+				apRows[j] = Image.m_pData + SrcY * Image.m_Width * 4;
+			}
+			const auto Column = [&](size_t X) {
+				const size_t Offset = (2 * X + 1) * Image.m_Width / (2 * Small.m_Width) * 4;
+				std::array<int, 3> aSum;
+				for(int c = 0; c < 3; ++c)
+					aSum[c] = apRows[0][Offset + c] + 2 * apRows[1][Offset + c] + apRows[2][Offset + c];
+				return aSum;
+			};
+			auto Center = Column(0);
+			auto Left = Center;
 			for(size_t x = 0; x < Small.m_Width; ++x)
 			{
-				int aSum[3] = {};
-				for(int j = -1; j <= 1; ++j)
-				{
-					const size_t Y = std::clamp((int)y + j, 0, (int)Small.m_Height - 1);
-					const size_t SrcY = (2 * Y + 1) * Image.m_Height / (2 * Small.m_Height);
-					for(int i = -1; i <= 1; ++i)
-					{
-						const size_t X = std::clamp((int)x + i, 0, (int)Small.m_Width - 1);
-						const size_t SrcX = (2 * X + 1) * Image.m_Width / (2 * Small.m_Width);
-						const uint8_t *pPixel = Image.m_pData + (SrcY * Image.m_Width + SrcX) * 4;
-						const int Weight = (i == 0 ? 2 : 1) * (j == 0 ? 2 : 1);
-						for(int c = 0; c < 3; ++c)
-							aSum[c] += Weight * pPixel[c];
-					}
-				}
+				const auto Right = x + 1 < Small.m_Width ? Column(x + 1) : Center;
 				uint8_t *pDest = Small.m_pData + (y * Small.m_Width + x) * 4;
 				for(int c = 0; c < 3; ++c)
-					pDest[c] = aSum[c] / 16;
+					pDest[c] = (Left[c] + 2 * Center[c] + Right[c]) / 16;
 				pDest[3] = 255;
+				Left = Center;
+				Center = Right;
 			}
 		}
-		return pGraphics->LoadTextureRawMove(Small, 0, "server loading background");
+		return pGraphics->LoadTextureRawMove(Small, IGraphics::TEXLOAD_NO_MIPMAPS, "server loading background");
 	}
 }
 
@@ -107,6 +114,11 @@ void CServerLoading::Reset()
 	pGraphics->UnloadTexture(&m_Background);
 	pGraphics->UnloadTexture(&m_Foreground);
 	m_Captured = false;
+	m_Revealing = false;
+	m_TerrainStarted = false;
+	m_WorldStart = 0;
+	m_Progress = m_Drift = 0;
+	m_LayerOpacity = 1;
 	m_Opened = m_Changed = m_LastUpdate = 0;
 	m_ChangeStart = 0;
 	m_FromGame = false;
@@ -121,6 +133,8 @@ void CServerLoading::Reset()
 
 void CServerLoading::OnStateChange(int NewState, int OldState)
 {
+	if(m_Revealing)
+		Reset();
 	if(NewState == IClient::STATE_CONNECTING)
 	{
 		m_Demo = false;
@@ -129,6 +143,11 @@ void CServerLoading::OnStateChange(int NewState, int OldState)
 	}
 	if(NewState == IClient::STATE_LOADING && OldState == IClient::STATE_OFFLINE)
 		m_Demo = true;
+	if(NewState == IClient::STATE_ONLINE && OldState == IClient::STATE_LOADING && Enabled() && !m_Demo)
+	{
+		m_Revealing = true;
+		return;
+	}
 	if(!Enabled() || m_Demo || NewState >= IClient::STATE_ONLINE)
 	{
 		Reset();
@@ -155,6 +174,157 @@ void CServerLoading::OnStateChange(int NewState, int OldState)
 		else if(OldState == IClient::STATE_ONLINE)
 			m_FromGame = true;
 	}
+}
+
+float CServerLoading::Stage(float From, float To) const
+{
+	return Ease((m_Progress - From) / (To - From));
+}
+
+bool CServerLoading::BeginWorldFrame()
+{
+	if(!m_Revealing)
+		return false;
+	if(!Enabled() || m_Menus.Client()->State() != IClient::STATE_ONLINE || m_Menus.IsActive())
+	{
+		Reset();
+		return false;
+	}
+
+	IGraphics *pGraphics = m_Menus.Graphics();
+	if(m_WorldStart == 0)
+	{
+		if(!m_Captured || !m_Background.IsValid() || m_Background.IsNullTexture() || m_LastUpdate - m_Opened < 0.48)
+		{
+			CImageInfo Image;
+			pGraphics->ReadFramebuffer(Image, true);
+			pGraphics->UnloadTexture(&m_Foreground);
+			if(Image.m_pData && Image.m_Width && Image.m_Height && Image.m_Format == CImageInfo::FORMAT_RGBA)
+			{
+				m_Foreground = pGraphics->LoadTextureRawMove(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "server loading screen");
+				if(m_Foreground.IsValid() && !m_Foreground.IsNullTexture())
+					pGraphics->UnloadTexture(&m_Background);
+			}
+		}
+		if((!m_Background.IsValid() || m_Background.IsNullTexture()) && (!m_Foreground.IsValid() || m_Foreground.IsNullTexture()))
+		{
+			Reset();
+			return false;
+		}
+		m_WorldStart = NowSeconds();
+	}
+	m_Progress = (float)((NowSeconds() - m_WorldStart) / 0.450);
+	if(m_Progress >= 1.0f)
+	{
+		Reset();
+		return false;
+	}
+	m_Drift = (1.0f - m_Progress) * (1.0f - m_Progress);
+	m_TerrainStarted = false;
+	return true;
+}
+
+void CServerLoading::StartLayer(float Opacity)
+{
+	if(Opacity == 0.0f && m_LayerOpacity == 0.0f)
+		return;
+	FinishLayer();
+	if(Opacity < 1.0f)
+	{
+		m_LayerOpacity = Opacity;
+		m_Menus.Graphics()->FrameEffect({IGraphics::SFrameEffect::EMode::CAPTURE});
+	}
+}
+
+void CServerLoading::FinishLayer()
+{
+	if(m_LayerOpacity < 1.0f)
+	{
+		m_Menus.Graphics()->FrameEffect({IGraphics::SFrameEffect::EMode::OVERLAY, 1.0f - m_LayerOpacity});
+		m_LayerOpacity = 1.0f;
+	}
+}
+
+void CServerLoading::MapGroup(int Parallax, CScreenRect &Screen)
+{
+	if(Parallax < 99)
+		Screen = Screen.Move(vec2(0, Screen.Height() * 0.032f * 1.08f * m_Drift));
+	else if(!m_TerrainStarted)
+	{
+		m_TerrainStarted = true;
+		StartLayer(Stage(0.14f, 0.57f));
+	}
+}
+
+void CServerLoading::PrepareComponent(const CComponent *pComponent)
+{
+	CGameClient *pGame = m_Menus.GameClient();
+	if(pComponent == &pGame->m_BgDraw && !m_TerrainStarted)
+		StartLayer(Stage(0.14f, 0.57f));
+	else if(pComponent == &pGame->m_Trails)
+		StartLayer(Stage(0.34f, 0.72f));
+	else if(pComponent == &pGame->m_MovingTilesBackground)
+		StartLayer(Stage(0.14f, 0.57f));
+	else if(pComponent == &pGame->m_NamePlates)
+		StartLayer(Stage(0.49f, 0.85f));
+	else if(pComponent == &pGame->m_MusicPlayer)
+	{
+		FinishLayer();
+		DrawWorldOverlay();
+		StartLayer(Stage(0.62f, 1.0f));
+	}
+	else if(pComponent == &m_Menus)
+		FinishLayer();
+}
+
+void CServerLoading::DrawWorldOverlay()
+{
+	IGraphics *pGraphics = m_Menus.Graphics();
+	const float Blur = pGraphics->ScreenHeight() * 0.019f * 0.65f * (1.0f - Stage(0.02f, 0.65f));
+	const vec2 aSteps[] = {vec2(0.12f, 0.0f), vec2(0.23f, 0.23f), vec2(0.54f, 0.0f), vec2(0.79f, 0.79f), vec2(1.15f, 0.0f)};
+	IGraphics::SFrameEffect Effect{IGraphics::SFrameEffect::EMode::FILTER};
+	Effect.m_Zoom = 1.0f + 0.088f * m_Drift;
+	Effect.m_OffsetY = 0.029f * m_Drift;
+	for(const vec2 &Step : aSteps)
+	{
+		if(length(Step) * Blur < 0.35f)
+			continue;
+		Effect.m_SampleOffset = Step * Blur;
+		pGraphics->FrameEffect(Effect);
+		Effect.m_Zoom = 1.0f;
+		Effect.m_OffsetY = 0.0f;
+	}
+	if(Effect.m_SampleOffset == vec2(0, 0) && (Effect.m_Zoom - 1.0f) * pGraphics->ScreenWidth() > 0.01f)
+		pGraphics->FrameEffect(Effect);
+
+	const float Cover = 1.0f - Stage(0, 0.39f);
+	if(Cover <= 0.0f)
+		return;
+	const CScreenRect Saved = pGraphics->GetScreen();
+	m_Menus.Ui()->MapScreen();
+	const CUIRect Screen = *m_Menus.Ui()->Screen();
+	const bool HasBackdrop = m_Background.IsValid() && !m_Background.IsNullTexture();
+	const auto Texture = HasBackdrop ? m_Background : m_Foreground;
+	const float Shade = HasBackdrop ? 0.5333f * Cover : 0.0f;
+	if(Texture.IsValid() && !Texture.IsNullTexture())
+	{
+		pGraphics->TextureSet(Texture);
+		pGraphics->WrapClamp();
+		pGraphics->QuadsBegin();
+		pGraphics->SetColor(1, 1, 1, (Cover - Shade) / (1.0f - Shade));
+		const IGraphics::CQuadItem Quad(Screen.x, Screen.y, Screen.w, Screen.h);
+		pGraphics->QuadsDrawTL(&Quad, 1);
+		pGraphics->QuadsEnd();
+		pGraphics->WrapNormal();
+		pGraphics->TextureClear();
+	}
+	if(HasBackdrop || !Texture.IsValid() || Texture.IsNullTexture())
+	{
+		Screen.Draw(ColorRGBA(1.0f / 255, 6.0f / 255, 13.0f / 255, HasBackdrop ? Shade : Cover), IGraphics::CORNER_NONE, 0);
+		if(m_Captured && m_Progress < 0.29f)
+			Draw({}, NowSeconds(), false);
+	}
+	pGraphics->MapScreen(Saved);
 }
 
 CServerLoading::CFrame CServerLoading::Connection() const
@@ -386,7 +556,7 @@ void CServerLoading::DrawBackdrop(const CUIRect &Screen, float Enter)
 			{
 				if(m_FromGame)
 					m_Background = BlurFrame(pGraphics, Previous);
-				m_Foreground = pGraphics->LoadTextureRawMove(Previous, 0, "server transition");
+				m_Foreground = pGraphics->LoadTextureRawMove(Previous, IGraphics::TEXLOAD_NO_MIPMAPS, "server transition");
 			}
 		}
 		if(!m_FromGame && !PresentedOnly)
@@ -492,22 +662,29 @@ void CServerLoading::Draw(CFrame Frame, double Now, bool Interactive)
 		m_Opened = Now;
 	const float Dt = std::clamp((float)(Now - m_LastUpdate), 0.0f, 0.08f);
 	m_LastUpdate = Now;
-	if(Frame.m_Step != m_Current.m_Step || Frame.m_Title != m_Current.m_Title)
+	if(!m_Revealing)
 	{
-		if(First || Now - m_Changed > 0.125)
+		if((Frame.m_Step != m_Current.m_Step || Frame.m_Title != m_Current.m_Title) && (First || Now - m_Changed > 0.125))
 		{
-			m_Previous = m_Current;
+			m_Previous = std::move(m_Current);
 			m_Changed = Now;
 		}
+		m_Current = std::move(Frame);
 	}
-	m_Current = std::move(Frame);
 
-	const float Alpha = Ease((Now - m_Opened) / 0.48);
-	const float Offset = 12.0f * (1.0f - Alpha);
+	const float Exit = m_Revealing ? Stage(0, 0.29f) : 0.0f;
+	const float Enter = Ease((Now - m_Opened) / 0.48);
+	const float Alpha = Enter * (1.0f - Exit);
+	const float Offset = 12.0f * (1.0f - Enter);
 	const float Age = Now - m_Changed;
 	const float Out = 1.0f - Ease(Age / 0.195f);
 	const float In = m_Previous.m_Step == EStep::NONE ? 1.0f : Ease((Age - 0.125f) / 0.335f);
-	DrawBackdrop(Screen, Alpha);
+	if(!m_Revealing)
+	{
+		DrawBackdrop(Screen, Alpha);
+		if(str_startswith(pGraphics->GetVersionString(), "Vulkan"))
+			pGraphics->FrameEffect({IGraphics::SFrameEffect::EMode::SAVE_LOADING});
+	}
 
 	const bool Waiting = m_Current.m_Progress < 0;
 	const float Blend = 1.0f - std::exp(-Dt * 10);
@@ -525,8 +702,9 @@ void CServerLoading::Draw(CFrame Frame, double Now, bool Interactive)
 		RingAlpha *= 1.0f - 0.67f * Ease(Age / 1.3f);
 	pGraphics->TextureClear();
 	pGraphics->QuadsBegin();
-	DrawArc(pGraphics, Dial, Scale, 0, 1, m_Color.WithAlpha(0.15f * RingAlpha));
-	DrawArc(pGraphics, Dial, Scale, m_Angle - pi * 0.5f, m_Arc, m_Color.WithAlpha(RingAlpha));
+	const float RingScale = Scale * (1.0f - 0.18f * Exit);
+	DrawArc(pGraphics, Dial, Scale, RingScale, 0, 1, m_Color.WithAlpha(0.15f * RingAlpha));
+	DrawArc(pGraphics, Dial, Scale, RingScale, m_Angle - pi * 0.5f, m_Arc, m_Color.WithAlpha(RingAlpha));
 	pGraphics->QuadsEnd();
 
 	const ColorRGBA OldText = pText->GetTextColor();
@@ -537,7 +715,7 @@ void CServerLoading::Draw(CFrame Frame, double Now, bool Interactive)
 		Width = std::min(Width * Scale, Screen.w - 32 * Scale);
 		Size *= Scale;
 		const float Height = (Wrap ? 54 : 42) * Scale;
-		CUIRect Box{Center - Width / 2, Screen.y + (Y + Offset) * Scale - Height / 2, Width, Height};
+		CUIRect Box{Center - Width / 2, Screen.y + (Y + Offset - 8.0f * Exit) * Scale - Height / 2, Width, Height};
 		SLabelProperties Props;
 		if(Wrap)
 		{
@@ -590,7 +768,7 @@ void CServerLoading::Draw(CFrame Frame, double Now, bool Interactive)
 	pText->TextOutlineColor(0, 0, 0, 0.3f * Alpha);
 	if(Interactive)
 		Buttons(Screen, Scale, Alpha);
-	else if(m_Menus.Client()->State() == IClient::STATE_LOADING)
+	else if(m_Revealing || m_Menus.Client()->State() == IClient::STATE_LOADING)
 	{
 		const CUIRect Abort{Center - 80 * Scale, Screen.y + 450 * Scale, 160 * Scale, 24 * Scale};
 		Abort.Draw(ColorRGBA(1, 1, 1, 0.133f * Alpha), IGraphics::CORNER_ALL, 5 * Scale);
@@ -603,6 +781,8 @@ void CServerLoading::Draw(CFrame Frame, double Now, bool Interactive)
 bool CServerLoading::Render(const char *pMessage)
 {
 	IClient *pClient = m_Menus.Client();
+	if(m_Revealing && pClient->State() == IClient::STATE_ONLINE)
+		return false;
 	if(!Enabled() || m_Demo || pClient->State() == IClient::STATE_ONLINE)
 	{
 		if(m_Captured)

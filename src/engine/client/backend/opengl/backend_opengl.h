@@ -105,7 +105,11 @@ protected:
 	virtual void Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand);
 	virtual void Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RenderTex3D"); }
 	// bestclient
-	virtual void Cmd_BeforeSwap() {}
+	CTexture m_FrameTexture;
+	bool m_FrameTextureUsed = false;
+	bool m_FrameCaptured = false;
+	virtual void Cmd_BeforeSwap();
+	virtual void Cmd_FrameEffect(const IGraphics::SFrameEffect &Effect);
 	// bestclient
 	virtual void Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand);
 	virtual void Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand);

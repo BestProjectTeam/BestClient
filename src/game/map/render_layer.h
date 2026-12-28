@@ -17,6 +17,9 @@ using offset_ptr32 = unsigned int;
 #include <game/mapitems.h>
 #include <game/mapitems_ex.h>
 
+// bestclient
+#include <functional>
+// bestclient
 #include <memory>
 #include <optional>
 #include <vector>
@@ -66,6 +69,7 @@ public:
 	float m_FpsFogHalfH = 0.0f;
 	bool m_DisableMapQuads = false;
 	bool m_MapPreview = false;
+	std::function<void(int, CScreenRect &)> m_GroupTransition;
 	// bestclient
 };
 

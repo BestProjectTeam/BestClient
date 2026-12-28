@@ -359,7 +359,25 @@ public:
 	virtual void ClipDisable() = 0;
 
 	virtual void MapScreen(const CScreenRect &ScreenRect) = 0;
-	virtual void SetScreenRotation(const SScreenRotation &Rotation) = 0; // bestclient
+	// bestclient
+	virtual void SetScreenRotation(const SScreenRotation &Rotation) = 0;
+	struct SFrameEffect
+	{
+		enum class EMode
+		{
+			SAVE_LOADING,
+			CAPTURE,
+			OVERLAY,
+			FILTER,
+		};
+		EMode m_Mode;
+		float m_Opacity = 1.0f;
+		float m_Zoom = 1.0f;
+		float m_OffsetY = 0.0f;
+		vec2 m_SampleOffset = vec2(0, 0);
+	};
+	virtual void FrameEffect(const SFrameEffect &Effect) = 0;
+	// bestclient
 
 	// helper functions
 	void CalcScreenParams(float Aspect, float Zoom, float *pWidth, float *pHeight) const;
