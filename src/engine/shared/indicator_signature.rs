@@ -1,7 +1,17 @@
 // bestclient
+#[cfg(not(target_os = "emscripten"))]
 #[path = "../../game/client/components/bestclient/clientindicator/installation.rs"]
 mod installation;
+#[cfg(not(target_os = "emscripten"))]
 use installation::RustSignIndicatorInstallation;
+
+// Web builds have no registered native executable to attest. Return failure,
+// rather than creating a key with an unsupported random number generator.
+#[cfg(target_os = "emscripten")]
+#[allow(non_snake_case)]
+fn RustSignIndicatorInstallation(_path: &[u8], _answer: &mut [u8]) -> bool {
+    false
+}
 // bestclient
 
 #[cxx::bridge]

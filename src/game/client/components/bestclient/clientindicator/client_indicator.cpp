@@ -342,8 +342,8 @@ bool CClientIndicator::IsPlayerFakeVersion(int ClientId) const
 				return true;
 			const auto It = m_LocalPlayers.find(ClientId);
 			return m_ReleaseSession.Active() && It != m_LocalPlayers.end() &&
-				It->second.m_Session == m_ReleaseSession.Id() && It->second.m_FakeUntil > time_get() &&
-				It->second.m_Name == PlayerNameForClient(ClientId);
+			       It->second.m_Session == m_ReleaseSession.Id() && It->second.m_FakeUntil > time_get() &&
+			       It->second.m_Name == PlayerNameForClient(ClientId);
 		}
 	}
 
