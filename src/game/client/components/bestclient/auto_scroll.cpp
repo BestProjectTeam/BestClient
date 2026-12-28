@@ -1,4 +1,6 @@
+/* Copyright © 2026 BestProject Team */
 #include "auto_scroll.h"
+
 #include "cursor_palette.h"
 
 #include <engine/client.h>
