@@ -485,7 +485,15 @@ bool BestClientStartup::Supported()
 	return true;
 #elif defined(SDL_VIDEO_DRIVER_X11)
 	const char *pDriver = SDL_GetCurrentVideoDriver();
-	return pDriver && std::strcmp(pDriver, "x11") == 0;
+	if(!pDriver || std::strcmp(pDriver, "x11") != 0)
+		return false;
+
+	const char *pWaylandDisplay = std::getenv("WAYLAND_DISPLAY");
+	const char *pWaylandSocket = std::getenv("WAYLAND_SOCKET");
+	const char *pSessionType = std::getenv("XDG_SESSION_TYPE");
+	const bool WaylandSession = (pWaylandDisplay && *pWaylandDisplay) || (pWaylandSocket && *pWaylandSocket) ||
+				    (pSessionType && SDL_strcasecmp(pSessionType, "wayland") == 0);
+	return !WaylandSession;
 #else
 	return false;
 #endif
