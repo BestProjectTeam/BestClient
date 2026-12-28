@@ -4249,15 +4249,20 @@ vec2 CMusicPlayer::GetHudPushOffsetForRect(const CUIRect &Rect, float CanvasWidt
 	if(!Reservation.m_Visible || !Reservation.m_Active || Reservation.m_PushAmount <= 0.0f || Rect.w <= 0.0f || Rect.h <= 0.0f || CanvasWidth <= 0.0f || CanvasHeight <= 0.0f)
 		return vec2(0.0f, 0.0f);
 
+	const float Gap = std::max(Padding, 2.0f);
 	if(g_Config.m_BcMusicPlayerMode && m_pImpl && m_pImpl->m_pModern)
 	{
 		const auto &Frame = m_pImpl->m_pModern->Frame();
 		const auto Box = Frame.Screen(Frame.m_Reserve);
 		const double X = CanvasWidth / Frame.m_Params.m_Width;
 		const double Y = CanvasHeight / Frame.m_Params.m_Height;
-		Reservation.m_Rect = {(float)(Box.x * X), (float)(Box.y * Y), (float)(Box.w * X), (float)(Box.h * Y)};
+		const CUIRect Bounds{(float)(Box.x * X), (float)(Box.y * Y), (float)(Box.w * X), (float)(Box.h * Y)};
+		if(!RectsOverlap(Bounds, Rect, Gap))
+			return vec2(0.0f, 0.0f);
+		const bool Left = Rect.Center().x < Frame.m_Anchor.x * X;
+		const float TargetX = Left ? Bounds.x - Gap - Rect.w : Bounds.x + Bounds.w + Gap;
+		return vec2(TargetX - Rect.x, 0.0f);
 	}
-	const float Gap = std::max(Padding, 2.0f);
 	if(!RectsOverlap(Reservation.m_Rect, Rect, Gap))
 		return vec2(0.0f, 0.0f);
 
@@ -4541,6 +4546,14 @@ void CMusicPlayer::UpdateModern()
 {
 	auto &Impl = *m_pImpl;
 	Impl.m_HudReservation = {};
+	auto ReserveHud = [&]() {
+		const auto &Frame = Impl.m_pModern->Frame();
+		auto &Reservation = Impl.m_HudReservation;
+		Reservation.m_Rect = MusicModern::ToHud(Graphics(), Frame.Screen(Frame.m_Reserve));
+		Reservation.m_Active = Reservation.m_Visible = true;
+		Reservation.m_PushAmount = 1.0f;
+		Reservation.m_ShowsGameTimer = true;
+	};
 	const bool Editor = GameClient()->m_HudEditor.IsActive();
 	const bool Online = Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool HudVisible = Online &&
@@ -4549,8 +4562,11 @@ void CMusicPlayer::UpdateModern()
 	const bool Visible = HudVisible && g_Config.m_BcMusicPlayer && HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER);
 	if(!Visible && !Editor)
 	{
-		if(Impl.m_FadeOutStart && !g_Config.m_BcMusicPlayer && HudVisible && time_get() - Impl.m_FadeOutStart < time_freq() / 5)
+		if(Impl.m_FadeOutStart && Impl.m_pModern && !g_Config.m_BcMusicPlayer && HudVisible && time_get() - Impl.m_FadeOutStart < time_freq() / 5)
+		{
+			ReserveHud();
 			return;
+		}
 		if(!g_Config.m_BcMusicPlayer && Impl.m_pModern)
 			Impl.ResetArtwork(Graphics());
 		Impl.ReleaseModern(Graphics());
@@ -4569,14 +4585,8 @@ void CMusicPlayer::UpdateModern()
 		const EProviderCommand aCommands[] = {EProviderCommand::PREVIOUS, EProviderCommand::PLAY_PAUSE, EProviderCommand::NEXT};
 		Impl.m_pProviderThread->SendCommand(aCommands[Command]);
 	}
-	if(!Visible || Editor)
-		return;
-	const auto &Frame = Impl.m_pModern->Frame();
-	auto &Reservation = Impl.m_HudReservation;
-	Reservation.m_Rect = MusicModern::ToHud(Graphics(), Frame.Screen(Frame.m_Reserve));
-	Reservation.m_Active = Reservation.m_Visible = true;
-	Reservation.m_PushAmount = 1.0f;
-	Reservation.m_ShowsGameTimer = true;
+	if(Visible && !Editor)
+		ReserveHud();
 }
 
 void CMusicPlayer::OnUpdate()

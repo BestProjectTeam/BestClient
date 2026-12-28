@@ -1756,14 +1756,15 @@ CUIRect CVoiceChat::GetHudMuteStatusIndicatorRect(float HudWidth, float HudHeigh
 		std::clamp(Layout.m_Y, 0.0f, std::max(0.0f, HudHeight - BoxHeight)),
 		BoxWidth,
 		BoxHeight};
-	const bool MusicPlayerComponentDisabled = false;
 	const CMusicPlayer::SHudReservation MusicReservation = GameClient()->m_MusicPlayer.HudReservation();
-	const bool MusicPlayerHudActive = !MusicPlayerComponentDisabled && g_Config.m_BcMusicPlayer != 0 && MusicReservation.m_Visible && MusicReservation.m_Active;
+	const bool MusicPlayerHudActive = (g_Config.m_BcMusicPlayerMode || g_Config.m_BcMusicPlayer) && MusicReservation.m_Visible && MusicReservation.m_Active;
 	if(MusicPlayerHudActive)
 	{
 		const vec2 Offset = GameClient()->m_MusicPlayer.GetHudPushOffsetForRect(Rect, HudWidth, HudHeight, 2.0f);
 		Rect.x += Offset.x;
 		Rect.y += Offset.y;
+		if(g_Config.m_BcMusicPlayerMode)
+			return Rect;
 	}
 
 	Rect.x = std::clamp(Rect.x, 0.0f, std::max(0.0f, HudWidth - Rect.w));

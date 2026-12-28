@@ -12,6 +12,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/hud_layout.h>
 #include <game/client/gameclient.h>
 #include <game/client/render.h>
 
@@ -119,6 +120,7 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 	}
 
 	const bool CustomColors = g_Config.m_BcCornerIndicatorCustomColors != 0;
+	const bool AvoidModern = g_Config.m_BcMusicPlayerMode && pGameClient->m_MusicPlayer.HudReservation().m_Visible;
 	for(int i = 0; i < Num; i++)
 	{
 		const vec2 PlayerPos = aIndicators[i].m_Pos;
@@ -191,7 +193,13 @@ void CornerIndicator::Render(CGameClient *pGameClient)
 		const CAnimState *pIdleState = CAnimState::GetIdle();
 		vec2 OffsetToMid;
 		CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
-		const vec2 Pos(IconX, IconY + OffsetToMid.y);
+		vec2 Pos(IconX, IconY + OffsetToMid.y);
+		if(AvoidModern)
+		{
+			const CUIRect Rect{IconX - ScreenL - IconSize * 0.5f, IconY - ScreenT - IconSize * 0.5f, IconSize, IconSize};
+			const float Padding = 2.0f * World.Height() / HudLayout::CANVAS_HEIGHT + (g_Config.m_ClFatSkins ? IconSize * 0.15f : 0.0f);
+			Pos += pGameClient->m_MusicPlayer.GetHudPushOffsetForRect(Rect, World.Width(), World.Height(), Padding);
+		}
 		if(!RenderLivePlayerIcon(pGameClient, ClientId, Pos, IconSize, 0.95f, &TeeInfo))
 			pGameClient->RenderTools()->RenderTee(pIdleState, &TeeInfo, aIndicators[i].m_Frozen ? EMOTE_PAIN : EMOTE_NORMAL, -Dir, Pos, 0.95f);
 	}
