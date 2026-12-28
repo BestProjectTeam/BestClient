@@ -754,8 +754,12 @@ void CGameClient::OnUpdate()
 
 	// handle touch events
 	std::vector<IInput::CTouchFingerState> vTouchFingerStates = Input()->TouchFingerStates();
-	if(!vTouchFingerStates.empty())
+	// bestclient
+	const bool HasTouchInput = !vTouchFingerStates.empty();
+	if(HasTouchInput || m_HadTouchInput)
 	{
+		m_HadTouchInput = HasTouchInput;
+		// bestclient
 		for(auto &pComponent : m_vpInput)
 		{
 			if(pComponent->OnTouchState(vTouchFingerStates))
