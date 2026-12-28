@@ -63,7 +63,7 @@ class CServerLoading
 	bool m_Captured = false;
 	bool m_Revealing = false;
 	bool m_TerrainStarted = false;
-	double m_WorldStart = 0;
+	double m_WorldLastUpdate = 0;
 	float m_Progress = 0;
 	float m_Drift = 0;
 	float m_LayerOpacity = 1;

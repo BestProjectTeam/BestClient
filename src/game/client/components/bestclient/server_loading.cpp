@@ -116,7 +116,7 @@ void CServerLoading::Reset()
 	m_Captured = false;
 	m_Revealing = false;
 	m_TerrainStarted = false;
-	m_WorldStart = 0;
+	m_WorldLastUpdate = 0;
 	m_Progress = m_Drift = 0;
 	m_LayerOpacity = 1;
 	m_Opened = m_Changed = m_LastUpdate = 0;
@@ -192,9 +192,12 @@ bool CServerLoading::BeginWorldFrame()
 	}
 
 	IGraphics *pGraphics = m_Menus.Graphics();
-	if(m_WorldStart == 0)
+	if(m_WorldLastUpdate == 0)
 	{
-		if(!m_Captured || !m_Background.IsValid() || m_Background.IsNullTexture() || m_LastUpdate - m_Opened < 0.48)
+		// The Vulkan backend saves a loading frame explicitly. On OpenGL, a
+		// presented read here can already see the cleared world framebuffer.
+		if(str_startswith(pGraphics->GetVersionString(), "Vulkan") &&
+			(!m_Captured || !m_Background.IsValid() || m_Background.IsNullTexture() || m_LastUpdate - m_Opened < 0.48))
 		{
 			CImageInfo Image;
 			pGraphics->ReadFramebuffer(Image, true);
@@ -211,9 +214,19 @@ bool CServerLoading::BeginWorldFrame()
 			Reset();
 			return false;
 		}
-		m_WorldStart = NowSeconds();
+		m_WorldLastUpdate = NowSeconds();
 	}
-	m_Progress = (float)((NowSeconds() - m_WorldStart) / 0.450);
+	else
+	{
+		const double Now = NowSeconds();
+		double Dt = std::max(Now - m_WorldLastUpdate, 0.0);
+		// Allow for initial world rendering stalls once, while keeping the
+		// second frame nearly complete if rendering is extremely slow.
+		if(m_Progress == 0.0f && Dt > 0.08)
+			Dt = std::clamp(Dt - (0.450 - 0.08), 0.08, 0.40);
+		m_Progress += (float)(Dt / 0.450);
+		m_WorldLastUpdate = Now;
+	}
 	if(m_Progress >= 1.0f)
 	{
 		Reset();
