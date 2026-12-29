@@ -1921,8 +1921,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			else // file
 			{
 				// bestclient
-				if((!g_Config.m_BcViewer || !Client()->DemoPlayer_CanPlayInGame()) &&
-					GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)
+				const bool CanPlayInGame = g_Config.m_BcViewer && Client()->DemoPlayer_CanPlayInGame();
+				const bool ViewerOnline = g_Config.m_BcViewer && Client()->State() == IClient::STATE_ONLINE;
+				if(!CanPlayInGame &&
+					(ViewerOnline || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmDisconnectTime && g_Config.m_ClConfirmDisconnectTime >= 0)))
 					PopupConfirm(Localize("Disconnect"), Localize("Are you sure that you want to disconnect and play this demo?"), Localize("Yes"), Localize("No"), &CMenus::PopupConfirmPlayDemo);
 				else
 					PopupConfirmPlayDemo();

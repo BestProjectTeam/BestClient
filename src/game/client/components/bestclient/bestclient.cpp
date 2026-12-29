@@ -1660,7 +1660,7 @@ void CBestClient::FetchFindHours(const char *pName)
 	m_pFindHoursTask = HttpGet(aUrl);
 	m_pFindHoursTask->MaxResponseSize(2 * 1024 * 1024);
 	m_pFindHoursTask->Timeout(CTimeout{20000, 0, 500, 10});
-	m_pFindHoursTask->LogProgress(HTTPLOG::FAILURE);
+	m_pFindHoursTask->LogProgress(HTTPLOG::SENSITIVE);
 	m_pFindHoursTask->FailOnErrorStatus(false);
 	Http()->Run(m_pFindHoursTask);
 }

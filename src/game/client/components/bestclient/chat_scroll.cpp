@@ -17,6 +17,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace
@@ -54,6 +55,8 @@ void CChatScroll::Reset(CChat &Chat)
 	Chat.m_BacklogScrollOffset = 0.0f;
 	Chat.m_BacklogScrollOffsetChange = 0.0f;
 	Chat.m_ChatMaxScrollOffset = 0.0f;
+	Chat.m_ScrollAnchorIndex = -1;
+	Chat.m_ScrollAnchorEvicted = false;
 	Chat.m_ScrollbarDragging = false;
 	Chat.m_ScrollbarDragOffset = 0.0f;
 	Chat.m_ActionLineIndex = -1;
@@ -62,6 +65,8 @@ void CChatScroll::Reset(CChat &Chat)
 
 void CChatScroll::OnDisableMode(CChat &Chat)
 {
+	Chat.m_ScrollAnchorIndex = -1;
+	Chat.m_ScrollAnchorEvicted = false;
 	Chat.m_BacklogScrollOffset = 0.0f;
 	Chat.m_BacklogScrollOffsetChange = 0.0f;
 	Chat.m_ScrollbarDragging = false;
@@ -73,11 +78,68 @@ void CChatScroll::OnLineAdded(CChat &Chat)
 	if(Chat.m_ActionLineIndex == Chat.m_CurrentLine)
 		Chat.m_ActionLineIndex = -1;
 
+	if(Chat.m_ScrollAnchorIndex == Chat.m_CurrentLine)
+		Chat.m_ScrollAnchorEvicted = true;
+}
+
+void CChatScroll::SaveAnchor(CChat &Chat, float ViewportHeight, int OffsetType, float FontSize, float RealMsgPaddingY)
+{
+	Chat.m_ScrollAnchorIndex = -1;
+	Chat.m_ScrollAnchorEvicted = false;
+
 	if(Chat.m_BacklogScrollOffset <= 0.0f)
 		return;
 
-	const float LineH = LineHeight(Chat, 0, 0, Chat.FontSize(), Chat.MessagePaddingY());
-	Chat.m_BacklogScrollOffset = std::min(Chat.m_BacklogScrollOffset + LineH, Chat.m_ChatMaxScrollOffset);
+	float Distance = Chat.m_BacklogScrollOffset + ViewportHeight;
+	for(int i = 0; i < CChat::MAX_LINES; i++)
+	{
+		const int Index = (Chat.m_CurrentLine - i + CChat::MAX_LINES) % CChat::MAX_LINES;
+		const CChat::CLine &Line = Chat.m_aLines[Index];
+		if(!Line.m_Initialized)
+			break;
+		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
+			continue;
+
+		const float LineH = LineHeight(Chat, i, OffsetType, FontSize, RealMsgPaddingY);
+		if(LineH <= 0.0f)
+			continue;
+
+		Chat.m_ScrollAnchorIndex = Index;
+		Chat.m_ScrollAnchorFraction = Distance / LineH;
+		if(Distance <= LineH)
+			break;
+		Distance -= LineH;
+	}
+}
+
+void CChatScroll::RestoreAnchor(CChat &Chat, float ViewportHeight, float MaxScroll, int OffsetType, float FontSize, float RealMsgPaddingY)
+{
+	if(Chat.m_ScrollAnchorIndex < 0 || Chat.m_BacklogScrollOffset <= 0.0f)
+		return;
+
+	if(!Chat.m_ScrollAnchorEvicted)
+	{
+		float Distance = 0.0f;
+		for(int i = 0; i < CChat::MAX_LINES; i++)
+		{
+			const int Index = (Chat.m_CurrentLine - i + CChat::MAX_LINES) % CChat::MAX_LINES;
+			const CChat::CLine &Line = Chat.m_aLines[Index];
+			if(!Line.m_Initialized)
+				break;
+
+			const float LineH = Line.m_BcSavesChat && Line.m_aText[0] == '\0' ? 0.0f : LineHeight(Chat, i, OffsetType, FontSize, RealMsgPaddingY);
+			if(Index == Chat.m_ScrollAnchorIndex)
+			{
+				const float Offset = Distance + Chat.m_ScrollAnchorFraction * LineH - ViewportHeight;
+				if(std::abs(Offset - Chat.m_BacklogScrollOffset) > 0.001f || MaxScroll != Chat.m_ChatMaxScrollOffset)
+					Chat.m_BacklogScrollOffset = std::clamp(Offset, 0.0f, MaxScroll);
+				return;
+			}
+			Distance += LineH;
+		}
+	}
+
+	Chat.m_BacklogScrollOffset = MaxScroll;
 }
 
 bool CChatScroll::OnInput(CChat &Chat, const IInput::CEvent &Event)
@@ -342,6 +404,7 @@ void CChatScroll::UpdateScrollbar(CChat &Chat, float X, float Y, float Width, fl
 	CGameClient *pClient = Chat.BcGameClient();
 	const float ViewportHeight = std::max(0.0f, Y - HeightLimit);
 	const float MaxScroll = MaxScrollOffset(Chat, Y, HeightLimit, OffsetType, FontSize, RealMsgPaddingY);
+	RestoreAnchor(Chat, ViewportHeight, MaxScroll, OffsetType, FontSize, RealMsgPaddingY);
 	Chat.m_ChatMaxScrollOffset = MaxScroll;
 	const float SmoothScrollTotal = MaxScroll + ViewportHeight;
 
@@ -350,6 +413,7 @@ void CChatScroll::UpdateScrollbar(CChat &Chat, float X, float Y, float Width, fl
 		if(!Chat.m_ScrollbarDragging)
 			pClient->Ui()->DoSmoothScrollLogic(&Chat.m_BacklogScrollOffset, &Chat.m_BacklogScrollOffsetChange, ViewportHeight, SmoothScrollTotal, true);
 		Chat.m_ActionLineIndex = -1;
+		SaveAnchor(Chat, ViewportHeight, OffsetType, FontSize, RealMsgPaddingY);
 		return;
 	}
 
@@ -389,6 +453,7 @@ void CChatScroll::UpdateScrollbar(CChat &Chat, float X, float Y, float Width, fl
 
 	if(!Chat.m_ScrollbarDragging)
 		pClient->Ui()->DoSmoothScrollLogic(&Chat.m_BacklogScrollOffset, &Chat.m_BacklogScrollOffsetChange, ViewportHeight, SmoothScrollTotal, true);
+	SaveAnchor(Chat, ViewportHeight, OffsetType, FontSize, RealMsgPaddingY);
 }
 
 CChatScroll::SActionFrame CChatScroll::BeginActions(CChat &Chat)

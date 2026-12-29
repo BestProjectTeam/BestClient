@@ -421,7 +421,7 @@ void CMusicPlayerLyrics::StartRequest(IHttp *pHttp, const char *pTitle, const ch
 	m_pRequest = HttpGet(aUrl);
 	m_pRequest->MaxResponseSize(LYRICS_MAX_BYTES);
 	m_pRequest->Timeout(CTimeout{10000, 0, 500, 10});
-	m_pRequest->LogProgress(HTTPLOG::FAILURE);
+	m_pRequest->LogProgress(HTTPLOG::SENSITIVE);
 	m_pRequest->FailOnErrorStatus(false);
 	m_pRequest->HeaderString("Lrclib-Client", "BestClient/" BESTCLIENT_VERSION " (https://github.com/BestProjectTeam/BestClient)");
 	m_RequestKey = m_ActiveKey;

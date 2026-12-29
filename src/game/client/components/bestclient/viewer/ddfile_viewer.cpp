@@ -627,7 +627,7 @@ class CDDFileViewer::CIndexDemoJob : public IJob
 				m_pReplayMap = LoadReplayMap(m_Storage, *pPlayer, *pPlayer->GetMapInfo());
 			m_pIndex = std::make_shared<CDemoPlayer::CFileIndex>(pPlayer->TakeFileIndex());
 			pPlayer->Stop();
-			log_info("ddfile/viewer", "indexed replay in %.0f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count());
+			log_debug("ddfile/viewer", "indexed replay in %.0f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count());
 		}
 	}
 
@@ -861,6 +861,7 @@ void CDDFileViewer::UpdateSharedMap(int64_t Now)
 	char aUrl[sizeof(aMap) + sizeof(aSha256) + 32];
 	str_format(aUrl, sizeof(aUrl), "https://maps.ddnet.org/%s_%s.map", aMap, aSha256);
 	m_pMenuMapRequest = HttpHead(aUrl);
+	m_pMenuMapRequest->LogProgress(HTTPLOG::FAILURE);
 	m_pMenuMapRequest->Timeout(CTimeout{4000, 12000, 0, 0});
 	m_pMenuMapRequest->FailOnErrorStatus(false);
 	Http()->Run(m_pMenuMapRequest);
@@ -1417,7 +1418,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, const std::optional<CRep
 	if(!Anchor || (ServerDemoWithoutCamera && !m_SeekAnyPlayer))
 	{
 		if(Anchor)
-			log_info("ddfile/viewer", "position search skipped: no recorded player");
+			log_debug("ddfile/viewer", "position search skipped: no recorded player");
 		return ActivateReplay(std::move(pPlayer), std::nullopt);
 	}
 
@@ -1428,7 +1429,7 @@ const char *CDDFileViewer::PlayLocal(const char *pPath, const std::optional<CRep
 								*GameClient()->Collision();
 	if(&From != &To && !SameReplaySection(From, To, Anchor->m_Position))
 	{
-		log_info("ddfile/viewer", "position search skipped: different map section");
+		log_debug("ddfile/viewer", "position search skipped: different map section");
 		if(AlternateMap)
 		{
 			pPlayer->Stop();
@@ -1496,7 +1497,7 @@ const char *CDDFileViewer::ActivateReplay(std::unique_ptr<CDemoPlayer> pPlayer, 
 	}
 	m_ArchiveBehindPicker.reset();
 	GameClient()->m_Menus.SetActive(false);
-	log_info("ddfile/viewer", "opened on server tick %d using the regular demo player", Client()->GameTick(0));
+	log_debug("ddfile/viewer", "opened on server tick %d using the regular demo player", Client()->GameTick(0));
 	return nullptr;
 }
 
@@ -1550,6 +1551,7 @@ std::shared_ptr<IHttpRequest> CDDFileViewer::PlayerDemoListRequest(const char *p
 	str_format(aUrl, sizeof(aUrl), "%s?map=%s&project=%s%s%s%s", PLAYER_DEMOS_API, aMap, pProject, Availability ? "&available=1" : "",
 		aServer[0] ? "&server=" : "", aServer);
 	auto pRequest = HttpGet(aUrl);
+	pRequest->LogProgress(aServer[0] ? HTTPLOG::SENSITIVE : HTTPLOG::FAILURE);
 	pRequest->Timeout(CTimeout{4000, 12000, 0, 0});
 	pRequest->MaxResponseSize(16 * 1024);
 	pRequest->FailOnErrorStatus(false);
@@ -1828,6 +1830,7 @@ std::shared_ptr<IHttpRequest> CDDFileViewer::RequestDeviceTicket(const char *pPr
 	char aBody[128];
 	str_format(aBody, sizeof(aBody), "{\"device\":\"%s\",\"project\":\"%s\"}", m_DeviceProof.c_str(), pProject);
 	std::shared_ptr<IHttpRequest> pRequest = HttpPostJson(VIEWER_CONNECT_API, aBody);
+	pRequest->LogProgress(HTTPLOG::SENSITIVE);
 	pRequest->FollowRedirects(false);
 	pRequest->MaxResponseSize(4096);
 	pRequest->Timeout(CTimeout{4000, 12000, 0, 0});
@@ -1992,6 +1995,7 @@ void CDDFileViewer::UpdateLogin()
 	char aBody[128];
 	str_format(aBody, sizeof(aBody), "{\"proof\":\"%s\"}", m_aLoginProof);
 	m_pLoginRequest = HttpPostJson(VIEWER_CONNECT_API, aBody);
+	m_pLoginRequest->LogProgress(HTTPLOG::SENSITIVE);
 	m_pLoginRequest->FollowRedirects(false);
 	m_pLoginRequest->MaxResponseSize(4096);
 	m_pLoginRequest->Timeout(CTimeout{4000, 8000, 0, 0});
@@ -2078,7 +2082,7 @@ void CDDFileViewer::UseCachedDemo(const CCachedDemo &Demo)
 	str_copy(m_aTemporaryDemo, Demo.m_Path.c_str());
 	m_UsingCachedDemo = true;
 	m_pPreparedIndex = Demo.m_pIndex;
-	log_info("ddfile/viewer", "reusing archive demo from session cache");
+	log_debug("ddfile/viewer", "reusing archive demo from session cache");
 	FinishDownload(200, true);
 }
 
@@ -2447,8 +2451,8 @@ void CDDFileViewer::CompleteArchivePlayback()
 	if(std::exchange(m_SaveArchiveSource, false))
 		g_Config.m_ClDdfileViewerSource = m_Archive.m_Source == SOURCE_DDNET ? PREFER_DDNET : m_Archive.m_Source;
 	m_ArchivePickerOpen = false;
-	log_info("ddfile/viewer", "loaded archive demo from %s", IsOpeningLocalArchive() ? "local storage" : m_OfficialDownload ? "ddnet.org" :
-																  "ddfile.tw");
+	log_debug("ddfile/viewer", "loaded archive demo from %s", IsOpeningLocalArchive() ? "local storage" : m_OfficialDownload ? "ddnet.org" :
+																   "ddfile.tw");
 }
 
 void CDDFileViewer::SetNativeScene(CGameClient *pScene)
@@ -2495,7 +2499,7 @@ void CDDFileViewer::Close()
 	Ui()->SetHotItem(nullptr);
 	Ui()->SetActiveItem(nullptr);
 	Ui()->ClearHotkeys();
-	log_info("ddfile/viewer", "closed on server tick %d (state %d)", Client()->GameTick(0), Client()->State());
+	log_debug("ddfile/viewer", "closed on server tick %d (state %d)", Client()->GameTick(0), Client()->State());
 }
 
 void CDDFileViewer::OnUpdate()
@@ -2759,7 +2763,7 @@ void CDDFileViewer::FindStartPosition()
 		{
 			pPlayer->Stop();
 			m_pPendingReplayMap.reset();
-			log_info("ddfile/viewer", "no matching position in the demo for another map version");
+			log_debug("ddfile/viewer", "no matching position in the demo for another map version");
 			if((m_Archive.m_Source == SOURCE_DDFILE || IsOpeningLocalArchive()) && TryNextArchiveRun())
 				return;
 			RemoveTemporaryDemo();
@@ -2775,7 +2779,7 @@ void CDDFileViewer::FindStartPosition()
 			ShowArchiveError(pError);
 			return;
 		}
-		log_info("ddfile/viewer", "position search finished: matched=%d, start offset=%d ticks, distance=%.1f, path=%d tiles, samples=%d, timeout=%d",
+		log_debug("ddfile/viewer", "position search finished: matched=%d, start offset=%d ticks, distance=%.1f, path=%d tiles, samples=%d, timeout=%d",
 			Matched, WantedTick - FirstTick, Matched ? std::sqrt(m_BestPositionDistance) : -1.0f,
 			Matched ? m_BestPositionSteps : -1, m_PositionSamples, TimedOut);
 		CompleteArchivePlayback();

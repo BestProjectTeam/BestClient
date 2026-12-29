@@ -84,7 +84,7 @@ void CEgoFinishedMaps::StartRequest()
 	m_pTask = HttpGet(aUrl);
 	m_pTask->MaxResponseSize(4 * 1024 * 1024);
 	m_pTask->Timeout(CTimeout{8000, 0, 500, 5});
-	m_pTask->LogProgress(HTTPLOG::ALL);
+	m_pTask->LogProgress(HTTPLOG::SENSITIVE);
 	m_pTask->FailOnErrorStatus(false);
 	Http()->Run(m_pTask);
 }

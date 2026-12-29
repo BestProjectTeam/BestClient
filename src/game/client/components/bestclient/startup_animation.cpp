@@ -565,7 +565,7 @@ void BestClientStartup::Stage(const char *pName)
 {
 	static std::chrono::nanoseconds s_Last{};
 	const auto Now = time_get_nanoseconds();
-	log_info("startup", "%s: %.0f ms (total %.0f ms)", pName, (double)((Now - s_Last) / 1.0ms), (double)(Now / 1.0ms));
+	log_debug("startup", "%s: %.0f ms (total %.0f ms)", pName, (double)((Now - s_Last) / 1.0ms), (double)(Now / 1.0ms));
 	s_Last = Now;
 }
 

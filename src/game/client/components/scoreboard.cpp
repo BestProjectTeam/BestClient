@@ -1184,9 +1184,10 @@ void CScoreboard::RenderMouseHint(CUIRect MouseHint)
 	Ui()->DoLabel(&Chip, pChipText, FontSize, TEXTALIGN_MC);
 }
 
-void CScoreboard::RenderRecordingNotification(float x)
+// bestclient
+void CScoreboard::GetRecordingNotificationText(char (&aBuf)[512])
 {
-	char aBuf[512] = "";
+	aBuf[0] = '\0';
 
 	const auto &&AppendRecorderInfo = [&](int Recorder, const char *pName) {
 		if(GameClient()->DemoRecorder(Recorder)->IsRecording())
@@ -1204,16 +1205,19 @@ void CScoreboard::RenderRecordingNotification(float x)
 	AppendRecorderInfo(RECORDER_RACE, Localize("Race"));
 	AppendRecorderInfo(RECORDER_AUTO, Localize("Auto"));
 	AppendRecorderInfo(RECORDER_REPLAYS, Localize("Replay"));
+}
 
-	if(aBuf[0] == '\0')
+void CScoreboard::RenderRecordingNotification(float x, float y, const char *pText)
+{
+	if(pText[0] == '\0')
 		return;
 
 	constexpr float FontSize = 10.0f;
 	constexpr float CircleSize = 10.0f;
 	constexpr float Gap = 5.0f;
 
-	CUIRect Rect = {x, 0.0f, TextRender()->TextWidth(FontSize, aBuf) + 30.0f, 25.0f};
-	Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_B, ROUNDING);
+	CUIRect Rect = {x, y, TextRender()->TextWidth(FontSize, pText) + 30.0f, 25.0f};
+	Rect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), y == 0.0f ? IGraphics::CORNER_B : IGraphics::CORNER_ALL, ROUNDING);
 	Rect.VSplitLeft(CircleSize, nullptr, &Rect);
 	Rect.VSplitRight(Gap, &Rect, nullptr);
 
@@ -1223,8 +1227,50 @@ void CScoreboard::RenderRecordingNotification(float x)
 	Circle.Draw(ColorRGBA(1.0f, 0.0f, 0.0f, 1.0f), IGraphics::CORNER_ALL, Circle.h / 2.0f);
 
 	Rect.VSplitLeft(Gap, nullptr, &Rect);
-	Ui()->DoLabel(&Rect, aBuf, FontSize, TEXTALIGN_ML);
+	Ui()->DoLabel(&Rect, pText, FontSize, TEXTALIGN_ML);
 }
+
+static bool HudRectsOverlap(const CUIRect &A, const CUIRect &B)
+{
+	return A.x < B.x + B.w && B.x < A.x + A.w &&
+	       A.y < B.y + B.h && B.y < A.y + A.h;
+}
+
+static void ReserveMusicPlayerSpace(const CUIRect &Screen, const CUIRect &Music, float BoardWidth,
+	float BoardHeight, float HeadingHeight, float &Scale, float &BoardTop, CUIRect &Recording)
+{
+	float MinBoardTop = 0.0f;
+	if(Recording.w > 0.0f && HudRectsOverlap(Recording, Music))
+	{
+		const float Right = Music.x + Music.w + 1.0f;
+		const float Left = Music.x - Recording.w - 1.0f;
+		if(Right + Recording.w <= Screen.w)
+			Recording.x = Right;
+		else if(Left >= 0.0f)
+			Recording.x = Left;
+		else
+		{
+			Recording.y = Music.y + Music.h + 1.0f;
+			MinBoardTop = Recording.y + Recording.h;
+		}
+	}
+
+	const CUIRect Header = {(Screen.w - BoardWidth * Scale) / 2.0f,
+		BoardTop - HeadingHeight * Scale, BoardWidth * Scale, (30.0f + HeadingHeight) * Scale};
+	if(HudRectsOverlap(Header, Music))
+		MinBoardTop = std::max(MinBoardTop, Music.y + Music.h + 1.0f);
+
+	if(MinBoardTop > 0.0f)
+	{
+		const float Fit = (Screen.h - MinBoardTop) / (BoardHeight + HeadingHeight);
+		if(Fit >= 0.25f)
+		{
+			Scale = std::min(Scale, Fit);
+			BoardTop = std::max(75.0f * Scale, MinBoardTop + HeadingHeight * Scale);
+		}
+	}
+}
+// bestclient
 
 void CScoreboard::OnRender()
 {
@@ -1285,7 +1331,33 @@ void CScoreboard::OnRender()
 	const float UserScale = std::clamp(g_Config.m_BcScoreboardScale / 100.0f, 0.5f, 1.0f);
 	const float HorizontalMargin = 40.0f;
 	const float FitScale = ScoreboardWidth > 0.0f ? GlobalScreen.w / (ScoreboardWidth + HorizontalMargin * 2.0f) : UserScale;
-	const float ScoreboardScale = std::clamp(std::min(UserScale, FitScale), 0.25f, 1.0f);
+	float ScoreboardScale = std::clamp(std::min(UserScale, FitScale), 0.25f, 1.0f);
+	float ScoreboardTop = 75.0f * ScoreboardScale;
+	char aRecordingText[512];
+	GetRecordingNotificationText(aRecordingText);
+	CUIRect Recording = {GlobalScreen.w / 7.0f * 4.0f + 10.0f * ScoreboardScale, 0.0f,
+		aRecordingText[0] ? (TextRender()->TextWidth(10.0f, aRecordingText) + 30.0f) * ScoreboardScale : 0.0f, 25.0f * ScoreboardScale};
+	if(g_Config.m_BcMusicPlayerMode)
+	{
+		const auto Reservation = GameClient()->m_MusicPlayer.HudReservation();
+		if(Reservation.m_Active && Reservation.m_Visible)
+		{
+			const float X = GlobalScreen.w / (300.0f * Graphics()->ScreenAspect());
+			const float Y = GlobalScreen.h / 300.0f;
+			const float PadX = 5.0f * GlobalScreen.w / std::max(1, Graphics()->ScreenWidth());
+			const float PadY = 5.0f * GlobalScreen.h / std::max(1, Graphics()->ScreenHeight());
+			const auto &Rect = Reservation.m_Rect;
+			const CUIRect Music = {Rect.x * X - PadX, Rect.y * Y - PadY,
+				Rect.w * X + 2.0f * PadX, Rect.h * Y + 2.0f * PadY};
+			const float HeadingHeight = Teams && pGameInfoObj &&
+								    (pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) && GameClient()->m_Snap.m_pGameDataObj ?
+							    42.0f :
+							    0.0f;
+			const float BoardHeight = 355.0f + TitleHeight + ScoreboardSpacing + 100.0f +
+						  (m_MouseUnlocked ? 0.0f : ScoreboardSpacing + 26.0f);
+			ReserveMusicPlayerSpace(GlobalScreen, Music, ScoreboardWidth, BoardHeight, HeadingHeight, ScoreboardScale, ScoreboardTop, Recording);
+		}
+	}
 	const CUIRect Screen = {0.0f, 0.0f, GlobalScreen.w / ScoreboardScale, GlobalScreen.h / ScoreboardScale};
 	Graphics()->MapScreenToSize(Screen.w, Screen.h);
 	const vec2 RealMousePos = Ui()->MousePos();
@@ -1302,7 +1374,7 @@ void CScoreboard::OnRender()
 	}
 	// bestclient
 
-	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, 75.0f, ScoreboardWidth, 355.0f + TitleHeight};
+	CUIRect Scoreboard = {(Screen.w - ScoreboardWidth) / 2.0f, ScoreboardTop / ScoreboardScale, ScoreboardWidth, 355.0f + TitleHeight};
 	CScoreboardRenderState RenderState{};
 	// bestclient
 	GameClient()->m_BcGradient.ScoreboardOrder(RenderState.m_apPlayers);
@@ -1456,7 +1528,7 @@ void CScoreboard::OnRender()
 		RenderMouseHint(MouseHint);
 	}
 
-	RenderRecordingNotification((Screen.w / 7) * 4 + 10);
+	RenderRecordingNotification(Recording.x / ScoreboardScale, Recording.y / ScoreboardScale, aRecordingText); // bestclient
 
 	if(!GameClient()->m_Menus.IsActive() && !GameClient()->m_Chat.IsActive())
 	{

@@ -41,6 +41,8 @@ public:
 private:
 	static float LineHeight(const CChat &Chat, int LineIndex, int OffsetType, float FontSize, float RealMsgPaddingY);
 	static float MaxScrollOffset(const CChat &Chat, float Y, float HeightLimit, int OffsetType, float FontSize, float RealMsgPaddingY);
+	static void SaveAnchor(CChat &Chat, float ViewportHeight, int OffsetType, float FontSize, float RealMsgPaddingY);
+	static void RestoreAnchor(CChat &Chat, float ViewportHeight, float MaxScroll, int OffsetType, float FontSize, float RealMsgPaddingY);
 	static vec2 MousePos(CChat &Chat);
 	static std::string BuildPlainTextLine(CChat &Chat, int LineIndex);
 };

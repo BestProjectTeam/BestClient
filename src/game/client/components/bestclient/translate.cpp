@@ -388,7 +388,7 @@ protected:
 
 		const bool LocalHttp = str_startswith(Url.c_str(), "http://") != nullptr;
 		m_pHttpRequest = HttpGet(Url.c_str());
-		m_pHttpRequest->LogProgress(HTTPLOG::FAILURE);
+		m_pHttpRequest->LogProgress(HTTPLOG::SENSITIVE);
 		m_pHttpRequest->FailOnErrorStatus(false);
 		m_pHttpRequest->Timeout(CTimeout{20000, 0, 500, 10});
 		m_pHttpRequest->MaxResponseSize(256 * 1024);

@@ -187,6 +187,8 @@ void CHud::RenderGameTimer()
 	}
 	// bestclient
 	// bestclient
+	if(GameClient()->m_Menus.IsActive())
+		return;
 	const bool MusicPlayerOccupiesTimerSlot = g_Config.m_BcMusicPlayerMode ? GameClient()->m_MusicPlayer.HudReservation().m_ShowsGameTimer : g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
 	if(MusicPlayerOccupiesTimerSlot)
 		return;

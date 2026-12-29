@@ -3,6 +3,7 @@
 
 #include <base/dbg.h>
 #include <base/hash.h>
+#include <base/log.h>
 #include <base/mem.h>
 #include <base/net.h>
 #include <base/secure.h>
@@ -226,7 +227,7 @@ public:
 		m_pActivityManager->register_steam(m_pActivityManager, 412220);
 
 		m_UpdateActivity = true;
-		dbg_msg("discord", "initialized custom RPC (app_id=1444576875774083133)");
+		log_debug("discord", "initialized custom RPC (app_id=1444576875774083133)");
 
 		return false;
 	}
@@ -238,7 +239,7 @@ public:
 
 		if(NeedsUpdate)
 		{
-			dbg_msg("discord", "rpc %s", m_Enabled ? "enabled" : "disabled");
+			log_debug("discord", "rpc %s", m_Enabled ? "enabled" : "disabled");
 			InitDiscord();
 		}
 

@@ -304,7 +304,7 @@ void CShowPoints::StartRequest(const std::string &Name, EProvider Provider)
 	std::shared_ptr<IHttpRequest> pReq = HttpGet(aUrl);
 	pReq->MaxResponseSize(4 * 1024 * 1024);
 	pReq->Timeout(CTimeout{8000, 0, 500, 5});
-	pReq->LogProgress(HTTPLOG::FAILURE);
+	pReq->LogProgress(HTTPLOG::SENSITIVE);
 	pReq->FailOnErrorStatus(false);
 
 	SInFlight Job;

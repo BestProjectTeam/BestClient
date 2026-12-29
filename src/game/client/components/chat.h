@@ -104,6 +104,9 @@ class CChat : public CComponent
 	float m_BacklogScrollOffset = 0.0f;
 	float m_BacklogScrollOffsetChange = 0.0f;
 	float m_ChatMaxScrollOffset = 0.0f;
+	int m_ScrollAnchorIndex = -1;
+	float m_ScrollAnchorFraction = 0.0f;
+	bool m_ScrollAnchorEvicted = false;
 	bool m_ScrollbarDragging = false;
 	float m_ScrollbarDragOffset = 0.0f;
 	int m_ActionLineIndex = -1;

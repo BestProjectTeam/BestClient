@@ -106,7 +106,7 @@ void CProcessPriority::SetDiscordProcessesNormalPriority()
 	}
 
 	CloseHandle(hSnapshot);
-	log_info("bestclient", "Discord process priority: changed=%d failed=%d", Changed, Failed);
+	log_log(Failed > 0 ? LEVEL_WARN : LEVEL_DEBUG, "bestclient", "Discord process priority: changed=%d failed=%d", Changed, Failed);
 #endif
 }
 

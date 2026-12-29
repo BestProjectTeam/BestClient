@@ -1,6 +1,7 @@
 #include "multimapping_session.h"
 
 #include <base/hash_ctxt.h>
+#include <base/log.h>
 #include <base/math.h>
 
 #include <engine/gfx/image_loader.h>
@@ -2597,7 +2598,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		SanitizeMapName(aName, m_aMapTransferName, sizeof(m_aMapTransferName));
 		m_vMapTransferBuf.clear();
 		m_vMapTransferBuf.resize(TotalSize, 0);
-		dbg_msg("multimapping", "MAP_START: '%s' -> '%s' %d bytes", aName, m_aMapTransferName, TotalSize);
+		log_debug("multimapping", "MAP_START: '%s' -> '%s' %d bytes", aName, m_aMapTransferName, TotalSize);
 		break;
 	}
 	case PACKET_MAP_CHUNK:
@@ -2621,7 +2622,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 		if(!m_MapTransferActive)
 			break;
 		m_MapTransferActive = false;
-		dbg_msg("multimapping", "MAP_END: received %d / %d bytes", m_MapTransferReceived, m_MapTransferTotal);
+		log_log(m_MapTransferReceived != m_MapTransferTotal ? LEVEL_WARN : LEVEL_DEBUG, "multimapping", "MAP_END: received %d / %d bytes", m_MapTransferReceived, m_MapTransferTotal);
 		if(m_MapTransferReceived != m_MapTransferTotal)
 		{
 			Fail("Incomplete map");
@@ -2663,7 +2664,7 @@ void CMultiMappingSession::HandleMessage(const uint8_t *pData, int Size)
 			str_format(aBuf, sizeof(aBuf), "Map loaded: %s", m_aMapTransferName);
 			PushLog(aBuf);
 		}
-		dbg_msg("multimapping", "MAP_END: loaded '%s'", aTmpPath);
+		log_debug("multimapping", "MAP_END: loaded '%s'", aTmpPath);
 		break;
 	}
 	case PACKET_MAP_NEW:
@@ -3736,7 +3737,7 @@ void CMultiMappingSession::UpdateTransfers()
 		for(const char *p = pBaseName; *p; p++)
 			if(*p == '/' || *p == '\\')
 				pBaseName = p + 1;
-		dbg_msg("multimapping", "MapTransfer: sending '%s' (%d bytes) target=%d", pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
+		log_debug("multimapping", "MapTransfer: sending '%s' (%d bytes) target=%d", pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
 		SendMapStart(pBaseName, (int)vData.size(), m_PendingMapTransferTarget);
 		m_vMapSendBuf = std::move(vData);
 		m_MapSendOffset = 0;

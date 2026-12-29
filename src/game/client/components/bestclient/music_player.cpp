@@ -88,7 +88,7 @@ namespace
 	constexpr int MUSIC_ART_MAX_FRAMES = 60;
 	constexpr int64_t MUSIC_ART_TEXTURE_UPLOAD_BUDGET_US = 1500;
 	constexpr int MUSIC_ART_MAX_TEXTURE_UPLOADS_PER_FRAME = 1;
-	constexpr int64_t MUSIC_ARTWORK_RETRY_DELAY_SECONDS = 5;
+	constexpr int64_t MUSIC_ARTWORK_RETRY_DELAY_SECONDS = 60;
 	constexpr int MUSIC_PLAYER_MAX_VISUALIZER_BARS = 12;
 	constexpr int COVER_BAR_SEGMENTS = 10;
 	constexpr size_t COVER_TINT_TARGET_SAMPLES = 4096u;
@@ -3783,7 +3783,7 @@ public:
 		m_pArtworkLookupRequest = HttpGet(aUrl);
 		m_pArtworkLookupRequest->MaxResponseSize(1024 * 1024);
 		m_pArtworkLookupRequest->Timeout(CTimeout{3000, 6000, 500, 2});
-		m_pArtworkLookupRequest->LogProgress(HTTPLOG::FAILURE);
+		m_pArtworkLookupRequest->LogProgress(HTTPLOG::SENSITIVE);
 		m_pArtworkLookupRequest->FailOnErrorStatus(false);
 		m_ArtworkLookupKey = m_Snapshot.m_Art.m_Key;
 		pOwner->Http()->Run(m_pArtworkLookupRequest);
@@ -3863,6 +3863,7 @@ public:
 		m_pArtRequest = HttpGet(m_Snapshot.m_Art.m_Url.c_str());
 		m_pArtRequest->Timeout(CTimeout{2000, 8000, 500, 5});
 		m_pArtRequest->MaxResponseSize(MUSIC_ART_MAX_BYTES);
+		m_pArtRequest->LogProgress(HTTPLOG::SENSITIVE);
 		pOwner->Http()->Run(m_pArtRequest);
 	}
 

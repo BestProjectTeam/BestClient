@@ -152,6 +152,7 @@ void COfficialReplayCatalog::Refresh(IHttp &Http)
 	if(Loading() || std::chrono::steady_clock::now() < m_NextRefresh)
 		return;
 	m_pRequest = HttpGet(CATALOG_URL);
+	m_pRequest->LogProgress(HTTPLOG::FAILURE);
 	m_pRequest->Timeout(CTimeout{4000, 15000, 1024, 5});
 	m_pRequest->MaxResponseSize(MAX_CATALOG_SIZE);
 	if(m_LastModified)
@@ -347,6 +348,7 @@ std::shared_ptr<IHttpRequest> COfficialReplayCatalog::RequestRanks(IHttp &Http, 
 	char aUrl[sizeof(aMap) + 40];
 	str_format(aUrl, sizeof(aUrl), "https://ddnet.org/maps/?json=%s", aMap);
 	m_pRanksRequest = HttpGet(aUrl);
+	m_pRanksRequest->LogProgress(HTTPLOG::FAILURE);
 	m_pRanksRequest->Timeout(CTimeout{4000, 12000, 0, 0});
 	m_pRanksRequest->MaxResponseSize(64 * 1024);
 	Http.Run(m_pRanksRequest);
