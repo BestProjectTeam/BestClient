@@ -23,7 +23,8 @@ namespace BcFs
 		int m_Fd;
 
 	public:
-		explicit CFile(int Fd) : m_Fd(Fd) {}
+		explicit CFile(int Fd) :
+			m_Fd(Fd) {}
 		CFile(const CFile &) = delete;
 		CFile &operator=(const CFile &) = delete;
 		~CFile()
