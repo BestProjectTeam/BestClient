@@ -496,6 +496,17 @@ jobs:
     - name: Build iOS device app in release mode
       run: bash scripts/ios/cmake_ios.sh device DDNet org.ddnet.client Release build-ios-device
 
+    - name: Check iOS Steam linkage
+      run: |
+        for app in build-ios-sim/Debug-iphonesimulator/DDNet.app build-ios-device/Release-iphoneos/DDNet.app; do
+          dependencies=$(otool -L "$app/DDNet")
+          printf '%s\n' "$dependencies"
+          if grep -Fq 'libsteam_api.dylib' <<< "$dependencies"; then
+            echo "::error::Unexpected Steam dynamic library dependency in $app"
+            exit 1
+          fi
+        done
+
     - name: Package
       run: |
         mkdir artifacts
