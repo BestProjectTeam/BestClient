@@ -696,13 +696,18 @@ void CSpectator::SpectateClosest()
 	int NewSpectatorId = -1;
 
 	vec2 CurPosition = GameClient()->m_Camera.m_Center;
-	if(SpectatorId != SPEC_FREEVIEW && Snap.m_aCharacters[SpectatorId].m_Active)
+	// bestclient
+	if(in_range(SpectatorId, 0, (int)MAX_CLIENTS - 1))
 	{
-		// bestclient
-		const CNetObj_Character &CurCharacter = GameClient()->ViewCharacter(SpectatorId).m_Cur;
-		CurPosition = GameClient()->m_FastPractice.LocalSpectating() ? GameClient()->ViewSpecInfo().m_Position : vec2(CurCharacter.m_X, CurCharacter.m_Y);
-		// bestclient
+		if(GameClient()->m_FastPractice.LocalSpectating())
+			CurPosition = GameClient()->ViewSpecInfo().m_Position;
+		else if(GameClient()->ViewCharacter(SpectatorId).m_Active)
+		{
+			const CNetObj_Character &CurCharacter = GameClient()->ViewCharacter(SpectatorId).m_Cur;
+			CurPosition = vec2(CurCharacter.m_X, CurCharacter.m_Y);
+		}
 	}
+	// bestclient
 
 	int ClosestDistance = std::numeric_limits<int>::max();
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)

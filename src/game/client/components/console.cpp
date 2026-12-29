@@ -1797,10 +1797,12 @@ void CGameConsole::Toggle(int Type)
 		}
 		else
 		{
-			const float Progress = std::min(Client()->GlobalTime() - m_StateChangeStart, STATE_CHANGE_DURATION);
-			const float ReversedProgress = std::max(STATE_CHANGE_DURATION - Progress, STATE_CHANGE_DURATION * 0.01f);
-			m_StateChangeStart = Client()->GlobalTime();
-			m_StateChangeEnd = m_StateChangeStart + ReversedProgress;
+			// bestclient
+			const float Now = Client()->GlobalTime();
+			const float Elapsed = std::clamp(Now - m_StateChangeStart, 0.0f, STATE_CHANGE_DURATION);
+			m_StateChangeStart = Now - (STATE_CHANGE_DURATION - Elapsed);
+			m_StateChangeEnd = m_StateChangeStart + STATE_CHANGE_DURATION;
+			// bestclient
 		}
 
 		if(m_ConsoleState == CONSOLE_CLOSED || m_ConsoleState == CONSOLE_CLOSING)

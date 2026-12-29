@@ -183,6 +183,7 @@ bool CMultiView::Init(int Team)
 	float Width, Height;
 	ClearAll();
 	m_IsInit = true;
+	m_OldPos = GameClient()->m_Camera.m_Center; // bestclient
 
 	// get the current view coordinates
 	Graphics()->CalcScreenParams(Graphics()->ScreenAspect(), GameClient()->m_Camera.m_Zoom, &Width, &Height);
