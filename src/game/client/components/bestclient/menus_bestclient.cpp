@@ -2934,6 +2934,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
 		MainView.HSplitTop(LineSize, &Content, &MainView);
+		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcServerLoading, BcLocalize("Server connection animation"), &g_Config.m_BcServerLoading, &Content, LineSize);
 
 		MainView.HSplitTop(MarginSmall, nullptr, &MainView);
