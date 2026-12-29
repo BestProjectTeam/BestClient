@@ -214,6 +214,7 @@ class CChat : public CComponent
 	static void ConChat(IConsole::IResult *pResult, void *pUserData);
 	static void ConShowChat(IConsole::IResult *pResult, void *pUserData);
 	static void ConEcho(IConsole::IResult *pResult, void *pUserData);
+	static void ConEchoConfig(IConsole::IResult *pResult, void *pUserData);
 	static void ConClearChat(IConsole::IResult *pResult, void *pUserData);
 
 	static void ConchainChatOld(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
@@ -260,6 +261,7 @@ public:
 	CGameClient *BcGameClient() { return GameClient(); }
 	const CGameClient *BcGameClient() const { return GameClient(); }
 	// bestclient
+	void EchoConfig(const char *pName);
 
 	void OnWindowResize() override;
 	void OnConsoleInit() override;

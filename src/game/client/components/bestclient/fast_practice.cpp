@@ -316,7 +316,8 @@ bool CFastPractice::HasPracticePickup(int Id, const CPickupData &Data)
 {
 	if(!Active())
 		return false;
-	for(auto *pPickup = (CPickup *)m_PracticePrevWorld.FindFirst(CGameWorld::ENTTYPE_PICKUP); pPickup; pPickup = (CPickup *)pPickup->NextEntity())
+	CGameWorld::CEntityIterator Pickups(&m_PracticePrevWorld, CGameWorld::ENTTYPE_PICKUP);
+	while(auto *pPickup = static_cast<CPickup *>(Pickups.Next()))
 	{
 		if(pPickup->m_Number == Data.m_SwitchNumber && pPickup->Type() == Data.m_Type && pPickup->Subtype() == Data.m_Subtype && (pPickup->GetId() == Id || distance(pPickup->GetPos(), Data.m_Pos) < 17.0f))
 			return true;
@@ -328,7 +329,8 @@ bool CFastPractice::HasPracticePickup(int Id, const CPickupData &Data)
 
 bool CFastPractice::HasDragger(int Id, const CLaserData &Data)
 {
-	for(auto *pEnt = m_PracticeWorld.FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator DraggersIt(&m_PracticeWorld, CGameWorld::ENTTYPE_DRAGGER);
+	while(auto *pEnt = DraggersIt.Next())
 		if(pEnt->m_Number == Data.m_SwitchNumber && static_cast<CDragger *>(pEnt)->Subtype() == Data.m_Subtype && (pEnt->GetId() == Id || distance(pEnt->GetPos(), Data.m_From) < 17.0f))
 			return true;
 	return std::any_of(m_vDraggers.begin(), m_vDraggers.end(), [&](const CLaserData &Entry) {
@@ -537,9 +539,10 @@ void CFastPractice::BuildMapEntities()
 void CFastPractice::SpawnMapEntities(CGameWorld &World) const
 {
 	std::map<std::tuple<int, int, float, float>, CDragger *> Draggers;
-	for(CEntity *pEnt = World.FindFirst(CGameWorld::ENTTYPE_DRAGGER), *pNext = nullptr; pEnt; pEnt = pNext)
+	CGameWorld::CEntityIterator DraggersIt(&World, CGameWorld::ENTTYPE_DRAGGER);
+	DraggersIt.AllowEntityRemoval();
+	while(auto *pEnt = DraggersIt.Next())
 	{
-		pNext = pEnt->TypeNext();
 		auto *pDragger = static_cast<CDragger *>(pEnt);
 		auto &pSource = Draggers[{pDragger->m_Number, pDragger->Subtype(), pEnt->GetPos().x, pEnt->GetPos().y}];
 		if(!pSource)
@@ -554,7 +557,8 @@ void CFastPractice::SpawnMapEntities(CGameWorld &World) const
 	int NextId = -2;
 	auto AddMissing = [&](int Type, const auto &vEntries, auto Position, auto Matches, auto Spawn) {
 		std::vector<bool> vMatched(vEntries.size());
-		for(auto *pEnt = World.FindFirst(Type); pEnt; pEnt = pEnt->TypeNext())
+		CGameWorld::CEntityIterator Entities(&World, Type);
+		while(auto *pEnt = Entities.Next())
 		{
 			size_t Best = vEntries.size();
 			float BestDistance = std::numeric_limits<float>::max();
@@ -602,7 +606,8 @@ void CFastPractice::RenderMapDoors()
 		return;
 
 	const std::vector<SSwitchers> &vSwitchers = m_PracticeWorld.Switchers();
-	for(auto *pEnt = m_PracticeWorld.FindFirst(CGameWorld::ENTTYPE_DRAGGER); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator DraggersIt(&m_PracticeWorld, CGameWorld::ENTTYPE_DRAGGER);
+	while(auto *pEnt = DraggersIt.Next())
 	{
 		const auto *pDragger = static_cast<CDragger *>(pEnt);
 		CLaserData Data{};
@@ -635,9 +640,10 @@ void CFastPractice::RenderMapDoors()
 
 void CFastPractice::PrunePracticeWorld(CGameWorld &World) const
 {
-	for(CCharacter *pChar = (CCharacter *)World.FindFirst(CGameWorld::ENTTYPE_CHARACTER), *pCharNext = nullptr; pChar; pChar = pCharNext)
+	CGameWorld::CEntityIterator Characters(&World, CGameWorld::ENTTYPE_CHARACTER);
+	Characters.AllowEntityRemoval();
+	while(auto *pChar = static_cast<CCharacter *>(Characters.Next()))
 	{
-		pCharNext = (CCharacter *)pChar->TypeNext();
 		const int ClientId = pChar->GetCid();
 		if(!IsPracticeParticipant(ClientId))
 		{
@@ -652,17 +658,19 @@ void CFastPractice::PrunePracticeWorld(CGameWorld &World) const
 		pChar->SetCore(Core);
 	}
 
-	for(CProjectile *pProj = (CProjectile *)World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE), *pProjNext = nullptr; pProj; pProj = pProjNext)
+	CGameWorld::CEntityIterator Projectiles(&World, CGameWorld::ENTTYPE_PROJECTILE);
+	Projectiles.AllowEntityRemoval();
+	while(auto *pProj = static_cast<CProjectile *>(Projectiles.Next()))
 	{
-		pProjNext = (CProjectile *)pProj->TypeNext();
 		const int Owner = pProj->GetOwner();
 		if(Owner >= 0 && !IsPracticeParticipant(Owner))
 			pProj->Destroy();
 	}
 
-	for(CLaser *pLaser = (CLaser *)World.FindFirst(CGameWorld::ENTTYPE_LASER), *pLaserNext = nullptr; pLaser; pLaser = pLaserNext)
+	CGameWorld::CEntityIterator Lasers(&World, CGameWorld::ENTTYPE_LASER);
+	Lasers.AllowEntityRemoval();
+	while(auto *pLaser = static_cast<CLaser *>(Lasers.Next()))
 	{
-		pLaserNext = (CLaser *)pLaser->TypeNext();
 		const int Owner = pLaser->GetOwner();
 		if(Owner >= 0 && !IsPracticeParticipant(Owner))
 			pLaser->Destroy();
@@ -1164,7 +1172,7 @@ void CFastPractice::UpdateCharacterView(int ClientId)
 	Extended.m_JumpedTotal = Core.m_JumpedTotal;
 	Extended.m_TeleCheckpoint = pChar->m_TeleCheckpoint;
 	Extended.m_Flags = CHARACTERFLAG_PRACTICE_MODE;
-	Extended.m_StrongWeakId = pChar->TypePrev() ? 1 : 0;
+	Extended.m_StrongWeakId = pChar->IsFirstOfType() ? 0 : 1;
 }
 
 bool CFastPractice::GetMeowClientRenderPosition(int ClientId, vec2 &Pos) const
@@ -1390,7 +1398,7 @@ void CFastPractice::AdvanceWorld(CGameWorld &World, int Tick, bool Preview)
 		m_SpecCharacter = true;
 	}
 	const bool Detached = IsSpecCharacter(pLocal->GetCid());
-	const bool LocalFirst = !pLocal->TypePrev();
+	const bool LocalFirst = pLocal->IsFirstOfType();
 	if(Detached)
 	{
 		World.RemoveEntity(pLocal);

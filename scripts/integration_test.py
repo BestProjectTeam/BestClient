@@ -158,6 +158,9 @@ class TestRunner:
 						tmp_dir_cleanup = False
 					else:
 						error = None
+				elif any(name.startswith("SAN.") for name in os.listdir(tmp_dir)):
+					error = "sanitizer errors:\n" + "".join(open(os.path.join(tmp_dir, name), encoding="utf-8").read() for name in sorted(os.listdir(tmp_dir)) if name.startswith("SAN."))
+					tmp_dir_cleanup = False
 		finally:
 			if tmp_dir_cleanup:
 				try:
@@ -708,7 +711,7 @@ def client_can_connect_websockets(test_env):
 	client = test_env.client(["dbg_websockets 1", "stdout_output_level 1"])
 	server = test_env.server(["dbg_websockets 1", "stdout_output_level 1"])
 	wait_for_startup([client, server])
-	client.command(f"connect ws://127.0.0.1:{server.port}")  # FIXME(#11693): Work around missing domain support.
+	client.command(f"connect ddnet-20+ws://127.0.0.1:{server.port}")  # FIXME(#11693): Work around missing domain support.
 	server.wait_for_log_prefix("websockets: I: lws_handshake_server", timeout=15)  # Connection established
 	client.wait_for_log_prefix("websockets: I: lws_http_client_socket_service", timeout=15)  # Connection established
 	join = server.wait_for_log_prefix("server: player has entered the game", timeout=5).line
@@ -888,6 +891,7 @@ def server_can_register(test_env):
 	servers_json = mastersrv.servers_json()
 	if len(servers_json["servers"]) != 0:
 		raise AssertionError(f"unexpected servers.json\n{servers_json}")
+	server.wait_for_exit()
 	mastersrv.exit()
 	mastersrv.wait_for_exit()
 
@@ -910,6 +914,7 @@ def server_can_register_protocol(test_env, protocol_config, protocol_log, protoc
 	servers_json = mastersrv.servers_json()
 	if len(servers_json["servers"]) != 0:
 		raise AssertionError(f"unexpected servers.json\n{servers_json}")
+	server.wait_for_exit()
 	mastersrv.exit()
 	mastersrv.wait_for_exit()
 
@@ -967,6 +972,7 @@ ddvc_6DnZq51fypqX9ldrEFCF9aJdpi6wjgh6YA = "ddnet"
 	servers_json = mastersrv.servers_json()
 	if len(servers_json["servers"]) != 0:
 		raise AssertionError(f"unexpected servers.json\n{servers_json}")
+	server.wait_for_exit()
 	mastersrv.exit()
 	mastersrv.wait_for_exit()
 

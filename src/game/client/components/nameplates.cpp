@@ -1447,7 +1447,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_FontSizeTeeCoords = Data.m_FontSize;
 	// bestclient
 
-	const bool Following = (GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_MultiViewActivated && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW); // bestclient
+	const bool Following = (GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_MultiView.IsActivated() && GameClient()->ViewSpecInfo().m_SpectatorId != SPEC_FREEVIEW); // bestclient
 	if(GameClient()->m_Snap.m_LocalClientId != -1 || Following)
 	{
 		const int SelectedId = Following ? GameClient()->ViewSpecInfo().m_SpectatorId : GameClient()->m_Snap.m_LocalClientId; // bestclient

@@ -21,9 +21,22 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 		return;
 	}
 
+	// only show the freeze bar once the server confirmed the freeze, so mispredicted freezes are not shown
+	const bool Practice = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId); // bestclient
+	if(!Practice && GameClient()->ViewCharacter(ClientId).m_ExtendedData.m_FreezeEnd <= 0) // bestclient
+	{
+		return;
+	}
+
+	// the freeze ticks of predicted characters are in predicted time, so compare them against the tick they were predicted to
+	int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	if(Practice) // bestclient
+		Tick = GameClient()->m_FastPractice.PracticeWorld().GameTick();
+	else if(GameClient()->m_aClients[ClientId].m_IsPredicted)
+		Tick = Client()->PredGameTick(g_Config.m_ClDummy); // bestclient
+
 	const int64_t Max = (int64_t)pCharacter->m_FreezeEnd - pCharacter->m_FreezeStart;
-	const int Tick = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId) ? GameClient()->m_FastPractice.PracticeWorld().GameTick() : Client()->GameTick(g_Config.m_ClDummy); // bestclient
-	float FreezeProgress = std::clamp<int64_t>(Max - ((int64_t)Tick - pCharacter->m_FreezeStart), 0, Max) / (float)Max; // bestclient
+	float FreezeProgress = std::clamp<int64_t>(Max - ((int64_t)Tick - pCharacter->m_FreezeStart), 0, Max) / (float)Max;
 	if(FreezeProgress <= 0.0f)
 	{
 		return;

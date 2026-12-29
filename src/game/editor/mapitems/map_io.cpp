@@ -1045,11 +1045,9 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 	{
 		const CMapBasedEnvelopePointAccess EnvelopePoints(pMap.get());
 
-		int EnvelopeStart, EnvelopeNum;
-		pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
-		for(int EnvelopeIndex = 0; EnvelopeIndex < EnvelopeNum; EnvelopeIndex++)
+		int EnvelopeIndex = 0;
+		for(const CMapItemEnvelope *pItem : EnvelopePoints.Envelopes())
 		{
-			CMapItemEnvelope *pItem = (CMapItemEnvelope *)pMap->GetItem(EnvelopeStart + EnvelopeIndex);
 			if(pItem->m_StartPoint < 0 || pItem->m_StartPoint > EnvelopePoints.NumPointsMax() || // bestclient
 				pItem->m_NumPoints > EnvelopePoints.NumPointsMax() - pItem->m_StartPoint ||
 				!ReserveArray(pItem->m_NumPoints, sizeof(CEnvPoint_runtime)))
@@ -1083,6 +1081,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			m_vpEnvelopes.push_back(pEnvelope);
 			if(pItem->m_Version >= 2)
 				pEnvelope->m_Synchronized = pItem->m_Synchronized;
+			EnvelopeIndex++;
 		}
 	}
 

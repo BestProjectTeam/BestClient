@@ -4,6 +4,8 @@
 
 #include "chat.h"
 
+#include <base/dbg.h>
+
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
@@ -15,7 +17,8 @@
 
 CEmoticon::CEmoticon()
 {
-	CEmoticon::OnReset();
+	m_SelectorMouse = vec2(0.0f, 0.0f);
+	OnReset();
 }
 
 void CEmoticon::ConKeyEmoticon(IConsole::IResult *pResult, void *pUserData)
@@ -51,12 +54,13 @@ void CEmoticon::OnReset()
 	m_Active = false;
 	m_SelectedEmote = -1;
 	m_SelectedEyeEmote = -1;
+	m_TouchState = CUi::CTouchState();
 	m_TouchPressedOutside = false;
 }
 
 void CEmoticon::OnRelease()
 {
-	m_Active = false;
+	OnReset();
 }
 
 bool CEmoticon::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
@@ -128,7 +132,7 @@ void CEmoticon::OnRender()
 
 		if(m_WasActive && m_SelectedEmote != -1)
 			Emote(m_SelectedEmote);
-		if(m_WasActive && m_SelectedEyeEmote != -1)
+		if(m_WasActive && m_SelectedEyeEmote != -1 && GameClient()->m_GameInfo.m_AllowEyeWheel && g_Config.m_ClEyeWheel) // bestclient
 			EyeEmote(m_SelectedEyeEmote);
 		m_WasActive = false;
 
@@ -153,10 +157,12 @@ void CEmoticon::OnRender()
 		m_WasActive = true;
 	}
 
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || !GameClient()->m_Snap.m_pLocalCharacter)
+	if(GameClient()->m_Snap.m_SpecInfo.m_Active ||
+		!GameClient()->m_Snap.m_pLocalCharacter ||
+		GameClient()->m_Scoreboard.IsActive())
 	{
-		m_Active = false;
-		m_WasActive = false;
+		OnRelease();
+		return;
 	}
 
 	const CUIRect Screen = *Ui()->Screen();
@@ -320,6 +326,8 @@ void CEmoticon::EyeEmote(int Emote)
 	case EMOTE_BLINK:
 		str_format(aBuf, sizeof(aBuf), "/emote blink %d", g_Config.m_ClEyeDuration);
 		break;
+	default:
+		dbg_assert_failed("Invalid Emote: %d", Emote);
 	}
 	GameClient()->m_Chat.SendChat(0, aBuf);
 }

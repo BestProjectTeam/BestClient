@@ -2026,8 +2026,6 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 			{
 				pEditor->m_QuadArtImageInfo.Free();
 			}
-
-			pEditor->m_PopupEventWasActivated = false;
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 	}
@@ -2044,7 +2042,6 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		if(pEditor->DoButton_Editor(&s_DisconnectButton, "Disconnect", 0, &Button, BUTTONFLAG_LEFT, nullptr))
 		{
 			pEditor->m_MultiMappingSession.Disconnect();
-			pEditor->m_PopupEventWasActivated = false;
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 		return CUi::POPUP_KEEP_OPEN;
@@ -2059,7 +2056,6 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 		{
 			pEditor->m_MultiMappingSession.Disconnect();
 			pEditor->m_QuickActionNewMap.Call();
-			pEditor->m_PopupEventWasActivated = false;
 			return CUi::POPUP_CLOSE_CURRENT;
 		}
 		return CUi::POPUP_KEEP_OPEN;
@@ -2133,7 +2129,6 @@ CUi::EPopupMenuFunctionResult CEditor::PopupEvent(void *pContext, CUIRect View, 
 			pEditor->m_aFilenamePendingLoad[0] = 0;
 		}
 		// bestclient
-		pEditor->m_PopupEventWasActivated = false;
 		return CUi::POPUP_CLOSE_CURRENT;
 	}
 

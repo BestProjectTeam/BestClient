@@ -315,7 +315,7 @@ void CMenus::RenderSettingsTee(CUIRect MainView)
 		if(Ui()->DoButtonLogic(&s_InteractiveTeeButtonId, 0, &TeePreview, BUTTONFLAG_LEFT))
 		{
 			*pEmote = (*pEmote + 1) % NUM_EMOTES;
-			if((int)m_Dummy == g_Config.m_ClDummy)
+			if(GameClient()->m_GameInfo.m_AllowEyeWheel && (int)m_Dummy == g_Config.m_ClDummy)
 				GameClient()->m_Emoticon.EyeEmote(*pEmote);
 		}
 		Ui()->DoToolTip(&s_InteractiveTeeButtonId, &TeePreview, Localize("Choose default eyes when joining a server"));

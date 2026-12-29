@@ -308,18 +308,18 @@ int CMap::Size() const
 
 bool CMap::ValidateMapVersion(CDataFileReader &NewDataFile)
 {
-	int VersionItemIndex, VersionItemNum; // bestclient
+	int VersionItemIndex, VersionItemNum;
 	NewDataFile.GetType(MAPITEMTYPE_VERSION, &VersionItemIndex, &VersionItemNum);
-	if(VersionItemNum == 0) // bestclient
+	if(VersionItemNum == 0)
 	{
 		log_error("map/load", "Map version item is missing.");
 		return false;
 	}
-	if(VersionItemNum > 1) // bestclient
+	if(VersionItemNum > 1)
 	{
 		log_error("map/load", "Map has multiple map version items (%d).", VersionItemNum);
 		return false;
-	} // bestclient
+	}
 	const size_t VersionItemSize = NewDataFile.GetItemSize(VersionItemIndex);
 	if(VersionItemSize < sizeof(CMapItemVersion))
 	{

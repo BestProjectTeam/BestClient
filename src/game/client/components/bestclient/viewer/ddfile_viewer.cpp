@@ -710,7 +710,7 @@ const char *CDDFileViewer::Open()
 		const vec2 Position(Snap.m_pSpectatorInfo->m_X, Snap.m_pSpectatorInfo->m_Y);
 		m_ViewerPosition = CReplayAnchor{Position, CheckpointAt(*GameClient()->Collision(), Position, -1)};
 	}
-	else if(Snap.m_SpecInfo.m_Active && Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW && !GameClient()->m_MultiViewActivated)
+	else if(Snap.m_SpecInfo.m_Active && Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW && !GameClient()->m_MultiView.IsActivated())
 	{
 		m_ViewerPosition = CReplayAnchor{GameClient()->m_Camera.m_Center};
 	}
@@ -1081,8 +1081,8 @@ int CDDFileViewer::FindTee() const
 void CDDFileViewer::ToggleFollow()
 {
 	auto &Scene = *m_pNativeScene;
-	if(Scene.m_MultiViewActivated)
-		Scene.ResetMultiView();
+	if(Scene.m_MultiView.IsActivated())
+		Scene.m_MultiView.Reset();
 	if(Scene.m_DemoSpecId != SPEC_FREEVIEW)
 	{
 		Scene.m_Spectator.Spectate(SPEC_FREEVIEW);
@@ -1100,7 +1100,7 @@ void CDDFileViewer::ResetAutoPause()
 
 void CDDFileViewer::UpdateAutoPause()
 {
-	if(!g_Config.m_BcViewerAutoPause || !m_pNativeScene || m_pNativeScene->m_DemoSpecId != SPEC_FREEVIEW || m_pNativeScene->m_MultiViewActivated)
+	if(!g_Config.m_BcViewerAutoPause || !m_pNativeScene || m_pNativeScene->m_DemoSpecId != SPEC_FREEVIEW || m_pNativeScene->m_MultiView.IsActivated())
 	{
 		ResetAutoPause();
 		return;
@@ -2934,7 +2934,7 @@ void CDDFileViewer::KeepReplayBehindPicker(bool CaptureTeammate)
 		m_ViewCenter = m_pNativeScene->m_Camera.m_Center;
 		m_ViewZoom = m_pNativeScene->m_Camera.m_Zoom;
 		const auto &Snap = m_pNativeScene->m_Snap;
-		m_ViewFollowsTee = m_pNativeScene->m_DemoSpecId != SPEC_FREEVIEW && !m_pNativeScene->m_MultiViewActivated;
+		m_ViewFollowsTee = m_pNativeScene->m_DemoSpecId != SPEC_FREEVIEW && !m_pNativeScene->m_MultiView.IsActivated();
 		m_ViewFollowName.clear();
 		const int SpecId = m_pNativeScene->m_DemoSpecId;
 		if(m_ViewFollowsTee && in_range(SpecId, 0, MAX_CLIENTS - 1) && Snap.m_apPlayerInfos[SpecId])

@@ -120,10 +120,15 @@ void CLayerTiles::RecordStateChange(int x, int y, CTile Previous, CTile Tile)
 {
 	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
 		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
-	if(!m_TilesHistory[y][x].m_Changed)
-		m_TilesHistory[y][x] = STileStateChange{true, Previous, Tile};
+	STileStateChange &Change = m_TilesHistory[y][x];
+	if(Change.m_Changed)
+	{
+		Change.m_Current = Tile;
+	}
 	else
-		m_TilesHistory[y][x].m_Current = Tile;
+	{
+		Change = STileStateChange{true, Previous, Tile};
+	}
 }
 
 void CLayerTiles::PrepareForSave()
@@ -150,6 +155,8 @@ void CLayerTiles::MakePalette() const
 void CLayerTiles::Render(const CEditorMap *pRenderMap)
 {
 	IGraphics::CTextureHandle Texture;
+	bool RenderOpaque = false;
+	ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 	if(m_HasGame)
 	{
 		Texture = Editor()->GetEntitiesTexture();
@@ -174,24 +181,39 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	{
 		Texture = Editor()->GetTuneTexture();
 	}
-	else if(m_Image >= 0 && (size_t)m_Image < pRenderMap->m_vpImages.size())
+	else
 	{
-		const auto &pImage = pRenderMap->m_vpImages[m_Image];
-		if(pImage->m_Width % 16 == 0 && pImage->m_Height % 16 == 0)
+		if(m_Image >= 0 && (size_t)m_Image < pRenderMap->m_vpImages.size())
 		{
-			Texture = pImage->m_Texture;
+			const auto &pImage = pRenderMap->m_vpImages[m_Image];
+			if(pImage->m_Width % 16 == 0 && pImage->m_Height % 16 == 0)
+			{
+				Texture = pImage->m_Texture;
+			}
+			RenderOpaque = true;
+		}
+
+		ColorRGBA ColorEnv = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+		pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
+		Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
+		if(Color.a <= 254.0f / 255.0f)
+		{
+			RenderOpaque = false;
 		}
 	}
 	Graphics()->TextureSet(Texture);
 
-	ColorRGBA ColorEnv = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-	pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
-	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
-
-	Graphics()->BlendNone();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
-	Graphics()->BlendNormal();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_TRANSPARENT);
+	if(RenderOpaque)
+	{
+		Graphics()->BlendNone();
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
+		Graphics()->BlendNormal();
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_TRANSPARENT);
+	}
+	else
+	{
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, 0);
+	}
 
 	// Render DDRace Layers
 	if(m_RenderOverlays)

@@ -43,7 +43,7 @@ void CCameraDemos::UpdateEffects(CGameClient *pGameClient, float DeltaTime, floa
 	const CNetObj_Character *pTrackedCharacter = nullptr;
 	const CNetObj_Character *pPrevTrackedCharacter = nullptr;
 
-	if(pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK && !pGameClient->m_MultiViewActivated)
+	if(pGameClient->Client()->State() == IClient::STATE_DEMOPLAYBACK && !pGameClient->m_MultiView.IsActivated())
 	{
 		int TrackedClientId = -1;
 		if(pGameClient->m_Snap.m_SpecInfo.m_Active)

@@ -119,6 +119,7 @@ CGameContext::CGameContext(bool Resetting) :
 	m_aVoteReason[0] = '\0';
 	m_NumVoteOptions = 0;
 	m_VoteEnforce = VOTE_ENFORCE_UNKNOWN;
+	m_VoteVictim = -1;
 
 	m_LatestLog = 0;
 	mem_zero(&m_aLogs, sizeof(m_aLogs));
@@ -357,8 +358,8 @@ void CGameContext::CreateDamageInd(vec2 Pos, float Angle, int Amount, CClientMas
 		CNetEvent_DamageInd *pEvent = m_Events.Create<CNetEvent_DamageInd>(Mask);
 		if(pEvent)
 		{
-			pEvent->m_X = (int)Pos.x;
-			pEvent->m_Y = (int)Pos.y;
+			pEvent->m_X = round_truncate(Pos.x);
+			pEvent->m_Y = round_truncate(Pos.y);
 			pEvent->m_Angle = (int)(f * 256.0f);
 		}
 	}
@@ -380,8 +381,8 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 	CNetEvent_Explosion *pEvent = m_Events.Create<CNetEvent_Explosion>(Mask);
 	if(pEvent)
 	{
-		pEvent->m_X = (int)Pos.x;
-		pEvent->m_Y = (int)Pos.y;
+		pEvent->m_X = round_truncate(Pos.x);
+		pEvent->m_Y = round_truncate(Pos.y);
 	}
 
 	// deal damage
@@ -392,13 +393,15 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 	CClientMask TeamMask = CClientMask().set();
 	for(int i = 0; i < Num; i++)
 	{
-		auto *pChr = static_cast<CCharacter *>(apEnts[i]);
-		vec2 Diff = pChr->m_Pos - Pos;
+		auto *pChar = static_cast<CCharacter *>(apEnts[i]);
+		vec2 Diff = pChar->m_Pos - Pos;
 		vec2 ForceDir(0, 1);
+
 		float l = length(Diff);
 		if(l)
 			ForceDir = normalize(Diff);
 		l = 1 - std::clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
+
 		float Strength;
 		if(Owner == -1 || !m_apPlayers[Owner] || !m_apPlayers[Owner]->m_TuneZone)
 			Strength = GlobalTuning()->m_ExplosionStrength;
@@ -409,17 +412,18 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 		if(!(int)Dmg)
 			continue;
 
-		if((GetPlayerChar(Owner) ? !GetPlayerChar(Owner)->GrenadeHitDisabled() : g_Config.m_SvHit) || NoDamage || Owner == pChr->GetPlayer()->GetCid())
+		CCharacter *pOwnerChar = GetPlayerChar(Owner);
+		if((pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit) || NoDamage || Owner == pChar->GetPlayer()->GetCid())
 		{
-			if(Owner != -1 && pChr->IsAlive() && !pChr->CanCollide(Owner))
+			if(Owner != -1 && pChar->IsAlive() && !pChar->CanCollide(Owner))
 				continue;
-			if(Owner == -1 && ActivatedTeam != -1 && pChr->IsAlive() && pChr->Team() != ActivatedTeam)
+			if(Owner == -1 && ActivatedTeam != -1 && pChar->IsAlive() && pChar->Team() != ActivatedTeam)
 				continue;
 
 			// Explode at most once per team
-			int PlayerTeam = pChr->Team();
-			if((GetPlayerChar(Owner) ? GetPlayerChar(Owner)->GrenadeHitDisabled() : !g_Config.m_SvHit) || NoDamage)
+			if((pOwnerChar ? pOwnerChar->GrenadeHitDisabled() : !g_Config.m_SvHit) || NoDamage)
 			{
+				int PlayerTeam = pChar->Team();
 				if(PlayerTeam == TEAM_SUPER)
 					continue;
 				if(!TeamMask.test(PlayerTeam))
@@ -427,7 +431,7 @@ void CGameContext::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamag
 				TeamMask.reset(PlayerTeam);
 			}
 
-			pChr->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
+			pChar->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
 		}
 	}
 }
@@ -482,8 +486,8 @@ void CGameContext::CreateSound(vec2 Pos, int Sound, CClientMask Mask)
 	CNetEvent_SoundWorld *pEvent = m_Events.Create<CNetEvent_SoundWorld>(Mask);
 	if(pEvent)
 	{
-		pEvent->m_X = (int)Pos.x;
-		pEvent->m_Y = (int)Pos.y;
+		pEvent->m_X = round_truncate(Pos.x);
+		pEvent->m_Y = round_truncate(Pos.y);
 		pEvent->m_SoundId = Sound;
 	}
 }
@@ -867,11 +871,17 @@ void CGameContext::SendModeratorAlert(int ToClientId, const char *pMessage)
 	dbg_assert(in_range(ToClientId, 0, MAX_CLIENTS - 1), "SendImportantAlert ToClientId invalid: %d", ToClientId);
 	dbg_assert(m_apPlayers[ToClientId] != nullptr, "Client not online: %d", ToClientId);
 
-	if(m_apPlayers[ToClientId]->GetClientVersion() >= VERSION_DDNET_IMPORTANT_ALERT)
+	const int ClientVersion = m_apPlayers[ToClientId]->GetClientVersion();
+	if(ClientVersion >= VERSION_DDNET_IMPORTANT_ALERT)
 	{
 		CNetMsg_Sv_ModeratorAlert Msg;
 		Msg.m_pMessage = pMessage;
 		Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, ToClientId);
+
+		if(ClientVersion < VERSION_DDNET_IMPORTANT_ALERT_DUMMY_FIXED)
+		{
+			log_info("moderator_alert", "Notice: player uses an old client version and may not see moderator alerts: %s (ID %d)", Server()->ClientName(ToClientId), ToClientId);
+		}
 	}
 	else
 	{
@@ -1104,9 +1114,13 @@ void CGameContext::SendVoteStatus(int ClientId, int Total, int Yes, int No)
 
 void CGameContext::AbortVoteKickOnDisconnect(int ClientId)
 {
-	if(m_VoteCloseTime && ((str_startswith(m_aVoteCommand, "kick ") && str_toint(&m_aVoteCommand[5]) == ClientId) ||
-				      (str_startswith(m_aVoteCommand, "set_team ") && str_toint(&m_aVoteCommand[9]) == ClientId)))
+	if(m_VoteCloseTime &&
+		(IsKickVote() || IsSpecVote()) &&
+		m_VoteVictim == ClientId &&
+		!str_startswith(m_aVoteCommand, "ban "))
+	{
 		m_VoteEnforce = VOTE_ENFORCE_ABORT;
+	}
 }
 
 void CGameContext::SendTuningParams(int ClientId, int Zone)
@@ -1579,6 +1593,13 @@ void CGameContext::OnClientPrepareInput(int ClientId, void *pInput)
 
 	if(Server()->IsSixup(ClientId))
 		pPlayerInput->m_PlayerFlags = PlayerFlags_SevenToSix(pPlayerInput->m_PlayerFlags);
+
+	constexpr int MaxTarget = 1 << 20;
+	pPlayerInput->m_TargetX = std::clamp(pPlayerInput->m_TargetX, -MaxTarget, MaxTarget);
+	pPlayerInput->m_TargetY = std::clamp(pPlayerInput->m_TargetY, -MaxTarget, MaxTarget);
+
+	if(pPlayerInput->m_WantedWeapon < 0 || pPlayerInput->m_WantedWeapon > NUM_WEAPONS)
+		pPlayerInput->m_WantedWeapon = 0;
 }
 
 void CGameContext::OnClientDirectInput(int ClientId, const void *pInput)
@@ -1906,13 +1927,22 @@ void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 	delete m_apPlayers[ClientId];
 	m_apPlayers[ClientId] = nullptr;
 
-	delete m_apSavedTeams[ClientId];
-	m_apSavedTeams[ClientId] = nullptr;
-
 	delete m_apSavedTees[ClientId];
 	m_apSavedTees[ClientId] = nullptr;
 
+	const int SavedTeam = m_aTeamMapping[ClientId];
 	m_aTeamMapping[ClientId] = -1;
+	if(SavedTeam != -1)
+	{
+		bool TeamStillPending = false;
+		for(int MappedTeam : m_aTeamMapping)
+			TeamStillPending |= MappedTeam == SavedTeam;
+		if(!TeamStillPending)
+		{
+			delete m_apSavedTeams[SavedTeam];
+			m_apSavedTeams[SavedTeam] = nullptr;
+		}
+	}
 
 	if(g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO && PracticeByDefault())
 		m_pController->Teams().SetPractice(GetDDRaceTeam(ClientId), true);
@@ -1921,6 +1951,10 @@ void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 	if(m_VoteCreator == ClientId)
 	{
 		m_VoteCreator = -1;
+	}
+	if(m_VoteVictim == ClientId)
+	{
+		m_VoteVictim = -1;
 	}
 
 	// update spectator modes
@@ -2516,6 +2550,7 @@ void CGameContext::OnCallVoteNetMessage(const CNetMsg_Cl_CallVote *pMsg, int Cli
 		}
 
 		m_VoteType = VOTE_TYPE_OPTION;
+		m_VoteVictim = -1;
 	}
 	else if(str_comp_nocase(pMsg->m_pType, "kick") == 0)
 	{
@@ -2608,7 +2643,7 @@ void CGameContext::OnCallVoteNetMessage(const CNetMsg_Cl_CallVote *pMsg, int Cli
 
 		if(GetDDRaceTeam(ClientId) != GetDDRaceTeam(KickId))
 		{
-			if(!g_Config.m_SvVoteKickMuteTime)
+			if(g_Config.m_SvVoteKickMuteTime != 0)
 			{
 				str_format(aChatmsg, sizeof(aChatmsg), "'%s' called for vote to mute '%s' (%s)", Server()->ClientName(ClientId), Server()->ClientName(KickId), aReason);
 				str_format(aSixupDesc, sizeof(aSixupDesc), "%2d: %s", KickId, Server()->ClientName(KickId));
@@ -2726,11 +2761,19 @@ void CGameContext::OnVoteNetMessage(const CNetMsg_Cl_Vote *pMsg, int ClientId)
 	if(!pMsg->m_Vote)
 		return;
 
-	// Allow the vote creator to cancel the vote
-	if(pPlayer->GetCid() == m_VoteCreator && pMsg->m_Vote == -1)
+	// Allow the vote creator and actively moderating player to cancel the vote
+	if(pMsg->m_Vote == -1)
 	{
-		m_VoteEnforce = VOTE_ENFORCE_CANCEL;
-		return;
+		if(pPlayer->GetCid() == m_VoteCreator)
+		{
+			m_VoteEnforce = VOTE_ENFORCE_CANCEL;
+			return;
+		}
+		if(pPlayer->m_Moderating)
+		{
+			m_VoteEnforce = VOTE_ENFORCE_NO_ADMIN;
+			return;
+		}
 	}
 
 	pPlayer->m_Vote = pMsg->m_Vote;
@@ -3727,8 +3770,7 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
 
-	std::vector<CMapNameItem> vMapList;
-	const char *pDirectory = pResult->GetString(0);
+	const char *pDirectory = pResult->NumArguments() > 0 ? pResult->GetString(0) : "";
 
 	// Don't allow moving to parent directories
 	if(str_find_nocase(pDirectory, ".."))
@@ -3736,10 +3778,12 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 
 	char aPath[IO_MAX_PATH_LENGTH] = "maps/";
 	str_append(aPath, pDirectory);
+
+	std::vector<CMapNameItem> vMapList;
 	pSelf->Storage()->ListDirectory(IStorage::TYPE_ALL, aPath, MapScan, &vMapList);
 	std::sort(vMapList.begin(), vMapList.end(), CMapNameItem::CompareFilenameAscending);
 
-	for(auto &Item : vMapList)
+	for(const auto &Item : vMapList)
 	{
 		if(!str_comp(Item.m_aName, "..") && (!str_comp(aPath, "maps/")))
 			continue;
@@ -3747,30 +3791,42 @@ void CGameContext::ConAddMapVotes(IConsole::IResult *pResult, void *pUserData)
 		char aDescription[VOTE_DESC_LENGTH];
 		str_format(aDescription, sizeof(aDescription), "%s: %s%s", Item.m_IsDirectory ? "Directory" : "Map", Item.m_aName, Item.m_IsDirectory ? "/" : "");
 
-		char aCommand[VOTE_CMD_LENGTH];
 		char aOptionEscaped[IO_MAX_PATH_LENGTH * 2];
-		char *pDst = aOptionEscaped;
-		str_escape(&pDst, Item.m_aName, aOptionEscaped + sizeof(aOptionEscaped));
+		{
+			char *pDst = aOptionEscaped;
+			str_escape(&pDst, Item.m_aName, aOptionEscaped + sizeof(aOptionEscaped));
+		}
 
-		char aDirectory[IO_MAX_PATH_LENGTH] = "";
-		if(pResult->NumArguments())
-			str_copy(aDirectory, pDirectory);
+		char aDirectory[IO_MAX_PATH_LENGTH];
+		str_copy(aDirectory, pDirectory);
 
 		if(!str_comp(Item.m_aName, ".."))
 		{
 			if(fs_parent_dir(aDirectory) != 0)
+			{
 				aDirectory[0] = '\0';
-			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectory);
+			}
+		}
+
+		char aDirectoryEscaped[IO_MAX_PATH_LENGTH * 2];
+		{
+			char *pDst = aDirectoryEscaped;
+			str_escape(&pDst, aDirectory, aDirectoryEscaped + sizeof(aDirectoryEscaped));
+		}
+
+		char aCommand[VOTE_CMD_LENGTH];
+		if(!str_comp(Item.m_aName, ".."))
+		{
+			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectoryEscaped);
 		}
 		else if(Item.m_IsDirectory)
 		{
-			str_append(aDirectory, "/");
-			str_append(aDirectory, aOptionEscaped);
-
-			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s\"", aDirectory);
+			str_format(aCommand, sizeof(aCommand), "clear_votes; add_map_votes \"%s/%s\"", aDirectoryEscaped, aOptionEscaped);
 		}
 		else
-			str_format(aCommand, sizeof(aCommand), "change_map \"%s%s%s\"", pDirectory, pDirectory[0] == '\0' ? "" : "/", aOptionEscaped);
+		{
+			str_format(aCommand, sizeof(aCommand), "change_map \"%s%s%s\"", aDirectoryEscaped, aDirectoryEscaped[0] == '\0' ? "" : "/", aOptionEscaped);
+		}
 
 		pSelf->AddVote(aDescription, aCommand);
 	}
@@ -4000,6 +4056,9 @@ void CGameContext::RegisterDDRaceCommands()
 	Console()->Register("endless_hook", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConEndlessHook, this, "Gives you endless hook");
 	Console()->Register("unendless_hook", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConUnEndlessHook, this, "Removes endless hook from you");
 	Console()->Register("setswitch", "i[switch] ?i['0'|'1'] ?i[seconds]", CFGFLAG_SERVER | CMDFLAG_TEST, ConSetSwitch, this, "Toggle or set the switch on or off for the specified time (or indefinitely by default)");
+	Console()->Register("telegun", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConToggleTelegunGun, this, "Toggles tele gun");
+	Console()->Register("telegrenade", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConToggleTelegunGrenade, this, "Toggles tele grenade");
+	Console()->Register("telelaser", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConToggleTelegunLaser, this, "Toggles tele laser");
 	Console()->Register("solo", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConSolo, this, "Puts you into solo part");
 	Console()->Register("unsolo", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConUnSolo, this, "Puts you out of solo part");
 	Console()->Register("freeze", "", CFGFLAG_SERVER | CMDFLAG_TEST, ConFreeze, this, "Puts you into freeze");
@@ -4148,6 +4207,9 @@ void CGameContext::RegisterChatCommands()
 	Console()->Register("collision", "", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleCollision, this, "Toggles collision");
 	Console()->Register("hookcollision", "", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleHookCollision, this, "Toggles hook collision");
 	Console()->Register("hitothers", "?s['all'|'hammer'|'shotgun'|'grenade'|'laser']", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleHitOthers, this, "Toggles hit others");
+	Console()->Register("telegun", "", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleTelegunGun, this, "Toggles tele gun");
+	Console()->Register("telegrenade", "", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleTelegunGrenade, this, "Toggles tele grenade");
+	Console()->Register("telelaser", "", CFGFLAG_CHAT | CMDFLAG_PRACTICE, ConPracticeToggleTelegunLaser, this, "Toggles tele laser");
 
 	Console()->Register("kill", "", CFGFLAG_CHAT | CFGFLAG_SERVER, ConProtectedKill, this, "Kill yourself when kill-protected during a long game (use f1, kill for regular kill)");
 }

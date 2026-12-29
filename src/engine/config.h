@@ -60,6 +60,7 @@ public:
 	// bestclient
 	virtual void VisitVariables(void (*pfnCallback)(struct SConfigVariable *pVariable, void *pUserData), void *pUserData) = 0;
 	// bestclient
+	virtual const SConfigVariable *FindVariable(const char *pScriptName) const = 0;
 };
 
 extern IConfigManager *CreateConfigManager();

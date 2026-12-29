@@ -179,10 +179,15 @@ void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData
 {
 	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
 		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
-	if(!m_History[y][x].m_Changed)
-		m_History[y][x] = SSwitchTileStateChange{true, Previous, Current};
+	SSwitchTileStateChange &Change = m_History[y][x];
+	if(Change.m_Changed)
+	{
+		Change.m_Current = Current;
+	}
 	else
-		m_History[y][x].m_Current = Current;
+	{
+		Change = SSwitchTileStateChange{true, Previous, Current};
+	}
 }
 
 void CLayerSwitch::BrushFlipX()

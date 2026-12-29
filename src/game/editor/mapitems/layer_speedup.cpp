@@ -177,10 +177,15 @@ void CLayerSpeedup::RecordStateChange(int x, int y, SSpeedupTileStateChange::SDa
 {
 	if(Editor()->m_MultiMappingSession.IsLive()) // bestclient
 		Editor()->m_MultiMappingSession.NotifyTileChange(this, x, y); // bestclient
-	if(!m_History[y][x].m_Changed)
-		m_History[y][x] = SSpeedupTileStateChange{true, Previous, Current};
+	SSpeedupTileStateChange &Change = m_History[y][x];
+	if(Change.m_Changed)
+	{
+		Change.m_Current = Current;
+	}
 	else
-		m_History[y][x].m_Current = Current;
+	{
+		Change = SSpeedupTileStateChange{true, Previous, Current};
+	}
 }
 
 void CLayerSpeedup::BrushFlipX()

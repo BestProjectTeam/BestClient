@@ -20,6 +20,14 @@
 
 #include <algorithm>
 
+static vec2 ClampPlacement(const CCollision *pCollision, vec2 Pos)
+{
+	// Further out a tee is killed by CEntity::GameLayerClipped anyway
+	constexpr float Margin = 200 * 32.0f;
+	return vec2(std::clamp(Pos.x, -Margin, pCollision->GetWidth() * 32.0f + Margin),
+		std::clamp(Pos.y, -Margin, pCollision->GetHeight() * 32.0f + Margin));
+}
+
 void CGameContext::ConGoLeft(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
@@ -85,7 +93,9 @@ void CGameContext::MoveCharacter(int ClientId, int X, int Y, bool Raw)
 	if(!pChr)
 		return;
 
-	pChr->Move(vec2((Raw ? 1 : 32) * X, (Raw ? 1 : 32) * Y));
+	const float Scale = Raw ? 1.0f : 32.0f; // Scaled in float, 32 * X would overflow an int
+	pChr->Move(vec2(Scale * X, Scale * Y));
+	pChr->SetPosition(ClampPlacement(Collision(), pChr->Core()->m_Pos));
 	pChr->ResetVelocity();
 	pChr->m_DDRaceState = ERaceState::CHEATED;
 }
@@ -374,6 +384,36 @@ void CGameContext::ConSetSwitch(IConsole::IResult *pResult, void *pUserData)
 		pSelf->Switchers()[Switch].m_aType[Team] = EndTick ? TILE_SWITCHTIMEDCLOSE : TILE_SWITCHCLOSE;
 }
 
+void CGameContext::ConToggleTelegunGun(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	CCharacter *pChr = pSelf->GetPlayerChar(pResult->m_ClientId);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunGun(!pChr->HasTelegunGun());
+}
+
+void CGameContext::ConToggleTelegunGrenade(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	CCharacter *pChr = pSelf->GetPlayerChar(pResult->m_ClientId);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunGrenade(!pChr->HasTelegunGrenade());
+}
+
+void CGameContext::ConToggleTelegunLaser(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	CCharacter *pChr = pSelf->GetPlayerChar(pResult->m_ClientId);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunLaser(!pChr->HasTelegunLaser());
+}
+
 void CGameContext::ConUnWeapons(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
@@ -423,6 +463,7 @@ void CGameContext::ModifyWeapons(IConsole::IResult *pResult, void *pUserData,
 
 void CGameContext::Teleport(CCharacter *pChr, vec2 Pos)
 {
+	Pos = ClampPlacement(Collision(), Pos);
 	pChr->SetPosition(Pos);
 	pChr->m_Pos = Pos;
 	pChr->m_PrevPos = Pos;
@@ -677,13 +718,13 @@ void CGameContext::ConReloadCensorlist(IConsole::IResult *pResult, void *pUserDa
 void CGameContext::ConDumpAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand("dump");
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, "dump");
 }
 
 void CGameContext::ConAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand(pResult->GetString(0));
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, pResult->GetString(0));
 }
 
 void CGameContext::ConDumpLog(IConsole::IResult *pResult, void *pUserData)

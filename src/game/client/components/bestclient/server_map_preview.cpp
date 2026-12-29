@@ -866,7 +866,7 @@ bool CServerMapPreview::LoadMap(int StorageType)
 	m_pSlot->m_pEnvelope = std::make_unique<CEnvelopeState>(m_pSlot->m_pMap.get(), false);
 	m_pSlot->m_pEnvelope->OnInterfacesInit(GameClient());
 	m_pSlot->m_Renderer.OnInit(Graphics(), TextRender(), GameClient()->RenderMap());
-	m_pSlot->m_Renderer.Load(ERenderType::RENDERTYPE_FULL_DESIGN, m_pSlot->m_pLayers.get(), &m_pSlot->m_Images, m_pSlot->m_pEnvelope.get(), std::nullopt);
+	m_pSlot->m_Renderer.Load(ERenderType::RENDERTYPE_FULL_DESIGN, m_pSlot->m_pLayers.get(), &m_pSlot->m_Images, m_pSlot->m_pEnvelope.get(), std::nullopt, true);
 
 	m_MapWidth = 0.0f;
 	m_MapHeight = 0.0f;
@@ -1026,7 +1026,7 @@ void CServerMapPreview::HandleInput(const CUIRect &MapRect, const CUIRect &Wheel
 void CServerMapPreview::RenderMap(const CUIRect &Rect)
 {
 	CUIRect Visible;
-	if(m_State != EState::READY || m_pSlot == nullptr || m_pSlot->m_pLayers == nullptr || !VisibleSlice(Rect, &Visible))
+	if(m_State != EState::READY || m_pSlot == nullptr || m_pSlot->m_pLayers == nullptr || !m_pSlot->m_pEnvelope || !VisibleSlice(Rect, &Visible))
 		return;
 
 	const CUIRect *pUiScreen = Ui()->Screen();
@@ -1067,7 +1067,6 @@ void CServerMapPreview::RenderMap(const CUIRect &Rect)
 		Params.m_Zoom = SliceZoom;
 		Params.m_RenderText = false;
 		Params.m_RenderInvalidTiles = false;
-		Params.m_TileAndQuadBuffering = true;
 		Params.m_RenderTileBorder = false;
 		Params.m_DebugRenderGroupClips = false;
 		Params.m_DebugRenderQuadClips = false;
@@ -1079,6 +1078,7 @@ void CServerMapPreview::RenderMap(const CUIRect &Rect)
 		Params.m_FpsFogHalfH = 0.0f;
 		Params.m_DisableMapQuads = false;
 		Params.m_MapPreview = true;
+		m_pSlot->m_pEnvelope->Update();
 		m_pSlot->m_Renderer.Render(Params);
 	}
 

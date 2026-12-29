@@ -169,8 +169,8 @@ class CGameConsole : public CComponent
 
 	int m_ConsoleType;
 	int m_ConsoleState;
+	float m_StateChangeStart;
 	float m_StateChangeEnd;
-	float m_StateChangeDuration;
 
 	bool m_WantsSelectionCopy = false;
 	CUi::CTouchState m_TouchState;
@@ -184,6 +184,7 @@ class CGameConsole : public CComponent
 	static constexpr ColorRGBA ms_SearchSelectedColor = ColorRGBA(1.0f, 1.0f, 0.0f, 1.0f);
 
 	int PossibleMaps(const char *pStr, IConsole::FPossibleCallback pfnCallback = IConsole::EmptyPossibleCommandCallback, void *pUser = nullptr);
+	void PossibleSettings(const char *pStr, int FlagMask, IConsole::FPossibleCallback pfnCallback, void *pUser);
 
 	static void PossibleCommandsRenderCallback(int Index, const char *pStr, void *pUser);
 	static void ConToggleLocalConsole(IConsole::IResult *pResult, void *pUserData);

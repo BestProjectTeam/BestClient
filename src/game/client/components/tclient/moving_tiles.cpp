@@ -140,6 +140,7 @@ void CMovingTiles::OnRender()
 	if(m_vQuads.empty())
 		return;
 
+	m_EnvEvaluator.Update(); // bestclient
 	const vec2 Center = GameClient()->m_Camera.m_Center;
 	const float Zoom = GameClient()->m_Camera.m_Zoom;
 

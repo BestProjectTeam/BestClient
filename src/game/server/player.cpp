@@ -1047,7 +1047,14 @@ void CPlayer::ProcessScoreResult(CScorePlayerResult &Result)
 				GameServer()->SendBroadcast(Result.m_Data.m_aBroadcast, -1);
 			break;
 		case CScorePlayerResult::MAP_VOTE:
+			if(GameServer()->m_VoteCloseTime)
+			{
+				GameServer()->SendChatTarget(m_ClientId, "Wait for current vote to end before calling a new one.");
+				return;
+			}
+
 			GameServer()->m_VoteType = CGameContext::VOTE_TYPE_OPTION;
+			GameServer()->m_VoteVictim = -1;
 			GameServer()->m_LastMapVote = time_get();
 
 			char aCmd[256];
@@ -1148,7 +1155,7 @@ void CPlayer::CCameraInfo::Write(const CNetMsg_Cl_CameraInfo *Msg)
 {
 	// Clamp to the ranges a client can configure, these values also affect other clients spectating this player
 	m_HasCameraInfo = true;
-	m_Zoom = Msg->m_Zoom / 1000.0f;
+	m_Zoom = std::clamp(Msg->m_Zoom, 10, 2000000) / 1000.0f; // CCamera::MinZoomLevel, MaxZoomLevel
 	m_Deadzone = std::clamp(Msg->m_Deadzone, 0, 3000); // cl_mouse_deadzone, cl_dyncam_deadzone
 	m_FollowFactor = std::clamp(Msg->m_FollowFactor, 0, 200); // cl_mouse_followfactor, cl_dyncam_follow_factor
 }

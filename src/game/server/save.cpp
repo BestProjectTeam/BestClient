@@ -97,6 +97,8 @@ void CSaveTee::Save(CCharacter *pChr, bool AddPenalty)
 
 	if(pChr->m_TimeCpBroadcastEndTick)
 		m_TimeCpBroadcastEndTime = pChr->Server()->Tick() - pChr->m_TimeCpBroadcastEndTick;
+	else
+		m_TimeCpBroadcastEndTime = 0;
 
 	m_LastTimeCp = pChr->m_LastTimeCp;
 	m_LastTimeCpBroadcasted = pChr->m_LastTimeCpBroadcasted;
@@ -204,6 +206,8 @@ bool CSaveTee::Load(CCharacter *pChr, std::optional<int> Team)
 
 	if(m_TimeCpBroadcastEndTime)
 		pChr->m_TimeCpBroadcastEndTick = pChr->Server()->Tick() - m_TimeCpBroadcastEndTime;
+	else
+		pChr->m_TimeCpBroadcastEndTick = 0;
 
 	pChr->m_LastTimeCp = m_LastTimeCp;
 	pChr->m_LastTimeCpBroadcasted = m_LastTimeCpBroadcasted;
@@ -479,8 +483,7 @@ bool CSaveTee::FromString(const char *pString, int MembersCount)
 	case 115:
 		break;
 	default:
-		dbg_msg("load", "failed to load tee-string");
-		dbg_msg("load", "loaded %d vars", Num);
+		log_error("load", "savegame: failed to load tee-string, loaded %d vars", Num);
 		return false;
 	}
 
@@ -509,6 +512,23 @@ bool CSaveTee::FromString(const char *pString, int MembersCount)
 	if(m_TuneZoneOld < TuneZone::OVERRIDE_NONE || m_TuneZoneOld >= TuneZone::NUM)
 	{
 		log_error("load", "savegame: tee has an invalid old tune zone: %d", m_TuneZoneOld);
+		return false;
+	}
+	if(m_TeleCheckpoint < 0 || m_TeleCheckpoint > 255)
+	{
+		log_error("load", "savegame: tee has an invalid tele checkpoint: %d", m_TeleCheckpoint);
+		return false;
+	}
+	// -1 is valid, it means that no time checkpoint has been passed
+	if(m_LastTimeCp < -1 || m_LastTimeCp >= MAX_CHECKPOINTS)
+	{
+		log_error("load", "savegame: tee has an invalid last time checkpoint: %d", m_LastTimeCp);
+		return false;
+	}
+	// -1 is valid, it means that no time checkpoint has been broadcasted
+	if(m_LastTimeCpBroadcasted < -1 || m_LastTimeCpBroadcasted >= MAX_CHECKPOINTS)
+	{
+		log_error("load", "savegame: tee has an invalid broadcasted last time checkpoint: %d", m_LastTimeCpBroadcasted);
 		return false;
 	}
 	// -1 is valid, it means that no player is hooked
@@ -593,19 +613,21 @@ ESaveResult CSaveTeam::Save(CGameContext *pGameServer, int Team, bool Dry, bool 
 	m_pSavedTees = new CSaveTee[MembersCount];
 	int aPlayerCids[MAX_CLIENTS];
 	int j = 0;
-	CCharacter *p = (CCharacter *)pGameServer->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER);
-	for(; p; p = (CCharacter *)p->TypeNext())
 	{
-		if(pTeams->m_Core.Team(p->GetPlayer()->GetCid()) != Team)
-			continue;
-		if(m_MembersCount == j && !Force)
-			return ESaveResult::CHAR_NOT_FOUND;
-		ESaveResult Result = pGameServer->m_World.BlocksSave(p->GetPlayer()->GetCid());
-		if(Result != ESaveResult::SUCCESS && !Force)
-			return Result;
-		m_pSavedTees[j].Save(p);
-		aPlayerCids[j] = p->GetPlayer()->GetCid();
-		j++;
+		CGameWorld::CEntityIterator Iterator(&pGameServer->m_World, CGameWorld::ENTTYPE_CHARACTER);
+		while(CCharacter *p = static_cast<CCharacter *>(Iterator.Next()))
+		{
+			if(pTeams->m_Core.Team(p->GetPlayer()->GetCid()) != Team)
+				continue;
+			if(m_MembersCount == j && !Force)
+				return ESaveResult::CHAR_NOT_FOUND;
+			ESaveResult Result = pGameServer->m_World.BlocksSave(p->GetPlayer()->GetCid());
+			if(Result != ESaveResult::SUCCESS && !Force)
+				return Result;
+			m_pSavedTees[j].Save(p);
+			aPlayerCids[j] = p->GetPlayer()->GetCid();
+			j++;
+		}
 	}
 	if(m_MembersCount != j && !Force)
 		return ESaveResult::CHAR_NOT_FOUND;
@@ -692,7 +714,13 @@ bool CSaveTeam::Load(CGameContext *pGameServer, int Team, bool KeepCurrentWeakSt
 		{
 			pGameServer->Switchers()[i].m_aStatus[Team] = m_pSwitchers[i].m_Status;
 			if(m_pSwitchers[i].m_EndTime)
+			{
 				pGameServer->Switchers()[i].m_aEndTick[Team] = pController->Server()->Tick() - m_pSwitchers[i].m_EndTime;
+			}
+			else
+			{
+				pGameServer->Switchers()[i].m_aEndTick[Team] = 0;
+			}
 			pGameServer->Switchers()[i].m_aType[Team] = m_pSwitchers[i].m_Type;
 		}
 	}
@@ -770,7 +798,7 @@ int CSaveTeam::FromString(const char *pString)
 
 	if(StrSize <= 0)
 	{
-		dbg_msg("load", "savegame: wrong format (couldn't load teamstats)");
+		log_error("load", "savegame: wrong format (couldn't load teamstats)");
 		return 1;
 	}
 
@@ -788,14 +816,13 @@ int CSaveTeam::FromString(const char *pString)
 		case 5:
 			break;
 		default:
-			dbg_msg("load", "failed to load teamstats");
-			dbg_msg("load", "loaded %d vars", Num);
+			log_error("load", "savegame: failed to load teamstats, loaded %d vars", Num);
 			return Num + 1; // never 0 here
 		}
 	}
 	else
 	{
-		dbg_msg("load", "savegame: wrong format (couldn't load teamstats, too big)");
+		log_error("load", "savegame: wrong format (couldn't load teamstats, too big)");
 		return 1;
 	}
 
@@ -807,7 +834,7 @@ int CSaveTeam::FromString(const char *pString)
 
 	if(m_MembersCount < 0 || m_MembersCount > SERVER_MAX_CLIENTS)
 	{
-		dbg_msg("load", "savegame: team has an invalid number of players: %d", m_MembersCount);
+		log_error("load", "savegame: team has an invalid number of players: %d", m_MembersCount);
 		return 1;
 	}
 	else if(m_MembersCount)
@@ -830,7 +857,7 @@ int CSaveTeam::FromString(const char *pString)
 
 		if(StrSize <= 0)
 		{
-			dbg_msg("load", "savegame: wrong format (couldn't load tee)");
+			log_error("load", "savegame: wrong format (couldn't load tee)");
 			return 1;
 		}
 
@@ -839,13 +866,13 @@ int CSaveTeam::FromString(const char *pString)
 			str_copy(aSaveTee, pCopyPos, StrSize);
 			if(!m_pSavedTees[n].FromString(aSaveTee, m_MembersCount))
 			{
-				dbg_msg("load", "failed to load tee");
+				// error already logged in FromString
 				return 1;
 			}
 		}
 		else
 		{
-			dbg_msg("load", "savegame: wrong format (couldn't load tee, too big)");
+			log_error("load", "savegame: wrong format (couldn't load tee, too big)");
 			return 1;
 		}
 	}
@@ -858,7 +885,7 @@ int CSaveTeam::FromString(const char *pString)
 
 	if(m_HighestSwitchNumber < 0 || m_HighestSwitchNumber > 255)
 	{
-		dbg_msg("load", "savegame: team has an invalid highest switch number: %d", m_HighestSwitchNumber);
+		log_error("load", "savegame: team has an invalid highest switch number: %d", m_HighestSwitchNumber);
 		return 1;
 	}
 
@@ -880,7 +907,7 @@ int CSaveTeam::FromString(const char *pString)
 
 		if(StrSize <= 0)
 		{
-			dbg_msg("load", "savegame: wrong format (couldn't load switcher)");
+			log_error("load", "savegame: wrong format (couldn't load switcher)");
 			return 1;
 		}
 
@@ -890,13 +917,13 @@ int CSaveTeam::FromString(const char *pString)
 			int Num = sscanf(aSwitcher, "%d\t%d\t%d", &(m_pSwitchers[n].m_Status), &(m_pSwitchers[n].m_EndTime), &(m_pSwitchers[n].m_Type));
 			if(Num != 3)
 			{
-				dbg_msg("load", "failed to load switcher");
-				dbg_msg("load", "loaded %d vars", Num - 1);
+				log_error("load", "savegame: failed to load switcher, loaded %d vars", Num);
+				return 1;
 			}
 		}
 		else
 		{
-			dbg_msg("load", "savegame: wrong format (couldn't load switcher, too big)");
+			log_error("load", "savegame: wrong format (couldn't load switcher, too big)");
 			return 1;
 		}
 	}

@@ -37,6 +37,8 @@
 static constexpr float FONT_SIZE = 10.0f;
 static constexpr float LINE_SPACING = 1.0f;
 
+static constexpr float STATE_CHANGE_DURATION = 0.1f;
+
 class CConsoleLogger : public ILogger
 {
 	CGameConsole *m_pConsole;
@@ -86,6 +88,7 @@ enum class EArgumentCompletionType
 	TUNE,
 	SETTING,
 	KEY,
+	COMMAND,
 };
 
 class CArgumentCompletionEntry
@@ -105,11 +108,12 @@ static const CArgumentCompletionEntry gs_aArgumentCompletionEntries[] = {
 	{EArgumentCompletionType::TUNE, "tune_zone", 1},
 	{EArgumentCompletionType::SETTING, "reset", 0},
 	{EArgumentCompletionType::SETTING, "toggle", 0},
-	{EArgumentCompletionType::SETTING, "access_level", 0},
 	{EArgumentCompletionType::SETTING, "+toggle", 0},
+	{EArgumentCompletionType::SETTING, "echo_config", 0},
 	{EArgumentCompletionType::KEY, "bind", 0},
 	{EArgumentCompletionType::KEY, "binds", 0},
 	{EArgumentCompletionType::KEY, "unbind", 0},
+	{EArgumentCompletionType::COMMAND, "access_level", 0},
 };
 
 static std::pair<EArgumentCompletionType, int> ArgumentCompletion(const char *pStr)
@@ -187,6 +191,16 @@ static int PossibleKeys(const char *pStr, IInput *pInput, IConsole::FPossibleCal
 		}
 	}
 	return Index;
+}
+
+static void CollectPossibleSettingsCallback(const SConfigVariable *pVariable, void *pUser)
+{
+	((std::vector<const char *> *)pUser)->push_back(pVariable->m_pScriptName);
+}
+
+void CGameConsole::PossibleSettings(const char *pStr, int FlagMask, IConsole::FPossibleCallback pfnCallback, void *pUser)
+{
+	GameClient()->ConfigManager()->PossibleConfigVariables(pStr, FlagMask, CollectPossibleSettingsCallback, pUser);
 }
 
 static void CollectPossibleCommandsCallback(int Index, const char *pStr, void *pUser)
@@ -393,11 +407,11 @@ void CGameConsole::CInstance::UpdateCompletionSuggestions()
 		else if(CompletionType == EArgumentCompletionType::TUNE)
 			PossibleTunings(m_aCompletionBufferArgument, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
 		else if(CompletionType == EArgumentCompletionType::SETTING)
-			// bestclient
-			m_pGameConsole->CommandConsole()->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
-		// bestclient
+			m_pGameConsole->PossibleSettings(m_aCompletionBufferArgument, m_CompletionFlagmask, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
 		else if(CompletionType == EArgumentCompletionType::KEY)
 			PossibleKeys(m_aCompletionBufferArgument, m_pGameConsole->Input(), CollectPossibleCommandsCallback, &m_vpArgumentSuggestions);
+		else if(CompletionType == EArgumentCompletionType::COMMAND) // bestclient
+			m_pGameConsole->CommandConsole()->PossibleCommands(m_aCompletionBufferArgument, m_CompletionFlagmask, UseTempCommands, CollectPossibleCommandsCallback, &m_vpArgumentSuggestions); // bestclient
 		SortCompletions(m_vpArgumentSuggestions, m_aCompletionBufferArgument);
 	}
 
@@ -1027,8 +1041,8 @@ CGameConsole::CGameConsole() :
 {
 	m_ConsoleType = CONSOLETYPE_LOCAL;
 	m_ConsoleState = CONSOLE_CLOSED;
+	m_StateChangeStart = 0.0f;
 	m_StateChangeEnd = 0.0f;
-	m_StateChangeDuration = 0.1f;
 
 	m_pConsoleLogger = new CConsoleLogger(this);
 }
@@ -1213,12 +1227,16 @@ bool CGameConsole::DoButton(const CUIRect &Rect, const char *pIcon, vec2 MousePo
 
 void CGameConsole::OnRender()
 {
+	if(m_ConsoleState == CONSOLE_CLOSED) // bestclient
+		return; // bestclient
+
 	CUIRect Screen = *Ui()->Screen();
 	CInstance *pConsole = CurrentConsole();
 
 	const float MaxConsoleHeight = Screen.h * 3 / 5.0f;
-	float Progress = (Client()->GlobalTime() - (m_StateChangeEnd - m_StateChangeDuration)) / m_StateChangeDuration;
+	float Progress = (Client()->GlobalTime() - m_StateChangeStart) / (m_StateChangeEnd - m_StateChangeStart);
 
+	dbg_assert(Progress >= 0.0f, "Invalid Progress: %f", Progress);
 	if(Progress >= 1.0f)
 	{
 		if(m_ConsoleState == CONSOLE_CLOSING)
@@ -1740,7 +1758,7 @@ void CGameConsole::OnMessage(int MsgType, void *pRawMsg)
 bool CGameConsole::OnInput(const IInput::CEvent &Event)
 {
 	// accept input when opening, but not at first frame to discard the input that caused the console to open
-	if(m_ConsoleState != CONSOLE_OPEN && (m_ConsoleState != CONSOLE_OPENING || m_StateChangeEnd == Client()->GlobalTime() + m_StateChangeDuration))
+	if(m_ConsoleState != CONSOLE_OPEN && (m_ConsoleState != CONSOLE_OPENING || m_StateChangeStart == Client()->GlobalTime()))
 		return false;
 	if((Event.m_Key >= KEY_F1 && Event.m_Key <= KEY_F12) || (Event.m_Key >= KEY_F13 && Event.m_Key <= KEY_F24))
 		return false;
@@ -1774,14 +1792,15 @@ void CGameConsole::Toggle(int Type)
 	{
 		if(m_ConsoleState == CONSOLE_CLOSED || m_ConsoleState == CONSOLE_OPEN)
 		{
-			m_StateChangeEnd = Client()->GlobalTime() + m_StateChangeDuration;
+			m_StateChangeStart = Client()->GlobalTime();
+			m_StateChangeEnd = m_StateChangeStart + STATE_CHANGE_DURATION;
 		}
 		else
 		{
-			float Progress = m_StateChangeEnd - Client()->GlobalTime();
-			float ReversedProgress = m_StateChangeDuration - Progress;
-
-			m_StateChangeEnd = Client()->GlobalTime() + ReversedProgress;
+			const float Progress = std::min(Client()->GlobalTime() - m_StateChangeStart, STATE_CHANGE_DURATION);
+			const float ReversedProgress = std::max(STATE_CHANGE_DURATION - Progress, STATE_CHANGE_DURATION * 0.01f);
+			m_StateChangeStart = Client()->GlobalTime();
+			m_StateChangeEnd = m_StateChangeStart + ReversedProgress;
 		}
 
 		if(m_ConsoleState == CONSOLE_CLOSED || m_ConsoleState == CONSOLE_CLOSING)
@@ -1850,7 +1869,7 @@ void CGameConsole::ConConsolePageDown(IConsole::IResult *pResult, void *pUserDat
 void CGameConsole::ConConsolePageTop(IConsole::IResult *pResult, void *pUserData)
 {
 	CInstance *pConsole = ((CGameConsole *)pUserData)->CurrentConsole();
-	pConsole->m_BacklogCurLine += pConsole->GetLinesToScroll(-1, pConsole->m_LinesRendered);
+	pConsole->m_BacklogCurLine += pConsole->GetLinesToScroll(-1, -1);
 	pConsole->m_HasSelection = false;
 }
 

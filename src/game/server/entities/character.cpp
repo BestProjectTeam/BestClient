@@ -28,6 +28,8 @@
 #include <game/server/teams.h>
 #include <game/team_state.h>
 
+#include <limits>
+
 MACRO_ALLOC_POOL_ID_IMPL(CCharacter, MAX_CLIENTS)
 
 // Character, "physical" player's part
@@ -46,6 +48,7 @@ CCharacter::CCharacter(CGameWorld *pWorld, CNetObj_PlayerInput LastInput) :
 
 	m_LatestPrevPrevInput = m_LatestPrevInput = m_LatestInput = m_PrevInput = m_SavedInput = m_Input;
 
+	m_TimeCpBroadcastEndTick = 0;
 	m_LastTimeCp = -1;
 	m_LastTimeCpBroadcasted = -1;
 	for(float &CurrentTimeCp : m_aCurrentTimeCp)
@@ -244,6 +247,21 @@ void CCharacter::SetDeepFrozen(bool Active)
 	m_Core.m_DeepFrozen = Active;
 }
 
+void CCharacter::SetTelegunGun(bool Active)
+{
+	m_Core.m_HasTelegunGun = Active;
+}
+
+void CCharacter::SetTelegunGrenade(bool Active)
+{
+	m_Core.m_HasTelegunGrenade = Active;
+}
+
+void CCharacter::SetTelegunLaser(bool Active)
+{
+	m_Core.m_HasTelegunLaser = Active;
+}
+
 bool CCharacter::IsGrounded()
 {
 	if(Collision()->IsOnGround(m_Pos, GetProximityRadius()))
@@ -368,14 +386,8 @@ void CCharacter::HandleNinja()
 				if(Teams()->m_Core.GetSolo(ClientId))
 					continue;
 
-				// make sure we haven't Hit this object before
-				bool AlreadyHit = false;
-				for(int j = 0; j < m_NumObjectsHit; j++)
-				{
-					if(m_aHitObjects[j] == ClientId)
-						AlreadyHit = true;
-				}
-				if(AlreadyHit)
+				// Make sure we haven't hit this object during this ninja activation before.
+				if(m_NinjaHitClients.test(ClientId))
 					continue;
 
 				// check so we are sufficiently close
@@ -385,8 +397,7 @@ void CCharacter::HandleNinja()
 				// Hit a player, give them damage and stuffs...
 				GameServer()->CreateSound(pChr->m_Pos, SOUND_NINJA_HIT, TeamMask());
 				// set their velocity to fast upward (for now)
-				dbg_assert(m_NumObjectsHit < MAX_CLIENTS, "m_aHitObjects overflow");
-				m_aHitObjects[m_NumObjectsHit++] = ClientId;
+				m_NinjaHitClients.set(ClientId);
 
 				pChr->TakeDamage(vec2(0, -10.0f), g_pData->m_Weapons.m_Ninja.m_pBase->m_Damage, m_pPlayer->GetCid(), WEAPON_NINJA);
 			}
@@ -638,8 +649,8 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_NINJA:
 	{
-		// reset Hit objects
-		m_NumObjectsHit = 0;
+		// Reset hit objects for this ninja activation.
+		m_NinjaHitClients.reset();
 
 		m_Core.m_Ninja.m_ActivationDir = Direction;
 		m_Core.m_Ninja.m_CurrentMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * Server()->TickSpeed() / 1000;
@@ -1596,9 +1607,13 @@ void CCharacter::HandleSkippableTiles(int Index)
 
 					DiffAngle = SpeederAngle - TeeAngle;
 					SpeedLeft = MaxSpeed / 5.0f - std::cos(DiffAngle) * TeeSpeed;
-					if(absolute((int)SpeedLeft) > Force && SpeedLeft > 0.0000001f)
+					// A tee at rest takes its angle from atan(0/0), leaving SpeedLeft NaN, which
+					// converts to INT_MIN. That has no absolute value, so it does not exceed.
+					const int SpeedLeftInt = round_truncate(SpeedLeft);
+					const bool Exceeds = SpeedLeftInt != std::numeric_limits<int>::min() && absolute(SpeedLeftInt) > Force;
+					if(Exceeds && SpeedLeft > 0.0000001f)
 						TempVel += Direction * Force;
-					else if(absolute((int)SpeedLeft) > Force)
+					else if(Exceeds)
 						TempVel += Direction * -Force;
 					else
 						TempVel += Direction * SpeedLeft;
