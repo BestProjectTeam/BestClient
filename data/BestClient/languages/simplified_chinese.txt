@@ -2557,3 +2557,115 @@ Animate orbit flip
 [BestClient]
 Accent lines
 == 强调色装饰线
+
+[BestClient]
+Privacy
+== 隐私
+
+[BestClient]
+Online services
+== 服务器功能
+
+[BestClient]
+Choose which BestClient services you want to use.
+== 请选择要使用的 BestClient 服务。
+
+[BestClient]
+Functions on the left, transmitted data on the right.
+== 左侧为功能，右侧为传输的数据。
+
+[BestClient]
+Voice Chat
+== 语音聊天
+
+[BestClient]
+Animated Titles
+== 动态称号
+
+[BestClient]
+Shared Gunpacks
+== 共享武器皮肤
+
+[BestClient]
+MultiMapping
+== 协作地图编辑
+
+[BestClient]
+BestClient server list
+== BestClient 服务器列表
+
+[BestClient]
+Nickname, server, client information
+== 昵称、服务器、客户端信息
+
+[BestClient]
+Nickname, server, voice
+== 昵称、服务器、语音
+
+[BestClient]
+Nickname, server, title
+== 昵称、服务器、称号
+
+[BestClient]
+Nickname, server, textures
+== 昵称、服务器、贴图
+
+[BestClient]
+Nickname, map and edits (when connected)
+== 昵称、地图和编辑内容（连接时）
+
+[BestClient]
+IP address when requesting the list
+== 请求列表时的 IP 地址
+
+[BestClient]
+You can change these choices later in BestClient settings.
+== 之后可在 BestClient 设置中更改这些选项。
+
+[BestClient]
+Privacy Policy
+== 隐私政策
+
+[BestClient]
+Back
+== 返回
+
+[BestClient]
+BestClient processes technical and game data
+== BestClient 会处理技术和游戏数据
+
+[BestClient]
+to provide server features.
+== 以提供服务器功能。
+
+[BestClient]
+Your current settings will be preserved.
+== 您当前的设置将被保留。
+
+[BestClient]
+You can change them now or later.
+== 您可以现在或之后更改这些设置。
+
+[BestClient]
+Configure
+== 配置
+
+[BestClient]
+Accept
+== 接受
+
+[BestClient]
+Save and continue
+== 保存并继续
+
+[BestClient]
+Privacy settings
+== 隐私设置
+
+[BestClient]
+MultiMapping is disabled in privacy settings
+== 隐私设置中已禁用协作地图编辑
+
+[BestClient]
+Enable MultiMapping in BestClient privacy settings.
+== 请在 BestClient 隐私设置中启用协作地图编辑。

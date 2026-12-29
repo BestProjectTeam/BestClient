@@ -900,10 +900,15 @@ void CSharedGunpacks::OnUpdate(CGameClient &Game)
 {
 	auto &Impl = *m_pImpl;
 	Impl.ReapInactive();
+	if((!g_Config.m_BcPrivacyVersion || !g_Config.m_BcSharedGunpacks) && Impl.m_pCopyDownload)
+	{
+		Impl.m_pCopyDownload->Abort();
+		Impl.m_pCopyDownload.reset();
+	}
 	Impl.UpdateCopy(Game);
 	if(!Impl.m_vRetired.empty())
 		Impl.ReleaseTextures(*Game.Graphics(), time_get());
-	if(!g_Config.m_BcSharedGunpacks || Game.Client()->State() != IClient::STATE_ONLINE)
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcSharedGunpacks || Game.Client()->State() != IClient::STATE_ONLINE)
 	{
 		Impl.EndScope(Game);
 		return;
@@ -965,7 +970,7 @@ void CSharedGunpacks::OnShutdown(CGameClient &Game)
 bool CSharedGunpacks::CanCopy(const CGameClient &Game, int ClientId) const
 {
 	const auto &Impl = *m_pImpl;
-	return g_Config.m_BcSharedGunpacks && Game.Client()->State() == IClient::STATE_ONLINE &&
+	return g_Config.m_BcPrivacyVersion && g_Config.m_BcSharedGunpacks && Game.Client()->State() == IClient::STATE_ONLINE &&
 	       Impl.m_ConfigEndpoint == g_Config.m_BcSharedGunpacksUrl && time_get() < Impl.m_Expires &&
 	       ClientId >= 0 && ClientId < MAX_CLIENTS && !IsLocal(Game, ClientId) && Game.m_Snap.m_apPlayerInfos[ClientId] &&
 	       !Impl.m_aPeers[ClientId].m_Hash.empty() && Impl.m_aPeers[ClientId].m_Name == Game.m_aClients[ClientId].m_aName;

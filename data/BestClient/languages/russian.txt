@@ -4376,3 +4376,110 @@ Delete folder?
 [BestClient]
 The skins will be kept
 == Сами скины останутся
+
+[BestClient]
+Privacy
+== Конфиденциальность
+
+[BestClient]
+Online services
+== Серверные функции
+
+[BestClient]
+Choose which BestClient services you want to use.
+== Выберите, какие сервисы BestClient вы хотите использовать.
+
+
+
+
+
+
+[BestClient]
+You can change these choices later in BestClient settings.
+== Позже вы сможете изменить выбор в настройках BestClient.
+
+
+[BestClient]
+Privacy Policy
+== Политика конфиденциальности
+
+[BestClient]
+Configure
+== Настроить
+
+[BestClient]
+Accept
+== Принять
+
+[BestClient]
+Save and continue
+== Сохранить и продолжить
+
+[BestClient]
+Privacy settings
+== Настройки конфиденциальности
+
+[BestClient]
+BestClient server list
+== Список серверов BestClient
+
+
+[BestClient]
+Voice Chat
+== Голосовой чат
+
+[BestClient]
+MultiMapping
+== Мультимаппинг
+
+[BestClient]
+MultiMapping is disabled in privacy settings
+== Мультимаппинг отключён в настройках конфиденциальности
+
+[BestClient]
+BestClient processes technical and game data
+== BestClient обрабатывает технические и игровые данные
+
+[BestClient]
+to provide server features.
+== для работы серверных функций.
+
+[BestClient]
+Your current settings will be preserved.
+== Ваши текущие настройки будут сохранены.
+
+[BestClient]
+You can change them now or later.
+== Вы можете изменить их сейчас или позже.
+
+[BestClient]
+Functions on the left, transmitted data on the right.
+== Слева функции, справа передаваемые данные.
+
+[BestClient]
+Nickname, server, client information
+== Ник, сервер, сведения о клиенте
+
+[BestClient]
+Nickname, server, voice
+== Ник, сервер, голос
+
+[BestClient]
+Nickname, server, title
+== Ник, сервер, титул
+
+[BestClient]
+Nickname, server, textures
+== Ник, сервер, текстуры
+
+[BestClient]
+Nickname, map and edits (when connected)
+== Ник, карта и изменения (при подключении)
+
+[BestClient]
+IP address when requesting the list
+== IP-адрес при запросе списка
+
+[BestClient]
+Enable MultiMapping in BestClient privacy settings.
+== Включите мультимаппинг в настройках конфиденциальности BestClient.

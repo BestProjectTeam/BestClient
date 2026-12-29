@@ -1054,6 +1054,10 @@ void CMenus::OnInit()
 	{
 		m_Popup = POPUP_STYLE_PICKER;
 	}
+	else if(!g_Config.m_BcPrivacyVersion)
+	{
+		OpenPrivacyPopup(false);
+	}
 	// bestclient
 
 	if(g_Config.m_UiPage >= PAGE_FAVORITE_COMMUNITY_1 && g_Config.m_UiPage <= PAGE_FAVORITE_COMMUNITY_5 &&
@@ -1254,6 +1258,10 @@ void CMenus::Render()
 			ServerBrowser()->Refresh(IServerBrowser::TYPE_FAVORITE_COMMUNITY_1);
 		}
 	}
+	// bestclient
+	if(!g_Config.m_BcPrivacyVersion && m_Popup == POPUP_NONE && Client()->State() == IClient::STATE_OFFLINE)
+		OpenPrivacyPopup(false);
+	// bestclient
 	if(m_JoinTutorial.m_Queued && m_Popup == POPUP_NONE)
 	{
 		const char *pAddr = ServerBrowser()->GetTutorialServer();
@@ -1476,6 +1484,13 @@ void CMenus::Render()
 
 void CMenus::RenderPopupFullscreen(CUIRect Screen)
 {
+	// bestclient
+	if(m_Popup == POPUP_PRIVACY || m_Popup == POPUP_PRIVACY_SETTINGS)
+	{
+		RenderPrivacyPopup(Screen);
+		return;
+	}
+	// bestclient
 	char aBuf[1536];
 	const char *pTitle = "";
 	const char *pExtraText = "";

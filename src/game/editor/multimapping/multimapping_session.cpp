@@ -24,6 +24,7 @@
 #include <game/editor/mapitems/layer_tiles.h>
 #include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/sound.h>
+#include <game/localization.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -141,6 +142,13 @@ void CMultiMappingSession::OnReset()
 
 void CMultiMappingSession::OnUpdate()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcMultiMappingEnabled)
+	{
+		if(m_Socket)
+			Disconnect();
+		return;
+	}
+
 	if(m_State == STATE_IDLE || m_State == STATE_ERROR)
 		return;
 
@@ -262,6 +270,12 @@ void CMultiMappingSession::OnRender(CUIRect View)
 
 void CMultiMappingSession::Connect(const char *pRoomCode, bool Create)
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcMultiMappingEnabled)
+	{
+		str_copy(m_aErrorMsg, BcLocalize("MultiMapping is disabled in privacy settings"));
+		m_State = STATE_ERROR;
+		return;
+	}
 	Disconnect();
 	m_IsCreator = Create;
 	m_MapReady = Create;
@@ -3748,6 +3762,12 @@ void CMultiMappingSession::UpdateTransfers()
 
 void CMultiMappingSession::OnBackgroundUpdate()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcMultiMappingEnabled)
+	{
+		if(m_Socket)
+			Disconnect();
+		return;
+	}
 	if(m_State < STATE_CONNECTING || m_Socket == nullptr)
 		return;
 	if(m_State == STATE_CONNECTING && m_ConnectStartTime != 0)
@@ -4285,6 +4305,8 @@ float CMultiMappingSession::PopupErrorHeight() const
 float CMultiMappingSession::PopupHeight() const
 {
 	const float Insets = 2.0f * s_PopupInset;
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcMultiMappingEnabled)
+		return Insets + 54.0f;
 	if(m_State == STATE_CONNECTING)
 		return Insets + 58.0f;
 
@@ -4328,6 +4350,15 @@ CUi::EPopupMenuFunctionResult CMultiMappingSession::PopupMultiMapping(void *pCon
 	static int64_t s_CopiedTime = 0;
 
 	View.Margin(s_PopupMargin, &View);
+
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcMultiMappingEnabled)
+	{
+		View.HSplitTop(14.0f, &Slot, &View);
+		pEditor->Ui()->DoLabel(&Slot, BcLocalize("MultiMapping"), 11.0f, TEXTALIGN_MC);
+		View.HSplitTop(5.0f, nullptr, &View);
+		pEditor->Ui()->DoLabel(&View, BcLocalize("Enable MultiMapping in BestClient privacy settings."), 10.0f, TEXTALIGN_MC, {.m_MaxWidth = View.w});
+		return CUi::POPUP_KEEP_OPEN;
+	}
 
 	if(pSession->m_State == STATE_IDLE || pSession->m_State == STATE_ERROR)
 	{

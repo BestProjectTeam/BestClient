@@ -380,7 +380,7 @@ void CAnimatedTitles::OnUpdate(CGameClient &Game)
 	using EStatus = CImpl::EStatus;
 	const int64_t Now = time_get();
 	const bool Online = Game.Client()->State() == IClient::STATE_ONLINE;
-	if(!g_Config.m_BcTitles || (!Online && Now >= Impl.m_PreviewUntil))
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcTitles || (!Online && Now >= Impl.m_PreviewUntil))
 	{
 		if(!Impl.m_ConfigEndpoint.empty() || !Impl.m_Room.empty())
 			Impl.Reset(Game, true);

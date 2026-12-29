@@ -157,6 +157,109 @@ void CMenus::FinishWelcomeToStylePicker()
 	m_Popup = g_Config.m_BcShowStylePicker ? POPUP_STYLE_PICKER : POPUP_NONE;
 }
 
+void CMenus::OpenPrivacyPopup(bool Configure)
+{
+	m_aPrivacyOptions[0] = g_Config.m_BcClientIndicatorEnabled && g_Config.m_BcClientIndicatorServerAddress[0] != '\0';
+	m_aPrivacyOptions[1] = g_Config.m_BcVoiceChatEnable;
+	m_aPrivacyOptions[2] = g_Config.m_BcTitles;
+	m_aPrivacyOptions[3] = g_Config.m_BcSharedGunpacks;
+	m_aPrivacyOptions[4] = g_Config.m_BcMultiMappingEnabled;
+	m_aPrivacyOptions[5] = g_Config.m_BcMastersrv;
+	Ui()->ClosePopupMenus();
+	Ui()->SetActiveItem(nullptr);
+	m_Popup = Configure ? POPUP_PRIVACY_SETTINGS : POPUP_PRIVACY;
+}
+
+void CMenus::RenderPrivacyPopup(CUIRect Screen)
+{
+	const bool Configure = m_Popup == POPUP_PRIVACY_SETTINGS;
+	const float Width = std::min(Configure ? 550.0f : 500.0f, Screen.w - 24.0f);
+	const float Height = Configure ? 352.0f : 206.0f;
+	CUIRect Box = {Screen.x + (Screen.w - Width) / 2.0f, Screen.y + (Screen.h - Height) / 2.0f, Width, Height};
+	Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f), IGraphics::CORNER_ALL, 15.0f);
+	Box.Margin(16.0f, &Box);
+	CUIRect Title, Content, Buttons, Row;
+	Box.HSplitTop(24.0f, &Title, &Box);
+	Ui()->DoLabel(&Title, Configure ? BcLocalize("Online services") : BcLocalize("Privacy"), 21.0f, TEXTALIGN_MC);
+	Box.HSplitTop(10.0f, nullptr, &Box);
+	Box.HSplitBottom(26.0f, &Content, &Buttons);
+	CUIRect Back, Continue;
+	Buttons.VSplitMid(&Continue, &Back, 8.0f);
+
+	static CButtonContainer s_Back;
+	static CButtonContainer s_Continue;
+	static CButtonContainer s_Policy;
+	if(Configure)
+	{
+		Content.HSplitTop(20.0f, &Row, &Content);
+		Ui()->DoLabel(&Row, BcLocalize("Choose which BestClient services you want to use."), 13.0f, TEXTALIGN_MC, {.m_MaxWidth = Row.w});
+		Content.HSplitTop(16.0f, &Row, &Content);
+		Ui()->DoLabel(&Row, BcLocalize("Functions on the left, transmitted data on the right."), 12.0f, TEXTALIGN_MC, {.m_MaxWidth = Row.w});
+		Content.HSplitTop(8.0f, nullptr, &Content);
+		const char *apNames[] = {BcLocalize("Client Indicator"), BcLocalize("Voice Chat"), BcLocalize("Animated Titles"), BcLocalize("Shared Gunpacks"), BcLocalize("MultiMapping"), BcLocalize("BestClient server list")};
+		const char *apDescriptions[] = {BcLocalize("Nickname, server, client information"), BcLocalize("Nickname, server, voice"), BcLocalize("Nickname, server, title"), BcLocalize("Nickname, server, textures"), BcLocalize("Nickname, map and edits (when connected)"), BcLocalize("IP address when requesting the list")};
+		for(int Index = 0; Index < 6; ++Index)
+		{
+			Content.HSplitTop(20.0f, &Row, &Content);
+			CUIRect Check, Description;
+			Row.VSplitLeft(std::min(210.0f, Row.w * 0.46f), &Check, &Description);
+			if(DoButton_CheckBox(&m_aPrivacyOptions[Index], apNames[Index], m_aPrivacyOptions[Index], &Check))
+				m_aPrivacyOptions[Index] ^= 1;
+			Ui()->DoLabel(&Description, apDescriptions[Index], 11.0f, TEXTALIGN_MR, {.m_MaxWidth = Description.w});
+			Content.HSplitTop(6.0f, nullptr, &Content);
+		}
+		Content.HSplitTop(16.0f, &Row, &Content);
+		Ui()->DoLabel(&Row, BcLocalize("You can change these choices later in BestClient settings."), 11.0f, TEXTALIGN_MC, {.m_MaxWidth = Row.w});
+		Content.HSplitTop(4.0f, nullptr, &Content);
+		Content.HSplitTop(20.0f, &Row, &Content);
+		Row.VMargin(std::min(140.0f, Row.w * 0.25f), &Row);
+		if(DoButton_Menu(&s_Policy, BcLocalize("Privacy Policy"), 0, &Row))
+			Client()->ViewLink("https://github.com/BestProjectTeam/BestClient/blob/main/PRIVACY.md");
+		if(DoButton_Menu(&s_Back, BcLocalize("Back"), 0, &Back))
+		{
+			m_Popup = g_Config.m_BcPrivacyVersion ? POPUP_NONE : POPUP_PRIVACY;
+			Ui()->SetActiveItem(nullptr);
+			return;
+		}
+	}
+	else
+	{
+		const char *apLines[] = {BcLocalize("BestClient processes technical and game data"), BcLocalize("to provide server features."), BcLocalize("Your current settings will be preserved."), BcLocalize("You can change them now or later.")};
+		for(const char *pLine : apLines)
+		{
+			Content.HSplitTop(17.0f, &Row, &Content);
+			Ui()->DoLabel(&Row, pLine, 14.0f, TEXTALIGN_MC, {.m_MaxWidth = Row.w});
+		}
+		Content.HSplitTop(6.0f, nullptr, &Content);
+		Content.HSplitTop(22.0f, &Row, &Content);
+		Row.VMargin(std::min(95.0f, Row.w * 0.20f), &Row);
+		if(DoButton_Menu(&s_Policy, BcLocalize("Privacy Policy"), 0, &Row))
+			Client()->ViewLink("https://github.com/BestProjectTeam/BestClient/blob/main/PRIVACY.md");
+		if(DoButton_Menu(&s_Back, BcLocalize("Configure"), 0, &Back, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.26f, 0.48f, 0.75f, 0.85f)))
+		{
+			m_Popup = POPUP_PRIVACY_SETTINGS;
+			Ui()->SetActiveItem(nullptr);
+			return;
+		}
+	}
+	if(DoButton_Menu(&s_Continue, Configure ? BcLocalize("Save and continue") : BcLocalize("Accept"), 0, &Continue, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.22f, 0.65f, 0.37f, 0.85f)))
+	{
+		g_Config.m_BcClientIndicatorEnabled = m_aPrivacyOptions[0];
+		if(g_Config.m_BcClientIndicatorEnabled && !g_Config.m_BcClientIndicatorServerAddress[0])
+			str_copy(g_Config.m_BcClientIndicatorServerAddress, DefaultConfig::BcClientIndicatorServerAddress);
+		g_Config.m_BcVoiceChatEnable = m_aPrivacyOptions[1];
+		g_Config.m_BcTitles = m_aPrivacyOptions[2];
+		g_Config.m_BcSharedGunpacks = m_aPrivacyOptions[3];
+		g_Config.m_BcMultiMappingEnabled = m_aPrivacyOptions[4];
+		g_Config.m_BcMastersrv = m_aPrivacyOptions[5];
+		g_Config.m_BcPrivacyVersion = 1;
+		m_Popup = POPUP_NONE;
+		Ui()->SetActiveItem(nullptr);
+	}
+	Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+	Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER);
+}
+
 void CMenus::RenderPopupStylePicker(CUIRect Box)
 {
 	CUIRect Buttons, Left, Right, Label, Row, Content, Tabs;
@@ -5097,6 +5200,14 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	CUIRect RightColumn = RightView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
+
+	CUIRect PrivacyRow;
+	Column.HSplitTop(LineSize + 4.0f, &PrivacyRow, &Column);
+	BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcPrivacyVersion, &PrivacyRow);
+	static CButtonContainer s_PrivacySettings;
+	if(DoButton_Menu(&s_PrivacySettings, BcLocalize("Privacy settings"), 0, &PrivacyRow))
+		OpenPrivacyPopup(true);
+	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
 	const float ChatQoLBlockHeight = LineSize + MarginSmall + 5.0f * LineSize;
 	CUIRect ChatQoLBlock;

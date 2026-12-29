@@ -15,6 +15,8 @@
     <a href="https://t.me/bestddnet"><img src="https://badges4noxy.vercel.app/badges/bestclient/telegram.svg" alt="Telegram" /></a>
   </p>
 
+  <p>Before using BestClient, please review our <a href="PRIVACY.md">Privacy Policy</a> · <a href="docs/PRIVACY.ru.md">Русская версия</a></p>
+
   <img src="docs/screenshots/v4/mainmenu.webp" alt="BestClient 4 main menu" width="100%" />
 </div>
 

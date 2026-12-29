@@ -68,15 +68,21 @@ static int ListCallback(const CFsFileInfo *pInfo, int IsDir, int, void *pUser)
 	return 0;
 }
 
+static bool IsPrivacyVariable(const SConfigVariable *pVariable)
+{
+	const char *apNames[] = {"bc_privacy_version", "bc_client_indicator_enabled", "bc_voice_chat_enable", "bc_titles", "bc_shared_gunpacks", "bc_multimapping_enabled", "bc_mastersrv"};
+	return std::ranges::any_of(apNames, [pVariable](const char *pName) { return str_comp(pVariable->m_pScriptName, pName) == 0; });
+}
+
 static void CountChangedVariable(SConfigVariable *pVariable, void *pUserData)
 {
-	if(pVariable->m_ConfigDomain == ConfigDomain::BESTCLIENT && (pVariable->m_Flags & CFGFLAG_SAVE) != 0 && !pVariable->IsDefault())
+	if(pVariable->m_ConfigDomain == ConfigDomain::BESTCLIENT && (pVariable->m_Flags & CFGFLAG_SAVE) != 0 && !pVariable->IsDefault() && !IsPrivacyVariable(pVariable))
 		++*static_cast<int *>(pUserData);
 }
 
 static void ResetBestClientVariable(SConfigVariable *pVariable, void *)
 {
-	if(pVariable->m_ConfigDomain == ConfigDomain::BESTCLIENT && (pVariable->m_Flags & CFGFLAG_SAVE) != 0)
+	if(pVariable->m_ConfigDomain == ConfigDomain::BESTCLIENT && (pVariable->m_Flags & CFGFLAG_SAVE) != 0 && !IsPrivacyVariable(pVariable))
 		pVariable->ResetToDefault();
 }
 
@@ -90,7 +96,7 @@ static void WritePresetVariable(SConfigVariable *pVariable, void *pUserData)
 {
 	if(pVariable->m_ConfigDomain != ConfigDomain::BESTCLIENT)
 		return;
-	if((pVariable->m_Flags & CFGFLAG_SAVE) == 0 || pVariable->IsDefault())
+	if((pVariable->m_Flags & CFGFLAG_SAVE) == 0 || pVariable->IsDefault() || IsPrivacyVariable(pVariable))
 		return;
 	char aBuf[2048];
 	pVariable->Serialize(aBuf, sizeof(aBuf));
@@ -180,8 +186,16 @@ bool CBcConfigPresets::Load(const char *pName)
 	if(!MakePath(aPath, sizeof(aPath), pName))
 		return false;
 
+	int *apPrivacy[] = {&g_Config.m_BcPrivacyVersion, &g_Config.m_BcClientIndicatorEnabled, &g_Config.m_BcVoiceChatEnable, &g_Config.m_BcTitles, &g_Config.m_BcSharedGunpacks, &g_Config.m_BcMultiMappingEnabled, &g_Config.m_BcMastersrv};
+	int aPrivacy[std::size(apPrivacy)];
+	for(size_t i = 0; i < std::size(apPrivacy); ++i)
+		aPrivacy[i] = *apPrivacy[i];
+
 	ConfigManager()->VisitVariables(ResetBestClientVariable, nullptr);
-	if(!Console()->ExecuteFile(aPath, IConsole::CLIENT_ID_UNSPECIFIED, true, IStorage::TYPE_SAVE))
+	const bool Loaded = Console()->ExecuteFile(aPath, IConsole::CLIENT_ID_UNSPECIFIED, true, IStorage::TYPE_SAVE);
+	for(size_t i = 0; i < std::size(apPrivacy); ++i)
+		*apPrivacy[i] = aPrivacy[i];
+	if(!Loaded)
 		return false;
 	ConfigManager()->Save();
 	return true;

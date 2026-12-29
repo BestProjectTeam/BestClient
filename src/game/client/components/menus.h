@@ -981,6 +981,10 @@ public:
 		POPUP_WARNING,
 		POPUP_SAVE_SKIN,
 		POPUP_STYLE_PICKER, // bestclient
+		// bestclient
+		POPUP_PRIVACY,
+		POPUP_PRIVACY_SETTINGS,
+		// bestclient
 	};
 
 	enum
@@ -1055,6 +1059,11 @@ private:
 	void RenderSettingsBestClientConfigPresets(CUIRect MainView); // bestclient
 	void RenderPopupStylePicker(CUIRect Box); // bestclient
 	void FinishWelcomeToStylePicker(); // bestclient
+	// bestclient
+	void OpenPrivacyPopup(bool Configure);
+	void RenderPrivacyPopup(CUIRect Screen);
+	int m_aPrivacyOptions[6] = {};
+	// bestclient
 	// bestclient
 	void OpenBestClientFun();
 	// bestclient

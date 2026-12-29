@@ -821,6 +821,23 @@ void CVoiceChat::OnStateChange(int NewState, int OldState)
 
 void CVoiceChat::OnUpdate()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
+	{
+		if(m_Socket || m_SecondarySocket || m_pHostLookup)
+		{
+			StopVoice();
+			if(m_pHostLookup)
+			{
+				m_pHostLookup->Abort();
+				m_pHostLookup.reset();
+			}
+		}
+		ResetServerListTask();
+		StopServerListPings();
+		m_vServerEntries.clear();
+		m_LastServerListAutoFetchTick = 0;
+		return;
+	}
 	FinishServerList();
 
 	SyncNameLists();
@@ -2015,6 +2032,8 @@ CUIRect CVoiceChat::GetHudTalkingIndicatorRect(float HudWidth, float HudHeight, 
 
 void CVoiceChat::StartVoice()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
+		return;
 	const EVoiceNetOpen Net = OpenNetworking();
 	if(Net == EVoiceNetOpen::PENDING)
 	{
@@ -4095,6 +4114,8 @@ void CVoiceChat::CServerListJob::Run()
 
 void CVoiceChat::FetchServerList()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
+		return;
 	if(m_pServerListTask || m_pServerListJob)
 		return;
 
@@ -4150,6 +4171,8 @@ void CVoiceChat::FinishServerList()
 
 void CVoiceChat::StartServerListPings()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
+		return;
 	for(auto &Entry : m_vServerEntries)
 	{
 		if(Entry.m_Addr.type == NETTYPE_INVALID)

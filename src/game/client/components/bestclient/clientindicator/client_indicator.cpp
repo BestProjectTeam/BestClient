@@ -464,6 +464,8 @@ bool CClientIndicator::GetPlayerVersionLabel(int ClientId, char *pVersion, int V
 
 void CClientIndicator::RefreshBrowserCache(bool Force)
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcClientIndicatorEnabled)
+		return;
 #if defined(CONF_HEADLESS_CLIENT)
 	(void)Force;
 	return;
@@ -501,6 +503,8 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 
 void CClientIndicator::RefreshToken(bool Force)
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcClientIndicatorEnabled)
+		return;
 #if defined(CONF_HEADLESS_CLIENT)
 	(void)Force;
 	return;
@@ -538,6 +542,20 @@ void CClientIndicator::RefreshToken(bool Force)
 
 void CClientIndicator::OnUpdate()
 {
+	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcClientIndicatorEnabled)
+	{
+		if(m_Socket || m_pTokenTask || m_pBrowserTask || m_pBrowserJob || m_LastBrowserRefreshTick)
+		{
+			StopPresence(false);
+			ResetTokenState();
+			ResetBrowserTask();
+			m_BrowserCache = {};
+			m_LastBrowserRefreshTick = 0;
+			m_LastTokenRefreshTick = 0;
+			ApplyBrowserSnapshot();
+		}
+		return;
+	}
 	const bool PresenceEnabled = IsPresenceEnabled();
 	const int64_t Now = time_get();
 	const int64_t PerfStart = g_Config.m_DbgClientIndicator >= 2 ? Now : 0;

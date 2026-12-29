@@ -370,7 +370,7 @@ CServerBrowserHttp::CServerBrowserHttp(IEngine *pEngine, IStorage *pStorage, IHt
 	// bestclient
 	m_pEngine(pEngine),
 	m_pStorage(pStorage),
-	m_UseBestClientMaster(g_Config.m_BcMastersrv != 0),
+	m_UseBestClientMaster(g_Config.m_BcPrivacyVersion != 0 && g_Config.m_BcMastersrv != 0),
 	m_pChooseMaster(new CChooseMaster(pEngine, pHttp, Validate, ppUrls, NumUrls, PreviousBestIndex))
 // bestclient
 {
@@ -395,7 +395,7 @@ void CServerBrowserHttp::Shutdown()
 void CServerBrowserHttp::Update()
 {
 	// bestclient
-	if(m_UseBestClientMaster != (g_Config.m_BcMastersrv != 0))
+	if(m_UseBestClientMaster != (g_Config.m_BcPrivacyVersion != 0 && g_Config.m_BcMastersrv != 0))
 	{
 		if(m_pGetServers != nullptr)
 		{
@@ -622,7 +622,7 @@ static int FillServerlistUrls(IStorage *pStorage, bool PreferBestClientMaster, c
 		{
 			if(NumUrls == CChooseMaster::MAX_URLS)
 				break;
-			if(PreferBestClientMaster && str_comp(pLine, BESTCLIENT_SERVERLIST_URL) == 0)
+			if(str_comp(pLine, BESTCLIENT_SERVERLIST_URL) == 0)
 				continue;
 			str_copy(aaUrls[NumUrls], pLine);
 			apUrls[NumUrls] = aaUrls[NumUrls];
@@ -652,7 +652,7 @@ static int FillServerlistUrls(IStorage *pStorage, bool PreferBestClientMaster, c
 
 void CServerBrowserHttp::ResetMasterChooser()
 {
-	const bool UseBestClientMaster = g_Config.m_BcMastersrv != 0;
+	const bool UseBestClientMaster = g_Config.m_BcPrivacyVersion != 0 && g_Config.m_BcMastersrv != 0;
 	char aaUrls[CChooseMaster::MAX_URLS][256];
 	const char *apUrls[CChooseMaster::MAX_URLS] = {nullptr};
 	const char **ppUrls = apUrls;
@@ -671,7 +671,7 @@ IServerBrowserHttp *CreateServerBrowserHttp(IEngine *pEngine, IStorage *pStorage
 	char aaUrls[CChooseMaster::MAX_URLS][256];
 	const char *apUrls[CChooseMaster::MAX_URLS] = {nullptr};
 	const char **ppUrls = apUrls;
-	const bool UseBestClientMaster = g_Config.m_BcMastersrv != 0;
+	const bool UseBestClientMaster = g_Config.m_BcPrivacyVersion != 0 && g_Config.m_BcMastersrv != 0;
 	const int NumUrls = FillServerlistUrls(pStorage, UseBestClientMaster, aaUrls, apUrls, &ppUrls);
 	int PreviousBestIndex = UseBestClientMaster ? 0 : -1;
 	if(!UseBestClientMaster)
