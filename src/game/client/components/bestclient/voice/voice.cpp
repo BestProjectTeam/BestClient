@@ -2024,8 +2024,7 @@ void CVoiceChat::StartVoice()
 		return;
 	}
 
-	if(m_LastStartAttempt == 0)
-		m_LastStartAttempt = time_get();
+	m_LastStartAttempt = time_get_impl();
 	if(m_RuntimeState != RUNTIME_RECONNECTING)
 		m_RuntimeState = RUNTIME_STARTING;
 	if(Net != EVoiceNetOpen::READY)
@@ -2033,12 +2032,16 @@ void CVoiceChat::StartVoice()
 	if(!OpenAudioDevices())
 	{
 		CloseNetworking();
+		m_SecureConnectFailed = false;
+		m_LastStartAttempt = time_get_impl();
 		return;
 	}
 	if(!CreateEncoder())
 	{
 		CloseAudioDevices();
 		CloseNetworking();
+		m_SecureConnectFailed = false;
+		m_LastStartAttempt = time_get_impl();
 		return;
 	}
 	m_LastStartAttempt = 0;
@@ -2244,6 +2247,14 @@ bool CVoiceChat::OpenAudioDevices()
 	m_CaptureSpec = {};
 	m_PlaybackSpec = {};
 
+	const char *pAudioDriver = SDL_GetCurrentAudioDriver();
+	const bool UsesWasapi = pAudioDriver && str_comp(pAudioDriver, "wasapi") == 0;
+	if(UsesWasapi && SDL_GetNumAudioDevices(0) <= 0)
+	{
+		dbg_msg("voice", "no playback devices available");
+		return false;
+	}
+
 	SDL_AudioSpec WantedCapture = {};
 	WantedCapture.freq = BestClientVoice::SAMPLE_RATE;
 	WantedCapture.format = AUDIO_S16SYS;
@@ -2287,10 +2298,17 @@ bool CVoiceChat::OpenAudioDevices()
 	WantedPlayback.samples = BestClientVoice::FRAME_SIZE;
 	WantedPlayback.callback = nullptr;
 
+	if(UsesWasapi && SDL_GetNumAudioDevices(0) <= 0)
+	{
+		dbg_msg("voice", "no playback devices available");
+		CloseAudioDevices();
+		return false;
+	}
+
 	SDL_AudioSpec ObtainedPlayback = {};
 	const char *pPlaybackDeviceName = GetAudioDeviceNameByIndex(0, g_Config.m_BcVoiceChatOutputDevice);
 	m_PlaybackDevice = SDL_OpenAudioDevice(pPlaybackDeviceName, 0, &WantedPlayback, &ObtainedPlayback, 0);
-	if(m_PlaybackDevice == 0 && pPlaybackDeviceName)
+	if(m_PlaybackDevice == 0 && pPlaybackDeviceName && (!UsesWasapi || SDL_GetNumAudioDevices(0) > 0))
 	{
 		dbg_msg("voice", "failed to open selected playback device, fallback to default: %s", SDL_GetError());
 		m_PlaybackDevice = SDL_OpenAudioDevice(nullptr, 0, &WantedPlayback, &ObtainedPlayback, 0);
