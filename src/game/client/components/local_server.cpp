@@ -11,6 +11,9 @@
 #include <engine/serverbrowser.h>
 #include <engine/storage.h>
 
+// bestclient
+#include <game/client/components/bestclient/training/training_pipe.h>
+// bestclient
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
@@ -74,17 +77,17 @@ bool CLocalServer::RunServer(const std::vector<const char *> &vpArguments)
 	return Launch(vpArgumentsWithAuth);
 }
 
-bool CLocalServer::RunTraining(const std::vector<const char *> &vpArguments)
+bool CLocalServer::RunTraining(CTrainingPipe &Pipe, const char *pMap)
 {
 #if defined(CONF_PLATFORM_ANDROID)
 	return false;
 #else
 	m_Training = true;
-	return Launch(vpArguments);
+	return Launch({pMap}, &Pipe);
 #endif
 }
 
-bool CLocalServer::Launch(std::vector<const char *> vpArgumentsWithAuth)
+bool CLocalServer::Launch(std::vector<const char *> vpArgumentsWithAuth, CTrainingPipe *pPipe)
 {
 	// bestclient
 
@@ -113,7 +116,10 @@ bool CLocalServer::Launch(std::vector<const char *> vpArgumentsWithAuth)
 	// No / in binary path means to search in $PATH, so it is expected that the file can't be opened. Just try executing anyway.
 	if(str_find(aBuf, "/") == nullptr || fs_is_file(aBuf))
 	{
-		m_Process = process_execute(aBuf, EShellExecuteWindowState::BACKGROUND, vpArgumentsWithAuth.data(), vpArgumentsWithAuth.size());
+		// bestclient
+		m_Process = pPipe ? pPipe->Launch(aBuf, vpArgumentsWithAuth.front()) :
+				    process_execute(aBuf, EShellExecuteWindowState::BACKGROUND, vpArgumentsWithAuth.data(), vpArgumentsWithAuth.size());
+		// bestclient
 		if(m_Process != INVALID_PROCESS)
 		{
 			// bestclient

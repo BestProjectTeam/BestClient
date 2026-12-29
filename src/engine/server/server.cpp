@@ -224,8 +224,22 @@ void CRconClientLogger::Log(const CLogMessage *pMessage)
 	m_pServer->SendRconLogLine(m_ClientId, pMessage);
 }
 
+// bestclient
+void CServer::CClient::CancelPasswordJob()
+{
+	if(m_pPasswordJob)
+	{
+		m_pPasswordJob->Abort();
+		m_pPasswordJob.reset();
+	}
+}
+// bestclient
+
 void CServer::CClient::Reset()
 {
+	// bestclient
+	CancelPasswordJob();
+	// bestclient
 	// reset input
 	for(auto &Input : m_aInputs)
 		Input.m_GameTick = -1;
@@ -1351,6 +1365,9 @@ int CServer::DelClientCallback(int ClientId, const char *pReason, void *pUser)
 	if(pThis->m_aClients[ClientId].m_State >= CClient::STATE_READY || pThis->m_aClients[ClientId].m_IngameBeforeRejoin)
 		pThis->GameServer()->OnClientDrop(ClientId, pReason);
 
+	// bestclient
+	pThis->m_aClients[ClientId].CancelPasswordJob();
+	// bestclient
 	pThis->m_aClients[ClientId].m_State = CClient::STATE_EMPTY;
 	pThis->m_aClients[ClientId].m_DnsblState = EDnsblState::NONE;
 	pThis->m_aClients[ClientId].m_pDnsblLookup = nullptr;
@@ -1736,12 +1753,16 @@ bool CServer::CheckReservedSlotAuth(int ClientId, const char *pPassword)
 		return false;
 	}
 
-	if(m_AuthManager.CheckKey(Slot, pInnerPassword + 1) && m_AuthManager.KeyLevel(Slot) >= MinAuthLevel.value())
-	{
-		log_info("server", "ClientId=%d joining reserved slot with key='%s'", ClientId, m_AuthManager.KeyIdent(Slot));
-		return true;
-	}
-	return false;
+	// bestclient
+	const auto pKey = m_AuthManager.KeyPassword(Slot);
+	if(!pKey || m_AuthManager.KeyLevel(Slot) < MinAuthLevel.value())
+		return false;
+	auto &pJob = m_aClients[ClientId].m_pPasswordJob;
+	pJob = std::make_shared<CRconPasswordJob>(pInnerPassword + 1, false, pMinAuthLevel);
+	pJob->Add(Slot, pKey);
+	Engine()->AddJob(pJob);
+	return true;
+	// bestclient
 }
 
 bool CServer::TakePreInputBudget(int ClientId)
@@ -2136,6 +2157,10 @@ void CServer::OnNetMsgInfo(int ClientId, const char *pVersion, const char *pPass
 		return;
 	}
 
+	// bestclient
+	if(m_aClients[ClientId].m_pPasswordJob)
+		return;
+	// bestclient
 	int NumConnectedClients = 0;
 	for(int i = 0; i < MaxClients(); ++i)
 	{
@@ -2152,6 +2177,14 @@ void CServer::OnNetMsgInfo(int ClientId, const char *pVersion, const char *pPass
 		return;
 	}
 
+	// bestclient
+	if(!m_aClients[ClientId].m_pPasswordJob)
+		FinishClientInfo(ClientId);
+}
+
+void CServer::FinishClientInfo(int ClientId)
+{
+	// bestclient
 	SendRconType(ClientId, m_AuthManager.NumNonDefaultKeys() > 0);
 	SendCapabilities(ClientId);
 	m_aClients[ClientId].m_State = CClient::STATE_CONNECTING;
@@ -2261,25 +2294,63 @@ void CServer::OnNetMsgRconCmd(int ClientId, const char *pCmd)
 
 void CServer::OnNetMsgRconAuth(int ClientId, const char *pName, const char *pPw, bool SendRconCmds)
 {
-	int AuthLevel = -1;
-	int KeySlot = -1;
+	// bestclient
+	auto &Client = m_aClients[ClientId];
+	if(Client.m_pPasswordJob || Client.m_State < CClient::STATE_CONNECTING)
+		return;
 
-	if(!pName[0])
-	{
-		if(m_AuthManager.CheckKey((KeySlot = m_AuthManager.DefaultKey(RoleName::ADMIN)), pPw))
-			AuthLevel = AUTHED_ADMIN;
-		else if(m_AuthManager.CheckKey((KeySlot = m_AuthManager.DefaultKey(RoleName::MODERATOR)), pPw))
-			AuthLevel = AUTHED_MOD;
-		else if(m_AuthManager.CheckKey((KeySlot = m_AuthManager.DefaultKey(RoleName::HELPER)), pPw))
-			AuthLevel = AUTHED_HELPER;
-	}
+	auto AddKey = [&](int Slot) {
+		if(auto pKey = m_AuthManager.KeyPassword(Slot))
+		{
+			if(!Client.m_pPasswordJob)
+				Client.m_pPasswordJob = std::make_shared<CRconPasswordJob>(pPw, SendRconCmds);
+			Client.m_pPasswordJob->Add(Slot, pKey);
+		}
+	};
+	if(pName[0])
+		AddKey(m_AuthManager.FindKey(pName));
 	else
 	{
-		KeySlot = m_AuthManager.FindKey(pName);
-		if(m_AuthManager.CheckKey(KeySlot, pPw))
-			AuthLevel = m_AuthManager.KeyLevel(KeySlot);
+		for(const char *pRole : {RoleName::ADMIN, RoleName::MODERATOR, RoleName::HELPER})
+			AddKey(m_AuthManager.DefaultKey(pRole));
 	}
+	if(Client.m_pPasswordJob)
+		Engine()->AddJob(Client.m_pPasswordJob);
+	else
+		FinishRconAuth(ClientId, -1, SendRconCmds);
+}
 
+void CServer::UpdatePasswordJobs()
+{
+	for(int ClientId = 0; ClientId < MaxClients(); ++ClientId)
+	{
+		auto &Client = m_aClients[ClientId];
+		if(!Client.m_pPasswordJob || Client.m_pPasswordJob->State() != IJob::STATE_DONE)
+			continue;
+		const auto pJob = std::move(Client.m_pPasswordJob);
+		const int Slot = pJob->m_Slot;
+		const bool Valid = pJob->m_pKey && pJob->m_pKey == m_AuthManager.KeyPassword(Slot);
+		if(!pJob->m_ReservedLevel.empty())
+		{
+			if(Client.m_State != CClient::STATE_PREAUTH && Client.m_State != CClient::STATE_AUTH)
+				continue;
+			if(Valid && pJob->m_ReservedLevel == Config()->m_SvReservedSlotsAuthLevel && !Config()->m_Password[0])
+			{
+				log_info("server", "ClientId=%d joining reserved slot with key='%s'", ClientId, m_AuthManager.KeyIdent(Slot));
+				FinishClientInfo(ClientId);
+			}
+			else
+				m_NetServer.Drop(ClientId, "This server is full");
+		}
+		else if(Client.m_State >= CClient::STATE_CONNECTING)
+			FinishRconAuth(ClientId, Valid ? Slot : -1, pJob->m_SendCommands);
+	}
+}
+
+void CServer::FinishRconAuth(int ClientId, int KeySlot, bool SendRconCmds)
+{
+	const int AuthLevel = KeySlot >= 0 ? m_AuthManager.KeyLevel(KeySlot) : -1;
+	// bestclient
 	if(AuthLevel != -1)
 	{
 		if(GetAuthedState(ClientId) != AuthLevel)
@@ -3354,10 +3425,8 @@ void CServer::WritePortFile()
 	if(PortFile != nullptr)
 	{
 		// bestclient
-		char aPort[128];
-		const int Length = TrainingServer().Active() ?
-					   str_format(aPort, sizeof(aPort), "BC2 %d %s %s", m_NetServer.Address().port, g_Config.m_Password, g_Config.m_SvRconPassword) :
-					   str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
+		char aPort[16];
+		const int Length = str_format(aPort, sizeof(aPort), "%d", m_NetServer.Address().port);
 		// bestclient
 		const bool Written = io_write(PortFile, aPort, Length) == (unsigned)Length;
 		if(io_close(PortFile) == 0 && Written &&
@@ -3486,8 +3555,8 @@ int CServer::Run()
 	Antibot()->Init();
 	GameServer()->OnInit(nullptr);
 	// bestclient
-	if(TrainingServer().Active() && !ErrorShutdown())
-		WritePortFile();
+	if(TrainingServer().Active() && !ErrorShutdown() && !TrainingServer().SendConnection(m_NetServer.Address().port))
+		SetErrorShutdown("Failed to send training connection details");
 	// bestclient
 	if(ErrorShutdown())
 	{
@@ -3677,6 +3746,9 @@ int CServer::Run()
 				}
 
 				Antibot()->OnEngineTick();
+				// bestclient
+				UpdatePasswordJobs();
+				// bestclient
 
 				// handle dnsbl
 				if(Config()->m_SvDnsbl)
@@ -4011,23 +4083,20 @@ void CServer::ConAuthAddHashed(IConsole::IResult *pResult, void *pUser)
 	// back compat to change "mod", "modder" and so on as parameters to "moderator"
 	pLevel = CAuthManager::AuthLevelToRoleName(Level);
 
-	MD5_DIGEST Hash;
-	unsigned char aSalt[SALT_BYTES];
-
-	if(md5_from_str(&Hash, pPw))
+	// bestclient
+	const auto pPassword = CRconPassword::Parse(pPw, pSalt);
+	if(!pPassword)
 	{
-		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed password hash");
+		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed password hash or salt");
 		return;
 	}
-	if(str_hex_decode(aSalt, sizeof(aSalt), pSalt))
-	{
-		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed salt hash");
-		return;
-	}
+	// bestclient
 
 	bool NeedUpdate = !pManager->NumNonDefaultKeys();
 
-	if(pManager->AddKeyHash(pIdent, Hash, aSalt, pLevel) < 0)
+	// bestclient
+	if(pManager->AddKeyHash(pIdent, pPassword, pLevel) < 0)
+	// bestclient
 	{
 		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "ident already exists");
 	}
@@ -4096,21 +4165,15 @@ void CServer::ConAuthUpdateHashed(IConsole::IResult *pResult, void *pUser)
 	// back compat to change "mod", "modder" and so on as parameters to "moderator"
 	pLevel = CAuthManager::AuthLevelToRoleName(Level);
 
-	MD5_DIGEST Hash;
-	unsigned char aSalt[SALT_BYTES];
-
-	if(md5_from_str(&Hash, pPw))
+	// bestclient
+	const auto pPassword = CRconPassword::Parse(pPw, pSalt);
+	if(!pPassword)
 	{
-		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed password hash");
+		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed password hash or salt");
 		return;
 	}
-	if(str_hex_decode(aSalt, sizeof(aSalt), pSalt))
-	{
-		pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "Malformed salt hash");
-		return;
-	}
-
-	pManager->UpdateKeyHash(KeySlot, Hash, aSalt, pLevel);
+	pManager->UpdateKeyHash(KeySlot, pPassword, pLevel);
+	// bestclient
 	pThis->LogoutKey(KeySlot, "key update");
 
 	pThis->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "auth", "key updated");
@@ -4538,6 +4601,9 @@ void CServer::ConchainCommandAccessUpdate(IConsole::IResult *pResult, void *pUse
 
 void CServer::LogoutClient(int ClientId, const char *pReason)
 {
+	// bestclient
+	m_aClients[ClientId].CancelPasswordJob();
+	// bestclient
 	if(!IsSixup(ClientId))
 	{
 		CMsgPacker Msg(NETMSG_RCON_AUTH_STATUS, true);
@@ -5016,6 +5082,9 @@ bool CServer::SetTimedOut(int ClientId, int OrigId)
 		LogoutClient(OrigId, "Timeout Protection");
 	}
 
+	// bestclient
+	m_aClients[ClientId].CancelPasswordJob();
+	// bestclient
 	m_NetServer.ResumeOldConnection(ClientId, OrigId);
 
 	m_aClients[ClientId].m_Sixup = m_aClients[OrigId].m_Sixup;

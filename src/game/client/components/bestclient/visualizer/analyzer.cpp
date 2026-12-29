@@ -333,7 +333,7 @@ namespace BestClientVisualizer
 			{
 				for(int Offset = 0; Offset < HalfLength; ++Offset)
 				{
-					const std::complex<float> Twiddle = vTwiddles[Offset * TwiddleStep];
+					const std::complex<float> Twiddle = vTwiddles[size_t(Offset) * TwiddleStep];
 					const std::complex<float> Even = vBuffer[Start + Offset];
 					const std::complex<float> Odd = vBuffer[Start + Offset + HalfLength] * Twiddle;
 					vBuffer[Start + Offset] = Even + Odd;

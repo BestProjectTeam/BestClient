@@ -515,7 +515,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 				return;
 
 			std::vector<ivec2> vStack;
-			vStack.reserve(s_Mines.m_W * s_Mines.m_H);
+			vStack.reserve(s_Mines.m_vBoard.size());
 			vStack.emplace_back(StartX, StartY);
 			while(!vStack.empty())
 			{
@@ -639,7 +639,7 @@ void CMenus::RenderSettingsBestClientFun(CUIRect MainView)
 		if(!s_Mines.m_GameOver && s_Mines.m_RevealedCount >= s_Mines.m_W * s_Mines.m_H - s_Mines.m_Bombs)
 			s_Mines.m_Won = true;
 
-		std::vector<uint8_t> vHighlight(s_Mines.m_W * s_Mines.m_H, 0);
+		std::vector<uint8_t> vHighlight(s_Mines.m_vBoard.size(), 0);
 		if(HoverX >= 0 && HoverY >= 0)
 		{
 			const int HoverIdx = Idx(HoverX, HoverY);

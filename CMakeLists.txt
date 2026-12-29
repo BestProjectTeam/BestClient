@@ -1296,6 +1296,7 @@ endif()
 
 set(RUST_SRC
       src/game/client/components/bestclient/clientindicator/installation.rs
+      src/game/client/components/bestclient/rcon_password.rs # bestclient
       src/game/client/components/bestclient/voice/transport.rs # bestclient
       ${RUST_BASE}
       ${RUST_ENGINE_INTERFACE}
@@ -3122,6 +3123,7 @@ if(CLIENT)
     components/bestclient/profiler.h
     components/bestclient/quick_binds.cpp
     components/bestclient/quick_binds.h
+    components/bestclient/rcon_password.h # bestclient
     components/bestclient/rocket_glow.cpp
     components/bestclient/rollback_demo.cpp
     components/bestclient/rollback_demo.h
@@ -3159,6 +3161,8 @@ if(CLIENT)
     components/bestclient/training/training_file.cpp
     components/bestclient/training/training_map.cpp
     components/bestclient/training/training_map.h # bestclient
+    components/bestclient/training/training_pipe.cpp # bestclient
+    components/bestclient/training/training_pipe.h # bestclient
     components/bestclient/translate.cpp
     components/bestclient/translate.h
     components/bestclient/twitch_chat.cpp
@@ -3916,6 +3920,7 @@ if(SERVER)
   add_library(game-server-without-main OBJECT
     src/game/client/components/bestclient/training/training_file.cpp # bestclient
     src/game/client/components/bestclient/training/training_map.cpp # bestclient
+    src/game/client/components/bestclient/training/training_pipe.cpp # bestclient
       ${DEPS}
       ${SERVER_SRC}
   )

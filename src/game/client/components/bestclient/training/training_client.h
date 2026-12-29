@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_BESTCLIENT_TRAINING_TRAINING_CLIENT_H
 
 #include "training_map.h"
+#include "training_pipe.h"
 
 #include <game/client/components/bestclient/server_map_preview.h>
 #include <game/client/components/local_server.h>
@@ -28,7 +29,7 @@ class CTrainingClient : public CComponent
 	std::optional<SHA256_DIGEST> m_PreviewHash;
 	bool m_HasDesign = false;
 	std::vector<int> m_vNumbers;
-	std::string m_PortFile;
+	CTrainingPipe m_Pipe;
 	std::string m_ConnectAddress;
 	std::string m_RconPassword;
 	std::string m_Error;

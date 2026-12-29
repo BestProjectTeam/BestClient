@@ -1,8 +1,6 @@
 #include "authmanager.h"
 
 #include <base/dbg.h>
-#include <base/hash_ctxt.h>
-#include <base/mem.h>
 #include <base/secure.h>
 #include <base/str.h>
 
@@ -43,16 +41,6 @@ std::optional<int> CAuthManager::RoleNameToAuthLevel(const char *pRoleName)
 	return std::nullopt;
 }
 
-static MD5_DIGEST HashPassword(const char *pPassword, const unsigned char aSalt[SALT_BYTES])
-{
-	// Hash the password and the salt
-	MD5_CTX Md5;
-	md5_init(&Md5);
-	md5_update(&Md5, (unsigned char *)pPassword, str_length(pPassword));
-	md5_update(&Md5, aSalt, SALT_BYTES);
-	return md5_finish(&Md5);
-}
-
 CAuthManager::CAuthManager()
 {
 	m_aDefault[0] = -1;
@@ -87,15 +75,18 @@ void CAuthManager::Init()
 	}
 }
 
-int CAuthManager::AddKeyHash(const char *pIdent, MD5_DIGEST Hash, const unsigned char *pSalt, const char *pRoleName)
+// bestclient
+int CAuthManager::AddKeyHash(const char *pIdent, const std::shared_ptr<const CRconPassword> &pPassword, const char *pRoleName)
 {
-	if(FindKey(pIdent) >= 0)
+	if(!pPassword || FindKey(pIdent) >= 0)
 		return -1;
+	// bestclient
 
 	CKey Key;
 	str_copy(Key.m_aIdent, pIdent);
-	Key.m_Pw = Hash;
-	mem_copy(Key.m_aSalt, pSalt, SALT_BYTES);
+	// bestclient
+	Key.m_pPassword = pPassword;
+	// bestclient
 	Key.m_pRole = FindRole(pRoleName);
 	dbg_assert(Key.m_pRole != nullptr, "Invalid role name '%s'.", pRoleName);
 
@@ -105,10 +96,9 @@ int CAuthManager::AddKeyHash(const char *pIdent, MD5_DIGEST Hash, const unsigned
 
 int CAuthManager::AddKey(const char *pIdent, const char *pPw, const char *pRoleName)
 {
-	// Generate random salt
-	unsigned char aSalt[SALT_BYTES];
-	secure_random_fill(aSalt, SALT_BYTES);
-	return AddKeyHash(pIdent, HashPassword(pPw, aSalt), aSalt, pRoleName);
+	// bestclient
+	return AddKeyHash(pIdent, CRconPassword::Create(pPw), pRoleName);
+	// bestclient
 }
 
 void CAuthManager::RemoveKey(int Slot)
@@ -137,12 +127,12 @@ int CAuthManager::FindKey(const char *pIdent) const
 	return -1;
 }
 
-bool CAuthManager::CheckKey(int Slot, const char *pPw) const
+// bestclient
+std::shared_ptr<const CRconPassword> CAuthManager::KeyPassword(int Slot) const
 {
-	if(Slot < 0 || Slot >= (int)m_vKeys.size())
-		return false;
-	return m_vKeys[Slot].m_Pw == HashPassword(pPw, m_vKeys[Slot].m_aSalt);
+	return Slot >= 0 && Slot < (int)m_vKeys.size() ? m_vKeys[Slot].m_pPassword : nullptr;
 }
+// bestclient
 
 int CAuthManager::DefaultIndex(int AuthLevel) const
 {
@@ -179,14 +169,17 @@ bool CAuthManager::IsValidIdent(const char *pIdent) const
 	return str_length(pIdent) < (int)sizeof(CKey().m_aIdent);
 }
 
-void CAuthManager::UpdateKeyHash(int Slot, MD5_DIGEST Hash, const unsigned char *pSalt, const char *pRoleName)
+// bestclient
+void CAuthManager::UpdateKeyHash(int Slot, const std::shared_ptr<const CRconPassword> &pPassword, const char *pRoleName)
 {
-	if(Slot < 0 || Slot >= (int)m_vKeys.size())
+	if(!pPassword || Slot < 0 || Slot >= (int)m_vKeys.size())
 		return;
+	// bestclient
 
 	CKey *pKey = &m_vKeys[Slot];
-	pKey->m_Pw = Hash;
-	mem_copy(pKey->m_aSalt, pSalt, SALT_BYTES);
+	// bestclient
+	pKey->m_pPassword = pPassword;
+	// bestclient
 	pKey->m_pRole = FindRole(pRoleName);
 }
 
@@ -195,10 +188,9 @@ void CAuthManager::UpdateKey(int Slot, const char *pPw, const char *pRoleName)
 	if(Slot < 0 || Slot >= (int)m_vKeys.size())
 		return;
 
-	// Generate random salt
-	unsigned char aSalt[SALT_BYTES];
-	secure_random_fill(aSalt, SALT_BYTES);
-	UpdateKeyHash(Slot, HashPassword(pPw, aSalt), aSalt, pRoleName);
+	// bestclient
+	UpdateKeyHash(Slot, CRconPassword::Create(pPw), pRoleName);
+	// bestclient
 }
 
 void CAuthManager::ListKeys(FListCallback pfnListCallback, void *pUser)

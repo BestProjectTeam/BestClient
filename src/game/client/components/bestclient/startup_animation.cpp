@@ -57,8 +57,9 @@ namespace
 
 		void PreparePixels(const uint8_t *pImage)
 		{
-			m_vDark.resize(m_Size * m_Size);
-			m_vColor.resize(m_Size * m_Size);
+			const size_t Pixels = size_t(m_Size) * m_Size;
+			m_vDark.resize(Pixels);
+			m_vColor.resize(Pixels);
 			const int Rim = std::max(1, m_Size / 45);
 			int aOffsets[16];
 			for(int k = 0; k < 16; ++k)
@@ -96,8 +97,9 @@ namespace
 			const float Amplitude = 0.03f * m_Size;
 			const int Top = (int)(Center - Amplitude);
 			const int Bottom = (int)(Center + Amplitude) + 1;
-			std::memcpy(m_pPixels, m_vDark.data(), Top * m_Size * sizeof(uint32_t));
-			std::memcpy(m_pPixels + Bottom * m_Size, m_vColor.data() + Bottom * m_Size, (m_Size - Bottom) * m_Size * sizeof(uint32_t));
+			const size_t BottomOffset = size_t(Bottom) * m_Size;
+			std::memcpy(m_pPixels, m_vDark.data(), size_t(Top) * m_Size * sizeof(uint32_t));
+			std::memcpy(m_pPixels + BottomOffset, m_vColor.data() + BottomOffset, (m_vColor.size() - BottomOffset) * sizeof(uint32_t));
 			for(int x = 0; x < m_Size; ++x)
 			{
 				const float Level = Center + Amplitude * std::sin(10.75f * x / m_Size - Phase);
@@ -191,7 +193,7 @@ namespace
 			m_pImage = XCreateImage(m_pDisplay, pVisual, Depth, ZPixmap, 0, nullptr, m_Size, m_Size, 32, 0);
 			if(!m_pImage || m_pImage->bits_per_pixel != 32 || m_pImage->bytes_per_line != m_Size * 4)
 				return false;
-			m_pImage->data = static_cast<char *>(std::malloc(m_Size * m_pImage->bytes_per_line));
+			m_pImage->data = static_cast<char *>(std::malloc(size_t(m_Size) * m_pImage->bytes_per_line));
 			if(!m_pImage->data)
 				return false;
 			m_pPixels = reinterpret_cast<uint32_t *>(m_pImage->data);

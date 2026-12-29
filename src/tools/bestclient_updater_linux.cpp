@@ -3,7 +3,6 @@
 #include "bestclient_updater_linux_fs.h"
 
 #include <SDL.h>
-#include <dirent.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -12,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 
 static const int WND_W = 480;
@@ -61,14 +61,16 @@ static void Fail(const char *pMsg)
 	SetStatus(pMsg);
 }
 
-static int RunProcessSync(const char *pFile, char *const apArgv[])
+static int ExtractArchive(int Archive, int Directory)
 {
 	const pid_t Child = fork();
 	if(Child == -1)
 		return -1;
 	if(Child == 0)
 	{
-		execvp(pFile, apArgv);
+		if(fchdir(Directory) != 0 || dup2(Archive, STDIN_FILENO) < 0)
+			_exit(127);
+		execlp("tar", "tar", "-xJf", "-", nullptr);
 		_exit(127);
 	}
 	int Status = 0;
@@ -101,7 +103,11 @@ struct SWorkerArgs
 
 static int WorkerThreadFn(void *pData)
 {
-	auto *pArgs = static_cast<SWorkerArgs *>(pData);
+	std::unique_ptr<SWorkerArgs> pArgs(static_cast<SWorkerArgs *>(pData));
+	auto Failed = [](const char *pMessage) {
+		Fail(pMessage);
+		return 1;
+	};
 
 	SetStatus("Waiting for client to close...");
 	SetPercent(2);
@@ -109,110 +115,92 @@ static int WorkerThreadFn(void *pData)
 		usleep(200 * 1000);
 	SetPercent(8);
 
-	const std::string Extract = pArgs->m_InstallDir + "/update/extract";
-	BcFs::DeleteTree(Extract.c_str());
-	if(!BcFs::MakeDirRecursive(Extract))
-	{
-		Fail("Failed to create extraction directory.");
-		delete pArgs;
-		return 1;
-	}
+	const BcFs::CFile Install(open(pArgs->m_InstallDir.c_str(), BcFs::DIR_FLAGS));
+	const BcFs::CFile Update(openat(Install.Fd(), "update", BcFs::DIR_FLAGS));
+	const std::string ArchiveName = pArgs->m_Archive.substr(pArgs->m_Archive.find_last_of('/') + 1);
+	const BcFs::CFile Archive(openat(Update.Fd(), ArchiveName.c_str(), BcFs::FILE_FLAGS));
+	struct stat St;
+	if(Archive.Fd() < 0 || fstat(Archive.Fd(), &St) != 0 || !S_ISREG(St.st_mode))
+		return Failed("Failed to open update archive.");
 
+	if(!BcFs::DeleteTree(Update.Fd(), "extract") || mkdirat(Update.Fd(), "extract", 0700) != 0)
+		return Failed("Failed to create extraction directory.");
+	const BcFs::CFile Extract(openat(Update.Fd(), "extract", BcFs::DIR_FLAGS));
 	SetStatus("Extracting update...");
-	{
-		char *apArgv[] = {(char *)"tar", (char *)"-xf", (char *)pArgs->m_Archive.c_str(), (char *)"-C", (char *)Extract.c_str(), nullptr};
-		const int ExitCode = RunProcessSync("tar", apArgv);
-		if(ExitCode != 0)
-		{
-			Fail("Extraction failed. The archive may be corrupted.");
-			delete pArgs;
-			return 1;
-		}
-	}
+	if(Extract.Fd() < 0 || ExtractArchive(Archive.Fd(), Extract.Fd()) != 0)
+		return Failed("Extraction failed. The archive may be corrupted.");
 	SetPercent(50);
 
-	std::string CopyRoot = Extract;
-	{
-		DIR *pDir = opendir(Extract.c_str());
-		if(pDir)
-		{
-			int Count = 0;
-			std::string First;
-			struct dirent *pEntry;
-			while((pEntry = readdir(pDir)) != nullptr)
-			{
-				if(strcmp(pEntry->d_name, ".") == 0 || strcmp(pEntry->d_name, "..") == 0)
-					continue;
-				++Count;
-				if(Count == 1)
-					First = pEntry->d_name;
-			}
-			closedir(pDir);
-
-			if(Count == 1)
-			{
-				const std::string Sub = Extract + "/" + First;
-				if(BcFs::IsDirectory(Sub.c_str()))
-					CopyRoot = Sub;
-			}
-		}
-	}
+	int Count = 0;
+	std::string First;
+	if(!BcFs::ForEach(Extract.Fd(), [&](const char *pName) {
+		   if(++Count == 1)
+			   First = pName;
+		   return true;
+	   }) || Count == 0)
+		return Failed("Invalid update archive.");
+	const BcFs::CFile Sub(Count == 1 ? openat(Extract.Fd(), First.c_str(), BcFs::DIR_FLAGS) : -1);
+	const int Root = Sub.Fd() >= 0 ? Sub.Fd() : Extract.Fd();
+	size_t Total = 0;
+	if(!BcFs::CopyTree(Root, -1, [&]() { ++Total; }, true) || Total == 0)
+		return Failed("Invalid or unsupported update files.");
 
 	SetStatus("Backing up settings...");
-	const std::string Backup = pArgs->m_InstallDir + "/update/backup_" + std::to_string((long long)pArgs->m_Pid);
-	BcFs::DeleteTree(Backup.c_str());
+	const std::string BackupName = "backup_" + std::to_string(pArgs->m_Pid);
+	if(mkdirat(Update.Fd(), BackupName.c_str(), 0700) != 0)
+		return Failed("Failed to create backup directory.");
+	const BcFs::CFile Backup(openat(Update.Fd(), BackupName.c_str(), BcFs::DIR_FLAGS));
+	if(Backup.Fd() < 0)
+		return Failed("Failed to open backup directory.");
 	for(const char *pRel : k_apUserDirs)
 	{
-		const std::string Src = pArgs->m_InstallDir + "/" + pRel;
-		const std::string Dst = Backup + "/" + pRel;
-		if(BcFs::PathExists(Src.c_str()))
-			BcFs::CopyTree(Src.c_str(), Dst.c_str());
+		if(!BcFs::CopyUserDir(Install.Fd(), Backup.Fd(), pRel))
+			return Failed("Failed to back up settings.");
 	}
 	SetPercent(55);
 
 	SetStatus("Installing files...");
-	{
-		const int Total = BcFs::CountFiles(CopyRoot.c_str());
-		int Done = 0;
-		BcFs::CopyTree(CopyRoot.c_str(), pArgs->m_InstallDir.c_str(), [&]() {
-			++Done;
-			const int Pct = 55 + Done * 35 / Total;
-			SetPercent(Pct < 90 ? Pct : 90);
-		});
-	}
+	size_t Done = 0;
+	const bool Installed = BcFs::CopyTree(Root, Install.Fd(), [&]() { SetPercent(55 + int(++Done * 35 / Total)); }, true);
 	SetPercent(90);
 
 	SetStatus("Restoring settings...");
+	bool Restored = true;
 	for(const char *pRel : k_apUserDirs)
 	{
-		const std::string Src = Backup + "/" + pRel;
-		const std::string Dst = pArgs->m_InstallDir + "/" + pRel;
-		if(BcFs::PathExists(Src.c_str()))
-			BcFs::CopyTree(Src.c_str(), Dst.c_str());
+		if(!BcFs::CopyUserDir(Backup.Fd(), Install.Fd(), pRel))
+			Restored = false;
 	}
+	if(!Restored || !Installed)
+		return Failed("Update failed. Backup kept in the update folder.");
 	SetPercent(95);
 
 	SetStatus("Cleaning up...");
-	unlink(pArgs->m_Archive.c_str());
-	BcFs::DeleteTree(Extract.c_str());
-	BcFs::DeleteTree(Backup.c_str());
+	unlinkat(Update.Fd(), ArchiveName.c_str(), 0);
+	BcFs::DeleteTree(Update.Fd(), "extract");
+	BcFs::DeleteTree(Update.Fd(), BackupName.c_str());
 	SetPercent(100);
 
 	SetStatus("Launching BestClient...");
 	usleep(500 * 1000);
 
+	const std::string ExeName = pArgs->m_ExePath.substr(pArgs->m_ExePath.find_last_of('/') + 1);
+	const BcFs::CFile Exe(openat(Install.Fd(), ExeName.c_str(), BcFs::FILE_FLAGS));
+	if(Exe.Fd() < 0 || fstat(Exe.Fd(), &St) != 0 || !S_ISREG(St.st_mode))
+		return Failed("Failed to open BestClient.");
 	const pid_t Child = fork();
+	if(Child < 0)
+		return Failed("Failed to start BestClient.");
 	if(Child == 0)
 	{
-		if(chdir(pArgs->m_InstallDir.c_str()) != 0)
+		if(fchdir(Install.Fd()) != 0)
 			_exit(1);
 		char *apArgv[] = {(char *)pArgs->m_ExePath.c_str(), nullptr};
-		execvp(pArgs->m_ExePath.c_str(), apArgv);
+		fexecve(Exe.Fd(), apArgv, environ);
 		_exit(1);
 	}
 
 	usleep(300 * 1000);
-	delete pArgs;
 
 	SDL_AtomicSet(&g_Done, 1);
 	return 0;

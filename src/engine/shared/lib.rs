@@ -23,6 +23,8 @@ pub use indicator_signature::*;
 pub use rust_version::*;
 
 // bestclient
+#[path = "../../game/client/components/bestclient/rcon_password.rs"]
+mod rcon_password;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "../../game/client/components/bestclient/voice/transport.rs"]
 mod voice_transport;

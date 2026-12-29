@@ -388,7 +388,7 @@ class CDDFileViewer::CLocalDemosJob : public IJob
 		if(Watch ? (!Suffix.starts_with(", ") || Suffix.find("] - ") == std::string_view::npos) :
 			   (!Suffix.empty() && !Suffix.starts_with('_')))
 			return UNKNOWN_TIME;
-		return int64_t{Seconds} * 1000 + Millis * (Watch ? 10 : 1);
+		return int64_t{Seconds} * 1000 + int64_t{Millis} * (Watch ? 10 : 1);
 	}
 
 	bool SameDimensions(const char *pPath, const CMapInfo &Map)

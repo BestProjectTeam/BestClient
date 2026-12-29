@@ -333,8 +333,8 @@ namespace
 				Image.m_Height = GridY * Sprite.m_H;
 				Image.Allocate();
 				Image.CopyRectFrom(Atlas, GridX * Sprite.m_X, GridY * Sprite.m_Y, Image.m_Width, Image.m_Height, 0, 0);
-				const size_t MaxWidth = 1024 / Sprite.m_pSet->m_Gridx * Sprite.m_W;
-				const size_t MaxHeight = 512 / Sprite.m_pSet->m_Gridy * Sprite.m_H;
+				const size_t MaxWidth = size_t{1024} / Sprite.m_pSet->m_Gridx * Sprite.m_W;
+				const size_t MaxHeight = size_t{512} / Sprite.m_pSet->m_Gridy * Sprite.m_H;
 				if(Image.m_Width > MaxWidth || Image.m_Height > MaxHeight)
 					ResizeImage(Image, std::min(Image.m_Width, MaxWidth), std::min(Image.m_Height, MaxHeight));
 				const size_t ImageSize = Image.DataSize();

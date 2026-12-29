@@ -187,7 +187,7 @@ const char *CTrainingMap::ReadLayers(IMap &Map)
 	}
 	if(!Flags.contains(TILESLAYERFLAG_GAME))
 		return "Missing game layer";
-	m_vCells.resize(m_Width * m_Height);
+	m_vCells.resize(size_t(m_Width) * m_Height);
 	for(const auto *pLayer : vpLayers)
 	{
 		if(pLayer->m_Width != m_Width || pLayer->m_Height != m_Height)

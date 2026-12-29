@@ -89,12 +89,10 @@ void CTrainingClient::Start()
 		m_vNumbers.swap(m_vNextNumbers);
 		m_Prepared = m_Scene;
 	}
-	char aMap[UUID_MAXSTRSIZE], aSession[UUID_MAXSTRSIZE];
+	char aMap[UUID_MAXSTRSIZE];
 	fs_split_file_extension(fs_filename(m_File.Path()), aMap, sizeof(aMap));
-	FormatUuid(RandomUuid(), aSession, sizeof(aSession));
-	m_PortFile = std::string("maps/traning/tmp/") + aSession + ".port";
 	GameClient()->m_LocalServer.CancelConnect();
-	if(!m_Host.RunTraining({"--bc-training-v1", aMap, aSession}))
+	if(!m_Host.RunTraining(m_Pipe, aMap))
 	{
 		m_Error = "Could not start the training server";
 		return;
@@ -145,9 +143,7 @@ void CTrainingClient::Stop()
 	m_NoticeUntil = 0;
 	ServerBrowser()->m_TrainingPort = 0;
 	m_Host.KillServer();
-	if(!m_PortFile.empty() && Storage()->FileExists(m_PortFile.c_str(), IStorage::TYPE_SAVE))
-		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
-	m_PortFile.clear();
+	m_Pipe.Close();
 	m_ConnectAddress.clear();
 	m_RconPassword.clear();
 	Client()->SetReconnectTime(0);
@@ -223,19 +219,19 @@ void CTrainingClient::OnUpdate()
 		if(time_get() < m_NextRead)
 			return;
 		m_NextRead = time_get() + time_freq() / 10;
-		char *pData = Storage()->ReadFileStr(m_PortFile.c_str(), IStorage::TYPE_SAVE);
-		if(!pData)
+		STrainingConnection Connection{};
+		const auto Result = m_Pipe.Receive(Connection);
+		if(Result == CTrainingPipe::EResult::WAITING)
 			return;
-		std::istringstream Input(pData);
-		free(pData);
-		Storage()->RemoveFile(m_PortFile.c_str(), IStorage::TYPE_SAVE);
-		std::string Version, Password;
-		int Port;
-		if(!(Input >> Version >> Port >> Password >> m_RconPassword) || Version != "BC2" || Port < 20000 || Port > 60010 || Password.size() != 24 || m_RconPassword.size() != 24)
+		const int Port = Connection.m_Port;
+		if(Result != CTrainingPipe::EResult::READY || Port < 20000 || Port > 60010 ||
+			Connection.m_aPassword[24] || Connection.m_aRconPassword[24] ||
+			str_length(Connection.m_aPassword) != 24 || str_length(Connection.m_aRconPassword) != 24)
 		{
 			Fail("Incompatible training server");
 			return;
 		}
+		m_RconPassword = Connection.m_aRconPassword;
 		m_Starting = false;
 		m_Connecting = true;
 		m_Copy = g_Config.m_ClDummyCopyMoves;
@@ -246,7 +242,7 @@ void CTrainingClient::OnUpdate()
 		char aAddress[40];
 		str_format(aAddress, sizeof(aAddress), "127.0.0.1:%d", Port);
 		m_ConnectAddress = aAddress;
-		Client()->Connect(aAddress, Password.c_str());
+		Client()->Connect(aAddress, Connection.m_aPassword);
 		m_Deadline = time_get() + time_freq() * 25;
 		return;
 	}

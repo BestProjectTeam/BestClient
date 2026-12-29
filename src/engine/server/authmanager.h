@@ -4,14 +4,15 @@
 #include <base/hash.h>
 #include <base/str.h>
 
+// bestclient
+#include <game/client/components/bestclient/rcon_password.h>
+// bestclient
 #include <generated/protocol.h>
 
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#define SALT_BYTES 8
 
 namespace RoleName
 {
@@ -62,8 +63,9 @@ private:
 	{
 	public:
 		char m_aIdent[64];
-		MD5_DIGEST m_Pw;
-		unsigned char m_aSalt[SALT_BYTES];
+		// bestclient
+		std::shared_ptr<const CRconPassword> m_pPassword;
+		// bestclient
 		CRconRole *m_pRole = nullptr;
 	};
 	std::vector<CKey> m_vKeys;
@@ -81,11 +83,13 @@ public:
 	CAuthManager();
 
 	void Init();
-	int AddKeyHash(const char *pIdent, MD5_DIGEST Hash, const unsigned char *pSalt, const char *pRoleName);
+	// bestclient
+	int AddKeyHash(const char *pIdent, const std::shared_ptr<const CRconPassword> &pPassword, const char *pRoleName);
+	std::shared_ptr<const CRconPassword> KeyPassword(int Slot) const;
+	// bestclient
 	int AddKey(const char *pIdent, const char *pPw, const char *pRoleName);
 	void RemoveKey(int Slot);
 	int FindKey(const char *pIdent) const;
-	bool CheckKey(int Slot, const char *pPw) const;
 
 private:
 	int DefaultIndex(int AuthLevel) const;
@@ -95,7 +99,9 @@ public:
 	int KeyLevel(int Slot) const;
 	const char *KeyIdent(int Slot) const;
 	bool IsValidIdent(const char *pIdent) const;
-	void UpdateKeyHash(int Slot, MD5_DIGEST Hash, const unsigned char *pSalt, const char *pRoleName);
+	// bestclient
+	void UpdateKeyHash(int Slot, const std::shared_ptr<const CRconPassword> &pPassword, const char *pRoleName);
+	// bestclient
 	void UpdateKey(int Slot, const char *pPw, const char *pRoleName);
 	void ListKeys(FListCallback pfnListCallback, void *pUser);
 	void AddDefaultKey(const char *pRoleName, const char *pPw);

@@ -168,6 +168,10 @@ public:
 		std::optional<int> m_Score;
 		int m_AuthKey;
 		int m_AuthTries;
+		// bestclient
+		std::shared_ptr<CRconPasswordJob> m_pPasswordJob;
+		void CancelPasswordJob();
+		// bestclient
 		bool m_AuthHidden;
 		int m_NextMapChunk;
 		// map data chunks sent since the last map change
@@ -387,7 +391,12 @@ public:
 	void SendMaplistGroupEnd(int ClientId);
 	void UpdateClientMaplistEntries(int ClientId);
 
+	// bestclient
 	bool CheckReservedSlotAuth(int ClientId, const char *pPassword);
+	void FinishClientInfo(int ClientId);
+	void FinishRconAuth(int ClientId, int KeySlot, bool SendRconCmds);
+	void UpdatePasswordJobs();
+	// bestclient
 	bool TakePreInputBudget(int ClientId);
 	void ProcessClientPacket(CNetChunk *pPacket);
 	void OnNetMsgClientVer(int ClientId, CUuid *pConnectionId, int DDNetVersion, const char *pDDNetVersionStr);

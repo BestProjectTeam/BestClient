@@ -3,10 +3,11 @@
 #define TOOLS_BESTCLIENT_UPDATER_LINUX_FS_H
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
-#include <sys/types.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -14,137 +15,150 @@
 
 namespace BcFs
 {
+	constexpr int DIR_FLAGS = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+	constexpr int FILE_FLAGS = O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC;
 
-	inline bool PathExists(const char *pPath)
+	class CFile
 	{
-		struct stat St;
-		return stat(pPath, &St) == 0;
-	}
+		int m_Fd;
 
-	inline bool IsDirectory(const char *pPath)
+	public:
+		explicit CFile(int Fd) : m_Fd(Fd) {}
+		CFile(const CFile &) = delete;
+		CFile &operator=(const CFile &) = delete;
+		~CFile()
+		{
+			if(m_Fd >= 0)
+				close(m_Fd);
+		}
+		int Fd() const { return m_Fd; }
+	};
+
+	template<typename F>
+	bool ForEach(int Dir, F Visit)
 	{
-		struct stat St;
-		if(stat(pPath, &St) != 0)
+		const int Fd = openat(Dir, ".", DIR_FLAGS);
+		if(Fd < 0)
 			return false;
-		return S_ISDIR(St.st_mode);
-	}
-
-	inline bool MakeDirRecursive(const std::string &Path)
-	{
-		if(Path.empty() || IsDirectory(Path.c_str()))
-			return true;
-
-		const size_t Slash = Path.find_last_of('/');
-		if(Slash != std::string::npos && Slash > 0)
-		{
-			if(!MakeDirRecursive(Path.substr(0, Slash)))
-				return false;
-		}
-
-		if(mkdir(Path.c_str(), 0755) == 0)
-			return true;
-		return IsDirectory(Path.c_str());
-	}
-
-	inline void DeleteTree(const char *pPath)
-	{
-		struct stat St;
-		if(stat(pPath, &St) != 0)
-			return;
-
-		if(!S_ISDIR(St.st_mode))
-		{
-			unlink(pPath);
-			return;
-		}
-
-		DIR *pDir = opendir(pPath);
+		DIR *pDir = fdopendir(Fd);
 		if(!pDir)
-			return;
-
-		struct dirent *pEntry;
-		while((pEntry = readdir(pDir)) != nullptr)
 		{
-			if(strcmp(pEntry->d_name, ".") == 0 || strcmp(pEntry->d_name, "..") == 0)
-				continue;
-			const std::string Child = std::string(pPath) + "/" + pEntry->d_name;
-			DeleteTree(Child.c_str());
+			close(Fd);
+			return false;
+		}
+		bool Ok = true;
+		while(Ok)
+		{
+			errno = 0;
+			const dirent *pEntry = readdir(pDir);
+			if(!pEntry)
+			{
+				Ok = errno == 0;
+				break;
+			}
+			const char *pName = pEntry->d_name;
+			if(strcmp(pName, ".") && strcmp(pName, ".."))
+				Ok = Visit(pName);
 		}
 		closedir(pDir);
-		rmdir(pPath);
+		return Ok;
 	}
 
-	inline int CountFiles(const char *pDir)
+	inline bool DeleteTree(int Parent, const char *pName)
 	{
-		DIR *pDirHandle = opendir(pDir);
-		if(!pDirHandle)
-			return 1;
-
-		int Count = 0;
-		struct dirent *pEntry;
-		while((pEntry = readdir(pDirHandle)) != nullptr)
-		{
-			if(strcmp(pEntry->d_name, ".") == 0 || strcmp(pEntry->d_name, "..") == 0)
-				continue;
-			const std::string Child = std::string(pDir) + "/" + pEntry->d_name;
-			struct stat St;
-			if(stat(Child.c_str(), &St) != 0)
-				continue;
-			if(S_ISDIR(St.st_mode))
-				Count += CountFiles(Child.c_str());
-			else
-				++Count;
-		}
-		closedir(pDirHandle);
-		return Count > 0 ? Count : 1;
+		if(unlinkat(Parent, pName, 0) == 0 || errno == ENOENT)
+			return true;
+		if(errno != EISDIR)
+			return false;
+		const CFile Dir(openat(Parent, pName, DIR_FLAGS));
+		return Dir.Fd() >= 0 && ForEach(Dir.Fd(), [&](const char *pChild) {
+			return DeleteTree(Dir.Fd(), pChild);
+		}) && unlinkat(Parent, pName, AT_REMOVEDIR) == 0;
 	}
 
-	inline void CopyTree(const char *pSrc, const char *pDst, const std::function<void()> &PerFile = nullptr)
+	inline int MakeDir(int Parent, const char *pName)
 	{
-		struct stat SrcSt;
-		if(stat(pSrc, &SrcSt) != 0)
-			return;
+		if(mkdirat(Parent, pName, 0755) != 0 && errno != EEXIST)
+			return -1;
+		return openat(Parent, pName, DIR_FLAGS);
+	}
 
-		if(!S_ISDIR(SrcSt.st_mode))
+	inline bool CopyFile(int Src, int DstDir, const char *pName, mode_t Mode)
+	{
+		const std::string Temp = ".bc-update-" + std::to_string(getpid());
+		const int Out = openat(DstDir, Temp.c_str(), O_WRONLY | O_CLOEXEC | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+		if(Out < 0)
+			return false;
+		bool Ok = true;
+		char aBuf[65536];
+		while(Ok)
 		{
-			FILE *pIn = fopen(pSrc, "rb");
-			if(!pIn)
-				return;
-			FILE *pOut = fopen(pDst, "wb");
-			if(!pOut)
+			const ssize_t Size = read(Src, aBuf, sizeof(aBuf));
+			if(Size < 0 && errno == EINTR)
+				continue;
+			if(Size <= 0)
 			{
-				fclose(pIn);
-				return;
+				Ok = Size == 0;
+				break;
 			}
-			char aBuf[65536];
-			size_t Read;
-			while(!feof(pIn) && !ferror(pIn) && (Read = fread(aBuf, 1, sizeof(aBuf), pIn)) > 0)
-				fwrite(aBuf, 1, Read, pOut);
-			fclose(pIn);
-			fclose(pOut);
-			chmod(pDst, SrcSt.st_mode & 0777);
+			for(ssize_t Offset = 0; Offset < Size;)
+			{
+				const ssize_t Written = write(Out, aBuf + Offset, Size - Offset);
+				if(Written < 0 && errno == EINTR)
+					continue;
+				if(Written <= 0)
+				{
+					Ok = false;
+					break;
+				}
+				Offset += Written;
+			}
+		}
+		Ok = Ok && fchmod(Out, Mode & 0777) == 0;
+		if(close(Out) == 0 && Ok && renameat(DstDir, Temp.c_str(), DstDir, pName) == 0)
+			return true;
+		unlinkat(DstDir, Temp.c_str(), 0);
+		return false;
+	}
+
+	inline bool CopyTree(int SrcDir, int DstDir, const std::function<void()> &PerFile = {}, bool PackageRoot = false)
+	{
+		return ForEach(SrcDir, [&](const char *pName) {
+			if(PackageRoot && !strcmp(pName, "update"))
+				return false;
+			const CFile Src(openat(SrcDir, pName, FILE_FLAGS));
+			struct stat St;
+			if(Src.Fd() < 0 || fstat(Src.Fd(), &St) != 0)
+				return false;
+			if(S_ISDIR(St.st_mode))
+			{
+				const CFile Dst(DstDir < 0 ? -1 : MakeDir(DstDir, pName));
+				if(DstDir >= 0 && Dst.Fd() < 0)
+					return false;
+				return CopyTree(Src.Fd(), Dst.Fd(), PerFile);
+			}
+			if(!S_ISREG(St.st_mode) || (DstDir >= 0 && !CopyFile(Src.Fd(), DstDir, pName, St.st_mode)))
+				return false;
 			if(PerFile)
 				PerFile();
-			return;
-		}
-
-		MakeDirRecursive(pDst);
-		DIR *pDir = opendir(pSrc);
-		if(!pDir)
-			return;
-
-		struct dirent *pEntry;
-		while((pEntry = readdir(pDir)) != nullptr)
-		{
-			if(strcmp(pEntry->d_name, ".") == 0 || strcmp(pEntry->d_name, "..") == 0)
-				continue;
-			const std::string SrcChild = std::string(pSrc) + "/" + pEntry->d_name;
-			const std::string DstChild = std::string(pDst) + "/" + pEntry->d_name;
-			CopyTree(SrcChild.c_str(), DstChild.c_str(), PerFile);
-		}
-		closedir(pDir);
+			return true;
+		});
 	}
 
+	inline bool CopyUserDir(int SrcDir, int DstDir, const char *pRelative)
+	{
+		const char *pSlash = strchr(pRelative, '/');
+		const std::string Name(pRelative, pSlash ? pSlash - pRelative : strlen(pRelative));
+		if(Name.empty() || Name == "." || Name == "..")
+			return false;
+		const CFile Src(openat(SrcDir, Name.c_str(), DIR_FLAGS));
+		if(Src.Fd() < 0)
+			return errno == ENOENT;
+		const CFile Dst(MakeDir(DstDir, Name.c_str()));
+		if(Dst.Fd() < 0)
+			return false;
+		return pSlash ? CopyUserDir(Src.Fd(), Dst.Fd(), pSlash + 1) : CopyTree(Src.Fd(), Dst.Fd());
+	}
 }
 
 #endif

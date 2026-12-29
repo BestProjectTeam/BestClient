@@ -13,6 +13,7 @@ class CTrainingServer
 	std::vector<bool> m_vOpened;
 	int m_Opened = 0;
 	std::vector<bool> m_vOccupied;
+	int m_Pipe = -1;
 	bool m_Active = false;
 	int m_Player = -1;
 	int m_Dummy = -1;
@@ -34,7 +35,8 @@ class CTrainingServer
 	bool Ready(const CGameContext &Game) const;
 
 public:
-	bool Configure(IStorage *pStorage, const char *pMap, const char *pSession);
+	bool Configure(IStorage *pStorage, const char *pMap, const char *pPipe);
+	bool SendConnection(unsigned short Port);
 	bool Active() const { return m_Active; }
 	CMapBugs OriginalBugs() const { return m_Bugs; }
 	bool Passive(int Id) const { return m_Active && Id != m_Player; }

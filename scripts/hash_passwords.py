@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import binascii
 import hashlib
 import os
 import re
@@ -12,11 +11,9 @@ AUTH_ADD_PRESENT_REGEX = re.compile(r"(^|\W)auth_add($|\W)")
 
 
 def hash_password(password):
-	salt = os.urandom(8)
-	h = hashlib.md5()
-	h.update(password.encode())
-	h.update(salt)
-	return h.hexdigest(), binascii.hexlify(salt).decode("ascii")
+	salt = os.urandom(16)
+	digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+	return f"pbkdf2_sha256$600000${digest.hex()}", salt.hex()
 
 
 def auth_add_p_line(username, level, pwhash, salt):
@@ -43,17 +40,16 @@ def parse_line(line):
 	m = AUTH_ADD_REGEX.match(line)
 	if not m:
 		if AUTH_ADD_PRESENT_REGEX.search(line):
-			print("Warning: Funny-looking line with 'auth_add', not touching it:")
-			print(line, end="")
+			print("Warning: Unrecognized auth_add line left unchanged.", file=sys.stderr)
 		return None
 	password = m.group("password")
 	if password.startswith('"'):
 		password = password[1:-1]  # Strip quotes.
-	return m.group("username"), m.group("level"), password
+	return m.group("username").strip('"'), m.group("level").strip('"'), password
 
 
 def main():
-	p = argparse.ArgumentParser(description="Hash passwords in a way suitable for DDNet configs.")
+	p = argparse.ArgumentParser(description="Hash passwords for BestClient servers with PBKDF2 support.")
 	p.add_argument("--new", "-n", nargs=3, metavar=("USERNAME", "LEVEL", "PASSWORD"), action="append", default=[], help="username, level and password of the new user")
 	p.add_argument("config", nargs="?", metavar="CONFIG", help="config file to update.")
 	args = p.parse_args()
@@ -69,7 +65,7 @@ def main():
 		output_file = sys.stdout
 	else:
 		input_file = open(args.config, encoding="utf-8")
-		output_file = tempfile.NamedTemporaryFile("w", dir=os.getcwd(), prefix=f"{args.config}.", delete=False)
+		output_file = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=os.path.dirname(os.path.abspath(args.config)), delete=False)
 
 	for line in input_file:
 		parsed = parse_line(line)
@@ -85,7 +81,7 @@ def main():
 		input_file.close()
 		output_filename = output_file.name
 		output_file.close()
-		os.rename(output_filename, args.config)
+		os.replace(output_filename, args.config)
 
 
 if __name__ == "__main__":

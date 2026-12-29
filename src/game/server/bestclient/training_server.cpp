@@ -8,6 +8,7 @@
 #include <engine/shared/uuid_manager.h>
 #include <engine/storage.h>
 
+#include <game/client/components/bestclient/training/training_pipe.h>
 #include <game/server/entities/character.h>
 #include <game/server/entities/door.h>
 #include <game/server/gamecontext.h>
@@ -53,15 +54,11 @@ bool CTrainingServer::LoadScene(IStorage *pStorage, const char *pMap)
 	return true;
 }
 
-bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char *pSession)
+bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char *pPipe)
 {
-	CUuid SessionUuid;
-	if(ParseUuid(&SessionUuid, pSession) || !LoadScene(pStorage, pMap))
+	if(!str_toint(pPipe, &m_Pipe) || m_Pipe <= 0 || !LoadScene(pStorage, pMap))
 		return false;
-	char aSession[UUID_MAXSTRSIZE];
-	FormatUuid(SessionUuid, aSession, sizeof(aSession));
 	str_format(g_Config.m_SvMap, sizeof(g_Config.m_SvMap), "traning/tmp/%s", pMap);
-	str_format(g_Config.m_SvPortFile, sizeof(g_Config.m_SvPortFile), "maps/traning/tmp/%s.port", aSession);
 	str_copy(g_Config.m_Bindaddr, "127.0.0.1");
 	str_copy(g_Config.m_SvRegister, "0");
 	secure_random_password(g_Config.m_Password, sizeof(g_Config.m_Password), 24);
@@ -73,6 +70,15 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	g_Config.m_SvMaxClients = 2;
 	g_Config.m_SvMaxClientsPerIp = 2;
 	return true;
+}
+
+bool CTrainingServer::SendConnection(unsigned short Port)
+{
+	STrainingConnection Connection{};
+	Connection.m_Port = Port;
+	str_copy(Connection.m_aPassword, g_Config.m_Password);
+	str_copy(Connection.m_aRconPassword, g_Config.m_SvRconPassword);
+	return CTrainingPipe::Send(m_Pipe, Connection);
 }
 
 bool CTrainingServer::HandleChat(CGameContext &Game, int Id, const char *pMessage)

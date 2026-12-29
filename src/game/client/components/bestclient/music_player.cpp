@@ -1970,9 +1970,9 @@ namespace
 			const float Chroma = MaxC - MinC;
 			const float Luma = R * 0.2126f + G * 0.7152f + B * 0.0722f;
 			const float Weight = PixelColor.a * (0.35f + Chroma * 1.6f) * (0.45f + Luma * 0.55f);
-			SumR += R * Weight;
-			SumG += G * Weight;
-			SumB += B * Weight;
+			SumR += double(R) * Weight;
+			SumG += double(G) * Weight;
+			SumB += double(B) * Weight;
 			SumW += Weight;
 		}
 
@@ -2027,9 +2027,9 @@ namespace
 						const float Chroma = MaxC - MinC;
 						const float Luma = R * 0.2126f + G * 0.7152f + B * 0.0722f;
 						const float Weight = PixelColor.a * (0.30f + Chroma * 1.55f) * (0.40f + Luma * 0.60f);
-						BarSumR += R * Weight;
-						BarSumG += G * Weight;
-						BarSumB += B * Weight;
+						BarSumR += double(R) * Weight;
+						BarSumG += double(G) * Weight;
+						BarSumB += double(B) * Weight;
 						BarSumW += Weight;
 					}
 				}
