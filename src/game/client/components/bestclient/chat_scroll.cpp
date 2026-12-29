@@ -70,6 +70,9 @@ void CChatScroll::OnDisableMode(CChat &Chat)
 
 void CChatScroll::OnLineAdded(CChat &Chat)
 {
+	if(Chat.m_ActionLineIndex == Chat.m_CurrentLine)
+		Chat.m_ActionLineIndex = -1;
+
 	if(Chat.m_BacklogScrollOffset <= 0.0f)
 		return;
 
@@ -410,7 +413,7 @@ CChatScroll::SActionFrame CChatScroll::BeginActions(CChat &Chat)
 	if(Chat.m_Mode != CChat::MODE_NONE && Chat.m_ActionLineIndex >= 0)
 	{
 		const CChat::CLine &ActionLine = Chat.m_aLines[Chat.m_ActionLineIndex];
-		Frame.m_Layout = BestClientChatMessageActions::BuildLayout(Chat.m_ActionMenuPos, Chat.FontSize(), ActionLine.m_ClientId >= 0);
+		Frame.m_Layout = BestClientChatMessageActions::BuildLayout(Chat.m_ActionMenuPos, Chat.FontSize(), ActionLine.m_aReplyName[0] != '\0');
 		Frame.m_LayoutValid = true;
 	}
 	Frame.m_MouseOverMenu = Frame.m_LayoutValid && BestClientChatMessageActions::PanelContains(Frame.m_Layout, Frame.m_MousePos);
@@ -481,10 +484,10 @@ void CChatScroll::EndActions(CChat &Chat, SActionFrame &Frame, float ModuleAlpha
 		else if(Action == BestClientChatMessageActions::EAction::Reply && Chat.m_ActionLineIndex >= 0)
 		{
 			const CChat::CLine &Line = Chat.m_aLines[Chat.m_ActionLineIndex];
-			if(Line.m_ClientId >= 0 && Line.m_ClientId < MAX_CLIENTS)
+			if(Line.m_aReplyName[0] != '\0')
 			{
 				char aPrefix[MAX_NAME_LENGTH + 2];
-				str_format(aPrefix, sizeof(aPrefix), "%s: ", pClient->m_aClients[Line.m_ClientId].m_aName);
+				str_format(aPrefix, sizeof(aPrefix), "%s: ", Line.m_aReplyName);
 				const size_t PrefixLength = str_length(aPrefix);
 				if(!str_startswith(Chat.m_Input.GetString(), aPrefix) && Chat.m_Input.GetLength() + PrefixLength < Chat.m_Input.GetMaxSize())
 				{

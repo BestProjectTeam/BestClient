@@ -58,6 +58,7 @@ void CChat::CLine::Reset(CChat &This)
 	m_pTranslateResponse = nullptr;
 	// bestclient
 	m_CustomColor = std::nullopt;
+	m_aReplyName[0] = '\0';
 	m_BcCopyAsLoad = false;
 	m_BcSavesChat = false;
 	m_GroupText = {};
@@ -1196,6 +1197,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	// bestclient
 
 	CLine &PreviousLine = m_aLines[m_CurrentLine];
+	// bestclient
+	const char *pReplyName = ClientId >= 0 ? GameClient()->m_aClients[ClientId].m_aName : "";
+	// bestclient
 
 	// Team Number:
 	// 0 = global; 1 = team; 2 = sending whisper; 3 = receiving whisper
@@ -1206,6 +1210,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 		PreviousLine.m_ClientId == ClientId &&
 		// bestclient
 		PreviousLine.m_GroupText.m_Membership == GameClient()->m_BcGradient.Membership(ClientId) &&
+		str_comp(PreviousLine.m_aReplyName, pReplyName) == 0 &&
 		// bestclient
 		str_comp(PreviousLine.m_aText, pLine) == 0 &&
 		PreviousLine.m_CustomColor == CustomColor)
@@ -1236,6 +1241,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	CurrentLine.m_ClientId = ClientId;
 	// bestclient
 	CurrentLine.m_GroupText.m_Membership = GameClient()->m_BcGradient.Membership(ClientId);
+	str_copy(CurrentLine.m_aReplyName, pReplyName);
 	// bestclient
 	CurrentLine.m_TeamNumber = Team;
 	CurrentLine.m_Team = Team == 1;

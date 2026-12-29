@@ -70,6 +70,7 @@ class CChat : public CComponent
 		bool m_Highlighted;
 		std::optional<ColorRGBA> m_CustomColor;
 		// bestclient
+		char m_aReplyName[MAX_NAME_LENGTH] = "";
 		bool m_BcCopyAsLoad = false;
 		bool m_BcSavesChat = false;
 		CBcGroupText m_GroupText;
