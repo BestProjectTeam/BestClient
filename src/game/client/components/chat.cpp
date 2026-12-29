@@ -1446,7 +1446,6 @@ void CChat::OnPrepareLines(float y)
 	int OffsetType = IsScoreBoardOpen ? 1 : 0;
 
 	float LineY = y + m_BacklogScrollOffset;
-	bool AllowTopClip = true;
 	for(int i = 0; i < MAX_LINES; i++) // bestclient
 	{
 		CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
@@ -1465,9 +1464,8 @@ void CChat::OnPrepareLines(float y)
 
 		const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : FontSize + RealMsgPaddingY;
 		LineY -= LineH;
-		if(LineY < HeightLimit && !AllowTopClip)
+		if(LineY + LineH <= HeightLimit)
 			break;
-		AllowTopClip = false;
 
 		// bestclient
 		const bool GroupChanged = Line.m_GroupText.m_Membership && GameClient()->m_BcGradient.UpdateEventText(Line.m_GroupText, Line.m_ClientId, CBcNickGroup::CHAT, Line.m_aName);
@@ -1896,7 +1894,6 @@ void CChat::OnRender()
 	const vec2 MousePos = ChatMousePos();
 	const bool MouseInHistory = MousePos.y >= HeightLimit && MousePos.y < y;
 	float RenderY = y + m_BacklogScrollOffset;
-	bool AllowTopClip = true;
 	// bestclient
 	for(int i = 0; i < MAX_LINES; i++) // bestclient
 	{
@@ -1912,15 +1909,24 @@ void CChat::OnRender()
 		const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : MeasureFontSize + RealMsgPaddingY;
 		RenderY -= LineH;
 
-		if(RenderY < HeightLimit && !AllowTopClip)
+		if(RenderY + LineH <= HeightLimit)
 			break;
-		AllowTopClip = false;
+		const float VisibleHeight = std::min(y, RenderY + LineH) - std::max(HeightLimit, RenderY);
+		if(VisibleHeight <= 0.0f)
+			continue;
 
 		float Blend = Now > Line.m_Time + 14 * time_freq() && !m_PrevShowChat ? 1.0f - (Now - Line.m_Time - 14 * time_freq()) / (2.0f * time_freq()) : 1.0f;
-		const float LineRenderY = RenderY + GameClient()->m_BcUiAnimations.ChatMessageYOffset(Line.m_Time, Now);
+		Blend *= std::min(1.0f, VisibleHeight / std::min(LineH, MeasureFontSize + RealMsgPaddingY));
+		const float Appearance = GameClient()->m_BcUiAnimations.ChatMessageAppearance(Line.m_Time, Now);
+		Blend *= Appearance;
+		if(Blend <= 0.0f)
+			continue;
+		const float LineRenderY = RenderY;
 		const float LineW = ChatWidth();
+		const float LineOffsetX = std::min(12.0f * LayoutScale, std::max(0.0f, Width - x - LineW)) * (1.0f - Appearance);
+		const float LineRenderX = x + LineOffsetX;
 		const int ArrayIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
-		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, x, LineW, LineRenderY, LineH, ChatInteractionActive && MouseInHistory);
+		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, LineRenderX, LineW, LineRenderY, LineH, ChatInteractionActive && MouseInHistory);
 		if(g_Config.m_BcTranslateMessageButton && ChatInteractionActive && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && Line.m_aText[0] != '\0')
 		{
 			bool OwnMessage = false;
@@ -1932,7 +1938,7 @@ void CChat::OnRender()
 			if(!OwnMessage)
 			{
 				const float ButtonSize = MeasureFontSize * 1.6f;
-				CUIRect ButtonRect = {x + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
+				CUIRect ButtonRect = {LineRenderX + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
 				const bool Hovered = MouseInHistory && MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
 						     MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
 				if(Hovered)
@@ -1965,13 +1971,13 @@ void CChat::OnRender()
 			if(Line.m_QuadContainerIndex != -1)
 			{
 				Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true)).WithMultipliedAlpha(Blend * ModuleAlpha));
-				Graphics()->RenderQuadContainerEx(Line.m_QuadContainerIndex, 0, -1, 0, ((LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset));
+				Graphics()->RenderQuadContainerEx(Line.m_QuadContainerIndex, 0, -1, LineOffsetX, ((LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset));
 			}
 		}
 
 		// bestclient
 		if(CChatScroll::ShouldHighlight(ActionFrame, *this, ArrayIndex))
-			CChatScroll::DrawHighlight(*this, x, LineRenderY, LineW, LineH, Blend * ModuleAlpha);
+			CChatScroll::DrawHighlight(*this, LineRenderX, LineRenderY, LineW, LineH, Blend * ModuleAlpha);
 		// bestclient
 
 		if(Line.m_TextContainerIndex.Valid())
@@ -1986,12 +1992,12 @@ void CChat::OnRender()
 				float OffsetTeeY = TeeSize / 2.0f;
 				float FullHeightMinusTee = RowHeight - TeeSize;
 
-				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, vec2(x + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f), EMOTE_NORMAL, vec2(1, 0.1f), Blend * ModuleAlpha); // bestclient
+				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, vec2(LineRenderX + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f), EMOTE_NORMAL, vec2(1, 0.1f), Blend * ModuleAlpha); // bestclient
 			}
 
 			const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(Blend * ModuleAlpha);
 			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
-			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, 0, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
+			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, LineOffsetX, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
 		}
 	}
 

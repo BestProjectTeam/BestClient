@@ -217,7 +217,7 @@ public:
 	void RefreshTypingAnimation(CLineInput &Input, bool ChatOpen, bool HasComposition);
 
 	float ChatOpenOffsetY(float ScreenHeight, bool ChatOpen) const;
-	float ChatMessageYOffset(int64_t LineTime, int64_t Now) const;
+	float ChatMessageAppearance(int64_t LineTime, int64_t Now) const;
 	CUIRect ChatInputClipRect(const CUIRect &ClippingRect, float ScreenWidth) const;
 	STextBoundingBox RenderChatTypingInput(CLineInput &Input, const CUIRect &InputCursorRect, float FontSize, float MessageMaxWidth, bool Changed);
 

@@ -190,15 +190,15 @@ float CBcUiAnimations::ChatOpenOffsetY(float ScreenHeight, bool ChatOpen) const
 	return ScreenHeight * (1.0f - BCUiAnimations::EaseOutCubic(Progress));
 }
 
-float CBcUiAnimations::ChatMessageYOffset(int64_t LineTime, int64_t Now) const
+float CBcUiAnimations::ChatMessageAppearance(int64_t LineTime, int64_t Now) const
 {
 	if(!BCUiAnimations::Enabled() || g_Config.m_BcChatAnimation == 0 || g_Config.m_BcChatAnimationMs <= 0 || LineTime <= 0)
-		return 0.0f;
+		return 1.0f;
 
 	const float Dur = BCUiAnimations::MsToSeconds(g_Config.m_BcChatAnimationMs);
 	const float Age = (Now - LineTime) / (float)time_freq();
 	const float Progress = Dur > 0.0f ? std::clamp(Age / Dur, 0.0f, 1.0f) : 1.0f;
-	return 42.0f * (1.0f - BCUiAnimations::EaseOutCubic(Progress));
+	return BCUiAnimations::EaseOutCubic(Progress);
 }
 
 CUIRect CBcUiAnimations::ChatInputClipRect(const CUIRect &ClippingRect, float ScreenWidth) const

@@ -35,7 +35,7 @@ float CChatScroll::LineHeight(const CChat &Chat, int LineIndex, int OffsetType, 
 
 float CChatScroll::MaxScrollOffset(const CChat &Chat, float Y, float HeightLimit, int OffsetType, float FontSize, float RealMsgPaddingY)
 {
-	int TotalLines = 0;
+	float TotalHeight = 0.0f;
 	for(int i = 0; i < CChat::MAX_LINES; i++)
 	{
 		const CChat::CLine &Line = Chat.m_aLines[((Chat.m_CurrentLine - i) + CChat::MAX_LINES) % CChat::MAX_LINES];
@@ -43,39 +43,10 @@ float CChatScroll::MaxScrollOffset(const CChat &Chat, float Y, float HeightLimit
 			break;
 		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
 			continue;
-		TotalLines++;
+		TotalHeight += LineHeight(Chat, i, OffsetType, FontSize, RealMsgPaddingY);
 	}
 
-	float TempY = Y;
-	int VisibleLines = 0;
-	for(int i = 0; i < CChat::MAX_LINES; i++)
-	{
-		const CChat::CLine &Line = Chat.m_aLines[((Chat.m_CurrentLine - i) + CChat::MAX_LINES) % CChat::MAX_LINES];
-		if(!Line.m_Initialized)
-			break;
-		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
-			continue;
-		const float LineH = LineHeight(Chat, i, OffsetType, FontSize, RealMsgPaddingY);
-		if(TempY - LineH < HeightLimit)
-			break;
-		TempY -= LineH;
-		VisibleLines++;
-	}
-
-	const int MaxLine = std::max(0, TotalLines - std::max(1, VisibleLines));
-	float Offset = 0.0f;
-	int Counted = 0;
-	for(int i = 0; i < CChat::MAX_LINES && Counted < MaxLine; i++)
-	{
-		const CChat::CLine &Line = Chat.m_aLines[((Chat.m_CurrentLine - i) + CChat::MAX_LINES) % CChat::MAX_LINES];
-		if(!Line.m_Initialized)
-			break;
-		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
-			continue;
-		Offset += LineHeight(Chat, i, OffsetType, FontSize, RealMsgPaddingY);
-		Counted++;
-	}
-	return Offset;
+	return std::max(0.0f, TotalHeight - std::max(0.0f, Y - HeightLimit));
 }
 
 void CChatScroll::Reset(CChat &Chat)
@@ -275,6 +246,7 @@ void CChatScroll::MeasureHeights(CChat &Chat, float TextBegin, float FontSize, f
 
 		if(ForceRecreate)
 		{
+			pTextRender->DeleteTextContainer(Line.m_TextContainerIndex);
 			Line.m_aYOffset[0] = -1.0f;
 			Line.m_aYOffset[1] = -1.0f;
 		}
