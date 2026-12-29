@@ -36,7 +36,7 @@ class CTrainingServer
 
 public:
 	bool Configure(IStorage *pStorage, const char *pMap, const char *pPipe);
-	bool SendConnection(unsigned short Port);
+	bool SendConnection(unsigned short Port) const;
 	bool Active() const { return m_Active; }
 	CMapBugs OriginalBugs() const { return m_Bugs; }
 	bool Passive(int Id) const { return m_Active && Id != m_Player; }

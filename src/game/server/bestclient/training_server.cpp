@@ -72,7 +72,7 @@ bool CTrainingServer::Configure(IStorage *pStorage, const char *pMap, const char
 	return true;
 }
 
-bool CTrainingServer::SendConnection(unsigned short Port)
+bool CTrainingServer::SendConnection(unsigned short Port) const
 {
 	STrainingConnection Connection{};
 	Connection.m_Port = Port;

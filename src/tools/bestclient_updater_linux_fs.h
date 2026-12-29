@@ -58,7 +58,7 @@ namespace BcFs
 				break;
 			}
 			const char *pName = pEntry->d_name;
-			if(strcmp(pName, ".") && strcmp(pName, ".."))
+			if(strcmp(pName, ".") != 0 && strcmp(pName, "..") != 0)
 				Ok = Visit(pName);
 		}
 		closedir(pDir);

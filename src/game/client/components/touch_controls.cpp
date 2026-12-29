@@ -814,7 +814,7 @@ void CTouchControls::OnUpdate()
 			continue;
 		m_aDirectTouchActionStates[Action].m_Active = false;
 		if(Action != ACTION_AIM)
-			Console()->ExecuteLineStroked(0, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
+			Console()->ExecuteLineStroked(false, ACTION_COMMANDS[Action], IConsole::CLIENT_ID_UNSPECIFIED);
 	}
 	RememberDisabledFingers();
 }

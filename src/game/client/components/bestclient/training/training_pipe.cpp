@@ -14,7 +14,9 @@
 
 #include <cerrno>
 
+#if !defined(CONF_PLATFORM_LINUX)
 extern char **environ;
+#endif
 #endif
 
 #include <string>

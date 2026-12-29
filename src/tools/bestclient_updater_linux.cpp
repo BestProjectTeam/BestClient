@@ -116,7 +116,11 @@ static int WorkerThreadFn(void *pData)
 	SetPercent(8);
 
 	const BcFs::CFile Install(open(pArgs->m_InstallDir.c_str(), BcFs::DIR_FLAGS));
+	if(Install.Fd() < 0)
+		return Failed("Failed to open installation directory.");
 	const BcFs::CFile Update(openat(Install.Fd(), "update", BcFs::DIR_FLAGS));
+	if(Update.Fd() < 0)
+		return Failed("Failed to open update directory.");
 	const std::string ArchiveName = pArgs->m_Archive.substr(pArgs->m_Archive.find_last_of('/') + 1);
 	const BcFs::CFile Archive(openat(Update.Fd(), ArchiveName.c_str(), BcFs::FILE_FLAGS));
 	struct stat St;
@@ -133,16 +137,19 @@ static int WorkerThreadFn(void *pData)
 
 	int Count = 0;
 	std::string First;
-	if(!BcFs::ForEach(Extract.Fd(), [&](const char *pName) {
-		   if(++Count == 1)
-			   First = pName;
-		   return true;
-	   }) || Count == 0)
+	const bool Listed = BcFs::ForEach(Extract.Fd(), [&](const char *pName) {
+		++Count;
+		if(Count == 1)
+			First = pName;
+		return true;
+	});
+	if(!Listed || Count == 0)
 		return Failed("Invalid update archive.");
 	const BcFs::CFile Sub(Count == 1 ? openat(Extract.Fd(), First.c_str(), BcFs::DIR_FLAGS) : -1);
 	const int Root = Sub.Fd() >= 0 ? Sub.Fd() : Extract.Fd();
 	size_t Total = 0;
-	if(!BcFs::CopyTree(Root, -1, [&]() { ++Total; }, true) || Total == 0)
+	const bool Valid = BcFs::CopyTree(Root, -1, [&]() { ++Total; }, true);
+	if(!Valid || Total == 0)
 		return Failed("Invalid or unsupported update files.");
 
 	SetStatus("Backing up settings...");
