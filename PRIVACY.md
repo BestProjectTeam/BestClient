@@ -50,7 +50,7 @@ BestClient uses secure network protocols where supported by the relevant service
 
 When you first launch a version requiring acknowledgement of this policy, you can review it and choose which BestClient server features to permit. Your existing feature settings are preserved unless you change them.
 
-You can change these choices later under **BestClient → Others → Privacy settings**. Disabling a service stops the corresponding optional BestClient service; basic gameplay and the local map editor remain available. Other independent integrations have their own controls and ordinary multiplayer still requires communication with game servers.
+You can change these choices later under **BestClient → Info → Privacy settings**. You can also enable or disable Client Indicator and MultiMapping directly under **BestClient → Others**. Disabling a service stops the corresponding optional BestClient service; basic gameplay and the local map editor remain available. Other independent integrations have their own controls and ordinary multiplayer still requires communication with game servers.
 
 You may contact the project to ask about your data or request access, correction, deletion or restriction of processing, as applicable. You may also withdraw consent where processing is based on consent, object to processing where applicable, or contact the relevant data protection authority.
 

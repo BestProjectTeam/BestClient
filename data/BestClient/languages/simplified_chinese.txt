@@ -2669,3 +2669,11 @@ MultiMapping is disabled in privacy settings
 [BestClient]
 Enable MultiMapping in BestClient privacy settings.
 == 请在 BestClient 隐私设置中启用协作地图编辑。
+
+[BestClient]
+Enable Client Indicator
+== 启用客户端标识
+
+[BestClient]
+Enable MultiMapping
+== 启用协作地图编辑

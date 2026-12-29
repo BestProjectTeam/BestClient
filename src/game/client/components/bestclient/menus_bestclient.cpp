@@ -5201,14 +5201,6 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	Column.HSplitTop(10.0f, nullptr, &Column);
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
 
-	CUIRect PrivacyRow;
-	Column.HSplitTop(LineSize + 4.0f, &PrivacyRow, &Column);
-	BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcPrivacyVersion, &PrivacyRow);
-	static CButtonContainer s_PrivacySettings;
-	if(DoButton_Menu(&s_PrivacySettings, BcLocalize("Privacy settings"), 0, &PrivacyRow))
-		OpenPrivacyPopup(true);
-	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
-
 	const float ChatQoLBlockHeight = LineSize + MarginSmall + 5.0f * LineSize;
 	CUIRect ChatQoLBlock;
 	Column.HSplitTop(ChatQoLBlockHeight, &ChatQoLBlock, &Column);
@@ -5669,7 +5661,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	const bool ShowScoreboardSettings = g_Config.m_BcClientIndicatorInScoreboard != 0;
 	const float NamePlateSettingsHeight = ShowNamePlateSettings ? 2.0f * LineSize : 0.0f;
 	const float ScoreboardSettingsHeight = ShowScoreboardSettings ? LineSize : 0.0f;
-	const float ClientIndicatorBlockHeight = LineSize + MarginSmall + 3.0f * LineSize + NamePlateSettingsHeight + ScoreboardSettingsHeight;
+	const float ClientIndicatorBlockHeight = LineSize + MarginSmall + 4.0f * LineSize + NamePlateSettingsHeight + ScoreboardSettingsHeight;
 
 	CUIRect ClientIndicatorBlock;
 	RightColumn.HSplitTop(ClientIndicatorBlockHeight, &ClientIndicatorBlock, &RightColumn);
@@ -5685,6 +5677,15 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	ClientIndicatorBlock.HSplitTop(LineSize, &Label, &ClientIndicatorBlock);
 	Ui()->DoLabel(&Label, BcLocalize("Client Indicator"), HeadlineFontSize, TEXTALIGN_ML);
 	ClientIndicatorBlock.HSplitTop(MarginSmall, nullptr, &ClientIndicatorBlock);
+
+	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
+	int IndicatorEnabled = g_Config.m_BcClientIndicatorEnabled && g_Config.m_BcClientIndicatorServerAddress[0] != '\0';
+	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcClientIndicatorEnabled, BcLocalize("Enable Client Indicator"), &IndicatorEnabled, &Content, LineSize))
+	{
+		g_Config.m_BcClientIndicatorEnabled = IndicatorEnabled;
+		if(IndicatorEnabled && !g_Config.m_BcClientIndicatorServerAddress[0])
+			str_copy(g_Config.m_BcClientIndicatorServerAddress, DefaultConfig::BcClientIndicatorServerAddress);
+	}
 
 	ClientIndicatorBlock.HSplitTop(LineSize, &Content, &ClientIndicatorBlock);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcClientIndicatorDetectOtherClients, BcLocalize("Detect RushieClient"), &g_Config.m_BcClientIndicatorDetectOtherClients, &Content, LineSize);
@@ -5709,6 +5710,22 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		ClientIndicatorBlock.HSplitTop(LineSize, &Button, &ClientIndicatorBlock);
 		Ui()->DoScrollbarOption(&g_Config.m_BcClientIndicatorInSoreboardSize, &g_Config.m_BcClientIndicatorInSoreboardSize, &Button, BcLocalize("Scoreboard indicator size"), -50, 100);
 	}
+
+	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
+	CUIRect MultiMappingBlock;
+	RightColumn.HSplitTop(2.0f * LineSize + MarginSmall, &MultiMappingBlock, &RightColumn);
+	CUIRect MultiMappingBlockBg = MultiMappingBlock;
+	MultiMappingBlockBg.w += BlockPadding;
+	MultiMappingBlockBg.h += BlockPadding;
+	MultiMappingBlockBg.x -= BlockPadding * 0.5f;
+	MultiMappingBlockBg.y -= BlockPadding * 0.5f;
+	BestClientUiTheme::DrawUiBlock(&MultiMappingBlockBg, IGraphics::CORNER_ALL, 10.0f);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcMultiMappingEnabled, &MultiMappingBlockBg);
+
+	MultiMappingBlock.HSplitTop(LineSize, &Label, &MultiMappingBlock);
+	Ui()->DoLabel(&Label, BcLocalize("MultiMapping"), HeadlineFontSize, TEXTALIGN_ML);
+	MultiMappingBlock.HSplitTop(MarginSmall, nullptr, &MultiMappingBlock);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcMultiMappingEnabled, BcLocalize("Enable MultiMapping"), &g_Config.m_BcMultiMappingEnabled, &MultiMappingBlock, LineSize);
 
 	CUIRect OthersScrollContentRect;
 	OthersScrollContentRect.x = OthersScrollContentX;
@@ -5921,6 +5938,13 @@ void CMenus::RenderSettingsBestClientInfo(CUIRect MainView)
 	if(DoButtonLineSize_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &ButtonRight, LineSize, false, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
 		Updater()->CheckForUpdate();
 #endif
+
+	LeftView.HSplitTop(MarginSmall, nullptr, &LeftView);
+	LeftView.HSplitTop(LineSize * 2.0f, &Button, &LeftView);
+	BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_BcPrivacyVersion, &Button);
+	static CButtonContainer s_PrivacySettings;
+	if(DoButtonLineSize_Menu(&s_PrivacySettings, BcLocalize("Privacy settings"), 0, &Button, LineSize, false, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+		OpenPrivacyPopup(true);
 
 	// ── Config Files (anchored to the bottom of the left column) ──────────
 	LeftView = LowerLeftView;

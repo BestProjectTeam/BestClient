@@ -4483,3 +4483,11 @@ IP address when requesting the list
 [BestClient]
 Enable MultiMapping in BestClient privacy settings.
 == Включите мультимаппинг в настройках конфиденциальности BestClient.
+
+[BestClient]
+Enable Client Indicator
+== Включить индикатор клиента
+
+[BestClient]
+Enable MultiMapping
+== Включить мультимаппинг

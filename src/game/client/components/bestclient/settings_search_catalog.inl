@@ -347,7 +347,7 @@
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
 	{"Moving/ego tiles prediction", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_TcEgoTilesAntiLag, nullptr},
 
-	{"Privacy settings", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcPrivacyVersion, nullptr, nullptr, "online services consent privacy policy Конфиденциальность"},
+	{"Privacy settings", SETTINGS_NAV_LEAF_BC_INFO, "Info", &g_Config.m_BcPrivacyVersion, nullptr, nullptr, "online services consent privacy policy Конфиденциальность"},
 	{"Rollback Demo", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClReplays, nullptr, "Enable Rollback Demo"},
 	{"Rollback length", SETTINGS_NAV_LEAF_BC_OTHERS, "Rollback Demo", &g_Config.m_ClReplayLength, &g_Config.m_ClReplays},
 	{"Viewer · Map runs", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcViewer, nullptr, nullptr, "DDFile Viewer demos replays Watch a run Как пройти Login to DDFile Logout from DDFile Войти в DDFile Выйти из DDFile"},
@@ -359,6 +359,8 @@
 	{"Voice", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcVoiceChatEnable, nullptr, "Enable Voice Chat"},
 
 	{"Client Indicator", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcClientIndicatorInNamePlate, nullptr},
+	{"Enable Client Indicator", SETTINGS_NAV_LEAF_BC_OTHERS, "Client Indicator", &g_Config.m_BcClientIndicatorEnabled, nullptr},
+	{"Enable MultiMapping", SETTINGS_NAV_LEAF_BC_OTHERS, "MultiMapping", &g_Config.m_BcMultiMappingEnabled, nullptr},
 	{"Detect RushieClient", SETTINGS_NAV_LEAF_BC_OTHERS, "Client Indicator", &g_Config.m_BcClientIndicatorDetectOtherClients, nullptr},
 	{"Show indicator in scoreboard", SETTINGS_NAV_LEAF_BC_OTHERS, "Client Indicator", &g_Config.m_BcClientIndicatorInScoreboard, nullptr},
 
