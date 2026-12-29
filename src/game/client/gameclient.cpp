@@ -606,6 +606,16 @@ void CGameClient::OnInit()
 	// m_RenderTools.Init(Graphics(), TextRender());
 	m_RenderMap.Init(Graphics(), TextRender());
 
+	// bestclient
+#if defined(CONF_PLATFORM_ANDROID)
+	constexpr char aAndroidVersion[] = CLIENT_NAME " " CLIENT_RELEASE_VERSION " Android";
+	constexpr int HashLimit = (int)sizeof(m_aDDNetVersionStr) - (int)sizeof(aAndroidVersion) - 3;
+	static_assert(HashLimit > 0);
+	if(GIT_SHORTREV_HASH)
+		str_format(m_aDDNetVersionStr, sizeof(m_aDDNetVersionStr), "%s (%.*s)", aAndroidVersion, HashLimit, GIT_SHORTREV_HASH);
+	else
+		str_copy(m_aDDNetVersionStr, aAndroidVersion);
+#else
 	if(GIT_SHORTREV_HASH)
 	{
 		str_format(m_aDDNetVersionStr, sizeof(m_aDDNetVersionStr), "%s %s (%s)", CLIENT_NAME, CLIENT_RELEASE_VERSION, GIT_SHORTREV_HASH);
@@ -614,6 +624,8 @@ void CGameClient::OnInit()
 	{
 		str_format(m_aDDNetVersionStr, sizeof(m_aDDNetVersionStr), "%s %s", CLIENT_NAME, CLIENT_RELEASE_VERSION);
 	}
+#endif
+	// bestclient
 
 	// TODO: this should be different
 	// setup item sizes
