@@ -404,19 +404,25 @@ void CHudEditor::CollectModuleVisuals(SModuleVisual *pOut, int &Count) const
 		AddModule(HudLayout::MODULE_LOCAL_TIME);
 	AddModule(HudLayout::MODULE_FROZEN_HUD);
 	AddModule(HudLayout::MODULE_NOTIFY_LAST);
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	AddModule(HudLayout::MODULE_MUSIC_PLAYER);
+#endif
 	AddModule(HudLayout::MODULE_WATERMARK);
 	if(!CHudModules::WatermarkReplacesCounter(true))
 		AddModule(HudLayout::MODULE_FPS);
 	if(!CHudModules::WatermarkReplacesCounter(false))
 		AddModule(HudLayout::MODULE_PING);
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	AddModule(HudLayout::MODULE_VOICE_TALKERS);
 	AddModule(HudLayout::MODULE_VOICE_STATUS);
+#endif
 	AddModule(HudLayout::MODULE_EDGE_INFO);
 	AddModule(HudLayout::MODULE_FINISH_PREDICTION);
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	AddModule(HudLayout::MODULE_KEYSTROKES_KEYBOARD);
 	if(g_Config.m_BcKeystrokesStyle != 1)
 		AddModule(HudLayout::MODULE_KEYSTROKES_MOUSE);
+#endif
 }
 
 HudLayout::EModule CHudEditor::HitTestModule(vec2 MousePos) const
@@ -1058,14 +1064,18 @@ void CHudEditor::RenderOverlay(vec2 MousePos)
 	GameClient()->m_Hud.RenderLocalTimePreview();
 	GameClient()->m_Hud.RenderFrozenHudPreview();
 	GameClient()->m_Hud.RenderNotifyLastPreview();
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	const bool MusicPlayerHasLiveRect = g_Config.m_BcMusicPlayer != 0 && GameClient()->m_MusicPlayer.HudReservation().m_Visible;
 	GameClient()->m_MusicPlayer.RenderHudEditor(!MusicPlayerHasLiveRect);
 	GameClient()->m_VoiceChat.RenderHudTalkingIndicator(Width, Height, true);
 	GameClient()->m_VoiceChat.RenderHudMuteStatusIndicator(Width, Height, true);
+#endif
 	GameClient()->m_EdgeHelper.RenderPreview();
 	GameClient()->m_FinishPrediction.RenderPreview();
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	GameClient()->m_Keystrokes.RenderKeyboardPreview();
 	GameClient()->m_Keystrokes.RenderMousePreview();
+#endif
 
 	Graphics()->MapScreenToSize(Width, Height);
 

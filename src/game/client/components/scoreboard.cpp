@@ -20,6 +20,7 @@
 #include <game/client/animstate.h>
 #include <game/client/components/bestclient/bestclient.h> // bestclient
 #include <game/client/components/bestclient/gradient.h> // bestclient
+#include <game/client/components/bestclient/platform_support.h> // bestclient
 #include <game/client/components/countryflags.h>
 #include <game/client/components/motd.h>
 #include <game/client/components/statboard.h>
@@ -1818,7 +1819,7 @@ CUi::EPopupMenuFunctionResult CScoreboard::CScoreboardPopupContext::Render(void 
 		SayNamed("/swap");
 	});
 
-	if(!pPopupContext->m_IsLocal && g_Config.m_BcVoiceChatEnable)
+	if(!BestClientPlatform::MOBILE && !pPopupContext->m_IsLocal && g_Config.m_BcVoiceChatEnable)
 	{
 		View.HSplitTop(ItemSpacing * 2, nullptr, &View);
 		View.HSplitTop(ButtonSize, &Container, &View);

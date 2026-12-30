@@ -51,6 +51,7 @@ void CProcessPriority::DiscordPriorityThread(void *pUserData)
 
 void CProcessPriority::StartDiscordPriorityThread()
 {
+#if defined(CONF_FAMILY_WINDOWS)
 	if(m_DiscordPriorityThreadRunning.load())
 		return;
 
@@ -63,6 +64,7 @@ void CProcessPriority::StartDiscordPriorityThread()
 	m_DiscordPriorityDelay.store(0);
 	m_DiscordPriorityThreadRunning.store(true);
 	m_pDiscordPriorityThread = thread_init(DiscordPriorityThread, this, "discord-priority");
+#endif
 }
 
 void CProcessPriority::SetDiscordProcessesNormalPriority()

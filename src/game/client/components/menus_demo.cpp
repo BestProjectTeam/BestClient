@@ -24,6 +24,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/components/bestclient/demo_tee_editor.h> // bestclient
+#include <game/client/components/bestclient/platform_support.h> // bestclient
 #include <game/client/components/console.h>
 #include <game/client/gameclient.h>
 #include <game/client/ui.h>
@@ -880,7 +881,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		else
 		{
 			constexpr float PopupWidth = 320.0f;
-			constexpr float PopupHeight = 310.0f;
+			constexpr float PopupHeight = BestClientPlatform::MOBILE ? 239.0f : 310.0f;
 			constexpr float PopupMargin = 5.0f;
 			const float PopupX = std::clamp(Button.x + Button.w - PopupWidth, PopupMargin, std::max(PopupMargin, Ui()->Screen()->w - PopupWidth - PopupMargin));
 			const float PopupY = Button.y >= PopupHeight + PopupMargin ? Button.y - PopupHeight - 2.0f : Button.y + Button.h + 2.0f;
@@ -991,6 +992,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupDemoCameraEffects(void *pContext, CUI
 	View.HSplitTop(RowHeight, &Row, &View);
 	pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcDynamicFovSmoothness, &g_Config.m_BcDynamicFovSmoothness, &Row, Localize("FOV smoothness"), 1, 100);
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	View.HSplitTop(Gap, nullptr, &View);
 	View.HSplitTop(1.0f, &Row, &View);
 	Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.15f), IGraphics::CORNER_NONE, 0.0f);
@@ -1005,6 +1007,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupDemoCameraEffects(void *pContext, CUI
 
 	View.HSplitTop(RowHeight, &Row, &View);
 	pMenus->Ui()->DoScrollbarOption(&g_Config.m_BcFreeviewSmoothness, &g_Config.m_BcFreeviewSmoothness, &Row, Localize("Freeview smoothness"), 1, 100);
+#endif
 
 	return CUi::POPUP_KEEP_OPEN;
 }
@@ -1841,7 +1844,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	if(m_DemolistSelectedIndex >= 0)
 	{
 		// bestclient
-#if !defined(CONF_PLATFORM_ANDROID)
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 		if(!m_vpFilteredDemos[m_DemolistSelectedIndex]->m_IsDir)
 		{
 			CUIRect OpenExternalButton;

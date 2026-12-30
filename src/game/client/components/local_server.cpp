@@ -79,7 +79,7 @@ bool CLocalServer::RunServer(const std::vector<const char *> &vpArguments)
 
 bool CLocalServer::RunTraining(CTrainingPipe &Pipe, const char *pMap)
 {
-#if defined(CONF_PLATFORM_ANDROID)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
 	return false;
 #else
 	m_Training = true;

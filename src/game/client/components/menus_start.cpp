@@ -67,7 +67,9 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	static CButtonContainer s_CheckUpdateButton;
 	if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
 	{
-#if defined(CONF_AUTOUPDATE)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
+		Client()->ViewLink("https://github.com/BestProjectTeam/BestClient/releases/latest");
+#elif defined(CONF_AUTOUPDATE)
 		Updater()->CheckForUpdate();
 #endif
 	}

@@ -10,6 +10,7 @@
 #include <engine/shared/localization.h>
 #include <engine/textrender.h>
 
+#include <game/client/components/bestclient/platform_support.h> // bestclient
 #include <game/client/components/binds.h>
 #include <game/client/components/key_binder.h>
 #include <game/client/components/menus.h>
@@ -123,8 +124,10 @@ void CMenusSettingsControls::OnInterfacesInit(CGameClient *pClient)
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Dummy pseudo"), "+toggle cl_dummy_hammer 1 0"}, // bestclient
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Reset on switch"), "toggle cl_dummy_resetonswitch 0 1"}, // bestclient
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Deepfly toggle"), "BC_deepfly_toggle"}, // bestclient
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 		{EBindOptionGroup::BEST_CLIENT, Localizable("45 deg bind"), "+BC_45_degrees"}, // bestclient
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Small sens bind"), "BC_small_sens"}, // bestclient
+#endif
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Left jump"), "+jump; +left"}, // bestclient
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Right jump"), "+jump; +right"}, // bestclient
 		{EBindOptionGroup::BEST_CLIENT, Localizable("Find teleport"), "bc_goto_tele_cursor"}, // bestclient
@@ -151,11 +154,14 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	MainView.HSplitBottom(BUTTON_HEIGHT, &MainView, &QuickSearch);
 	// bestclient
 	CUIRect KeybindMapButton;
+	const bool ShowKeybindMap = !BestClientPlatform::MOBILE || !g_Config.m_ClTouchControls;
+	if(!ShowKeybindMap)
+		m_KeybindMap = false;
 	const bool ShowSearchMatches = !m_KeybindMap && !m_FilterInput.IsEmpty();
 	float ResetW = 200.0f;
-	float MapW = 120.0f;
+	float MapW = ShowKeybindMap ? 120.0f : 0.0f;
 	float MatchW = ShowSearchMatches ? 140.0f : 0.0f;
-	const float Gaps = MARGIN * (ShowSearchMatches ? 3.0f : 2.0f);
+	const float Gaps = MARGIN * ((ShowSearchMatches ? 2.0f : 1.0f) + (ShowKeybindMap ? 1.0f : 0.0f));
 	float SearchW = QuickSearch.w - ResetW - MapW - MatchW - Gaps;
 	const float SearchFloor = QuickSearch.w * 0.46f < 260.0f ? QuickSearch.w * 0.46f : 260.0f;
 	if(SearchW < SearchFloor)
@@ -179,8 +185,11 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	}
 	QuickSearch.VSplitRight(ResetW, &QuickSearch, &ResetToDefault);
 	QuickSearch.VSplitRight(MARGIN, &QuickSearch, nullptr);
-	QuickSearch.VSplitRight(MapW, &QuickSearch, &KeybindMapButton);
-	QuickSearch.VSplitRight(MARGIN, &QuickSearch, nullptr);
+	if(ShowKeybindMap)
+	{
+		QuickSearch.VSplitRight(MapW, &QuickSearch, &KeybindMapButton);
+		QuickSearch.VSplitRight(MARGIN, &QuickSearch, nullptr);
+	}
 	if(ShowSearchMatches)
 	{
 		QuickSearch.VSplitRight(MatchW, &QuickSearch, &SearchMatches);
@@ -189,7 +198,7 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 	else
 		SearchMatches = {};
 	const char *pKeybindMapLabel = m_KeybindMap ? BcLocalize("Bind list") : BcLocalize("Keybind map");
-	if(GameClient()->m_Menus.DoButton_Menu(&m_KeybindMapButton, pKeybindMapLabel, m_KeybindMap ? 1 : 0, &KeybindMapButton))
+	if(ShowKeybindMap && GameClient()->m_Menus.DoButton_Menu(&m_KeybindMapButton, pKeybindMapLabel, m_KeybindMap ? 1 : 0, &KeybindMapButton))
 		m_KeybindMap ^= true;
 	// bestclient
 	MainView.HSplitBottom(MARGIN, &MainView, nullptr);

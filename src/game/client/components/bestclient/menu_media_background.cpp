@@ -405,6 +405,13 @@ void CMenuMediaBackground::ReloadFromConfig(int Enabled, const char *pPath)
 
 	const int StorageType = fs_is_relative_path(aPath) ? IStorage::TYPE_SAVE : IStorage::TYPE_ABSOLUTE;
 	const std::string Ext = MediaDecoder::ExtractExtensionLower(aPath);
+#if !defined(CONF_VIDEORECORDER)
+	if(Ext != "png")
+	{
+		SetError(BcLocalize("Only PNG files are supported on this build."));
+		return;
+	}
+#endif
 
 	bool Success = false;
 	if(MediaDecoder::IsLikelyVideoExtension(Ext))

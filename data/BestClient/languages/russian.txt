@@ -4491,3 +4491,11 @@ Enable Client Indicator
 [BestClient]
 Enable MultiMapping
 == Включить мультимаппинг
+
+[BestClient]
+Not supported on mobile devices.
+== Не поддерживается на мобильных устройствах.
+
+[BestClient]
+Only PNG files are supported on this build.
+== В этой сборке поддерживаются только PNG-файлы.

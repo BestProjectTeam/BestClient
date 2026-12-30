@@ -3115,6 +3115,7 @@ if(CLIENT)
     components/bestclient/optimizer.h
     components/bestclient/physicball.cpp
     components/bestclient/physicball.h
+    components/bestclient/platform_support.h
     components/bestclient/process_priority.cpp
     components/bestclient/process_priority.h
     components/bestclient/profile_assets.cpp

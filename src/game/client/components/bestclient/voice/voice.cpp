@@ -2,6 +2,7 @@
 #include "voice.h"
 
 #include "../http_json.h"
+#include "../platform_support.h"
 #include "../version.h"
 #include "protocol.h"
 #include "voice_server_ca.h"
@@ -798,6 +799,8 @@ void CVoiceChat::SyncNameLists()
 
 void CVoiceChat::OnStateChange(int NewState, int OldState)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	(void)OldState;
 	if(NewState == IClient::STATE_OFFLINE)
 	{
@@ -821,6 +824,8 @@ void CVoiceChat::OnStateChange(int NewState, int OldState)
 
 void CVoiceChat::OnUpdate()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
 	{
 		if(m_Socket || m_SecondarySocket || m_pHostLookup)
@@ -1697,6 +1702,8 @@ bool CVoiceChat::TryHandleChatCommand(const char *pLine)
 
 void CVoiceChat::RenderHudMuteStatusIndicator(float HudWidth, float HudHeight, bool ForcePreview)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	const bool ShowMicMuted = g_Config.m_BcVoiceChatMicMuted != 0;
 	const bool ShowHeadphonesMuted = g_Config.m_BcVoiceChatHeadphonesMuted != 0;
 	if(!ForcePreview && (!HudLayout::IsEnabled(HudLayout::MODULE_VOICE_STATUS) || (!ShowMicMuted && !ShowHeadphonesMuted)))
@@ -1791,6 +1798,8 @@ CUIRect CVoiceChat::GetHudMuteStatusIndicatorRect(float HudWidth, float HudHeigh
 
 void CVoiceChat::RenderHudTalkingIndicator(float HudWidth, float HudHeight, bool ForcePreview)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(!ForcePreview && (!HudLayout::IsEnabled(HudLayout::MODULE_VOICE_TALKERS) || g_Config.m_BcVoiceChatEnable == 0))
 		return;
 	if(!ForcePreview && g_Config.m_BcVoiceChatHeadphonesMuted != 0)
@@ -2032,6 +2041,8 @@ CUIRect CVoiceChat::GetHudTalkingIndicatorRect(float HudWidth, float HudHeight, 
 
 void CVoiceChat::StartVoice()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
 		return;
 	const EVoiceNetOpen Net = OpenNetworking();
@@ -3950,6 +3961,8 @@ bool CVoiceChat::IsPositionWithinRadiusFilter(vec2 Position) const
 
 bool CVoiceChat::IsClientTalking(int ClientId) const
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return false;
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return false;
 
@@ -4114,6 +4127,8 @@ void CVoiceChat::CServerListJob::Run()
 
 void CVoiceChat::FetchServerList()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
 		return;
 	if(m_pServerListTask || m_pServerListJob)
@@ -4171,6 +4186,8 @@ void CVoiceChat::FinishServerList()
 
 void CVoiceChat::StartServerListPings()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
 		return;
 	for(auto &Entry : m_vServerEntries)
@@ -4185,6 +4202,11 @@ void CVoiceChat::StartServerListPings()
 
 void CVoiceChat::ConVoiceConnect(IConsole::IResult *pResult, void *pUserData)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+	{
+		dbg_msg("voice", "Not supported on mobile devices.");
+		return;
+	}
 	CVoiceChat *pSelf = static_cast<CVoiceChat *>(pUserData);
 	if(pResult->NumArguments() > 0)
 		str_copy(g_Config.m_BcVoiceChatServerAddress, pResult->GetString(0), sizeof(g_Config.m_BcVoiceChatServerAddress));
@@ -4213,6 +4235,11 @@ void CVoiceChat::ConVoiceDisconnect(IConsole::IResult *pResult, void *pUserData)
 
 void CVoiceChat::ConVoiceStatus(IConsole::IResult *pResult, void *pUserData)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+	{
+		dbg_msg("voice", "Not supported on mobile devices.");
+		return;
+	}
 	(void)pResult;
 	CVoiceChat *pSelf = static_cast<CVoiceChat *>(pUserData);
 	dbg_msg("voice", "enabled=%d connected=%d participants=%d server='%s' ptt=%d radius=%d radius_tiles=%d",

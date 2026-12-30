@@ -18,6 +18,7 @@
 #include <engine/shared/video.h>
 #endif
 
+#include <game/client/components/bestclient/platform_support.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/controls.h>
 #include <game/client/components/hud_layout.h>
@@ -678,6 +679,8 @@ void CKeystrokes::OnReset()
 void CKeystrokes::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+	if(BestClientPlatform::MOBILE && g_Config.m_ClTouchControls && GetTrackedClientId() < 0)
 		return;
 	if(GameClient()->m_HudEditor.IsActive())
 		return;

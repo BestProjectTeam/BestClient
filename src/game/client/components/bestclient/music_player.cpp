@@ -5,6 +5,7 @@
 #include "hud_extras.h"
 #include "music_player_lyrics.h"
 #include "music_player_modern.h"
+#include "platform_support.h"
 #include "visualizer/analyzer.h"
 #include "visualizer/service.h"
 #include "visualizer/source_priority.h"
@@ -4214,6 +4215,8 @@ void CMusicPlayer::EnsureImpl()
 
 void CMusicPlayer::OnReset()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(GameClient()->IsReplayScene())
 		return;
 	InvalidateMusicPlayerTextWidthCache();
@@ -4347,6 +4350,8 @@ CUIRect CMusicPlayer::GetHudEditorRect(bool ForcePreview) const
 
 void CMusicPlayer::RenderHudEditor(bool ForcePreview)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(g_Config.m_BcMusicPlayerMode)
 	{
 		if(m_pImpl && m_pImpl->m_pModern)
@@ -4358,7 +4363,7 @@ void CMusicPlayer::RenderHudEditor(bool ForcePreview)
 
 bool CMusicPlayer::NeedsMapProgress() const
 {
-	return g_Config.m_BcMusicPlayerMode && g_Config.m_BcMusicPlayer &&
+	return !BestClientPlatform::MOBILE && g_Config.m_BcMusicPlayerMode && g_Config.m_BcMusicPlayer &&
 	       HudLayout::IsEnabled(HudLayout::MODULE_MUSIC_PLAYER) &&
 	       (g_Config.m_BcMusicPlayerModernRing != 0 || g_Config.m_BcMusicPlayerModernPrimary == MusicModern::MAP || g_Config.m_BcMusicPlayerModernSecondary == MusicModern::MAP);
 }
@@ -4592,6 +4597,8 @@ void CMusicPlayer::UpdateModern()
 
 void CMusicPlayer::OnUpdate()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(GameClient()->IsReplayScene() && (!GameClient()->ReplayViewer() || Client()->DemoPlayer_IsRenderingInGame()))
 		return;
 	EnsureImpl();
@@ -4728,6 +4735,8 @@ void CMusicPlayer::OnUpdate()
 
 void CMusicPlayer::OnRender()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(GameClient()->IsReplayScene() && (!GameClient()->ReplayViewer() || Client()->DemoPlayer_IsRenderingInGame()))
 		return;
 	if(!m_pImpl)

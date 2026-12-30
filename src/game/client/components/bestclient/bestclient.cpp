@@ -5,6 +5,7 @@
 #include "chat_qol.h"
 #include "clientindicator/version_label.h"
 #include "http_json.h"
+#include "platform_support.h"
 
 #include <base/color.h>
 #include <base/fs.h>
@@ -382,7 +383,7 @@ extern "C" __declspec(dllimport) int __stdcall CloseHandle(void *Handle);
 
 bool BestClientOpenDemoInNewClient(IStorage *pStorage, const char *pAbsoluteDemoPath)
 {
-#if defined(CONF_PLATFORM_ANDROID)
+#if defined(CONF_PLATFORM_ANDROID) || defined(CONF_PLATFORM_IOS)
 	(void)pStorage;
 	(void)pAbsoluteDemoPath;
 	return false;
@@ -1787,7 +1788,7 @@ float BestClientScoreboardPlayerPopupHeight(const CGameClient *pGameClient, bool
 		ButtonRows++;
 	if(!IsSpectatorRow)
 		ButtonRows++;
-	if(!IsLocal && g_Config.m_BcVoiceChatEnable)
+	if(!BestClientPlatform::MOBILE && !IsLocal && g_Config.m_BcVoiceChatEnable)
 		ButtonRows += 2;
 	ButtonRows += ExtraButtonRows;
 

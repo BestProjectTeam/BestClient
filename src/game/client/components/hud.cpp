@@ -26,6 +26,7 @@
 #include <game/client/components/bestclient/gradient.h> // bestclient
 #include <game/client/components/bestclient/hud_extras.h> // bestclient
 #include <game/client/components/bestclient/hud_modules.h> // bestclient
+#include <game/client/components/bestclient/platform_support.h> // bestclient
 #include <game/client/components/scoreboard.h>
 #include <game/client/components/skins.h>
 #include <game/client/gameclient.h>
@@ -215,7 +216,7 @@ void CHud::OnInit()
 void CHud::RenderGameTimer()
 {
 	// bestclient
-	if(g_Config.m_BcMusicPlayerMode && GameClient()->m_HudEditor.IsActive())
+	if(!BestClientPlatform::MOBILE && g_Config.m_BcMusicPlayerMode && GameClient()->m_HudEditor.IsActive())
 		return;
 	if(GameClient()->m_Training.Active())
 	{
@@ -226,7 +227,7 @@ void CHud::RenderGameTimer()
 	// bestclient
 	if(GameClient()->m_Menus.IsActive())
 		return;
-	const bool MusicPlayerOccupiesTimerSlot = g_Config.m_BcMusicPlayerMode ? GameClient()->m_MusicPlayer.HudReservation().m_ShowsGameTimer : g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer);
+	const bool MusicPlayerOccupiesTimerSlot = !BestClientPlatform::MOBILE && (g_Config.m_BcMusicPlayerMode ? GameClient()->m_MusicPlayer.HudReservation().m_ShowsGameTimer : g_Config.m_BcMusicPlayer != 0 && !(g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer));
 	if(MusicPlayerOccupiesTimerSlot)
 		return;
 	// bestclient
@@ -2297,7 +2298,7 @@ CUIRect CHud::GetFrozenHudRect(bool ForcePreview) const
 		Rect.x = Layout.m_X - TeeSize / 2.0f;
 	Rect.x = std::clamp(Rect.x, 0.0f, std::max(0.0f, m_Width - Rect.w));
 	Rect.y = std::clamp(Rect.y, 0.0f, std::max(0.0f, m_Height - Rect.h));
-	const float Padding = 2.0f + (g_Config.m_BcMusicPlayerMode && g_Config.m_ClFatSkins ? TeeSize * 0.15f : 0.0f);
+	const float Padding = 2.0f + (!BestClientPlatform::MOBILE && g_Config.m_BcMusicPlayerMode && g_Config.m_ClFatSkins ? TeeSize * 0.15f : 0.0f);
 	return PushHudRectFromMusicPlayer(GameClient(), Rect, m_Width, m_Height, ForcePreview, Padding);
 }
 // bestclient

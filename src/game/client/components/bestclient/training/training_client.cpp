@@ -1,6 +1,8 @@
 /* Copyright © 2026 BestProject Team */
 #include "training_client.h"
 
+#include "../platform_support.h"
+
 #include <base/fs.h>
 #include <base/net.h>
 #include <base/str.h>
@@ -44,6 +46,8 @@ bool CTrainingClient::ConnectingToTraining() const
 
 void CTrainingClient::Start()
 {
+	if constexpr(BestClientPlatform::MOBILE)
+		return;
 	if(Waiting())
 		return;
 	m_Error.clear();

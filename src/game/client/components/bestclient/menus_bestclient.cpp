@@ -28,6 +28,7 @@
 #include <game/client/components/bestclient/menu_media_background.h>
 #include <game/client/components/bestclient/music_player_modern_layout.h>
 #include <game/client/components/bestclient/physicball.h>
+#include <game/client/components/bestclient/platform_support.h>
 #include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/startup_animation.h>
 #include <game/client/components/bestclient/training/training_catalog.h>
@@ -174,7 +175,7 @@ void CMenus::RenderPrivacyPopup(CUIRect Screen)
 {
 	const bool Configure = m_Popup == POPUP_PRIVACY_SETTINGS;
 	const float Width = std::min(Configure ? 550.0f : 500.0f, Screen.w - 24.0f);
-	const float Height = Configure ? 352.0f : 206.0f;
+	const float Height = Configure ? (BestClientPlatform::MOBILE ? 326.0f : 352.0f) : 206.0f;
 	CUIRect Box = {Screen.x + (Screen.w - Width) / 2.0f, Screen.y + (Screen.h - Height) / 2.0f, Width, Height};
 	Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f), IGraphics::CORNER_ALL, 15.0f);
 	Box.Margin(16.0f, &Box);
@@ -200,6 +201,8 @@ void CMenus::RenderPrivacyPopup(CUIRect Screen)
 		const char *apDescriptions[] = {BcLocalize("Nickname, server, client information"), BcLocalize("Nickname, server, voice"), BcLocalize("Nickname, server, title"), BcLocalize("Nickname, server, textures"), BcLocalize("Nickname, map and edits (when connected)"), BcLocalize("IP address when requesting the list")};
 		for(int Index = 0; Index < 6; ++Index)
 		{
+			if(BestClientPlatform::MOBILE && Index == 1)
+				continue;
 			Content.HSplitTop(20.0f, &Row, &Content);
 			CUIRect Check, Description;
 			Row.VSplitLeft(std::min(210.0f, Row.w * 0.46f), &Check, &Description);
@@ -247,7 +250,8 @@ void CMenus::RenderPrivacyPopup(CUIRect Screen)
 		g_Config.m_BcClientIndicatorEnabled = m_aPrivacyOptions[0];
 		if(g_Config.m_BcClientIndicatorEnabled && !g_Config.m_BcClientIndicatorServerAddress[0])
 			str_copy(g_Config.m_BcClientIndicatorServerAddress, DefaultConfig::BcClientIndicatorServerAddress);
-		g_Config.m_BcVoiceChatEnable = m_aPrivacyOptions[1];
+		if(!BestClientPlatform::MOBILE)
+			g_Config.m_BcVoiceChatEnable = m_aPrivacyOptions[1];
 		g_Config.m_BcTitles = m_aPrivacyOptions[2];
 		g_Config.m_BcSharedGunpacks = m_aPrivacyOptions[3];
 		g_Config.m_BcMultiMappingEnabled = m_aPrivacyOptions[4];
@@ -1051,6 +1055,10 @@ void CMenus::RenderAnimatedSkinSettings(CUIRect View)
 	int Selected = g_Config.m_BcAnimatedSkinFile[0] ? -1 : 0;
 	for(const auto &Filename : vFiles)
 	{
+#if !defined(CONF_VIDEORECORDER)
+		if(!CAnimatedSkin::Available(Filename))
+			continue;
+#endif
 		if(Filename == g_Config.m_BcAnimatedSkinFile)
 			Selected = static_cast<int>(vpFiles.size());
 		vpFiles.push_back(Filename.c_str());
@@ -1106,7 +1114,13 @@ void CMenus::RenderAnimatedSkinSettings(CUIRect View)
 	}
 
 	View.HSplitTop(22.0f, &Row, &View);
+#if !defined(CONF_VIDEORECORDER)
+	Ui()->DoLabel(&Row, s_FolderError ? BcLocalize("Cannot open media folder.") : HasMedia ? BcLocalize(Media.Status()) :
+												 BcLocalize("Only PNG files are supported on this build."),
+		10.0f, TEXTALIGN_MC);
+#else
 	Ui()->DoLabel(&Row, BcLocalize(s_FolderError ? "Cannot open media folder." : Media.Status()), 10.0f, TEXTALIGN_MC);
+#endif
 	View.HSplitTop(20.0f, &Row, &View);
 	BestClientSettingsSearch::DrawItemHighlight(&BestClientSettingsSearch::ANIMATED_SKIN_X, &Row);
 	Ui()->DoScrollbarOption(&BestClientSettingsSearch::ANIMATED_SKIN_X, &Placement.m_X, &Row, BcLocalize("Horizontal offset"), -100, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -1141,7 +1155,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	const float HeadlineFontSize = 20.0f;
 	const float MarginBetweenViews = 30.0f;
 	const float BlockPadding = MarginBetweenViews * 0.6666f;
-	const auto DoHighFpsIntakeTooltip = [&](const void *pId, const CUIRect &Row) {
+	[[maybe_unused]] const auto DoHighFpsIntakeTooltip = [&](const void *pId, const CUIRect &Row) {
 		Ui()->DoToolTip(pId, &Row, BcLocalize("high fps intake"));
 		Ui()->SetTooltipFadeTime(pId, 0.0f);
 		Ui()->SetTooltipTextColor(pId, ColorRGBA(1.0f, 0.55f, 0.16f, 1.0f));
@@ -1181,7 +1195,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	Column = LeftView;
 	Column.HSplitTop(10.0f, nullptr, &Column);
 
-	const float VisualsQoLBlockHeight = LineSize + MarginSmall + 19.0f * LineSize;
+	const float VisualsQoLBlockHeight = LineSize + MarginSmall + (BestClientPlatform::MOBILE ? 18.0f : 19.0f) * LineSize;
 	CUIRect VisualsQoLBlock;
 	Column.HSplitTop(VisualsQoLBlockHeight, &VisualsQoLBlock, &Column);
 
@@ -1216,6 +1230,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Row, MarginSmall);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSkinFolders, BcLocalize("Skin folders"), &g_Config.m_BcSkinFolders, &Row, LineSize);
 	}
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{
 		CUIRect Row;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
@@ -1223,6 +1238,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoScroll, BcLocalize("Auto Scroll"), &g_Config.m_BcAutoScroll, &Row, LineSize);
 		Ui()->DoToolTip(&g_Config.m_BcAutoScroll, &Row, BcLocalize("Middle-click and move the mouse to scroll. Click again or press Esc to stop."));
 	}
+#endif
 	{
 		CUIRect Row;
 		VisualsQoLBlock.HSplitTop(LineSize, &Row, &VisualsQoLBlock);
@@ -1952,7 +1968,12 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
-	const float MediaBackgroundBlockHeight = LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize;
+#if defined(CONF_VIDEORECORDER)
+	const float MediaFormatHintHeight = 0.0f;
+#else
+	const float MediaFormatHintHeight = MarginSmall + LineSize;
+#endif
+	const float MediaBackgroundBlockHeight = LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MarginSmall + LineSize + MediaFormatHintHeight;
 
 	CUIRect MediaBackgroundBlock;
 	Column.HSplitTop(MediaBackgroundBlockHeight, &MediaBackgroundBlock, &Column);
@@ -2003,10 +2024,15 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 		auto *pContext = static_cast<SMenuMediaFileListContext *>(pUser);
 		const std::string Ext = MediaDecoder::ExtractExtensionLower(pName);
+#if !defined(CONF_VIDEORECORDER)
+		if(Ext != "png")
+			return 0;
+#else
 		const bool SupportedImage = Ext == "png" || Ext == "jpg" || Ext == "jpeg" || Ext == "webp" || Ext == "bmp" || Ext == "avif" || Ext == "gif";
 		const bool SupportedVideo = Ext == "mp4" || Ext == "webm" || Ext == "mov" || Ext == "m4v" || Ext == "mkv" || Ext == "avi";
 		if(!SupportedImage && !SupportedVideo)
 			return 0;
+#endif
 
 		pContext->m_pLabels->emplace_back(pName);
 		pContext->m_pPaths->emplace_back(std::string("BestClient/backgrounds/") + pName);
@@ -2062,7 +2088,11 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 	if(s_vMenuMediaDropDownLabelPtrs.empty())
 	{
 		static CButtonContainer s_MenuMediaEmptyButton;
+#if !defined(CONF_VIDEORECORDER)
+		DoButton_Menu(&s_MenuMediaEmptyButton, BcLocalize("Only PNG files are supported on this build."), -1, &MediaFileDropDown);
+#else
 		DoButton_Menu(&s_MenuMediaEmptyButton, BcLocalize("No media files in backgrounds folder"), -1, &MediaFileDropDown);
+#endif
 	}
 	else
 	{
@@ -2115,6 +2145,11 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		TextRender()->TextColor(ColorRGBA(0.55f, 1.0f, 0.55f, 1.0f));
 	Ui()->DoLabel(&Button, pMediaStatusText, 11.0f, TEXTALIGN_ML);
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
+#if !defined(CONF_VIDEORECORDER)
+	MainView.HSplitTop(MarginSmall, nullptr, &MainView);
+	MainView.HSplitTop(LineSize, &Button, &MainView);
+	Ui()->DoLabel(&Button, BcLocalize("Only PNG files are supported on this build."), 11.0f, TEXTALIGN_ML, {.m_MaxWidth = Button.w});
+#endif
 
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
@@ -3085,6 +3120,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		Ui()->ClipDisable();
 	}
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
 	const bool Modern = g_Config.m_BcMusicPlayerMode != 0;
@@ -3727,6 +3763,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 		}
 	}
 
+#endif
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 
 	const bool AspectBlocked = GameClient()->m_AspectRatio.IsAspectBlocked();
@@ -4706,12 +4743,12 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	CUIRect RightColumn = RightView;
 	RightColumn.HSplitTop(10.0f, nullptr, &RightColumn);
 
-#if defined(CONF_AUTOUPDATE)
+#if defined(CONF_AUTOUPDATE) && (defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX))
 	const float AutoUpdateHeight = LineSize;
 #else
 	const float AutoUpdateHeight = 0.0f;
 #endif
-	const float GameplayQoLBlockHeight = LineSize + MarginSmall + 9.0f * LineSize + AutoUpdateHeight;
+	const float GameplayQoLBlockHeight = LineSize + MarginSmall + (BestClientPlatform::MOBILE ? 8.0f : 9.0f) * LineSize + AutoUpdateHeight;
 	CUIRect GameplayQoLBlock;
 	RightColumn.HSplitTop(GameplayQoLBlockHeight, &GameplayQoLBlock, &RightColumn);
 
@@ -4727,7 +4764,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	Ui()->DoLabel(&Label, BcLocalize("Gameplay QoL"), HeadlineFontSize, TEXTALIGN_ML);
 	GameplayQoLBlock.HSplitTop(MarginSmall, nullptr, &GameplayQoLBlock);
 
-#if defined(CONF_AUTOUPDATE)
+#if defined(CONF_AUTOUPDATE) && (defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX))
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoUpdate, BcLocalize("Automatic update"), &g_Config.m_BcAutoUpdate, &GameplayQoLBlock, LineSize);
 #endif
 	{
@@ -4783,6 +4820,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcAutoTeamLock, pLabel, &g_Config.m_BcAutoTeamLock, &Row, LineSize);
 	}
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{
 		CUIRect Row;
 		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
@@ -4793,6 +4831,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		});
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcHoldKill, BcLocalize("Hold kill bind for /kill"), &g_Config.m_BcHoldKill, &Row, LineSize);
 	}
+#endif
 	{
 		CUIRect Row;
 		GameplayQoLBlock.HSplitTop(LineSize, &Row, &GameplayQoLBlock);
@@ -5457,7 +5496,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	const bool FocusModeEnabled = g_Config.m_ClFocusMode != 0;
 	const bool FocusModeAutoReplyEnabled = g_Config.m_ClFocusModeAutoReply != 0;
 	const float FocusModeHeaderHeight = LineSize + MarginSmall + LineSize;
-	const float FocusModeExpandedTargetHeight = (9.0f + (FocusModeAutoReplyEnabled ? 1.0f : 0.0f)) * (MarginSmall + LineSize);
+	const float FocusModeExpandedTargetHeight = ((BestClientPlatform::MOBILE ? 8.0f : 9.0f) + (FocusModeAutoReplyEnabled ? 1.0f : 0.0f)) * (MarginSmall + LineSize);
 	const float FocusModeExpandedHeight = BC_MODULE_REVEAL(FocusModeEnabled, FocusModeExpandedTargetHeight, Client()->RenderFrameTime());
 	const float FocusModeBlockHeight = FocusModeHeaderHeight + FocusModeExpandedHeight;
 
@@ -5499,9 +5538,11 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 			FocusMain.HSplitTop(LineSize, &Content, &FocusMain);
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClFocusModeHideHud, BcLocalize("Hide HUD"), &g_Config.m_ClFocusModeHideHud, &Content, LineSize);
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 			FocusMain.HSplitTop(MarginSmall, nullptr, &FocusMain);
 			FocusMain.HSplitTop(LineSize, &Content, &FocusMain);
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClFocusModeHideSongPlayer, BcLocalize("Hide Song Player"), &g_Config.m_ClFocusModeHideSongPlayer, &Content, LineSize);
+#endif
 
 			FocusMain.HSplitTop(MarginSmall, nullptr, &FocusMain);
 			FocusMain.HSplitTop(LineSize, &Content, &FocusMain);
@@ -5538,6 +5579,7 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		}
 	}
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	Column.HSplitTop(MarginBetweenViews, nullptr, &Column);
 
 	const float DiscordLogoStyleHeight = g_Config.m_BcDiscordRPCModernLogo ? LineSize + MarginSmall : 0.0f;
@@ -5600,6 +5642,8 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 		Ui()->ClipDisable();
 	}
 
+#endif
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	const bool VoiceExpanded = g_Config.m_BcVoiceChatEnable != 0;
 	static float s_VoiceRevealPhase = 0.0f;
 	BCUiAnimations::UpdateModuleRevealPhase(s_VoiceRevealPhase, VoiceExpanded, Client()->RenderFrameTime());
@@ -5656,6 +5700,21 @@ void CMenus::RenderSettingsBestClientOthers(CUIRect MainView)
 	VoiceBindsBlock.HSplitTop(LineSize, &Button, &VoiceBindsBlock);
 	DoLine_KeyReader(Button, s_HeadphonesMuteBindReader, s_HeadphonesMuteBindClear, BcLocalize("Mute headphones"), "toggle_voice_headphones_mute");
 
+#else
+	CUIRect VoiceBlock, VoiceLabel;
+	RightColumn.HSplitTop(2.0f * LineSize + MarginSmall, &VoiceBlock, &RightColumn);
+	CUIRect VoiceBackground = VoiceBlock;
+	VoiceBackground.w += BlockPadding;
+	VoiceBackground.h += BlockPadding;
+	VoiceBackground.x -= BlockPadding * 0.5f;
+	VoiceBackground.y -= BlockPadding * 0.5f;
+	BestClientUiTheme::DrawUiBlock(&VoiceBackground, IGraphics::CORNER_ALL, 10.0f);
+	VoiceBlock.HSplitTop(LineSize, &Label, &VoiceBlock);
+	Ui()->DoLabel(&Label, BcLocalize("Voice Chat"), HeadlineFontSize, TEXTALIGN_ML);
+	VoiceBlock.HSplitTop(MarginSmall, nullptr, &VoiceBlock);
+	VoiceBlock.HSplitTop(LineSize, &VoiceLabel, &VoiceBlock);
+	Ui()->DoLabel(&VoiceLabel, BcLocalize("Not supported on mobile devices."), 13.0f, TEXTALIGN_ML, {.m_MaxWidth = VoiceLabel.w});
+#endif
 	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
 	const bool ShowNamePlateSettings = g_Config.m_BcClientIndicatorInNamePlate != 0;
 	const bool ShowScoreboardSettings = g_Config.m_BcClientIndicatorInScoreboard != 0;
@@ -6756,6 +6815,11 @@ void CMenus::ReturnToTraining()
 
 void CMenus::RenderTraining(CUIRect MainView)
 {
+	if constexpr(BestClientPlatform::MOBILE)
+	{
+		Ui()->DoLabel(&MainView, BcLocalize("Not supported on mobile devices."), 18.0f, TEXTALIGN_MC);
+		return;
+	}
 	MainView.HSplitTop(6.0f, nullptr, &MainView);
 	const bool NeedRestart = m_NeedRestartGraphics || m_NeedRestartSound || m_NeedRestartUpdate;
 	MainView.h += NeedRestart ? 5.0f : 15.0f;

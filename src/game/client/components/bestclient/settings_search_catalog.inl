@@ -101,6 +101,7 @@
 	{"Main menu animation", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcMainMenuAnimation, &g_Config.m_BcAnimations},
 	{"Main menu speed", SETTINGS_NAV_LEAF_BC_VISUALS, "Animations", &g_Config.m_BcMainMenuAnimationSpeed, &g_Config.m_BcAnimations},
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Music Player", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMusicPlayer, nullptr, "Enable Music Player"},
 	{"Modern", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerMode, &g_Config.m_BcMusicPlayer},
 	{"Shape", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerModernShape, &g_Config.m_BcMusicPlayer},
@@ -142,9 +143,12 @@
 	{"Text scale", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerTextScale, &g_Config.m_BcMusicPlayer},
 	{"Columns", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerVisualizerColumns, &g_Config.m_BcMusicPlayer},
 	{"Rounding", SETTINGS_NAV_LEAF_BC_VISUALS, "Music Player", &g_Config.m_BcMusicPlayerVisualizerRounding, &g_Config.m_BcMusicPlayer},
+#endif
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Keystrokes", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcKeystrokesKeyboard, nullptr},
 	{"Enable mouse", SETTINGS_NAV_LEAF_BC_VISUALS, "Keystrokes", &g_Config.m_BcKeystrokesMouse, nullptr},
+#endif
 
 	{"Aspect Ratio", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcCustomAspectRatioMode, nullptr},
 	{"Cursor as without stretch", SETTINGS_NAV_LEAF_BC_VISUALS, "Aspect Ratio", &g_Config.m_BcCustomAspectRatioCursorNative, nullptr},
@@ -227,7 +231,9 @@
 	{"Outline width", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_OUTLINE, &g_Config.m_BcAnimatedSkin},
 	{"Show eyes", SETTINGS_NAV_LEAF_BC_VISUALS, "Animated Skin", &ANIMATED_SKIN_EYES, &g_Config.m_BcAnimatedSkin},
 	{"Skin folders", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSkinFolders, nullptr},
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Auto Scroll", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcAutoScroll, nullptr},
+#endif
 	{"Disable colored freeze for self", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcDisableColoredFreezeForSelf, nullptr},
 	{"Skip MotD", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcSkipMotd, nullptr},
 	{"Map preview in server list", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals QoL", &g_Config.m_BcServerMapPreview, nullptr},
@@ -324,10 +330,14 @@
 	{"Edge Info", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay", &g_Config.m_RiEdgeInfoCords, nullptr},
 	{"Show edge info about jumps", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Edge Info", &g_Config.m_RiEdgeInfoJump, nullptr},
 
+#if defined(CONF_FAMILY_WINDOWS)
 	{"High DDNet Process Priority", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Performance", &g_Config.m_BcHighProcessPriority, nullptr},
 	{"Lower Discords Process Priority", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Performance", &g_Config.m_BcDiscordNormalProcessPriority, nullptr},
+#endif
 
+#if defined(CONF_AUTOUPDATE) && (defined(CONF_FAMILY_WINDOWS) || defined(CONF_PLATFORM_LINUX))
 	{"Automatic update", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoUpdate, nullptr},
+#endif
 	{"Cinematic camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCamera, nullptr},
 	{"Strength", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcCinematicCameraStrength, &g_Config.m_BcCinematicCamera},
 	{"Dynamic Camera", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Dynamic Camera", &g_Config.m_BcDynamicCamera, nullptr, "Enable Dynamic Camera"},
@@ -340,8 +350,10 @@
 	{"Notification text", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcSpecMovedNotifyText, &g_Config.m_BcSpecMovedNotify},
 	{"Lock team automatically after joining", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLock, nullptr},
 	{"Auto lock delay", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcAutoTeamLockDelay, &g_Config.m_BcAutoTeamLock},
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Hold kill bind for /kill", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKill, nullptr},
 	{"Hold duration", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcHoldKillDelay, &g_Config.m_BcHoldKill},
+#endif
 	{"Local Kill Protection", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcLocalKillProtection, nullptr},
 	{"Protect after", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcLocalKillProtectionMinutes, &g_Config.m_BcLocalKillProtection},
 	{"Confirm before quitting", SETTINGS_NAV_LEAF_BC_GAMEPLAY, "Gameplay QoL", &g_Config.m_BcConfirmQuit, nullptr},
@@ -356,7 +368,9 @@
 
 	{"Focus Mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_ClFocusMode, nullptr, "Enable Focus Mode"},
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Voice", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcVoiceChatEnable, nullptr, "Enable Voice Chat"},
+#endif
 
 	{"Client Indicator", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcClientIndicatorInNamePlate, nullptr},
 	{"Enable Client Indicator", SETTINGS_NAV_LEAF_BC_OTHERS, "Client Indicator", &g_Config.m_BcClientIndicatorEnabled, nullptr},
@@ -372,11 +386,13 @@
 
 	{"Twitch Chat", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcTwitchChatNick, nullptr},
 
+#if !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_IOS)
 	{"Discord RPC", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPC, nullptr, "Enable Discord RPC"},
 	{"Show nickname and skin in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowNick, &g_Config.m_BcDiscordRPC},
 	{"Show map and player count in Discord", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCShowMap, &g_Config.m_BcDiscordRPC},
 	{"Discord logo mode", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCModernLogo, &g_Config.m_BcDiscordRPC},
 	{"Discord logo style", SETTINGS_NAV_LEAF_BC_OTHERS, "Discord RPC", &g_Config.m_BcDiscordRPCLogoStyle, &g_Config.m_BcDiscordRPC},
+#endif
 
 	{"Browser Utils", SETTINGS_NAV_LEAF_BC_OTHERS, "Others", &g_Config.m_BcAutoServerListRefresh, nullptr},
 	{"Short EGO/KoG server name", SETTINGS_NAV_LEAF_BC_OTHERS, "Browser Utils", &g_Config.m_BcUseShortKogServerName, nullptr},
