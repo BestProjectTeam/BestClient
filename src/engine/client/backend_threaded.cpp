@@ -6,6 +6,7 @@
 #include <base/thread.h>
 
 #include <engine/client/backend_sdl.h>
+#include <engine/client/frame_generation.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -35,9 +36,22 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 	// notify, that the thread started
 	pSelf->m_Started = true;
 	pSelf->m_BufferSwapCond.notify_all();
+	CFrameGenerator Generator;
+	bool GeneratedOnce = false;
 	while(!pSelf->m_Shutdown)
 	{
-		pSelf->m_BufferSwapCond.wait(Lock, [&pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; });
+		auto Ready = [pSelf] { return pSelf->m_pBuffer != nullptr || pSelf->m_Shutdown; };
+		bool Generated = false;
+		if(!Generator.Pending())
+			pSelf->m_BufferSwapCond.wait(Lock, Ready);
+		else if(!pSelf->m_BufferSwapCond.wait_until(Lock, Generator.Deadline(), Ready))
+		{
+			// Publish before unlocking so WaitForIdle protects the borrowed
+			// vertex data until the draw completes. A native submission wins
+			// whenever it arrives before the deadline.
+			pSelf->m_pBuffer = Generator.Generate(CFrameGenerator::TClock::now());
+			Generated = pSelf->m_pBuffer != nullptr;
+		}
 		if(pSelf->m_pBuffer)
 		{
 #if defined(CONF_PLATFORM_MACOS) || defined(CONF_PLATFORM_IOS)
@@ -45,6 +59,15 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 #endif
 			Lock.unlock();
 			pSelf->m_pProcessor->RunBuffer(pSelf->m_pBuffer);
+			if(pSelf->m_pProcessor->GetError().m_ErrorType != GFX_ERROR_TYPE_NONE)
+				Generator.Reset();
+			else if(!Generated)
+				Generator.Capture(*pSelf->m_pBuffer, CFrameGenerator::TClock::now());
+			else if(!GeneratedOnce)
+			{
+				GeneratedOnce = true;
+				log_debug("framegen", "Submitted first generated frame");
+			}
 			Lock.lock();
 
 			pSelf->m_pBuffer = nullptr;
@@ -52,7 +75,7 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			pSelf->m_BufferSwapCond.notify_all();
 
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
-			if(IVideo::Current())
+			if(!Generated && IVideo::Current())
 				IVideo::Current()->NextVideoFrameThread();
 #endif
 		}

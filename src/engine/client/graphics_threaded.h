@@ -492,6 +492,8 @@ public:
 	{
 		SCommand_Swap() :
 			SCommand(CMD_SWAP) {}
+		int m_FrameMultiplier = 0;
+		int m_FrameTarget = 0;
 	};
 
 	struct SCommand_VSync : public SCommand
@@ -659,6 +661,7 @@ public:
 		return true;
 	}
 
+	SCommand *Tail() { return m_pCmdBufferTail; }
 	const SCommand *Head() const { return m_pCmdBufferHead; }
 	SCommand *Head() { return m_pCmdBufferHead; }
 

@@ -80,6 +80,10 @@
 	{"Sampling FPS", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailSamplingFps, &g_Config.m_BcCursorTrail},
 	{"Disable movement", SETTINGS_NAV_LEAF_BC_VISUALS, "Cursor Trail", &g_Config.m_BcCursorTrailDisableMovement, &g_Config.m_BcCursorTrail},
 
+	{"Frame generation", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcFrameGen, nullptr, "FrameGen"},
+	{"Frame multiplier", SETTINGS_NAV_LEAF_BC_VISUALS, "Frame generation", &g_Config.m_BcFrameGenMultiplier, &g_Config.m_BcFrameGen},
+	{"Target FPS (0 = multiplier)", SETTINGS_NAV_LEAF_BC_VISUALS, "Frame generation", &g_Config.m_BcFrameGenTarget, &g_Config.m_BcFrameGen},
+
 	{"Motion Blur", SETTINGS_NAV_LEAF_BC_VISUALS, "Visuals", &g_Config.m_BcMotionBlur, nullptr, "Enable Motion Blur"},
 	{"Blend strength", SETTINGS_NAV_LEAF_BC_VISUALS, "Motion Blur", &g_Config.m_BcMotionBlurStrength, &g_Config.m_BcMotionBlur},
 

@@ -2889,6 +2889,7 @@ if(CLIENT)
     discord.cpp
     enums.h
     favorites.cpp
+    frame_generation.h
     friends.cpp
     friends.h
     ghost.cpp
@@ -4163,6 +4164,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     demo_tee_edit_test.cpp
     demo_tee_selection_test.cpp
     editor_test.cpp
+    frame_generation_test.cpp
     fs_test.cpp
     gameworld_test.cpp
     git_revision_test.cpp

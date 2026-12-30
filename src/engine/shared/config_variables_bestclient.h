@@ -509,6 +509,9 @@ MACRO_CONFIG_INT(BcMainMenuAnimationSpeed, bc_main_menu_animation_speed, 12, 1, 
 MACRO_CONFIG_INT(BcChatAnimationType, bc_chat_animation_type, 3, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat animation type")
 
 // Motion blur
+MACRO_CONFIG_INT(BcFrameGen, bc_frame_gen, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Generate intermediate frames with V-Sync off")
+MACRO_CONFIG_INT(BcFrameGenMultiplier, bc_frame_gen_multiplier, 2, 2, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Frame generation multiplier")
+MACRO_CONFIG_INT(BcFrameGenTarget, bc_frame_gen_target, 0, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Target output FPS (0 uses the multiplier, up to 4x)")
 MACRO_CONFIG_INT(BcMotionBlur, bc_motion_blur, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable motion blur via previous-frame blending")
 MACRO_CONFIG_INT(BcMotionBlurStrength, bc_motion_blur_strength, 50, 0, 95, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Strength of motion blur frame blending (0-95%)")
 

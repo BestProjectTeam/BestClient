@@ -2917,6 +2917,15 @@ void CGraphics_Threaded::Swap()
 	if(!Swapped)
 	{
 		CCommandBuffer::SCommand_Swap Cmd;
+		if(g_Config.m_BcFrameGen && !g_Config.m_GfxVsync && WindowOpen()
+#if defined(CONF_VIDEORECORDER)
+			&& !IVideo::Current()
+#endif
+		)
+		{
+			Cmd.m_FrameMultiplier = g_Config.m_BcFrameGenMultiplier;
+			Cmd.m_FrameTarget = g_Config.m_BcFrameGenTarget;
+		}
 		AddCmd(Cmd);
 	}
 

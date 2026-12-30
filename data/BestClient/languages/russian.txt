@@ -3762,6 +3762,22 @@ Full
 == Весь экран
 
 [BestClient]
+Frame generation
+== Генерация кадров
+
+[BestClient]
+Enable (requires V-Sync off)
+== Включить (отключите V-Sync)
+
+[BestClient]
+Frame multiplier
+== Множитель кадров
+
+[BestClient]
+Target FPS (0 = multiplier)
+== Цель FPS (0 = множитель)
+
+[BestClient]
 Motion Blur
 == Размытие в движении
 

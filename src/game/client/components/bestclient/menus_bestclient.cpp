@@ -2919,6 +2919,29 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 
 	RenderSettingsBestClientFx(RightColumn, true);
 
+	CUIRect FrameGenBlock;
+	const int FrameGenRows = g_Config.m_BcFrameGen ? 4 : 2;
+	RightColumn.HSplitTop(FrameGenRows * LineSize + (FrameGenRows - 1) * MarginSmall, &FrameGenBlock, &RightColumn);
+	CUIRect FrameGenBg;
+	FrameGenBlock.Margin(-BlockPadding * 0.5f, &FrameGenBg);
+	BestClientUiTheme::DrawUiBlock(&FrameGenBg, IGraphics::CORNER_ALL, 10.0f);
+	BestClientSettingsSearch::DrawBlockHighlight(&g_Config.m_BcFrameGen, &FrameGenBg);
+	FrameGenBlock.HSplitTop(LineSize, &Label, &FrameGenBlock);
+	Ui()->DoLabel(&Label, BcLocalize("Frame generation"), HeadlineFontSize, TEXTALIGN_ML);
+	FrameGenBlock.HSplitTop(MarginSmall, nullptr, &FrameGenBlock);
+	FrameGenBlock.HSplitTop(LineSize, &Content, &FrameGenBlock);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcFrameGen, BcLocalize("Enable (requires V-Sync off)"), &g_Config.m_BcFrameGen, &Content, LineSize);
+	if(FrameGenRows == 4)
+	{
+		FrameGenBlock.HSplitTop(MarginSmall, nullptr, &FrameGenBlock);
+		FrameGenBlock.HSplitTop(LineSize, &Button, &FrameGenBlock);
+		DoSliderWithScaledValue(&g_Config.m_BcFrameGenMultiplier, &g_Config.m_BcFrameGenMultiplier, &Button, BcLocalize("Frame multiplier"), 2, 4, 1, &CUi::ms_LinearScrollbarScale, 0, "x");
+		FrameGenBlock.HSplitTop(MarginSmall, nullptr, &FrameGenBlock);
+		FrameGenBlock.HSplitTop(LineSize, &Button, &FrameGenBlock);
+		DoSliderWithScaledValue(&g_Config.m_BcFrameGenTarget, &g_Config.m_BcFrameGenTarget, &Button, BcLocalize("Target FPS (0 = multiplier)"), 0, 1000, 1, &CUi::ms_LinearScrollbarScale, 0, "");
+	}
+	RightColumn.HSplitTop(MarginBetweenViews, nullptr, &RightColumn);
+
 	const bool MotionBlurExpanded = g_Config.m_BcMotionBlur != 0;
 	const float MotionBlurExpandedTargetHeight = MarginSmall + LineSize;
 	const float MotionBlurExpandedHeight = BC_MODULE_REVEAL(MotionBlurExpanded, MotionBlurExpandedTargetHeight, Client()->RenderFrameTime());
