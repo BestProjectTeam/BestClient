@@ -94,7 +94,7 @@ private:
 	void ParkSlot();
 	bool TakeCached(const char *pKey);
 	void AbortDownload();
-	void PollDownload();
+	void PollDownload(const CServerInfo *pInfo);
 	void ResetCamera();
 	void ClampCamera(float Aspect);
 	void HandleInput(const CUIRect &MapRect, const CUIRect &WheelRect, const CUIRect &Ignore);
@@ -104,9 +104,9 @@ private:
 	void PollMapDatabase();
 	void ParseMapDatabase(const char *pJson, unsigned Length);
 	bool DifficultyText(char *pText, int TextSize, ColorRGBA *pColor) const;
-	int FindLocalMap(const CServerInfo *pInfo);
+	bool TryLoadLocalServerMap(const CServerInfo *pInfo);
 	bool StartDownload(const CServerInfo *pInfo);
-	bool LoadMap(int StorageType);
+	bool LoadMap(int StorageType, const CServerInfo *pInfo = nullptr);
 	bool BuildUrl(char *pUrl, int UrlSize, const CServerInfo *pInfo) const;
 	const char *StatusText() const;
 	static void FormatKey(char *pKey, int KeySize, const CServerInfo *pInfo);

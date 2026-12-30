@@ -16,6 +16,7 @@
 #include <engine/shared/config.h>
 #include <engine/shared/jobs.h>
 #include <engine/shared/json.h>
+#include <engine/shared/masterserver.h>
 #include <engine/storage.h>
 
 #include <game/client/components/envelope_state.h>
@@ -51,6 +52,20 @@ namespace
 	const char *const MAPINFO_URL = "https://ddnet.org/releases/maps.json";
 	const char *const MAPINFO_CACHE_PATH = "ddnet-maps.json";
 	const char *const VOTE_THUMBNAIL_PREFIX = "https://ddnet.org/ranks/maps/";
+
+	bool HasMapCrc(const CServerInfo *pInfo)
+	{
+		return pInfo->m_Type == SERVERINFO_EXTENDED || pInfo->m_MapCrc != 0;
+	}
+
+	bool MatchesServerMap(const IMap &Map, const CServerInfo *pInfo)
+	{
+		if(pInfo == nullptr)
+			return true;
+		if(pInfo->m_HasMapSha256)
+			return Map.Sha256() == pInfo->m_MapSha256;
+		return !HasMapCrc(pInfo) || Map.Crc() == (unsigned)pInfo->m_MapCrc;
+	}
 
 	std::string VoteThumbnailSlug(const json_value &Thumbnail)
 	{
@@ -667,30 +682,93 @@ void CServerMapPreview::FormatKey(char *pKey, int KeySize, const CServerInfo *pI
 		sha256_str(pInfo->m_MapSha256, aSha256, sizeof(aSha256));
 		str_format(pKey, KeySize, "%s\n%s", pInfo->m_aMap, aSha256);
 	}
-	else
-	{
+	else if(HasMapCrc(pInfo))
 		str_format(pKey, KeySize, "%s\n%08x", pInfo->m_aMap, (unsigned)pInfo->m_MapCrc);
-	}
+	else
+		str_format(pKey, KeySize, "%s\nunknown", pInfo->m_aMap);
 }
 
-int CServerMapPreview::FindLocalMap(const CServerInfo *pInfo)
+bool CServerMapPreview::TryLoadLocalServerMap(const CServerInfo *pInfo)
 {
+	const auto TryLoad = [&](int Type, bool CheckCrcFirst = false) {
+		if(!BestClient::IsSafeCachePath(Storage(), Type, m_aMapPath, false))
+			return false;
+		if(CheckCrcFirst)
+		{
+			// Skip unrelated cached revisions without parsing and decompressing their maps.
+			if(pInfo->m_MapSize > 0)
+			{
+				IOHANDLE File = Storage()->OpenFile(m_aMapPath, IOFLAG_READ, Type);
+				if(!File)
+					return false;
+				const int64_t Size = io_length(File);
+				io_close(File);
+				if(Size != pInfo->m_MapSize)
+					return false;
+			}
+			unsigned Crc;
+			if(!Storage()->CalculateHashes(m_aMapPath, Type, nullptr, &Crc) || Crc != (unsigned)pInfo->m_MapCrc)
+				return false;
+		}
+		return LoadMap(Type, pInfo);
+	};
 	if(pInfo->m_HasMapSha256)
 	{
 		char aSha256[SHA256_MAXSTRSIZE];
 		sha256_str(pInfo->m_MapSha256, aSha256, sizeof(aSha256));
 		str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s_%s.map", pInfo->m_aMap, aSha256);
-		if(BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, false))
-			return IStorage::TYPE_SAVE;
+		if(TryLoad(IStorage::TYPE_SAVE))
+			return true;
+	}
+	else if(HasMapCrc(pInfo))
+	{
+		str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s_%08x.map", pInfo->m_aMap, (unsigned)pInfo->m_MapCrc);
+		if(TryLoad(IStorage::TYPE_SAVE))
+			return true;
 	}
 
 	str_format(m_aMapPath, sizeof(m_aMapPath), "maps/%s.map", pInfo->m_aMap);
 	for(int Type = 0; Type < Storage()->NumPaths(); ++Type)
 	{
-		if(BestClient::IsSafeCachePath(Storage(), Type, m_aMapPath, false))
-			return Type;
+		if(TryLoad(Type))
+			return true;
 	}
-	return -1;
+
+	// Directly pinged servers can advertise only CRC, while normal map downloads
+	// may have been saved under a SHA-256 filename. Look for matching cached names
+	// once the preview opens, and verify the actual CRC before rendering.
+	if(!pInfo->m_HasMapSha256 && HasMapCrc(pInfo))
+	{
+		str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s_%08x.map", pInfo->m_aMap, (unsigned)pInfo->m_MapCrc);
+		if(!BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, true))
+			return false;
+		struct SScan
+		{
+			std::string m_Prefix;
+			std::vector<std::string> m_vNames;
+		};
+		SScan Scan{std::string(pInfo->m_aMap) + "_", {}};
+		const auto Collect = [](const char *pName, int IsDir, int Type, void *pUser) {
+			auto &Context = *static_cast<SScan *>(pUser);
+			const std::string_view Name(pName);
+			if(IsDir || !Name.starts_with(Context.m_Prefix) || !Name.ends_with(".map") ||
+				Name.size() != Context.m_Prefix.size() + SHA256_MAXSTRSIZE - 1 + 4)
+				return 0;
+			const std::string Hash(Name.substr(Context.m_Prefix.size(), SHA256_MAXSTRSIZE - 1));
+			SHA256_DIGEST Digest;
+			if(sha256_from_str(&Digest, Hash.c_str()) == 0)
+				Context.m_vNames.emplace_back(Name);
+			return 0;
+		};
+		Storage()->ListDirectory(IStorage::TYPE_SAVE, "downloadedmaps", Collect, &Scan);
+		for(const auto &Name : Scan.m_vNames)
+		{
+			str_format(m_aMapPath, sizeof(m_aMapPath), "downloadedmaps/%s", Name.c_str());
+			if(TryLoad(IStorage::TYPE_SAVE, true))
+				return true;
+		}
+	}
+	return false;
 }
 
 bool CServerMapPreview::BuildUrl(char *pUrl, int UrlSize, const CServerInfo *pInfo) const
@@ -843,7 +921,7 @@ void CServerMapPreview::RenderLocal(const CUIRect &Rect, vec2 Center, float Tile
 	RenderMap(Rect);
 }
 
-bool CServerMapPreview::LoadMap(int StorageType)
+bool CServerMapPreview::LoadMap(int StorageType, const CServerInfo *pInfo)
 {
 	ParkSlot();
 	m_pSlot = std::make_unique<SPreviewSlot>();
@@ -854,7 +932,7 @@ bool CServerMapPreview::LoadMap(int StorageType)
 	str_copy(m_pSlot->m_aMapPath, m_aMapPath);
 
 	m_pSlot->m_pMap = CreateMap();
-	if(!m_pSlot->m_pMap->Load(m_aMapName, Storage(), m_aMapPath, StorageType))
+	if(!m_pSlot->m_pMap->Load(m_aMapName, Storage(), m_aMapPath, StorageType) || !MatchesServerMap(*m_pSlot->m_pMap, pInfo))
 	{
 		UnloadMap();
 		return false;
@@ -884,14 +962,14 @@ bool CServerMapPreview::LoadMap(int StorageType)
 	return true;
 }
 
-void CServerMapPreview::PollDownload()
+void CServerMapPreview::PollDownload(const CServerInfo *pInfo)
 {
 	if(m_State != EState::DOWNLOADING || m_pDownload == nullptr || !m_pDownload->Done())
 		return;
 
 	const bool Ok = m_pDownload->State() == EHttpState::DONE && BestClient::IsSafeCachePath(Storage(), IStorage::TYPE_SAVE, m_aMapPath, false);
 	m_pDownload.reset();
-	if(Ok && LoadMap(IStorage::TYPE_SAVE))
+	if(Ok && LoadMap(IStorage::TYPE_SAVE, pInfo))
 		m_State = EState::READY;
 	else
 		m_State = EState::FAILED;
@@ -906,7 +984,7 @@ void CServerMapPreview::MarkUnavailable(const CServerInfo *pInfo)
 	FormatKey(aKey, sizeof(aKey), pInfo);
 	if(str_comp(aKey, m_aKey) == 0 && m_State != EState::EMPTY)
 		return;
-	if(str_valid_filename(pInfo->m_aMap) && (pInfo->m_HasMapSha256 || FindLocalMap(pInfo) >= 0))
+	if(str_valid_filename(pInfo->m_aMap))
 		return;
 
 	AbortDownload();
@@ -929,7 +1007,7 @@ void CServerMapPreview::SetServer(const CServerInfo *pInfo)
 	FormatKey(aKey, sizeof(aKey), pInfo);
 	if(str_comp(aKey, m_aKey) == 0 && m_State == EState::DOWNLOADING)
 	{
-		PollDownload();
+		PollDownload(pInfo);
 		return;
 	}
 	if(str_comp(aKey, m_aKey) == 0 && (m_State == EState::READY || m_State == EState::FAILED))
@@ -943,10 +1021,9 @@ void CServerMapPreview::SetServer(const CServerInfo *pInfo)
 	str_copy(m_aMapName, pInfo->m_aMap);
 	m_Zoom = ZOOM_MAX;
 
-	const int StorageType = FindLocalMap(pInfo);
-	if(StorageType >= 0)
+	if(TryLoadLocalServerMap(pInfo))
 	{
-		m_State = LoadMap(StorageType) ? EState::READY : EState::FAILED;
+		m_State = EState::READY;
 		return;
 	}
 	if(pInfo->m_HasMapSha256 && StartDownload(pInfo))
