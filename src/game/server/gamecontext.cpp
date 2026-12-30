@@ -2071,7 +2071,7 @@ bool CGameContext::OnClientDDNetVersionKnown(int ClientId)
 	}
 
 	CPlayer *pPlayer = m_apPlayers[ClientId];
-	if(ClientVersion >= VERSION_DDNET_GAMETICK)
+	if(!Server()->IsSixup(ClientId) && ClientVersion >= VERSION_DDNET_GAMETICK)
 		pPlayer->m_TimerType = g_Config.m_SvDefaultTimerType;
 
 	// First update the teams state.
