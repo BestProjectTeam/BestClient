@@ -51,6 +51,43 @@ namespace
 		return Rect;
 	}
 
+	// Keep center-anchored labels centered while reserving vertical space for the player.
+	CUIRect PlaceCenteredHudRect(CUIRect Rect, float HudHeight, const CUIRect &Music, const CUIRect &Other = {}, const CUIRect &Notice = {})
+	{
+		constexpr float Gap = 2.0f;
+		const CUIRect aObstacles[] = {Music, Other, Notice};
+		float Below = INFINITY;
+		float Above = -INFINITY;
+		const auto Consider = [&](float Y) {
+			if(Y < 0.0f || Y + Rect.h > HudHeight)
+				return;
+			for(const auto &Obstacle : aObstacles)
+			{
+				if(Obstacle.w > 0.0f && Obstacle.h > 0.0f &&
+					Rect.x - Gap < Obstacle.x + Obstacle.w && Rect.x + Rect.w + Gap > Obstacle.x &&
+					Y < Obstacle.y + Obstacle.h + Gap && Y > Obstacle.y - Rect.h - Gap)
+					return;
+			}
+			if(Y >= Rect.y)
+				Below = std::min(Below, Y);
+			else
+				Above = std::max(Above, Y);
+		};
+		Consider(Rect.y);
+		for(const auto &Obstacle : aObstacles)
+		{
+			if(Obstacle.w <= 0.0f || Obstacle.h <= 0.0f)
+				continue;
+			Consider(Obstacle.y + Obstacle.h + Gap);
+			Consider(Obstacle.y - Rect.h - Gap);
+		}
+		if(std::isfinite(Below))
+			Rect.y = Below;
+		else if(std::isfinite(Above))
+			Rect.y = Above;
+		return Rect;
+	}
+
 	float GetFrozenHudScale(const HudLayout::SModuleLayout &Layout)
 	{
 		return std::clamp(Layout.m_Scale / 100.0f, 0.25f, 3.0f);
@@ -652,23 +689,73 @@ void CHud::RenderTextInfo()
 	}
 	// render team in freeze text and last notify
 	// bestclient
-	if(g_Config.m_TcShowFrozenText > 0 && GameClient()->m_GameInfo.m_EntitiesDDRace)
+	char aFrozenText[64];
+	if(GetFrozenCountText(aFrozenText))
 	{
-		int NumInTeam = 0;
-		int NumFrozen = 0;
-		int LocalTeamId = 0;
-		GetFrozenTeamCounts(NumInTeam, NumFrozen, LocalTeamId);
-		char aBuf[64];
-		if(g_Config.m_TcShowFrozenText == 1)
-			str_format(aBuf, sizeof(aBuf), "%d / %d", NumInTeam - NumFrozen, NumInTeam);
-		else if(g_Config.m_TcShowFrozenText == 2)
-			str_format(aBuf, sizeof(aBuf), "%d / %d", NumFrozen, NumInTeam);
-		const float TextWidth = TextRender()->TextWidth(10.0f, aBuf);
-		const CUIRect TextRect = PushHudRectFromMusicPlayer(GameClient(), {m_Width / 2.0f - TextWidth / 2.0f, 12.0f, TextWidth, 10.0f}, m_Width, m_Height, false);
-		TextRender()->Text(TextRect.x, TextRect.y, 10.0f, aBuf);
+		const CUIRect TextRect = GetFrozenCountTextRect(aFrozenText);
+		TextRender()->Text(TextRect.x, TextRect.y, 10.0f, aFrozenText);
 	}
 	// bestclient
 }
+
+// bestclient
+bool CHud::GetFrozenCountText(char (&aBuf)[64]) const
+{
+	if(g_Config.m_TcShowFrozenText <= 0 || !GameClient()->m_GameInfo.m_EntitiesDDRace)
+		return false;
+	int NumInTeam = 0;
+	int NumFrozen = 0;
+	int LocalTeamId = 0;
+	GetFrozenTeamCounts(NumInTeam, NumFrozen, LocalTeamId);
+	str_format(aBuf, sizeof(aBuf), "%d / %d", g_Config.m_TcShowFrozenText == 1 ? NumInTeam - NumFrozen : NumFrozen, NumInTeam);
+	return true;
+}
+
+CUIRect CHud::GetFrozenCountTextRect(const char *pText) const
+{
+	const float Width = TextRender()->TextWidth(10.0f, pText);
+	const CUIRect Rect{(m_Width - Width) / 2.0f, 12.0f, Width, 10.0f};
+	if(!g_Config.m_BcMusicPlayerMode)
+		return PushHudRectFromMusicPlayer(GameClient(), Rect, m_Width, m_Height, false);
+	const auto Reservation = GameClient()->m_MusicPlayer.HudReservation();
+	if(!Reservation.m_Visible || !Reservation.m_Active)
+		return Rect;
+	return PlaceCenteredHudRect(Rect, m_Height, Reservation.m_Rect, GetCenteredHudNoticeRect());
+}
+
+CUIRect CHud::GetCenteredHudNoticeRect() const
+{
+	const auto *pGameInfo = GameClient()->m_Snap.m_pGameInfoObj;
+	const bool Practice = GameClient()->m_FastPractice.Enabled();
+	const bool Paused = pGameInfo && (pGameInfo->m_GameStateFlags & GAMESTATEFLAG_PAUSED) &&
+			    !(pGameInfo->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER) && !GameClient()->m_Training.Active();
+	const bool Warmup = pGameInfo && pGameInfo->m_WarmupTimer > 0 && !(pGameInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME);
+	const bool ConnectionWarning = Client()->State() != IClient::STATE_DEMOPLAYBACK && Client()->ConnectionProblems();
+	if(!Practice && !Paused && !Warmup && !ConnectionWarning)
+		return {};
+	const float Top = Practice ? 34.0f : 50.0f;
+	const float Bottom = std::max({Practice ? 53.0f : 0.0f, Paused ? 70.0f : 0.0f, Warmup ? 95.0f : 0.0f, ConnectionWarning ? 74.0f : 0.0f});
+	return {0.0f, Top, m_Width, Bottom - Top};
+}
+
+CUIRect CHud::GetRaceEffectsRect(float Width, float Height) const
+{
+	const CUIRect Rect{(m_Width - Width) / 2.0f, 20.0f, Width, Height};
+	const auto Reservation = GameClient()->m_MusicPlayer.HudReservation();
+	if(!g_Config.m_BcMusicPlayerMode || !Reservation.m_Visible || !Reservation.m_Active)
+		return Rect;
+	const CUIRect Notice = GetCenteredHudNoticeRect();
+	const CUIRect Moved = PlaceCenteredHudRect(Rect, m_Height, Reservation.m_Rect, Notice);
+	char aFrozenText[64];
+	if(!GetFrozenCountText(aFrozenText))
+		return Moved;
+	const CUIRect CountRect = GetFrozenCountTextRect(aFrozenText);
+	// Preserve the original spacing if neither label needs to move.
+	if(Moved.y == Rect.y && CountRect.y == 12.0f)
+		return Rect;
+	return PlaceCenteredHudRect(Rect, m_Height, Reservation.m_Rect, CountRect, Notice);
+}
+// bestclient
 
 void CHud::RenderConnectionWarning()
 {
@@ -2561,36 +2648,28 @@ void CHud::RenderDDRaceEffects()
 			CTextCursor Cursor;
 			// bestclient
 			const float FinishWidth = TextRender()->TextWidth(12.0f, aBuf);
-			CUIRect FinishRect{(m_Width - FinishWidth) / 2.0f, 20.0f, FinishWidth, m_FinishTimeDiff != 0.0f ? 24.0f : 12.0f};
-			if(g_Config.m_BcMusicPlayerMode)
-				FinishRect = PushHudRectFromMusicPlayer(GameClient(), FinishRect, m_Width, m_Height, false);
-			Cursor.SetPosition(vec2(FinishRect.x, FinishRect.y));
+			char aDiff[64] = "";
+			if(m_FinishTimeDiff != 0.0f)
+			{
+				str_time_float(absolute(m_FinishTimeDiff), ETimeFormat::HOURS_CENTISECS, aTime, sizeof(aTime));
+				str_format(aDiff, sizeof(aDiff), "%c%s", m_FinishTimeDiff < 0.0f ? '-' : '+', aTime);
+			}
+			const float DiffWidth = TextRender()->TextWidth(10.0f, aDiff);
+			const CUIRect FinishRect = GetRaceEffectsRect(std::max(FinishWidth, DiffWidth), aDiff[0] ? 24.0f : 12.0f);
+			Cursor.SetPosition(vec2((m_Width - FinishWidth) / 2.0f, FinishRect.y));
 			// bestclient
 			Cursor.m_FontSize = 12.0f;
 			if(m_DDRaceEffectsTextContainerIndex.Valid())
 				TextRender()->RecreateTextContainerSoft(m_DDRaceEffectsTextContainerIndex, &Cursor, aBuf);
 			else
 				TextRender()->CreateTextContainer(m_DDRaceEffectsTextContainerIndex, &Cursor, aBuf);
-			if(m_FinishTimeDiff != 0.0f && m_DDRaceEffectsTextContainerIndex.Valid())
+			if(aDiff[0] && m_DDRaceEffectsTextContainerIndex.Valid())
 			{
-				if(m_FinishTimeDiff < 0)
-				{
-					str_time_float(-m_FinishTimeDiff, ETimeFormat::HOURS_CENTISECS, aTime, sizeof(aTime));
-					str_format(aBuf, sizeof(aBuf), "-%s", aTime);
-					TextRender()->TextColor(0.5f, 1.0f, 0.5f, Alpha); // green
-				}
-				else
-				{
-					str_time_float(m_FinishTimeDiff, ETimeFormat::HOURS_CENTISECS, aTime, sizeof(aTime));
-					str_format(aBuf, sizeof(aBuf), "+%s", aTime);
-					TextRender()->TextColor(1.0f, 0.5f, 0.5f, Alpha); // red
-				}
+				TextRender()->TextColor(m_FinishTimeDiff < 0.0f ? ColorRGBA(0.5f, 1.0f, 0.5f, Alpha) : ColorRGBA(1.0f, 0.5f, 0.5f, Alpha));
 				CTextCursor DiffCursor;
-				// bestclient
-				DiffCursor.SetPosition(vec2(FinishRect.x + (FinishRect.w - TextRender()->TextWidth(10.0f, aBuf)) / 2.0f, FinishRect.y + 14.0f));
-				// bestclient
+				DiffCursor.SetPosition(vec2((m_Width - DiffWidth) / 2.0f, FinishRect.y + 14.0f));
 				DiffCursor.m_FontSize = 10.0f;
-				TextRender()->AppendTextContainer(m_DDRaceEffectsTextContainerIndex, &DiffCursor, aBuf);
+				TextRender()->AppendTextContainer(m_DDRaceEffectsTextContainerIndex, &DiffCursor, aDiff);
 			}
 			if(m_DDRaceEffectsTextContainerIndex.Valid())
 			{
@@ -2629,7 +2708,8 @@ void CHud::RenderDDRaceEffects()
 				TextRender()->TextColor(1, 1, 1, Alpha); // white
 
 			CTextCursor Cursor;
-			Cursor.SetPosition(vec2(150 * Graphics()->ScreenAspect() - TextRender()->TextWidth(10, aBuf) / 2, 20));
+			const CUIRect DiffRect = GetRaceEffectsRect(TextRender()->TextWidth(10.0f, aBuf), 10.0f); // bestclient
+			Cursor.SetPosition(vec2(DiffRect.x, DiffRect.y));
 			Cursor.m_FontSize = 10.0f;
 			if(m_DDRaceEffectsTextContainerIndex.Valid())
 				TextRender()->RecreateTextContainerSoft(m_DDRaceEffectsTextContainerIndex, &Cursor, aBuf);

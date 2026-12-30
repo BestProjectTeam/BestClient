@@ -183,6 +183,10 @@ public:
 private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
+	bool GetFrozenCountText(char (&aBuf)[64]) const; // bestclient
+	CUIRect GetFrozenCountTextRect(const char *pText) const; // bestclient
+	CUIRect GetRaceEffectsRect(float Width, float Height) const; // bestclient
+	CUIRect GetCenteredHudNoticeRect() const; // bestclient
 	void GetFrozenTeamCounts(int &NumInTeam, int &NumFrozen, int &LocalTeamId, int *pNumUnfreezing = nullptr) const; // bestclient
 	float m_TimeCpDiff;
 	float m_aPlayerRecord[NUM_DUMMIES];
