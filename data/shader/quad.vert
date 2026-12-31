@@ -7,13 +7,14 @@ layout (location = 2) in vec2 inVertexTexCoord;
 uniform mat4x2 gPos;
 
 #ifdef TW_QUAD_GROUPED
+uniform vec4 gVertColors[1];
 uniform vec2 gOffsets[1];
 uniform float gRotations[1];
 #else
+uniform vec4 gVertColors[TW_MAX_QUADS];
 uniform vec2 gOffsets[TW_MAX_QUADS];
 uniform float gRotations[TW_MAX_QUADS];
 uniform int gQuadOffset;
-flat out int QuadIndex;
 #endif
 
 noperspective out vec4 QuadColor;
@@ -41,12 +42,8 @@ void main()
 	}
 	FinalPos += gOffsets[TmpQuadIndex];
 
-#ifndef TW_QUAD_GROUPED
-	QuadIndex = TmpQuadIndex;
-#endif
-
 	gl_Position = vec4(gPos * vec4(FinalPos, 0.0, 1.0), 0.0, 1.0);
-	QuadColor = inColor;
+	QuadColor = inColor * gVertColors[TmpQuadIndex];
 
 #ifdef TW_QUAD_TEXTURED
 	TexCoord = inVertexTexCoord;
