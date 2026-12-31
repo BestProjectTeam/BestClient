@@ -5,6 +5,7 @@
 #include "hud_extras.h"
 #include "music_player_lyrics.h"
 #include "music_player_modern.h"
+#include "music_player_provider.h"
 #include "platform_support.h"
 #include "visualizer/analyzer.h"
 #include "visualizer/service.h"
@@ -84,7 +85,12 @@
 
 namespace
 {
-	constexpr size_t MUSIC_ART_MAX_BYTES = 8ull * 1024ull * 1024ull;
+	using BestClientMusic::EMusicPlaybackState;
+	using BestClientMusic::IMusicPlaybackProvider;
+	using BestClientMusic::MUSIC_ART_MAX_BYTES;
+	using BestClientMusic::SMusicArt;
+	using BestClientMusic::SNowPlayingSnapshot;
+
 	constexpr int MUSIC_ART_MAX_DIMENSION = 512;
 	constexpr int MUSIC_ART_MAX_FRAMES = 60;
 	constexpr int64_t MUSIC_ART_TEXTURE_UPLOAD_BUDGET_US = 1500;
@@ -122,13 +128,6 @@ namespace
 		(void)pFmt;
 	}
 
-	enum class EMusicPlaybackState
-	{
-		STOPPED,
-		PAUSED,
-		PLAYING,
-	};
-
 	const char *MusicPlaybackStateName(EMusicPlaybackState State)
 	{
 		switch(State)
@@ -140,21 +139,6 @@ namespace
 		return "unknown";
 	}
 
-	struct SMusicArt
-	{
-		enum class EType
-		{
-			NONE,
-			URL,
-			BYTES,
-		};
-
-		EType m_Type = EType::NONE;
-		std::string m_Key;
-		std::string m_Url;
-		std::vector<unsigned char> m_vBytes;
-	};
-
 	std::string MusicVisualizerBinsSummary(const BestClientVisualizer::SVisualizerFrame &Visualizer)
 	{
 		char aBuf[128];
@@ -165,24 +149,6 @@ namespace
 			Visualizer.m_aBands[3]);
 		return aBuf;
 	}
-
-	struct SNowPlayingSnapshot
-	{
-		bool m_Valid = false;
-		std::string m_ServiceId;
-		std::string m_Title;
-		std::string m_Artist;
-		std::string m_Album;
-		int64_t m_DurationMs = 0;
-		int64_t m_PositionMs = 0;
-		EMusicPlaybackState m_PlaybackState = EMusicPlaybackState::STOPPED;
-		bool m_CanPrev = false;
-		bool m_CanPlayPause = false;
-		bool m_CanNext = false;
-		bool m_HasVisualizer = false;
-		SMusicArt m_Art;
-		BestClientVisualizer::SVisualizerFrame m_Visualizer;
-	};
 
 #if (defined(CONF_PLATFORM_LINUX) && BC_MUSICPLAYER_HAS_DBUS) || BC_MUSICPLAYER_HAS_WINRT
 	bool ShouldForceOrderedNavigation(const SNowPlayingSnapshot &Snapshot)
@@ -250,17 +216,6 @@ namespace
 		const float Level = 0.16f + Arch * 0.22f + Shoulder * 0.08f + Motion * (0.42f + 0.28f * Arch);
 		return std::clamp(Level, 0.16f, 1.0f);
 	}
-
-	class IMusicPlaybackProvider
-	{
-	public:
-		virtual ~IMusicPlaybackProvider() = default;
-
-		virtual bool Poll(SNowPlayingSnapshot &Out) = 0;
-		virtual void Previous() = 0;
-		virtual void PlayPause() = 0;
-		virtual void Next() = 0;
-	};
 
 	bool IsUrlScheme(const std::string &Url, const char *pScheme)
 	{
@@ -3075,6 +3030,11 @@ public:
 private:
 	void ThreadMain() REQUIRES_STD_MUTEX_UNLOCKED(m_SnapshotMutex)
 	{
+#if defined(CONF_PLATFORM_MACOS)
+		constexpr auto PollInterval = std::chrono::milliseconds(500);
+#else
+		constexpr auto PollInterval = std::chrono::milliseconds(125);
+#endif
 		std::unique_ptr<IMusicPlaybackProvider> pProvider;
 #if defined(CONF_PLATFORM_LINUX)
 #if BC_MUSICPLAYER_HAS_DBUS
@@ -3084,6 +3044,8 @@ private:
 #endif
 #elif defined(CONF_FAMILY_WINDOWS) && BC_MUSICPLAYER_HAS_WINRT
 		pProvider = std::make_unique<CWindowsNowPlayingProvider>();
+#elif defined(CONF_PLATFORM_MACOS)
+		pProvider = BestClientMusic::CreateMacNowPlayingProvider();
 #else
 		pProvider = std::make_unique<CNullNowPlayingProvider>();
 #endif
@@ -3093,7 +3055,7 @@ private:
 			std::vector<EProviderCommand> vCommands;
 			{
 				std::unique_lock<std::mutex> Lock(m_Mutex);
-				m_Cv.wait_for(Lock, std::chrono::milliseconds(125), [&]() {
+				m_Cv.wait_for(Lock, PollInterval, [&]() {
 					return m_Shutdown || !m_vCommands.empty();
 				});
 				if(m_Shutdown)
@@ -4768,21 +4730,22 @@ void CMusicPlayer::RenderMusicPlayer(bool ForcePreview)
 	if(!ForcePreview && g_Config.m_ClFocusMode && g_Config.m_ClFocusModeHideSongPlayer)
 		return;
 
-	SNowPlayingSnapshot Snapshot = m_pImpl->m_Snapshot;
+	SNowPlayingSnapshot PreviewSnapshot;
 	if(ForcePreview)
 	{
-		Snapshot = SNowPlayingSnapshot();
-		Snapshot.m_Valid = true;
-		Snapshot.m_Title = "Blinding Lights";
-		Snapshot.m_Artist = "The Weeknd";
-		Snapshot.m_Album = "After Hours";
-		Snapshot.m_DurationMs = 200000;
-		Snapshot.m_PositionMs = 101000;
-		Snapshot.m_PlaybackState = EMusicPlaybackState::PLAYING;
-		Snapshot.m_CanPrev = true;
-		Snapshot.m_CanPlayPause = true;
-		Snapshot.m_CanNext = true;
+		PreviewSnapshot.m_Valid = true;
+		PreviewSnapshot.m_Title = "Blinding Lights";
+		PreviewSnapshot.m_Artist = "The Weeknd";
+		PreviewSnapshot.m_Album = "After Hours";
+		PreviewSnapshot.m_DurationMs = 200000;
+		PreviewSnapshot.m_PositionMs = 101000;
+		PreviewSnapshot.m_PlaybackState = EMusicPlaybackState::PLAYING;
+		PreviewSnapshot.m_CanPrev = true;
+		PreviewSnapshot.m_CanPlayPause = true;
+		PreviewSnapshot.m_CanNext = true;
 	}
+
+	const SNowPlayingSnapshot &Snapshot = ForcePreview ? PreviewSnapshot : m_pImpl->m_Snapshot;
 
 	const float Height = HudLayout::CANVAS_HEIGHT;
 	const float Width = Height * Graphics()->ScreenAspect();

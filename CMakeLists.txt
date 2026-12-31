@@ -976,6 +976,7 @@ elseif(TARGET_OS STREQUAL "mac")
   find_library(OPENGL OpenGL)
   find_library(SECURITY Security)
   set(PLATFORM_CLIENT
+    src/game/client/components/bestclient/music_player_macos.mm
     src/macos/client.mm
     src/macos/notifications.mm
   )
@@ -3104,6 +3105,7 @@ if(CLIENT)
     components/bestclient/music_player_modern_layout.h
     components/bestclient/music_player_modern_render.cpp
     components/bestclient/music_player_modern_render.h
+    components/bestclient/music_player_provider.h
     components/bestclient/next_input.cpp
     components/bestclient/next_input.h
     components/bestclient/nick_style.cpp
