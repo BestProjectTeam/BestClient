@@ -455,7 +455,7 @@ void CPlayers::RenderHookCollLine(
 	// Render hook coll line
 	const int HookCollSize = Local ? g_Config.m_ClHookCollSize : g_Config.m_ClHookCollSizeOther;
 
-	float Alpha = GameClient()->IsOtherTeam(ClientId) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f;
+	float Alpha = GameClient()->m_FastPractice.IsOtherTeamForRender(ClientId) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f; // bestclient
 	Alpha *= (float)g_Config.m_ClHookCollAlpha / 100;
 	// bestclient
 	if(ClientId >= 0 && GameClient()->m_FastPractice.Enabled() && !GameClient()->ViewSpecInfo().m_Active && !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId)) // bestclient
@@ -549,7 +549,7 @@ void CPlayers::RenderHook(
 	if(ClientId >= 0)
 		Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 
-	bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
+	const bool OtherTeam = Practice.IsOtherTeamForRender(ClientId); // bestclient
 	float Alpha = (OtherTeam || ClientId < 0) ? g_Config.m_ClShowOthersAlpha / 100.0f : 1.0f;
 	if(ClientId == -2) // ghost
 		Alpha = g_Config.m_ClRaceGhostAlpha / 100.0f;
@@ -665,7 +665,7 @@ void CPlayers::RenderPlayer(
 	Player = *pPlayerChar;
 
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
-	const bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
+	const bool OtherTeam = GameClient()->m_FastPractice.IsOtherTeamForRender(ClientId); // bestclient
 	const bool Spec = GameClient()->ViewSpecInfo().m_Active; // bestclient
 	const bool FrozenSwappingHide = ClientId >= 0 && GameClient()->m_aClients[ClientId].m_FreezeEnd > 0 && g_Config.m_TcHideFrozenGhosts && g_Config.m_TcSwapGhosts;
 

@@ -70,6 +70,7 @@ public:
 	void RenderMapDoors();
 	void InvalidateBufferedInputState();
 	bool IsPracticeParticipant(int ClientId) const;
+	bool IsOtherTeamForRender(int ClientId) const;
 	bool ShouldShowPracticeFrozenSkin(int ClientId) const;
 	int ControlledPracticeId() const;
 	int PartnerPracticeId() const;

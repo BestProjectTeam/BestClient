@@ -175,6 +175,13 @@ bool CFastPractice::IsPracticeParticipant(int ClientId) const
 	return ClientId == ControlledPracticeId() || ClientId == PartnerPracticeId();
 }
 
+bool CFastPractice::IsOtherTeamForRender(int ClientId) const
+{
+	if(Playing() && ClientId == ControlledPracticeId())
+		return false;
+	return GameClient()->IsOtherTeam(ClientId);
+}
+
 bool CFastPractice::ShouldShowPracticeFrozenSkin(int ClientId) const
 {
 	if(!IsPracticeParticipant(ClientId))
