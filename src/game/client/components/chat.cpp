@@ -1896,6 +1896,7 @@ void CChat::OnRender()
 	const float HistoryYScale = Graphics()->ScreenHeight() / Height;
 	const int HistoryClipTop = round_to_int(HeightLimit * HistoryYScale);
 	const int HistoryClipBottom = round_to_int(y * HistoryYScale);
+	const int HistoryFadeBottom = std::min(Graphics()->ScreenHeight(), round_to_int((y + MeasureFontSize) * HistoryYScale));
 	Graphics()->ClipEnable(0, HistoryClipTop, Graphics()->ScreenWidth(), HistoryClipBottom - HistoryClipTop);
 	const vec2 MousePos = ChatMousePos();
 	const bool MouseInHistory = MousePos.y >= HeightLimit && MousePos.y < y;
@@ -1933,77 +1934,93 @@ void CChat::OnRender()
 		const float LineRenderX = x + LineOffsetX;
 		const int ArrayIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
 		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, LineRenderX, LineW, LineRenderY, LineH, ChatInteractionActive && MouseInHistory);
-		if(g_Config.m_BcTranslateMessageButton && ChatInteractionActive && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && Line.m_aText[0] != '\0')
+		const auto RenderLine = [&](float Opacity) {
+			if(g_Config.m_BcTranslateMessageButton && ChatInteractionActive && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && Line.m_aText[0] != '\0')
+			{
+				bool OwnMessage = false;
+				for(const int LocalId : GameClient()->m_aLocalIds)
+				{
+					if(LocalId >= 0 && LocalId == Line.m_ClientId)
+						OwnMessage = true;
+				}
+				if(!OwnMessage)
+				{
+					const float ButtonSize = MeasureFontSize * 1.6f;
+					CUIRect ButtonRect = {LineRenderX + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
+					const bool Hovered = MouseInHistory && MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
+							     MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
+					if(Hovered)
+						m_TranslateMessageHoverLine = ArrayIndex;
+					const bool HasTranslation = Line.m_pTranslateResponse && Line.m_pTranslateResponse->m_Shown && Line.m_pTranslateResponse->m_Text[0] && !Line.m_pTranslateResponse->m_Error;
+					const ColorRGBA IconColor = HasTranslation ? ColorRGBA(0.35f, 0.85f, 0.45f, Opacity) :
+										     (Hovered ? ColorRGBA(1.0f, 1.0f, 1.0f, Opacity) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.55f * Opacity));
+					const float UiScale = Ui()->Screen()->h / Height;
+					const CUIRect UiButtonRect = {ButtonRect.x * UiScale, ButtonRect.y * UiScale, ButtonRect.w * UiScale, ButtonRect.h * UiScale};
+					Ui()->MapScreen();
+					TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
+					TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH |
+								     ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
+								     ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
+								     ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
+								     ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
+					TextRender()->TextColor(IconColor);
+					TextRender()->Text(UiButtonRect.x, UiButtonRect.y, UiButtonRect.h * 0.85f, FontIcon::EARTH_AMERICAS);
+					TextRender()->SetRenderFlags(0);
+					TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					Graphics()->MapScreenToSize(Width, Height);
+				}
+			}
+			// bestclient
+
+			if(!g_Config.m_ClChatOld)
+			{
+				Graphics()->TextureClear();
+				if(Line.m_QuadContainerIndex != -1)
+				{
+					Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true)).WithMultipliedAlpha(Opacity * ModuleAlpha));
+					Graphics()->RenderQuadContainerEx(Line.m_QuadContainerIndex, 0, -1, LineOffsetX, ((LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset));
+				}
+			}
+
+			// bestclient
+			if(CChatScroll::ShouldHighlight(ActionFrame, *this, ArrayIndex))
+				CChatScroll::DrawHighlight(*this, LineRenderX, LineRenderY, LineW, LineH, Opacity * ModuleAlpha);
+			// bestclient
+
+			if(Line.m_TextContainerIndex.Valid())
+			{
+				if(!g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
+				{
+					CTeeRenderInfo TeeRenderInfo = GameClient()->m_BestClient.TeeRenderInfoForEvent(*Line.m_pManagedTeeRenderInfo); // bestclient
+					const int TeeSize = MessageTeeSize();
+					TeeRenderInfo.m_Size = TeeSize;
+
+					float RowHeight = FontSize() + RealMsgPaddingY;
+					float OffsetTeeY = TeeSize / 2.0f;
+					float FullHeightMinusTee = RowHeight - TeeSize;
+
+					RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, vec2(LineRenderX + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f), EMOTE_NORMAL, vec2(1, 0.1f), Opacity * ModuleAlpha); // bestclient
+				}
+
+				const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(Opacity * ModuleAlpha);
+				const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Opacity * ModuleAlpha);
+				TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, LineOffsetX, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
+			}
+		};
+		RenderLine(Blend);
+		if(RenderY + LineH > y && HistoryFadeBottom > HistoryClipBottom)
 		{
-			bool OwnMessage = false;
-			for(const int LocalId : GameClient()->m_aLocalIds)
+			const int FadeHeight = HistoryFadeBottom - HistoryClipBottom;
+			const int StripHeight = std::max(1, (FadeHeight + 7) / 8);
+			for(int Offset = 0; Offset < FadeHeight; Offset += StripHeight)
 			{
-				if(LocalId >= 0 && LocalId == Line.m_ClientId)
-					OwnMessage = true;
+				const int H = std::min(StripHeight, FadeHeight - Offset);
+				const float Fade = 1.0f - (Offset + H * 0.5f) / FadeHeight;
+				Graphics()->ClipEnable(0, HistoryClipBottom + Offset, Graphics()->ScreenWidth(), H);
+				RenderLine(Blend * Fade);
 			}
-			if(!OwnMessage)
-			{
-				const float ButtonSize = MeasureFontSize * 1.6f;
-				CUIRect ButtonRect = {LineRenderX + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
-				const bool Hovered = MouseInHistory && MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
-						     MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
-				if(Hovered)
-					m_TranslateMessageHoverLine = ArrayIndex;
-				const bool HasTranslation = Line.m_pTranslateResponse && Line.m_pTranslateResponse->m_Shown && Line.m_pTranslateResponse->m_Text[0] && !Line.m_pTranslateResponse->m_Error;
-				const ColorRGBA IconColor = HasTranslation ? ColorRGBA(0.35f, 0.85f, 0.45f, Blend) :
-									     (Hovered ? ColorRGBA(1.0f, 1.0f, 1.0f, Blend) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.55f * Blend));
-				const float UiScale = Ui()->Screen()->h / Height;
-				const CUIRect UiButtonRect = {ButtonRect.x * UiScale, ButtonRect.y * UiScale, ButtonRect.w * UiScale, ButtonRect.h * UiScale};
-				Ui()->MapScreen();
-				TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-				TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH |
-							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING |
-							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING |
-							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT |
-							     ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-				TextRender()->TextColor(IconColor);
-				TextRender()->Text(UiButtonRect.x, UiButtonRect.y, UiButtonRect.h * 0.85f, FontIcon::EARTH_AMERICAS);
-				TextRender()->SetRenderFlags(0);
-				TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-				TextRender()->TextColor(TextRender()->DefaultTextColor());
-				Graphics()->MapScreenToSize(Width, Height);
-			}
-		}
-		// bestclient
-
-		if(!g_Config.m_ClChatOld)
-		{
-			Graphics()->TextureClear();
-			if(Line.m_QuadContainerIndex != -1)
-			{
-				Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true)).WithMultipliedAlpha(Blend * ModuleAlpha));
-				Graphics()->RenderQuadContainerEx(Line.m_QuadContainerIndex, 0, -1, LineOffsetX, ((LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset));
-			}
-		}
-
-		// bestclient
-		if(CChatScroll::ShouldHighlight(ActionFrame, *this, ArrayIndex))
-			CChatScroll::DrawHighlight(*this, LineRenderX, LineRenderY, LineW, LineH, Blend * ModuleAlpha);
-		// bestclient
-
-		if(Line.m_TextContainerIndex.Valid())
-		{
-			if(!g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
-			{
-				CTeeRenderInfo TeeRenderInfo = GameClient()->m_BestClient.TeeRenderInfoForEvent(*Line.m_pManagedTeeRenderInfo); // bestclient
-				const int TeeSize = MessageTeeSize();
-				TeeRenderInfo.m_Size = TeeSize;
-
-				float RowHeight = FontSize() + RealMsgPaddingY;
-				float OffsetTeeY = TeeSize / 2.0f;
-				float FullHeightMinusTee = RowHeight - TeeSize;
-
-				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, vec2(LineRenderX + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f), EMOTE_NORMAL, vec2(1, 0.1f), Blend * ModuleAlpha); // bestclient
-			}
-
-			const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(Blend * ModuleAlpha);
-			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
-			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, LineOffsetX, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
+			Graphics()->ClipEnable(0, HistoryClipTop, Graphics()->ScreenWidth(), HistoryClipBottom - HistoryClipTop);
 		}
 	}
 
