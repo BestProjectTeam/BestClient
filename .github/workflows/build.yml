@@ -493,6 +493,26 @@ jobs:
         echo "Installing Debug app"
         xcrun simctl install "$UDID" build-ios-sim/Debug-iphonesimulator/DDNet.app
         echo "Launching Debug app and waiting for exit"
+        # Capture a stack sample if the application is still starting after three minutes.
+        (
+          DELAY_PID=
+          trap 'if [ -n "$DELAY_PID" ]; then kill "$DELAY_PID" 2>/dev/null || true; fi; exit 0' TERM
+          sleep 180 &
+          DELAY_PID=$!
+          wait "$DELAY_PID" || exit 0
+          DELAY_PID=
+          APP_PID=$(pgrep -nx DDNet || true)
+          if [ -n "$APP_PID" ]; then
+            echo "Capturing slow iOS startup stack (PID $APP_PID)"
+            SAMPLE_LOG="$RUNNER_TEMP/ios-startup-sample.txt"
+            sample "$APP_PID" 5 1 -file "$SAMPLE_LOG" || true
+            if [ -f "$SAMPLE_LOG" ]; then
+              cat "$SAMPLE_LOG"
+            fi
+          fi
+        ) &
+        SAMPLER_PID=$!
+        trap 'kill "$SAMPLER_PID" 2>/dev/null || true; wait "$SAMPLER_PID" 2>/dev/null || true' EXIT
         xcrun simctl launch --console-pty "$UDID" org.ddnet.client quit 2>&1 | tee simulator-console.log
         echo "Verifying saved configuration"
         grep -q "config: saved to settings_ddnet.cfg" simulator-console.log
