@@ -513,7 +513,8 @@ jobs:
         ) &
         SAMPLER_PID=$!
         trap 'kill "$SAMPLER_PID" 2>/dev/null || true; wait "$SAMPLER_PID" 2>/dev/null || true' EXIT
-        xcrun simctl launch --console-pty "$UDID" org.ddnet.client quit 2>&1 | tee simulator-console.log
+        echo "Diagnostic: run the same smoke test at logical display resolution"
+        SIMCTL_CHILD_SDL_VIDEO_HIGHDPI_DISABLED=1 xcrun simctl launch --console-pty "$UDID" org.ddnet.client quit 2>&1 | tee simulator-console.log
         echo "Verifying saved configuration"
         grep -q "config: saved to settings_ddnet.cfg" simulator-console.log
 
