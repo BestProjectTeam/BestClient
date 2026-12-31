@@ -67,6 +67,9 @@ void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek)
 		GameClient()->m_DamageInd.OnReset();
 		GameClient()->m_InfoMessages.OnReset();
 		GameClient()->m_Particles.OnReset();
+		// bestclient
+		GameClient()->m_DeathShatter.OnReset();
+		// bestclient
 		GameClient()->m_Sounds.OnReset();
 		GameClient()->m_Scoreboard.OnReset();
 		GameClient()->m_Statboard.OnReset();
