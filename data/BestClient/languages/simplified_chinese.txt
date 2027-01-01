@@ -2511,8 +2511,20 @@ PING
 == 延迟
 
 [BestClient]
+Choose which progress the ring shows
+== 选择进度环显示的内容
+
+[BestClient]
+Track playback progress
+== 曲目播放进度
+
+[BestClient]
 Current map completion percentage
 == 当前地图完成百分比
+
+[BestClient]
+Track playback and map completion progress
+== 同时显示曲目播放进度和地图完成进度
 
 [BestClient]
 Applies to rings, marks, labels and the play button

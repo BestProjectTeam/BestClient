@@ -4274,8 +4274,20 @@ PING
 == ПИНГ
 
 [BestClient]
+Choose which progress the ring shows
+== Выберите, какой прогресс показывать на кольце
+
+[BestClient]
+Track playback progress
+== Прогресс воспроизведения трека
+
+[BestClient]
 Current map completion percentage
 == Процент прохождения текущей карты
+
+[BestClient]
+Track playback and map completion progress
+== Прогресс воспроизведения трека и прохождения карты
 
 [BestClient]
 Applies to rings, marks, labels and the play button

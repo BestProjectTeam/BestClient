@@ -3189,7 +3189,7 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 			if(Draw)
 				Ui()->DoScrollbarOption(&Value, &Value, &Area, pTitle, Min, Max, &CUi::ms_LinearScrollbarScale, 0, pSuffix);
 		};
-		auto Choices = [&](int Index, int &Value, const char *pTitle, std::initializer_list<const char *> Names, const char *pHint = nullptr) {
+		auto Choices = [&](int Index, int &Value, const char *pTitle, std::initializer_list<const char *> Names, const char *pHint = nullptr, std::initializer_list<const char *> Hints = {}) {
 			static CButtonContainer s_Buttons[9][6];
 			const int Count = (int)Names.size();
 			float MaxWidth = 0;
@@ -3218,8 +3218,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				const float FontFactor = Accent ? std::clamp(1.0f - Choice.w / MaxWidth, 0.0f, 0.35f) : 0.0f;
 				if(DoButton_Menu(&s_Buttons[Index][i], pName, Value == i, &Choice, BUTTONFLAG_LEFT, nullptr, Corners, 5.0f, FontFactor))
 					Value = i;
-				if(pHint)
-					Ui()->DoToolTip(&s_Buttons[Index][i], &Choice, pHint);
+				const char *pChoiceHint = i < (int)Hints.size() ? Hints.begin()[i] : pHint;
+				if(pChoiceHint)
+					Ui()->DoToolTip(&s_Buttons[Index][i], &Choice, pChoiceHint);
 				++i;
 			}
 		};
@@ -3365,7 +3366,9 @@ void CMenus::RenderSettingsBestClientVisuals(CUIRect MainView)
 				Choices(IsOrbit ? 1 : 2, IsOrbit ? g_Config.m_BcMusicPlayerModernOrbitDirection : g_Config.m_BcMusicPlayerModernSatDirection, BcLocalize("Direction"), {BcLocalize("Clockwise"), BcLocalize("Counterclockwise")});
 			});
 		}
-		Choices(3, g_Config.m_BcMusicPlayerModernRing, BcLocalize("Ring"), {BcLocalize("Track"), BcLocalize("Map"), BcLocalize("Both")}, pMap);
+		Choices(3, g_Config.m_BcMusicPlayerModernRing, BcLocalize("Ring"), {BcLocalize("Track"), BcLocalize("Map"), BcLocalize("Both")},
+			BcLocalize("Choose which progress the ring shows"),
+			{BcLocalize("Track playback progress"), pMap, BcLocalize("Track playback and map completion progress")});
 		Choices(4, g_Config.m_BcMusicPlayerModernPicture, BcLocalize("In the circle"), {BcLocalize("Logo"), BcLocalize("Cover")});
 		Toggle(g_Config.m_BcMusicPlayerModernSpin, BcLocalize("Rotate image"));
 		Toggle(g_Config.m_BcMusicPlayerModernLyrics, BcLocalize("Lyrics"));
