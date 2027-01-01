@@ -42,11 +42,6 @@ bool CWeaponVfx::RenderWeaponLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, Co
 		DrawOuter = color_cast<ColorRGBA>(ColorHSLA(Color)).WithAlpha(OuterColor.a);
 		DrawInner = BlendCol(DrawOuter, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), 0.65f).WithAlpha(InnerColor.a);
 	}
-	if(Mode == MODE_CRYSTAL)
-	{
-		DrawOuter = BlendCol(OuterColor, Shotgun ? ColorRGBA(0.96f, 0.82f, 0.45f, 1.0f) : ColorRGBA(0.65f, 0.92f, 1.0f, 1.0f), 0.75f).WithAlpha(OuterColor.a);
-		DrawInner = BlendCol(InnerColor, Shotgun ? ColorRGBA(1.0f, 0.95f, 0.70f, 1.0f) : ColorRGBA(0.90f, 0.98f, 1.0f, 1.0f), 0.75f).WithAlpha(InnerColor.a);
-	}
 	const int TuneZone = Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
 	const float Delay = GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay;
 	const float Ms = TicksBody * 1000.0f / Client()->GameTickSpeed();
@@ -99,8 +94,7 @@ void CWeaponVfx::RenderLaser(vec2 From, vec2 Pos, const ColorRGBA &OuterColor, c
 	}
 	else if(Mode == MODE_CRYSTAL)
 	{
-		GlowCol = BlendCol(InnerColor, ColorRGBA(0.70f, 0.95f, 1.0f, 1.0f), 0.65f);
-		BloomCol = BlendCol(OuterColor, ColorRGBA(0.35f, 0.85f, 1.0f, 1.0f), 0.55f);
+		GlowCol = OuterColor;
 		BloomAlpha = 0.20f;
 		GlowAlpha = 0.75f;
 	}
@@ -309,14 +303,13 @@ void CWeaponVfx::RenderLaserRings(vec2 Pos, const ColorRGBA &Color, float PowerS
 	else if(Mode == MODE_CRYSTAL)
 	{
 		const float Shimmer = 0.88f + 0.12f * std::sin(TicksHead * 0.35f);
-		const ColorRGBA CyanGold = BlendCol(Color, ColorRGBA(0.75f, 0.96f, 1.0f, 1.0f), 0.65f);
 		const float aRadii[3] = {6.0f, 13.0f, 21.0f};
 		for(int Ring = 0; Ring < 3; ++Ring)
 		{
 			const float R = aRadii[Ring] * NormPower * Shimmer;
 			const float Thickness = (1.2f + Ring * 0.3f) * NormPower;
 			const float Alpha = BaseAlpha * (0.38f / (float)(Ring + 1));
-			Graphics()->SetColor(CyanGold.WithAlpha(Alpha));
+			Graphics()->SetColor(Color.WithAlpha(Alpha));
 
 			DrawRing(R, Thickness, 8 + Ring * 4);
 		}
