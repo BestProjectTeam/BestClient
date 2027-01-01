@@ -187,6 +187,7 @@ private:
 
 	SDL_AudioDeviceID m_CaptureDevice = 0;
 	SDL_AudioDeviceID m_PlaybackDevice = 0;
+	bool m_AudioPaused = true;
 	SDL_AudioSpec m_CaptureSpec = {};
 	SDL_AudioSpec m_PlaybackSpec = {};
 	OpusEncoder *m_pEncoder = nullptr;
@@ -295,6 +296,7 @@ private:
 	void CloseNetworking();
 	void CloseSecondaryNetworking();
 	bool OpenAudioDevices();
+	void SetAudioPaused(bool Paused);
 	void CloseAudioDevices();
 	bool CreateEncoder();
 	void DestroyEncoder();

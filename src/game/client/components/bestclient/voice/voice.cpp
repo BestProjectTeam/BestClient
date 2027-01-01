@@ -828,7 +828,7 @@ void CVoiceChat::OnUpdate()
 		return;
 	if(!g_Config.m_BcPrivacyVersion || !g_Config.m_BcVoiceChatEnable)
 	{
-		if(m_Socket || m_SecondarySocket || m_pHostLookup)
+		if(m_RuntimeState != RUNTIME_STOPPED || m_pHostLookup)
 		{
 			StopVoice();
 			if(m_pHostLookup)
@@ -846,14 +846,6 @@ void CVoiceChat::OnUpdate()
 	FinishServerList();
 
 	SyncNameLists();
-
-	const bool Enabled = g_Config.m_BcVoiceChatEnable != 0;
-	if(!Enabled)
-	{
-		if(m_Socket)
-			StopVoice();
-		return;
-	}
 
 	const int64_t PerfStart = time_get();
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
@@ -949,12 +941,16 @@ void CVoiceChat::OnUpdate()
 	}
 
 	const int64_t Now = time_get();
-	if(bc_voice_status(m_Socket.get()) == -2)
+	const int TransportStatus = bc_voice_status(m_Socket.get());
+	if(TransportStatus == -2)
 	{
-		dbg_msg("voice", "Secure voice connection failed or closed. Check the v5 server and TLS certificate.");
+		if(!m_SecureConnectFailed)
+			dbg_msg("voice", "Secure voice connection failed or closed. Retrying automatically.");
 		BeginReconnect();
 		return;
 	}
+	if(TransportStatus < 0)
+		return;
 	if(m_Registered && m_LastServerPacketTick > 0 && Now - m_LastServerPacketTick > VOICE_SERVER_STALE_SECONDS * time_freq())
 	{
 		m_RuntimeState = RUNTIME_STALE;
@@ -964,8 +960,23 @@ void CVoiceChat::OnUpdate()
 
 	ProcessNetwork();
 
-	if(!m_pEncoder)
+	if(!m_Registered && !m_OfficialRejected)
+	{
+		if(m_LastHelloTick == 0 || Now - m_LastHelloTick > VOICE_HEARTBEAT_SECONDS * time_freq())
+			SendHello();
 		return;
+	}
+
+	if(m_AudioPaused)
+	{
+		if(!m_pEncoder && (!OpenAudioDevices() || !CreateEncoder()))
+		{
+			StopVoice();
+			m_LastStartAttempt = time_get();
+			return;
+		}
+		SetAudioPaused(false);
+	}
 
 	const int ClampedBitrate = std::clamp(g_Config.m_BcVoiceChatBitrate, 6, VOICE_MAX_BITRATE_KBPS);
 	if(m_LastBitrate != ClampedBitrate)
@@ -988,7 +999,6 @@ void CVoiceChat::OnUpdate()
 	const bool TeamChanged = VoiceTeam != m_AdvertisedTeam;
 	const bool NameChanged = m_AdvertisedPlayerName != pCurrentName;
 	const bool IdentityChanged = RoomChanged || GameClientId != m_AdvertisedGameClientId || TeamChanged || NameChanged;
-	const bool NeedsRegistrationHello = !m_Registered && (m_LastHelloTick == 0 || Now - m_LastHelloTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 	const bool NeedsHeartbeatHello = m_Registered && (IdentityChanged || m_LastHeartbeatTick == 0 || Now - m_LastHeartbeatTick > VOICE_HEARTBEAT_SECONDS * time_freq());
 	if(RoomChanged || TeamChanged)
 	{
@@ -998,7 +1008,7 @@ void CVoiceChat::OnUpdate()
 	}
 	if(IdentityChanged)
 		m_HelloResetPending = true;
-	if(!m_OfficialRejected && (NeedsRegistrationHello || NeedsHeartbeatHello))
+	if(!m_OfficialRejected && NeedsHeartbeatHello)
 		SendHello();
 
 	const bool UseSecondaryConnection = ShouldUseSecondaryTeamConnection();
@@ -1162,8 +1172,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 			str_copy(m_aLastServerAddr, ResolvedVoiceServerAddress(pAddress), sizeof(m_aLastServerAddr));
 			if(Client()->State() == IClient::STATE_ONLINE && g_Config.m_BcVoiceChatEnable)
 			{
-				if(m_Socket)
-					StopVoice();
+				StopVoice();
 				m_LastStartAttempt = 0;
 				ResetFailedHostLookup();
 				m_RuntimeState = RUNTIME_RECONNECTING;
@@ -1244,7 +1253,7 @@ void CVoiceChat::RenderMenuSettingsBlock(const CUIRect &View, float RevealPhase)
 		if(GameClient()->m_Menus.DoButton_CheckBox(&m_EnableVoiceButton, BcLocalize("Enable"), g_Config.m_BcVoiceChatEnable, &Row))
 		{
 			g_Config.m_BcVoiceChatEnable ^= 1;
-			if(!g_Config.m_BcVoiceChatEnable && m_Socket)
+			if(!g_Config.m_BcVoiceChatEnable)
 				StopVoice();
 		}
 	}
@@ -2059,21 +2068,6 @@ void CVoiceChat::StartVoice()
 		m_RuntimeState = RUNTIME_STARTING;
 	if(Net != EVoiceNetOpen::READY)
 		return;
-	if(!OpenAudioDevices())
-	{
-		CloseNetworking();
-		m_SecureConnectFailed = false;
-		m_LastStartAttempt = time_get_impl();
-		return;
-	}
-	if(!CreateEncoder())
-	{
-		CloseAudioDevices();
-		CloseNetworking();
-		m_SecureConnectFailed = false;
-		m_LastStartAttempt = time_get_impl();
-		return;
-	}
 	m_LastStartAttempt = 0;
 	m_HelloResetPending = true;
 	SendHello();
@@ -2350,15 +2344,33 @@ bool CVoiceChat::OpenAudioDevices()
 		return false;
 	}
 	m_PlaybackSpec = ObtainedPlayback;
-
-	if(m_CaptureDevice != 0)
-		SDL_PauseAudioDevice(m_CaptureDevice, 0);
-	SDL_PauseAudioDevice(m_PlaybackDevice, 0);
 	return true;
+}
+
+void CVoiceChat::SetAudioPaused(bool Paused)
+{
+	if(m_AudioPaused == Paused)
+		return;
+	m_AudioPaused = Paused;
+	m_LastProcessCaptureTick = 0;
+	for(const SDL_AudioDeviceID Device : {m_CaptureDevice, m_PlaybackDevice})
+	{
+		if(!Device)
+			continue;
+		if(Paused)
+			SDL_PauseAudioDevice(Device, 1);
+		SDL_ClearQueuedAudio(Device);
+		if(!Paused)
+			SDL_PauseAudioDevice(Device, 0);
+	}
+	if(Paused && m_pEncoder)
+		opus_encoder_ctl(m_pEncoder, OPUS_RESET_STATE);
 }
 
 void CVoiceChat::CloseAudioDevices()
 {
+	m_AudioPaused = true;
+	m_LastProcessCaptureTick = 0;
 	if(m_CaptureDevice != 0)
 	{
 		SDL_CloseAudioDevice(m_CaptureDevice);
@@ -3642,7 +3654,11 @@ void CVoiceChat::CleanupPeers()
 
 void CVoiceChat::BeginReconnect()
 {
-	StopVoice();
+	SetAudioPaused(true);
+	SendGoodbyeSecondary();
+	SendGoodbye();
+	CloseNetworking();
+	OnReset();
 	m_SecureConnectFailed = true;
 	m_RuntimeState = RUNTIME_RECONNECTING;
 	m_LastStartAttempt = time_get();
@@ -4228,8 +4244,7 @@ void CVoiceChat::ConVoiceDisconnect(IConsole::IResult *pResult, void *pUserData)
 	(void)pResult;
 	CVoiceChat *pSelf = static_cast<CVoiceChat *>(pUserData);
 	g_Config.m_BcVoiceChatEnable = 0;
-	if(pSelf->m_Socket)
-		pSelf->StopVoice();
+	pSelf->StopVoice();
 	dbg_msg("voice", "voice disconnected");
 }
 
