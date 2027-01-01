@@ -61,10 +61,13 @@ mod tests {
     use ring::signature::{UnparsedPublicKey, ED25519};
 
     #[test]
-    fn signs_with_same_key_after_reload() {
-        let dir = tempfile::tempdir().unwrap();
+    fn signs_with_same_key_after_reload() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("installation.key");
-        let name = path.to_str().unwrap().as_bytes();
+        let name = path
+            .to_str()
+            .ok_or_else(|| io::Error::other("non-UTF-8 test path"))?
+            .as_bytes();
         let mut a = [1; 160];
         let mut b = [2; 160];
         assert!(RustSignIndicatorInstallation(name, &mut a));
@@ -80,60 +83,65 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(&path).unwrap().permissions().mode() & 0o077,
-                0
-            );
+            assert_eq!(std::fs::metadata(&path)?.permissions().mode() & 0o077, 0);
         }
+        Ok(())
     }
 
     #[test]
-    fn concurrent_creation_uses_one_key() {
-        let dir = tempfile::tempdir().unwrap();
+    fn concurrent_creation_uses_one_key() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("installation.key");
         let barrier = std::sync::Barrier::new(8);
-        std::thread::scope(|scope| {
+        std::thread::scope(|scope| -> io::Result<()> {
             let workers: Vec<_> = (0..8)
                 .map(|_| {
                     scope.spawn(|| {
                         barrier.wait();
-                        let key = load(&path).unwrap();
-                        key.public_key().as_ref().to_vec()
+                        load(&path).map(|key| key.public_key().as_ref().to_vec())
                     })
                 })
                 .collect();
             let keys: Vec<_> = workers
                 .into_iter()
-                .map(|worker| worker.join().unwrap())
-                .collect();
-            let expected = load(&path).unwrap();
+                .map(|worker| {
+                    worker
+                        .join()
+                        .map_err(|_| io::Error::other("key worker panicked"))?
+                })
+                .collect::<io::Result<_>>()?;
+            let expected = load(&path)?;
             for key in keys {
                 assert_eq!(key, expected.public_key().as_ref());
             }
-        });
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+            Ok(())
+        })?;
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
     }
 
     #[test]
-    fn invalid_existing_key_is_not_replaced() {
-        let dir = tempfile::tempdir().unwrap();
+    fn invalid_existing_key_is_not_replaced() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("installation.key");
-        std::fs::write(&path, b"incomplete").unwrap();
+        std::fs::write(&path, b"incomplete")?;
         assert!(load(&path).is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), b"incomplete");
+        assert_eq!(std::fs::read(&path)?, b"incomplete");
+        Ok(())
     }
 
     #[test]
-    fn incomplete_temporary_file_does_not_block_creation() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut incomplete = NamedTempFile::new_in(dir.path()).unwrap();
-        incomplete.write_all(b"incomplete").unwrap();
+    fn incomplete_temporary_file_does_not_block_creation() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut incomplete = NamedTempFile::new_in(dir.path())?;
+        incomplete.write_all(b"incomplete")?;
         let path = dir.path().join("installation.key");
-        let key = load(&path).unwrap();
+        let key = load(&path)?;
         assert_eq!(
             key.public_key().as_ref(),
-            load(&path).unwrap().public_key().as_ref()
+            load(&path)?.public_key().as_ref()
         );
-        assert_eq!(std::fs::read(incomplete.path()).unwrap(), b"incomplete");
+        assert_eq!(std::fs::read(incomplete.path())?, b"incomplete");
+        Ok(())
     }
 }

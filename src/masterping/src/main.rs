@@ -12,7 +12,7 @@ use std::time::Duration;
 use std::time::Instant;
 use uuid::Uuid;
 
-use self::IpVersion::*;
+use self::IpVersion::{Ipv4, Ipv6};
 
 #[derive(Clone, Copy)]
 enum IpVersion {
@@ -63,7 +63,9 @@ fn main() -> anyhow::Result<()> {
         .get_matches();
 
     let ipv = value_t_or_exit!(matches.value_of("ipv"), IpVersion);
-    let url = matches.value_of("masterurl").unwrap();
+    let url = matches
+        .value_of("masterurl")
+        .context("masterurl is required")?;
 
     let bindaddr = match ipv {
         Ipv4 => "0.0.0.0:0",
@@ -91,12 +93,12 @@ fn main() -> anyhow::Result<()> {
             if let ureq::Error::Status(status, response) = e {
                 let status_text = response.status_text().to_owned();
                 if let Ok(response) = response.into_string() {
-                    eprintln!("{}", response);
+                    eprintln!("{response}");
                 }
-                ureq::Error::Status(
-                    status,
-                    ureq::Response::new(status, &status_text, "").unwrap(),
-                )
+                match ureq::Response::new(status, &status_text, "") {
+                    Ok(response) => ureq::Error::Status(status, response),
+                    Err(error) => error,
+                }
             } else {
                 e
             }
@@ -115,7 +117,7 @@ fn main() -> anyhow::Result<()> {
         expected
     };
 
-    let mut buf = [0; 65536];
+    let mut buf = vec![0; 65536];
     let deadline = Instant::now() + Duration::from_secs(3);
     udp.set_read_timeout(Some(Duration::from_secs(3)))
         .context("UdpSocket::set_read_timeout")?;
@@ -125,7 +127,7 @@ fn main() -> anyhow::Result<()> {
             .context("couldn't receive ping from mastersrv in time")?;
         let message = &buf[..read];
         if message.starts_with(&expected_msg_prefix) {
-            println!("{}", from);
+            println!("{from}");
             break;
         }
         let mut duration = deadline

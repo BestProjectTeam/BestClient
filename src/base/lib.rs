@@ -1,6 +1,6 @@
-//! DDNet's base library, Rust part.
+//! `DDNet`'s base library, Rust part.
 //!
-//! DDNet's code base is separated into three major parts, `base`, `engine` and
+//! `DDNet`'s code base is separated into three major parts, `base`, `engine` and
 //! `game`.
 //!
 //! The base library consists of operating system abstractions, and

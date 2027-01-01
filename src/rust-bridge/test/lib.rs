@@ -1,4 +1,4 @@
-//! Helper module to link the C++ code of DDNet for Rust unit tests.
+//! Helper module to link the C++ code of `DDNet` for Rust unit tests.
 //!
 //! Use the global `run_rust_tests` target from CMakeLists.txt to actually run
 //! the Rust test; this sets compiles the C++ and sets `DDNET_TEST_LIBRARIES`

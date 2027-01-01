@@ -64,6 +64,7 @@ impl UserPtr {
     /// // Can't do anything useful with this.
     /// let _user = UserPtr::null();
     /// ```
+    #[must_use]
     pub fn null() -> UserPtr {
         UserPtr(ptr::null_mut())
     }
@@ -87,6 +88,7 @@ impl UserPtr {
     ///
     /// assert_eq!(unsafe { *user.cast::<i32>() }, 42);
     /// ```
+    #[must_use]
     pub unsafe fn cast<T>(&self) -> &T {
         &*(self.0 as *const _)
     }
@@ -117,19 +119,19 @@ impl UserPtr {
     /// assert_eq!(seen_it, true);
     /// ```
     pub unsafe fn cast_mut<T>(&mut self) -> &mut T {
-        &mut *(self.0 as *mut _)
+        &mut *self.0.cast()
     }
 }
 
 impl<'a, T> From<&'a T> for UserPtr {
     fn from(t: &'a T) -> UserPtr {
-        UserPtr(t as *const _ as *mut _)
+        UserPtr(std::ptr::from_ref(t) as *mut _)
     }
 }
 
 impl<'a, T> From<&'a mut T> for UserPtr {
     fn from(t: &'a mut T) -> UserPtr {
-        UserPtr(t as *mut _ as *mut _)
+        UserPtr(std::ptr::from_mut(t).cast())
     }
 }
 
@@ -155,9 +157,9 @@ impl<'a, T> From<&'a mut T> for UserPtr {
 /// use std::ffi::CString;
 /// use std::process;
 ///
-/// some_c_function(CStr::from_bytes_with_nul(b"Hello!\0").unwrap().into());
+/// some_c_function(c"Hello!".into());
 ///
-/// let string = CString::new(format!("Current PID is {}.", process::id())).unwrap();
+/// let string = CString::new(format!("Current PID is {}.", process::id()))?;
 /// some_c_function(string.as_ref().into());
 ///
 /// fn c_function_wrapper(s: &CStr) {
@@ -165,6 +167,7 @@ impl<'a, T> From<&'a mut T> for UserPtr {
 /// }
 ///
 /// some_c_function(s!("こんにちはＣ言語"));
+/// # Ok::<(), std::ffi::NulError>(())
 /// ```
 #[repr(transparent)]
 #[derive(Eq)]
@@ -202,6 +205,7 @@ impl<'a> StrRef<'a> {
     /// let str2: &'static str = &*s!("another static string");
     /// ```
     ///
+    #[must_use]
     pub fn to_str(&self) -> &'a str {
         unsafe { str::from_utf8_unchecked(CStr::from_ptr(self.0).to_bytes()) }
     }
@@ -210,8 +214,9 @@ impl<'a> StrRef<'a> {
 impl<'a> From<&'a CStr> for StrRef<'a> {
     fn from(s: &'a CStr) -> StrRef<'a> {
         let bytes = s.to_bytes_with_nul();
-        str::from_utf8(bytes).expect("valid UTF-8");
-        StrRef(bytes.as_ptr() as *const _, PhantomData)
+        // `StrRef` promises UTF-8; keep the existing rejecting conversion.
+        assert!(s.to_str().is_ok(), "invalid UTF-8 C string");
+        StrRef(bytes.as_ptr().cast(), PhantomData)
     }
 }
 
@@ -241,7 +246,7 @@ impl<'a> cmp::PartialEq<&'a str> for StrRef<'a> {
 
 impl<'a> cmp::PartialOrd for StrRef<'a> {
     fn partial_cmp(&self, other: &StrRef<'a>) -> Option<cmp::Ordering> {
-        Some(self.to_str().cmp(other.to_str()))
+        Some(self.cmp(other))
     }
 }
 
@@ -270,13 +275,21 @@ impl ops::Deref for StrRef<'_> {
 /// let greeting: StrRef<'static> = s!("Hallöchen, C!");
 /// let status: StrRef<'static> = s!(concat!("Current file: ", file!()));
 /// ```
+/// Interior NUL bytes cannot describe a single C string:
+/// ```compile_fail
+/// use ddnet_base::s;
+/// let _ = s!("bad\0literal");
+/// ```
 #[macro_export]
 macro_rules! s {
-    ($str:expr) => {
-        ::ddnet_base::StrRef::from(
-            ::std::ffi::CStr::from_bytes_with_nul(::std::concat!($str, "\0").as_bytes()).unwrap(),
-        )
-    };
+    ($str:expr) => {{
+        const VALUE: &::std::ffi::CStr =
+            match ::std::ffi::CStr::from_bytes_with_nul(::std::concat!($str, "\0").as_bytes()) {
+                Ok(value) => value,
+                Err(_) => panic!("s! requires a string without interior NULs"),
+            };
+        ::ddnet_base::StrRef::from(VALUE)
+    }};
 }
 
 // TODO (MSRV 1.91): Replace with built-in `PanicHookInfo::payload_as_str`.
@@ -295,26 +308,29 @@ fn payload_as_str<'a>(panic_info: &'a PanicHookInfo) -> Option<&'a str> {
 // This function tries pretty hard not to panic, even for suspicious parameters.
 fn dbg_assert_panic_handler(panic_info: &PanicHookInfo) -> ! {
     // TODO (MSRV 1.92): Use `file_as_c_str`.
-    let filename = panic_info.location().map(|l| l.file()).unwrap_or("unknown");
-    let line = panic_info.location().map(|l| l.line()).unwrap_or(0);
+    let filename = panic_info
+        .location()
+        .map_or("unknown", std::panic::Location::file);
+    let line = panic_info.location().map_or(0, std::panic::Location::line);
     let message = payload_as_str(panic_info).unwrap_or("(non-string panic payload)");
 
-    let filename = CString::new(filename)
-        .ok()
-        .unwrap_or_else(|| CString::new("(invalid filename)").unwrap());
-    let message = CString::new(message).ok().unwrap_or_else(|| {
-        CString::new(format!(
-            "interior NULs in message: {}",
-            message.replace('\0', "<NUL>")
-        ))
-        .unwrap()
-    });
+    let filename = CString::new(filename).ok();
+    let filename = filename.as_deref().unwrap_or(c"(invalid filename)");
+    let message = CString::new(message)
+        .or_else(|_| {
+            CString::new(format!(
+                "interior NULs in message: {}",
+                message.replace('\0', "<NUL>")
+            ))
+        })
+        .ok();
+    let message = message.as_deref().unwrap_or(c"(invalid panic message)");
     unsafe {
-        // Just cast the line number to `i32` and accept the overflow.
+        // Preserve the C interface’s signed representation of the line number.
         dbg_assert_imp(
             filename.as_ptr(),
-            line as i32,
-            b"%s\0".as_ptr() as *const c_char,
+            i32::from_ne_bytes(line.to_ne_bytes()),
+            c"%s".as_ptr(),
             message.as_ptr(),
         );
     }

@@ -23,7 +23,7 @@ impl fmt::Display for LocationsError {
 impl Locations {
     pub fn read(filename: &Path) -> Result<Locations, LocationsError> {
         let inner = libloc::Locations::open(filename)
-            .map_err(|e| LocationsError(format!("error opening {:?}: {}", filename, e)))?;
+            .map_err(|e| LocationsError(format!("error opening {}: {e}", filename.display())))?;
         Ok(Locations { inner: Some(inner) })
     }
     pub fn lookup(&self, addr: IpAddr) -> Option<Location> {

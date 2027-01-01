@@ -10,10 +10,11 @@ fn strip_crc32(s: &str) -> Option<&str> {
     }
     let (result, encoded_crc32) = s.split_at(s.len() - 6);
     let mut crc32 = [0; 4];
-    assert_eq!(
-        base64::decode_config_slice(encoded_crc32, base64::URL_SAFE_NO_PAD, &mut crc32).ok()?,
-        4
-    );
+    if base64::decode_config_slice(encoded_crc32, base64::URL_SAFE_NO_PAD, &mut crc32).ok()?
+        != crc32.len()
+    {
+        return None;
+    }
     if crc32fast::hash(result.as_bytes()).to_be_bytes() != crc32 {
         return None;
     }
@@ -24,21 +25,14 @@ fn token(s: &str) -> Option<(&str, &str)> {
     let mut underscore = None;
     for (i, b) in s.bytes().enumerate() {
         match b {
-            b'0'..=b'9' => {}
-            b'A'..=b'Z' => {}
-            b'a'..=b'z' => {}
-            b'-' => return None, // tokens are generated to not contain -
+            b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => {}
             b'_' if underscore.is_none() => underscore = Some(i),
-            b'_' => return None, // only one underscore allowed
-            _ => return None,    // invalid base64 urlsafe
+            _ => return None, // tokens contain no hyphens or additional underscores
         }
     }
     let underscore = underscore?;
     let s = strip_crc32(s)?;
-    if s.len() < underscore {
-        return None;
-    }
-    Some((&s[..underscore], &s[underscore + 1..]))
+    Some((s.get(..underscore)?, s.get(underscore + 1..)?))
 }
 
 const PLAIN_PREFIX_LEN: usize = 6;
@@ -91,12 +85,13 @@ impl Verification {
             return None;
         }
         let (plain_prefix, hash_base64) = token.split_at(PLAIN_PREFIX_LEN);
-        let plain_prefix = PlainPrefix::from(plain_prefix).unwrap();
+        let plain_prefix = PlainPrefix::from(plain_prefix).ok()?;
         let mut hash = Hash([0; 16]);
-        assert_eq!(
-            base64::decode_config_slice(hash_base64, base64::URL_SAFE_NO_PAD, &mut hash.0,).ok()?,
-            16,
-        );
+        if base64::decode_config_slice(hash_base64, base64::URL_SAFE_NO_PAD, &mut hash.0).ok()?
+            != hash.0.len()
+        {
+            return None;
+        }
         Some(Verification { plain_prefix, hash })
     }
 }
@@ -114,15 +109,31 @@ mod tests {
     use super::Verification;
 
     #[test]
-    fn verification() {
+    fn verification() -> Result<(), &'static str> {
         let token = "ddtc_6DnZq5Ix0J2kvDHbkPNtb6bsZxOVQg4ly2jw";
         let verification = "ddvc_6DnZq51fypqX9ldrEFCF9aJdpi6wjgh6YA";
 
-        let verification: Verification = verification.parse().unwrap();
+        let verification: Verification = verification.parse()?;
         assert_eq!(
-            get_plain_prefix_from_token(token).unwrap(),
+            get_plain_prefix_from_token(token).ok_or("invalid token")?,
             &*verification.plain_prefix
         );
         assert!(verification.hash.verify(token).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_token_is_rejected() {
+        for token in [
+            "_",
+            "ddtc_",
+            "ddtc__invalid",
+            "ddtc-invalid",
+            "ddtc_é123456",
+        ] {
+            assert!(get_plain_prefix_from_token(token).is_none());
+        }
+        // A valid CRC suffix starts with the only underscore. It is not a payload delimiter.
+        assert!(get_plain_prefix_from_token("ddtc53_TjccA").is_none());
     }
 }

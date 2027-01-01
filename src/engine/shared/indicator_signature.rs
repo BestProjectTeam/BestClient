@@ -31,6 +31,7 @@ const CLIENT_INDICATOR_PUBLIC_KEY: [u8; 32] = [
 
 #[allow(non_snake_case)]
 #[allow(missing_docs)]
+#[must_use]
 pub fn RustVerifyClientIndicatorSignature(message: &[u8], signature: &[u8]) -> bool {
     ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &CLIENT_INDICATOR_PUBLIC_KEY)
         .verify(message, signature)

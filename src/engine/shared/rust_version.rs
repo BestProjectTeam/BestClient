@@ -38,7 +38,7 @@ pub fn RustVersionPrint(console: &IConsole) {
 
 #[allow(non_snake_case)]
 extern "C" fn PrintRustVersionCallback(_: &IConsole_IResult, user: UserPtr) {
-    RustVersionPrint(unsafe { user.cast() })
+    RustVersionPrint(unsafe { user.cast() });
 }
 
 /// Register the `rust_version` command to the given console instance.

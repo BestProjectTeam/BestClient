@@ -20,6 +20,8 @@ pub enum ConfigLocation {
     LocationsFileParameter(Box<str>),
 }
 
+pub struct BanReason<'a>(pub Option<&'a str>);
+
 #[derive(Default)]
 pub struct Config {
     pub communities: Option<Box<json::value::RawValue>>,
@@ -75,7 +77,7 @@ pub struct Error(String);
 
 impl ConfigLocation {
     pub fn read(&self) -> Result<Config, Error> {
-        use self::ConfigLocation::*;
+        use self::ConfigLocation::{File, LocationsFileParameter, None};
         match self {
             None => Ok(Config::default()),
             File(filename) => Config::read(Path::new(&**filename)),
@@ -88,15 +90,19 @@ impl ConfigLocation {
 
 impl Config {
     pub fn from_locations_file_parameter(locations_file: &str) -> Result<Config, Error> {
-        ParsedConfig::from_locations_file_parameter(locations_file).to_config()
+        ParsedConfig::from_locations_file_parameter(locations_file).into_config()
     }
     pub fn read(filename: &Path) -> Result<Config, Error> {
-        ParsedConfig::read(filename)?.to_config()
+        ParsedConfig::read(filename)?.into_config()
     }
-    pub fn is_banned(&self, addr: Addr) -> Option<Option<&str>> {
+    pub fn is_banned(&self, addr: Addr) -> Option<BanReason<'_>> {
         for ban in &self.bans {
             if ban.address.matches(addr) {
-                return Some(ban.reason.as_deref().or(self.default_ban_message.as_deref()));
+                return Some(BanReason(
+                    ban.reason
+                        .as_deref()
+                        .or(self.default_ban_message.as_deref()),
+                ));
             }
         }
         None
@@ -146,7 +152,7 @@ impl CommunityToken {
             CommunityToken {
                 hash: verification.hash,
                 community: ArrayString::from(community)
-                    .map_err(|_| Error(format!("community name {:?} too long", community)))?,
+                    .map_err(|_| Error(format!("community name {community:?} too long")))?,
             },
         ))
     }
@@ -155,14 +161,19 @@ impl CommunityToken {
 fn read_communities_json(filename: &Path) -> Result<Box<json::value::RawValue>, Error> {
     let contents = fs::read_to_string(filename).map_err(|e| {
         Error(format!(
-            "error opening communities JSON {:?}: {}",
-            filename, e
+            "error opening communities JSON {}: {e}",
+            filename.display()
         ))
     })?;
     let result: json::Value = json::from_str(&contents)
-        .map_err(|e| Error(format!("JSON error in {:?}: {}", filename, e)))?;
+        .map_err(|e| Error(format!("JSON error in {}: {e}", filename.display())))?;
     // Normalize the JSON to strip any spaces etc.
-    Ok(json::value::to_raw_value(&result).unwrap())
+    json::value::to_raw_value(&result).map_err(|e| {
+        Error(format!(
+            "JSON normalization error in {}: {e}",
+            filename.display()
+        ))
+    })
 }
 
 fn from_community_tokens_map(
@@ -172,7 +183,7 @@ fn from_community_tokens_map(
     for (hashed_token, community) in tokens {
         let (prefix, token) = CommunityToken::from_config(hashed_token, community)?;
         if result.insert(prefix, token).is_some() {
-            return Err(Error(format!("two tokens with prefix {:?}", prefix)));
+            return Err(Error(format!("two tokens with prefix {prefix:?}")));
         }
     }
     Ok(result)
@@ -187,10 +198,11 @@ impl ParsedConfig {
     }
     fn read(filename: &Path) -> Result<ParsedConfig, Error> {
         let contents = fs::read_to_string(filename)
-            .map_err(|e| Error(format!("error opening {:?}: {}", filename, e)))?;
-        toml::from_str(&contents).map_err(|e| Error(format!("TOML error in {:?}: {}", filename, e)))
+            .map_err(|e| Error(format!("error opening {}: {e}", filename.display())))?;
+        toml::from_str(&contents)
+            .map_err(|e| Error(format!("TOML error in {}: {e}", filename.display())))
     }
-    fn to_config(self) -> Result<Config, Error> {
+    fn into_config(self) -> Result<Config, Error> {
         let ParsedConfig {
             communities,
             default_ban_message,
@@ -208,14 +220,14 @@ impl ParsedConfig {
                 .map(|c| from_community_tokens_map(&c.tokens))
                 .transpose()?
                 .unwrap_or_default(),
-            default_ban_message: default_ban_message.map(Into::into),
+            default_ban_message,
             bans,
             port_forward_check_exceptions,
             locations: locations
                 .as_deref()
                 .map(|l| {
                     Locations::read(Path::new(l))
-                        .map_err(|e| Error(format!("couldn't open locations file {:?}: {}", l, e)))
+                        .map_err(|e| Error(format!("couldn't open locations file {l:?}: {e}")))
                 })
                 .transpose()?
                 .unwrap_or_default(),
@@ -225,7 +237,7 @@ impl ParsedConfig {
 
 impl ConfigAddr {
     fn matches(&self, addr: Addr) -> bool {
-        use self::ConfigAddr::*;
+        use self::ConfigAddr::{OnlyIp, Range, WithPort};
         match *self {
             WithPort(i) => addr.ip == i.ip() && addr.port == i.port(),
             OnlyIp(i) => addr.ip == i,
@@ -236,7 +248,7 @@ impl ConfigAddr {
 
 impl fmt::Debug for ConfigAddr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        use self::ConfigAddr::*;
+        use self::ConfigAddr::{OnlyIp, Range, WithPort};
         match self {
             WithPort(i) => i.fmt(f),
             OnlyIp(i) => i.fmt(f),
@@ -247,7 +259,7 @@ impl fmt::Debug for ConfigAddr {
 
 impl fmt::Display for ConfigAddr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        use self::ConfigAddr::*;
+        use self::ConfigAddr::{OnlyIp, Range, WithPort};
         match self {
             WithPort(i) => i.fmt(f),
             OnlyIp(i) => i.fmt(f),
@@ -277,7 +289,7 @@ impl FromStr for ConfigAddr {
 
 struct ConfigAddrVisitor;
 
-impl<'de> serde::de::Visitor<'de> for ConfigAddrVisitor {
+impl serde::de::Visitor<'_> for ConfigAddrVisitor {
     type Value = ConfigAddr;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -285,7 +297,7 @@ impl<'de> serde::de::Visitor<'de> for ConfigAddrVisitor {
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<ConfigAddr, E> {
         let invalid_value = || E::invalid_value(serde::de::Unexpected::Str(v), &self);
-        Ok(ConfigAddr::from_str(v).map_err(|_| invalid_value())?)
+        ConfigAddr::from_str(v).map_err(|_| invalid_value())
     }
 }
 
